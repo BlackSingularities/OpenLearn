@@ -643,9 +643,13 @@ impl Engine {
             m.add(&rev(&f, &[(x - 3.0, r - 2.5), (x - 3.0, r), (x + 3.0, r), (x + 3.0, r - 2.5)], 48), Mat::metal(0x9c6b43, 0.5), node_part(EPart::Hpc, en::CASING, F_SKIN));
         }
 
-        // komora spalania: kierownice wylotowe sprężarki, płomieniówka (dwie ścianki i ściana czołowa)
-        // z otworami pierwotnymi i rozcieńczającymi, szczeliny chłodzące, zawirowywacze, wtryskiwacze, świece
+        // komora spalania (pierścieniowa, jak w Trencie XWB): dyfuzor za kierownicami wylotowymi sprężarki,
+        // obudowa wewnętrzna, płomieniówka z cienkich ścianek (od strony płomienia powłoka ceramiczna,
+        // przebarwiona od żaru) z kopułą, osłonami wlotu i osłonami cieplnymi, zawirowywacze z wtryskiwaczami,
+        // rzędy otworów pierwotnych i rozcieńczających z obrzeżami, pierścienie chłodzące, świece zapłonowe
+        // i płomień w strefie pierwotnej; ścianka zewnętrzna zwęża się do kierownic turbiny WP
         let cp = node_part(EPart::Comb, en::COMB, 0);
+        let cskin = node_part(EPart::Comb, en::COMB, F_SKIN);
         let cs = node_part(EPart::Comb, en::COMB, F_SKIN | F_SOLID);
         let cx = sp(EPart::Comb);
         // przesunięcie elementu komory przy rozkładzie: (osiowo, promieniowo) w j. tablicowych
@@ -661,73 +665,139 @@ impl Engine {
             })
         };
         m.add_all(&blade_ring(&f, 447.0, 40.0, 49.5, 5.0, 90, -0.4, 0.0), STATOR, cp);
-        let heat = |x: f32| {
-            // przebarwienie od temperatury: z przodu złoto-brązowe, z tyłu sine
-            let k = ((x - 460.0) / 75.0).clamp(0.0, 1.0);
-            let c = |a: f32, b: f32| (a + (b - a) * k) as u32;
-            Mat::metal((c(138.0, 93.0) << 16) | (c(100.0, 90.0) << 8) | c(68.0, 110.0), 0.5)
+        const X0: f32 = 460.0;
+        const X1: f32 = 537.0;
+        // ścianki płomieniówki: zewnętrzna 61,5 → 55,5 (zwęża się do kierownic), wewnętrzna 35,5 → 31,5
+        let r_out = |x: f32| {
+            let u = ((x - X0) / (X1 - X0)).clamp(0.0, 1.0);
+            61.5 - 1.5 * u - 4.5 * u * u
         };
-        let wall = |r0: f32, r1: f32, out: bool| -> Piece {
-            let xs = lin(462.0, 534.0, 18);
-            let base = |x: f32| r0 + (r1 - r0) * (x - 462.0) / 72.0;
-            let o: Vec<(f32, f32)> = xs.iter().map(|&x| (x, base(x) + if out { 1.4 } else { 0.0 })).collect();
-            let i: Vec<(f32, f32)> = xs.iter().map(|&x| (x, base(x) - if out { 0.0 } else { 1.4 })).collect();
-            let mut p = solid_ring(&f, &o, &i, 72, COMBUSTOR, COMBUSTOR);
-            let prof_x: Vec<f32> = i.iter().rev().map(|q| q.0).chain(o.iter().map(|q| q.0)).chain(std::iter::once(i[i.len() - 1].0)).collect();
-            p.cols = Some(prof_x.iter().flat_map(|&x| std::iter::repeat_n(heat(x), 72)).collect());
+        let r_in = |x: f32| {
+            let u = ((x - X0) / (X1 - X0)).clamp(0.0, 1.0);
+            35.5 - 4.0 * u * u
+        };
+        let tw = 0.7; // grubość ścianki
+        let hot = |x: f32| {
+            // powłoka ceramiczna: z przodu jasna, dalej przypalona na brązowo, przy wylocie sino-szara
+            let k = ((x - X0) / (X1 - X0)).clamp(0.0, 1.0);
+            let a = [0xe2u8, 0xd6, 0xbb];
+            let b = [0xa8u8, 0x82, 0x5e];
+            let c = [0x8au8, 0x86, 0x8c];
+            let mix = |p: u8, q: u8, t: f32| (p as f32 + (q as f32 - p as f32) * t) as u32;
+            let (p, q, t) = if k < 0.5 { (a, b, k * 2.0) } else { (b, c, (k - 0.5) * 2.0) };
+            Mat::new((mix(p[0], q[0], t) << 16) | (mix(p[1], q[1], t) << 8) | mix(p[2], q[2], t), 0.35)
+        };
+        let shell = Mat::metal(0x9ba3ac, 0.6);
+        let xs = lin(X0, X1, 24);
+        let liner = |outer_wall: bool| -> Piece {
+            let base: Vec<(f32, f32)> = xs.iter().map(|&x| (x, if outer_wall { r_out(x) } else { r_in(x) })).collect();
+            let o: Vec<(f32, f32)> = base.iter().map(|&(x, r)| (x, if outer_wall { r + tw } else { r })).collect();
+            let i: Vec<(f32, f32)> = base.iter().map(|&(x, r)| (x, if outer_wall { r } else { r - tw })).collect();
+            let mut p = solid_ring(&f, &o, &i, 96, shell, shell);
+            // strona płomienia: wewnętrzna powierzchnia ścianki zewnętrznej i zewnętrzna ścianki wewnętrznej
+            let mut prof: Vec<(f32, bool)> = i.iter().rev().map(|q| (q.0, true)).collect();
+            prof.extend(o.iter().map(|q| (q.0, false)));
+            prof.push((i[i.len() - 1].0, true));
+            p.cols = Some(prof.iter().flat_map(|&(x, inn)| std::iter::repeat_n(if inn == outer_wall { hot(x) } else { shell }, 96)).collect());
             p
         };
-        m.add(&mv(wall(60.0, 57.0, true), 10.0, 22.0), COMBUSTOR, cs);
-        m.add(&mv(wall(37.0, 39.0, false), 10.0, -12.0), COMBUSTOR, cs);
-        // ściana czołowa (kopuła) i osłony dzielące strumień
-        m.add(&mv(solid_ring(&f, &[(456.0, 48.0), (459.0, 58.0), (462.0, 61.4)], &[(456.0, 48.0), (459.0, 38.0), (462.0, 35.6)], 72, heat(460.0), heat(460.0)), -12.0, 0.0), COMBUSTOR, cs);
-        m.add(&rev(&f, &[(450.0, 63.0), (456.0, 62.0), (460.0, 61.6)], 72), STEEL, cp);
-        m.add(&rev(&f, &[(450.0, 34.0), (456.0, 35.0), (460.0, 35.4)], 72), STEEL, cp);
-        let dark = Mat::new(0x14161a, 0.2);
+        m.add(&mv(liner(true), 10.0, 22.0), shell, cs);
+        // ścianka wewnętrzna zostaje cała (jak na rysunkach przekrojowych) – na jej tle widać płomienie
+        m.add(&mv(liner(false), 10.0, -12.0), shell, cp);
+        // kopuła (ściana czołowa) z osłoną cieplną i osłony wlotu (kaptur dzielący strumień z dyfuzora)
+        let dome_o = [(456.0, 47.0), (456.6, 52.0), (457.8, 57.0), (459.2, 60.2), (X0, r_out(X0) + tw)];
+        let dome_i = [(456.0, 47.0), (456.6, 42.0), (457.8, 38.0), (459.2, 36.0), (X0, r_in(X0) - tw)];
+        let dome_back_o: Vec<(f32, f32)> = dome_o.iter().map(|&(x, r)| (x + 1.6, r - 0.4)).collect();
+        let dome_back_i: Vec<(f32, f32)> = dome_i.iter().map(|&(x, r)| (x + 1.6, r + 0.4)).collect();
+        let dome = |a: &[(f32, f32)], b: &[(f32, f32)]| solid_ring(&f, a, b, 96, shell, hot(X0));
+        m.add(&mv(dome(&dome_o, &dome_back_o), -12.0, 0.0), shell, cs);
+        m.add(&mv(dome(&dome_back_i, &dome_i), -12.0, 0.0), shell, cs);
+        m.add(&mv(solid_ring(&f, &[(447.0, 61.0), (452.0, 62.2), (456.5, 62.4), (X0, r_out(X0) + tw)], &[(447.0, 60.4), (452.0, 61.5), (456.5, 61.7), (X0, r_out(X0))], 96, STEEL, STEEL), -12.0, 0.0), STEEL, cs);
+        m.add(&mv(solid_ring(&f, &[(447.0, 35.6), (452.0, 34.5), (456.5, 34.3), (X0, r_in(X0))], &[(447.0, 35.0), (452.0, 33.8), (456.5, 33.6), (X0, r_in(X0) - tw)], 96, STEEL, STEEL), -12.0, 0.0), STEEL, cs);
+        // dyfuzor: za kierownicami wylotowymi kanał rozszerza się i zwalnia powietrze
+        m.add(&solid_ring(&f, &[(442.0, 50.5), (448.0, 51.5), (452.0, 54.0)], &[(442.0, 49.6), (448.0, 50.6), (452.0, 53.1)], 96, STEEL, STEEL), STEEL, cs);
+        m.add(&solid_ring(&f, &[(442.0, 39.6), (448.0, 38.8), (452.0, 37.4)], &[(442.0, 38.7), (448.0, 37.9), (452.0, 36.5)], 96, STEEL, STEEL), STEEL, cs);
+        let hole = Mat::new(0x1a1410, 0.2);
+        let rim = Mat::metal(0xc9b99b, 0.5);
         for k in 0..18 {
             let a = k as f32 / 18.0 * std::f32::consts::TAU;
-            let ah = a + std::f32::consts::PI / 18.0;
-            // zawirowywacz: pierścień wokół końcówki wtryskiwacza
-            let c0 = f.p(455.0, 48.0, a);
             let radial = Vec3::new(0.0, a.cos(), a.sin());
             let tang = Vec3::new(0.0, -a.sin(), a.cos());
-            let ring: Vec<Vec3> = (0..=12).map(|i| {
-                let t = i as f32 / 12.0 * std::f32::consts::TAU;
-                c0 + (radial * t.cos() + tang * t.sin()) * f.r(4.5)
-            }).collect();
-            for w in ring.windows(2) {
-                m.add(&mv(Piece::tube(w[0], w[1], f.r(0.9), 5), -18.0, 0.0), STEEL, cp);
+            // zawirowywacz: łopatkowy pierścień w kopule i wylot dyszy paliwa pośrodku
+            let c0 = f.p(458.2, 48.0, a);
+            for i in 0..10 {
+                let t0 = i as f32 / 10.0 * std::f32::consts::TAU;
+                let d = radial * t0.cos() + tang * t0.sin();
+                m.add(&mv(Piece::tube(c0 + d * f.r(2.0), c0 + d * f.r(4.4) + Vec3::X * f.r(0.8), f.r(0.45), 4), -18.0, 0.0), STEEL, cskin);
             }
-            // wtryskiwacz: nóżka od obudowy i końcówka w zawirowywaczu
-            m.add(&mv(Piece::tube(f.p(448.0, 92.0, a), f.p(448.0, 52.0, a), f.r(1.8), 8), -24.0, 40.0), STEEL, cp);
-            m.add(&mv(Piece::tube(f.p(448.0, 50.0, a), f.p(456.0, 48.0, a), f.r(1.6), 8), -24.0, 40.0), STEEL, cp);
-            m.add(&mv(Piece::cylinder(f.p(448.0, 94.0, a), radial, f.r(4.0), f.r(3.0), 12), -24.0, 40.0), STEEL, cp);
-            // otwory: pierwotne (mniejsze) i rozcieńczające (większe) na obu ściankach
-            for (x, rr, shifted) in [(484.0f32, 2.6f32, false), (508.0, 4.2, true)] {
-                let aa = if shifted { ah } else { a };
-                let rad = Vec3::new(0.0, aa.cos(), aa.sin());
-                let tg = Vec3::new(0.0, -aa.sin(), aa.cos());
-                for (r_wall, sign) in [(60.0 - 3.0 * (x - 462.0) / 72.0 + 1.4, 1.0f32), (37.0 + 2.0 * (x - 462.0) / 72.0 - 1.4, -1.0)] {
-                    let c = f.p(x, r_wall, aa) + rad * sign * f.r(0.15);
-                    let mut pos = vec![c];
-                    for i in 0..14 {
-                        let t = i as f32 / 14.0 * std::f32::consts::TAU;
-                        pos.push(c + (Vec3::X * t.cos() + tg * t.sin()) * f.r(rr));
+            m.add(&mv(Piece::cylinder(c0, Vec3::X, f.r(4.8), f.r(1.2), 16), -18.0, 0.0), STEEL, cskin);
+            m.add(&mv(Piece::cylinder(c0 + Vec3::X * f.r(0.7), Vec3::X, f.r(1.6), f.r(0.6), 10), -18.0, 0.0), hole, cskin);
+            // wtryskiwacz: kołnierz na obudowie, nóżka z kanałem paliwa i głowica w zawirowywaczu
+            m.add(&mv(Piece::cylinder(f.p(449.0, 95.0, a), radial, f.r(4.2), f.r(2.4), 12), -24.0, 40.0), STEEL, cp);
+            m.add(&mv(Piece::tube(f.p(449.0, 94.0, a), f.p(449.0, 56.0, a), f.r(1.9), 10), -24.0, 40.0), STEEL, cp);
+            m.add(&mv(Piece::tube(f.p(449.0, 56.5, a), f.p(452.0, 50.5, a), f.r(1.8), 10), -24.0, 40.0), STEEL, cp);
+            m.add(&mv(Piece::tube(f.p(452.0, 50.5, a), f.p(457.6, 48.0, a), f.r(1.5), 10), -24.0, 40.0), STEEL, cp);
+            // płomień: jasny rdzeń za zawirowywaczem w strefie pierwotnej (świeci przez wycięcie)
+            let flame: Vec<Vec<Vec3>> = (0..=8)
+                .map(|j| {
+                    let u = j as f32 / 8.0;
+                    let x = 459.5 + u * 18.0;
+                    let w = 0.6 + 3.0 * (u * std::f32::consts::PI).sin() * (1.0 - 0.4 * u);
+                    (0..12).map(|i| {
+                        let t = i as f32 / 12.0 * std::f32::consts::TAU;
+                        f.p(x, 48.0 - 2.0 * u, a) + (radial * t.cos() * 1.25 + tang * t.sin()) * f.r(w)
+                    }).collect()
+                })
+                .collect();
+            // kolor od jasnożółtego przy zawirowywaczu przez pomarańczowy do ciemnej czerwieni na końcu
+            let mut fp = Piece::loft(&flame, true);
+            let nv = fp.pos.len();
+            let fcol = |u: f32| {
+                let stops = [(0.0f32, [0xb0u8, 0x90, 0x48]), (0.35, [0xa0, 0x52, 0x14]), (0.75, [0x78, 0x24, 0x08]), (1.0, [0x40, 0x10, 0x06])];
+                let i = stops.iter().rposition(|s| s.0 <= u).unwrap_or(0).min(2);
+                let (a, b) = (stops[i], stops[i + 1]);
+                let t = ((u - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
+                let ch = |k: usize| (a.1[k] as f32 + (b.1[k] as f32 - a.1[k] as f32) * t) as u32;
+                Mat::new((ch(0) << 16) | (ch(1) << 8) | ch(2), 0.0)
+            };
+            fp.cols = Some((0..nv).map(|v| fcol(((v / 12) as f32 / 8.0).min(1.0))).collect());
+            m.add(&fp, Mat::new(0x9a3a0c, 0.0), node_part(EPart::Comb, en::COMB, crate::geom::F_EMIT));
+            // otwory: pierwotne (po dwa na wtryskiwacz) i rozcieńczające (większe, między nimi), z obrzeżem
+            for (x, rr, n, off) in [(480.0f32, 1.5f32, 2usize, 0.25f32), (503.0, 2.3, 1, 0.5), (515.0, 1.2, 2, 0.0)] {
+                for j in 0..n {
+                    let aa = a + (off + j as f32 / n as f32) * std::f32::consts::TAU / 18.0;
+                    let rad = Vec3::new(0.0, aa.cos(), aa.sin());
+                    let tg = Vec3::new(0.0, -aa.sin(), aa.cos());
+                    // strona płomienia obu ścianek (otwór widać od środka komory) i strona obudowy ścianki zewnętrznej
+                    for (r_s, sgn) in [(r_out(x), -1.0f32), (r_in(x), 1.0), (r_out(x) + tw, 1.0)] {
+                        let c = f.p(x, r_s, aa) + rad * sgn * f.r(0.06);
+                        let disc = |rad_k: f32, lift: f32| -> Piece {
+                            let cc = c + rad * sgn * f.r(lift);
+                            let mut pos = vec![cc];
+                            for i in 0..16 {
+                                let t = i as f32 / 16.0 * std::f32::consts::TAU;
+                                pos.push(cc + (Vec3::X * t.cos() + tg * t.sin()) * f.r(rr * rad_k));
+                            }
+                            let idx: Vec<u32> = (0..16u32).flat_map(|i| [0, 1 + i, 1 + (i + 1) % 16]).collect();
+                            Piece { pos, idx, cols: None }
+                        };
+                        let fl = if r_s > 45.0 { cskin } else { cp };
+                        m.add(&mv(disc(1.35, 0.0), 10.0, if r_s > 45.0 { 22.0 } else { -12.0 }), rim, fl);
+                        m.add(&mv(disc(1.0, 0.05), 10.0, if r_s > 45.0 { 22.0 } else { -12.0 }), hole, fl);
                     }
-                    let idx: Vec<u32> = (0..14u32).flat_map(|i| [0, 1 + i, 1 + (i + 1) % 14]).collect();
-                    m.add(&Piece { pos, idx, cols: None }, dark, cp);
                 }
             }
         }
-        // szczeliny warstwy chłodzącej na ściance zewnętrznej
-        for x in [470.0f32, 496.0, 522.0] {
-            let r = 60.0 - 3.0 * (x - 462.0) / 72.0 + 1.55;
-            m.add(&rev(&f, &[(x - 0.8, r), (x + 0.8, r)], 72), dark, cp);
+        // pierścienie chłodzące (krawędzie płytek ścianki): wąskie występy po stronie płomienia
+        for x in [470.0f32, 492.0, 524.0] {
+            let (ro, ri) = (r_out(x), r_in(x));
+            m.add(&mv(solid_ring(&f, &[(x - 1.0, ro), (x + 1.0, ro)], &[(x - 1.0, ro - 0.8), (x + 1.0, ro - 0.5)], 96, hot(x), hot(x)), 10.0, 22.0), hot(x), cs);
+            m.add(&mv(solid_ring(&f, &[(x - 1.0, ri + 0.8), (x + 1.0, ri + 0.5)], &[(x - 1.0, ri), (x + 1.0, ri)], 96, hot(x), hot(x)), 10.0, -12.0), hot(x), cp);
         }
-        // świece zapłonowe
+        // świece zapłonowe: przez obudowę i ściankę zewnętrzną do strefy pierwotnej
         for a in [0.5f32, 2.6] {
-            m.add(&mv(Piece::tube(f.p(476.0, 61.5, a), f.p(476.0, 96.0, a), f.r(1.5), 8), 0.0, 50.0), COPPER, cp);
-            m.add(&mv(Piece::cylinder(f.p(476.0, 98.0, a), Vec3::new(0.0, a.cos(), a.sin()), f.r(3.2), f.r(5.0), 10), 0.0, 50.0), Mat::new(0xe8e2d4, 0.5), cp);
+            m.add(&mv(Piece::tube(f.p(474.0, r_out(474.0) - 1.0, a), f.p(474.0, 96.0, a), f.r(1.4), 8), 0.0, 50.0), COPPER, cp);
+            m.add(&mv(Piece::cylinder(f.p(474.0, 98.0, a), Vec3::new(0.0, a.cos(), a.sin()), f.r(3.2), f.r(5.0), 10), 0.0, 50.0), Mat::new(0xe8e2d4, 0.5), cp);
         }
         // kierownice turbiny WP na wylocie komory
         m.add_all(&blade_ring(&f, 541.0, 31.0, 55.0, 6.0, 48, -0.6, 0.0), TBC, cp);
