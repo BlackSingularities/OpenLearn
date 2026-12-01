@@ -8,9 +8,9 @@ use crate::app::App;
 use crate::elec::{self, EMode};
 
 pub fn elec_state(app: &App) -> Option<(EMode, elec::State)> {
-    let m = app.tab().elec?;
+    let crate::story::Story::Elec(m) = app.tab().story? else { return None };
     let run = app.target.on(crate::lesson::EP::Run) && m != EMode::Home;
-    Some((m, elec::state(m, if run { app.elec_t } else { -1.0 })))
+    Some((m, elec::state(m, if run { app.story_t } else { -1.0 })))
 }
 
 pub fn draw(app: &App, ui: &egui::Ui) {
@@ -55,13 +55,15 @@ pub fn draw(app: &App, ui: &egui::Ui) {
             }
         }
     }
-    // opis etapu
-    let stages = elec::stages(mode);
-    if st.stage >= 0 && !stages.is_empty() {
-        let s = &stages[(st.stage as usize).min(stages.len() - 1)];
-        let r = app.scene.rect;
+    caption(&p, app.scene.rect, elec::stages(mode), st.stage);
+}
+
+/// Opis bieżącego etapu przebiegu (tytuł w kolorze etapu, tekst, pasek postępu etapów) u dołu sceny.
+pub fn caption(p: &egui::Painter, r: Rect, stages: &[crate::story::Stage], stage: i32) {
+    if stage >= 0 && !stages.is_empty() {
+        let s = &stages[(stage as usize).min(stages.len() - 1)];
         let w = (r.width() * 0.42).clamp(360.0, 620.0);
-        let title = p.layout_no_wrap(format!("{}. {}", (st.stage as usize).min(stages.len() - 1) + 1, s.title), FontId::new(15.0, theme::bold()), Color32::from_rgb(s.color[0], s.color[1], s.color[2]));
+        let title = p.layout_no_wrap(format!("{}. {}", (stage as usize).min(stages.len() - 1) + 1, s.title), FontId::new(15.0, theme::bold()), Color32::from_rgb(s.color[0], s.color[1], s.color[2]));
         let body = p.layout(s.text.to_string(), FontId::proportional(13.5), theme::PAPER_2, w - 32.0);
         let h = title.size().y + body.size().y + 30.0;
         let b = Rect::from_min_size(pos2(r.center().x - w / 2.0, r.bottom() - h - 40.0), vec2(w, h));
@@ -74,7 +76,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         for i in 0..n {
             let x0 = b.left() + 16.0 + i as f32 * (w - 32.0) / n as f32;
             let seg = Rect::from_min_size(pos2(x0, b.bottom() - 8.0), vec2((w - 32.0) / n as f32 - 4.0, 3.0));
-            p.rect_filled(seg, 1.5, if (i as i32) <= st.stage { Color32::from_rgb(s.color[0], s.color[1], s.color[2]) } else { Color32::from_white_alpha(30) });
+            p.rect_filled(seg, 1.5, if (i as i32) <= stage { Color32::from_rgb(s.color[0], s.color[1], s.color[2]) } else { Color32::from_white_alpha(30) });
         }
         let _ = Align2::LEFT_TOP;
     }

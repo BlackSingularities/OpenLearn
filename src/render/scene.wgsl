@@ -23,7 +23,7 @@ struct Globals {
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
 struct NodeBlock {
-    m: array<mat4x4<f32>, 32>,
+    m: array<mat4x4<f32>, 48>,
     extra: vec4<f32>,
 };
 
@@ -53,7 +53,7 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 
 @vertex
 fn vs_mesh(v: VIn) -> VOut {
-    let m = nb.m[(v.part >> 16u) & 31u];
+    let m = nb.m[(v.part >> 16u) & 63u];
     let w = m * vec4<f32>(v.pos, 1.0);
     var o: VOut;
     o.clip = g.view_proj * w;
@@ -67,7 +67,7 @@ fn vs_mesh(v: VIn) -> VOut {
 @vertex
 fn vs_shadow(v: VIn) -> @builtin(position) vec4<f32> {
     // bez przekroju w cieniu – i tak niewiele zmienia, a przekrój działa z każdej strony
-    let m = nb.m[(v.part >> 16u) & 31u];
+    let m = nb.m[(v.part >> 16u) & 63u];
     return g.light_vp * (m * vec4<f32>(v.pos, 1.0));
 }
 

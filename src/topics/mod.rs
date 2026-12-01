@@ -4,6 +4,7 @@ pub mod airliner;
 pub mod elec_tabs;
 pub mod elements;
 pub mod radar_tabs;
+pub mod rec_tabs;
 pub mod engine_tabs;
 
 use crate::lesson::Topic;

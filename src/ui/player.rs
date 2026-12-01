@@ -110,8 +110,10 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     if app.tab().radar.is_some() {
         super::radar_ui::draw(app, ui);
     }
-    if app.tab().elec.is_some() {
-        super::elec_ui::draw(app, ui);
+    match app.tab().story {
+        Some(crate::story::Story::Elec(_)) => super::elec_ui::draw(app, ui),
+        Some(crate::story::Story::Rec(_)) => super::rec_ui::draw(app, ui),
+        None => {}
     }
     super::screens::draw(app, ui);
     // poświata świateł (silniejsza nocą)

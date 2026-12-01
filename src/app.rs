@@ -78,8 +78,8 @@ pub struct App {
     pub radar: crate::radar::Sim,
     pub wx: crate::ui::cockpit::nd::WxLayer,
     /// Elektryka: czas przebiegu zakładki (s) i ostatni pokazany etap (do przelotu kamery).
-    pub elec_t: f32,
-    elec_stage: i32,
+    pub story_t: f32,
+    story_stage: i32,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -125,8 +125,8 @@ impl App {
             element: None,
             radar: crate::radar::Sim::default(),
             wx: Default::default(),
-            elec_t: 0.0,
-            elec_stage: -2,
+            story_t: 0.0,
+            story_stage: -2,
         }
     }
 
@@ -206,8 +206,8 @@ impl App {
         self.caption = None;
         self.replay = None;
         self.refuel_t = 0.0;
-        self.elec_t = 0.0;
-        self.elec_stage = -2;
+        self.story_t = 0.0;
+        self.story_stage = -2;
         self.element = None;
         // scenariusze ruszają same (bez przycisku „Rozpocznij”); po końcu – „Jeszcze raz” w górnym pasku
         let (play, run) = {
@@ -234,8 +234,8 @@ impl App {
             Some(Replay::Run) => {
                 self.eng.reset_run();
                 self.refuel_t = 0.0;
-                self.elec_t = 0.0;
-                self.elec_stage = -2;
+                self.story_t = 0.0;
+                self.story_stage = -2;
                 self.target.eng[crate::lesson::EP::Run as usize] = 1.0;
             }
             None => {}
@@ -308,26 +308,36 @@ impl App {
             goal = SceneState { plane: PlaneState { thrust: 0.0, ..Default::default() }, night: false, eng: crate::lesson::eng_defaults() };
         }
         // tankowanie: cysterna podjeżdża, podłącza wąż, paliwo płynie do zbiorników, potem do silnika
-        // elektryka: przebieg zakładki w czasie – źródła, wózek GPU, RAT, silniki i kamera przelatująca do etapów
-        if let Some(em) = if self.screen == Screen::Lesson { self.tab().elec } else { None } {
-            let run = self.target.on(crate::lesson::EP::Run) && em != crate::elec::EMode::Home;
+        // przebiegi etapami (elektryka, czarne skrzynki): czas, stan modelu i kamera przelatująca do etapów
+        if let Some(story) = if self.screen == Screen::Lesson { self.tab().story } else { None } {
+            let run = self.target.on(crate::lesson::EP::Run) && !story.is_home();
             if run {
-                self.elec_t = (self.elec_t + dt).min(crate::elec::total(em) + 30.0);
+                self.story_t = (self.story_t + dt).min(story.total() + 30.0);
             }
-            let t = if run { self.elec_t } else { -1.0 };
-            let st = crate::elec::state(em, t);
-            goal.plane.gpu = st.gpu;
-            goal.plane.rat = st.rat_out;
-            goal.plane.rat_spin = st.rat_spin;
-            goal.plane.thrust = st.n1 / 100.0;
-            if run && st.stage != self.elec_stage {
-                self.elec_stage = st.stage;
-                let v = crate::elec::views(em);
-                if let Some((eye, tgt)) = v.get((st.stage.max(0) as usize).min(v.len().saturating_sub(1))) {
+            let t = if run { self.story_t } else { -1.0 };
+            let stage = crate::story::stage_at(story.stages(), t);
+            match story {
+                crate::story::Story::Elec(em) => {
+                    let st = crate::elec::state(em, t);
+                    goal.plane.gpu = st.gpu;
+                    goal.plane.rat = st.rat_out;
+                    goal.plane.rat_spin = st.rat_spin;
+                    goal.plane.thrust = st.n1 / 100.0;
+                }
+                crate::story::Story::Rec(rm) => {
+                    let st = crate::rec::state(rm, t);
+                    goal.plane.rec = [st.bench, st.lid, st.explode, st.ulb, st.turn, if rm == crate::rec::RecMode::Tests { 1.0 } else { 0.0 }];
+                    goal.plane.thrust = if crate::rec::flight(rm) { 0.6 } else { 0.0 };
+                }
+            }
+            if run && stage != self.story_stage {
+                self.story_stage = stage;
+                let v = story.views();
+                if let Some((eye, tgt)) = v.get((stage.max(0) as usize).min(v.len().saturating_sub(1))) {
                     self.scene.cam.fly_to(Shot { eye: *eye, target: *tgt }, false);
                 }
             }
-            if run && self.elec_t > crate::elec::total(em) + 2.0 && self.replay.is_none() {
+            if run && self.story_t > story.total() + 2.0 && self.replay.is_none() {
                 self.replay = Some(Replay::Run);
             }
         }

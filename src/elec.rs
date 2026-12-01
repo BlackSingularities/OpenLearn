@@ -15,17 +15,8 @@ pub enum EMode {
     Rat,
 }
 
-/// Etap przebiegu: tytuł, kolor, czas trwania (s), opis.
-pub struct Stage {
-    pub title: &'static str,
-    pub color: [u8; 3],
-    pub dur: f32,
-    pub text: &'static str,
-}
-
-const fn st(title: &'static str, color: [u8; 3], dur: f32, text: &'static str) -> Stage {
-    Stage { title, color, dur, text }
-}
+pub use crate::story::Stage;
+use crate::story::st;
 
 pub fn stages(m: EMode) -> &'static [Stage] {
     match m {

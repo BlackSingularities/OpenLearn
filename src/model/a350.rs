@@ -109,7 +109,18 @@ pub mod node {
     /// Owiewka radaru (podnoszona na zawiasie u góry) i antena radaru (przemiatanie i pochylenie).
     pub const RADOME: u32 = 30;
     pub const ANTENNA: u32 = 31;
-    pub const COUNT: usize = 32;
+    /// Czarne skrzynki na stole przy ogonie: stół, korpus rejestratora, pokrywa, warstwy modułu pamięci
+    /// (pancerz, izolacja, parafina, płytka), nadajnik podwodny i moduł pamięci na stanowisku prób.
+    pub const TABLE: u32 = 32;
+    pub const REC_BODY: u32 = 33;
+    pub const REC_LID: u32 = 34;
+    pub const REC_SHELL: u32 = 35;
+    pub const REC_INS: u32 = 36;
+    pub const REC_WAX: u32 = 37;
+    pub const REC_BOARD: u32 = 38;
+    pub const REC_ULB: u32 = 39;
+    pub const REC_TEST: u32 = 40;
+    pub const COUNT: usize = 41;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -156,11 +167,13 @@ pub struct PlaneState {
     /// RAT: wysunięcie 0–1 i kąt śmigła (rad).
     pub rat: f32,
     pub rat_spin: f32,
+    /// Czarne skrzynki na stole: [stół i rejestrator, pokrywa, rozłożenie warstw, nadajnik, obrót, stanowisko prób].
+    pub rec: [f32; 6],
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6] }
     }
 }
 
@@ -187,6 +200,7 @@ impl PlaneState {
         self.gpu = to.gpu;
         self.rat = to.rat;
         self.rat_spin = to.rat_spin;
+        self.rec = to.rec;
         self.nav = to.nav;
         self.beacon = to.beacon;
         self.strobe = to.strobe;
@@ -872,6 +886,49 @@ impl Plane {
             m.add_all(&Piece::cuboid(Vec3::new(crate::elec::RAT_X + 0.75, h.y - 0.04, crate::elec::RAT_Z), Vec3::new(0.8, 0.02, 0.2)), BELLY, p(Part::Fuselage));
         }
 
+        // ---- czarne skrzynki: rejestratory w ogonie, nadajnik ELT z anteną, stół z rejestratorem przy ogonie
+        {
+            let orange = Mat::new(0xf26a1b, 0.55);
+            let stripe = Mat::new(0xe8ecef, 0.8);
+            for c in [crate::rec::FDR_P, crate::rec::CVR_P] {
+                m.add_all(&Piece::cuboid(c, Vec3::new(0.25, 0.1, 0.16)), orange, p(Part::Fuselage));
+                m.add(&Piece::cylinder(c + Vec3::new(-0.3, 0.0, 0.0), Vec3::X, 0.075, 0.12, 16), orange, p(Part::Fuselage));
+                m.add(&Piece::cylinder(c + Vec3::new(-0.4, 0.0, 0.0), Vec3::X, 0.022, 0.1, 10), DARK, p(Part::Fuselage));
+            }
+            let ep = crate::rec::elt_p();
+            m.add_all(&Piece::cuboid(ep, Vec3::new(0.16, 0.06, 0.08)), Mat::new(0xd4a017, 0.5), p(Part::Fuselage));
+            let ant = crate::rec::elt_ant();
+            m.add_all(&Piece::cuboid(ant + Vec3::new(0.0, 0.12, 0.0), Vec3::new(0.09, 0.12, 0.012)), Mat::new(0xeef1f4, 0.6), p(Part::Fuselage));
+            // stół przy ogonie
+            let tp = node::TABLE << 16;
+            let tb = crate::rec::table();
+            let top = crate::rec::top();
+            let wood = Mat::new(0x8a6f4e, 0.35);
+            m.add_all(&Piece::cuboid(Vec3::new(tb.x, top - 0.025, tb.z), Vec3::new(0.75, 0.025, 0.42)), wood, tp);
+            for (dx, dz) in [(-0.68f32, -0.36f32), (-0.68, 0.36), (0.68, -0.36), (0.68, 0.36)] {
+                m.add(&Piece::tube(Vec3::new(tb.x + dx, tb.y, tb.z + dz), Vec3::new(tb.x + dx, top - 0.05, tb.z + dz), 0.025, 8), STEEL, tp);
+            }
+            // rejestrator na stole: korpus z elektroniką, pokrywa, moduł pamięci z przodu (−x) i jego warstwy
+            let b = crate::rec::bench();
+            let bp = node::REC_BODY << 16;
+            m.add_all(&Piece::cuboid(b + Vec3::new(0.05, 0.1, 0.0), Vec3::new(0.18, 0.1, 0.12)), orange, bp);
+            m.add_all(&Piece::cuboid(b + Vec3::new(0.05, 0.1, 0.121), Vec3::new(0.15, 0.025, 0.002)), stripe, bp);
+            for k in 0..3 {
+                m.add_all(&Piece::cuboid(b + Vec3::new(0.0 + k as f32 * 0.07, 0.2, 0.0), Vec3::new(0.025, 0.004, 0.1)), Mat::new(0x1d6b3a, 0.4), bp);
+            }
+            m.add_all(&Piece::cuboid(b + Vec3::new(0.05, 0.004, 0.0), Vec3::new(0.24, 0.004, 0.16)), DARK, bp);
+            m.add_all(&Piece::cuboid(b + Vec3::new(0.05, 0.207, 0.0), Vec3::new(0.185, 0.006, 0.125)), orange, p(Part::Fuselage) | (node::REC_LID << 16));
+            let cx = b + Vec3::new(-0.2, 0.1, 0.0);
+            m.add(&Piece::cylinder(cx, Vec3::X, 0.085, 0.16, 24), orange, p(Part::Fuselage) | (node::REC_SHELL << 16));
+            m.add(&Piece::cylinder(cx, Vec3::X, 0.068, 0.13, 24), Mat::new(0xe5e7eb, 0.3), p(Part::Fuselage) | (node::REC_INS << 16));
+            m.add(&Piece::cylinder(cx, Vec3::X, 0.05, 0.1, 20), Mat::new(0xf3e7b1, 0.4), p(Part::Fuselage) | (node::REC_WAX << 16));
+            m.add_all(&Piece::cuboid(cx, Vec3::new(0.035, 0.004, 0.028)), Mat::new(0x1d6b3a, 0.5), p(Part::Fuselage) | (node::REC_BOARD << 16));
+            m.add(&Piece::cylinder(cx + Vec3::new(-0.13, 0.0, 0.0), Vec3::X, 0.022, 0.1, 12), DARK, p(Part::Fuselage) | (node::REC_ULB << 16));
+            // moduł pamięci na stanowisku prób
+            let tq = crate::rec::test_p();
+            m.add(&Piece::cylinder(tq + Vec3::new(0.0, 0.085, 0.0), Vec3::X, 0.085, 0.16, 24), orange, p(Part::Fuselage) | (node::REC_TEST << 16));
+        }
+
         // ---- cysterna paliwowa pod prawym skrzydłem (widoczna tylko przy tankowaniu)
         {
             let tp = node::TRUCK << 16;
@@ -966,6 +1023,24 @@ impl Plane {
         out[node::RADOME as usize] = Mat4::from_translation(hg) * Mat4::from_rotation_z(-95f32.to_radians() * smooth(0.0, 1.0, st.radome)) * Mat4::from_translation(-hg);
         out[node::ANTENNA as usize] = radar_rot(st.ant_az, st.ant_tilt);
         out[node::GPU as usize] = if st.gpu <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-14.0 * (1.0 - smooth(0.0, 1.0, st.gpu)), 0.0, 0.0)) };
+        // czarne skrzynki na stole
+        let rc = st.rec;
+        let hide = Mat4::from_scale(Vec3::ZERO);
+        let show = |on: f32, m: Mat4| if on > 0.001 { m } else { hide };
+        let b = crate::rec::bench();
+        let turn = Mat4::from_translation(b) * Mat4::from_rotation_y(std::f32::consts::PI * rc[4]) * Mat4::from_translation(-b);
+        let rise = Mat4::from_translation(Vec3::new(0.0, 0.25 * (1.0 - smooth(0.0, 1.0, rc[0])), 0.0));
+        let build = rc[5] < 0.5;
+        out[node::TABLE as usize] = show(rc[0], Mat4::IDENTITY);
+        out[node::REC_BODY as usize] = show(rc[0] * f32::from(build), turn * rise);
+        out[node::REC_LID as usize] = show(rc[0] * f32::from(build), turn * rise * Mat4::from_translation(Vec3::new(0.0, 0.28 * rc[1], 0.06 * rc[1])));
+        let ex = |d: f32| show(rc[0] * f32::from(build), turn * rise * Mat4::from_translation(Vec3::new(-d * rc[2], 0.0, 0.0)));
+        out[node::REC_SHELL as usize] = ex(0.0);
+        out[node::REC_INS as usize] = ex(0.2);
+        out[node::REC_WAX as usize] = ex(0.38);
+        out[node::REC_BOARD as usize] = ex(0.55);
+        out[node::REC_ULB as usize] = show(rc[0] * f32::from(build), turn * rise * Mat4::from_translation(Vec3::new(-0.06 * rc[3], 0.0, 0.0)));
+        out[node::REC_TEST as usize] = show(rc[5], Mat4::IDENTITY);
         let rh = crate::elec::rat_hinge();
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
