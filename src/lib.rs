@@ -2,6 +2,7 @@
 //! Natywny program (Rust, wgpu, egui): własny renderer, modele budowane z równań i lekcje jako dane.
 
 pub mod anim;
+pub mod ap;
 pub mod app;
 pub mod camera;
 pub mod ck;

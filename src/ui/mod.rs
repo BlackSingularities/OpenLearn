@@ -1,6 +1,7 @@
 //! Interfejs: strona główna, odtwarzacz lekcji, paleta poleceń.
 
 pub mod ck_ui;
+pub mod ap_ui;
 pub mod cockpit;
 pub mod elec_ui;
 pub mod engine_ui;

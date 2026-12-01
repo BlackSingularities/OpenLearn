@@ -248,6 +248,7 @@ impl App {
                 self.story_t = 0.0;
                 self.story_stage = -2;
                 self.ck_t = 0.0;
+                self.tl = crate::tl::Sim::default();
                 self.target.eng[crate::lesson::EP::Run as usize] = 1.0;
             }
             None => {}
@@ -434,6 +435,12 @@ impl App {
                 goal.plane.taxi = taxi;
             }
             goal.plane.nav_vis = ps.nav_vis.unwrap_or([true; 3]);
+            goal.plane.apu = ps.apu.unwrap_or([0.0; 3]);
+            if let Some(am) = m.ap() {
+                if self.tl.apu.done(am) && self.replay.is_none() {
+                    self.replay = Some(Replay::Run);
+                }
+            }
             if let Some(th) = ps.thrust {
                 goal.plane.thrust = th;
             }

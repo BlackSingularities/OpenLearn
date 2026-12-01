@@ -321,6 +321,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         TlMode::Spoiler => super::wl_ui::spoiler(&c, &pr),
         TlMode::Vortex => super::wl_ui::vortex(&c, &pr),
         TlMode::Turn => super::wl_ui::turn(&c, &pr),
+        TlMode::ApStart | TlMode::ApFlow | TlMode::ApLoads | TlMode::ApStop => super::ap_ui::draw(&c, &pr, mode),
         TlMode::LNav | TlMode::LAnti | TlMode::LLand | TlMode::LTaxi | TlMode::LWing | TlMode::LLogo => super::ll_ui::draw(&c, &pr, mode),
         TlMode::Shock | TlMode::Brakes | TlMode::Steer => super::gl_ui::draw(&c, &pr, mode),
         TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall => super::wl_ui::slice(&c, &pr, mode),

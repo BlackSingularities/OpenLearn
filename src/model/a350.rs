@@ -130,7 +130,11 @@ pub mod node {
     /// Tłoczyska amortyzatorów z wózkami i kołami (główne lewe, prawe, przednie – ze skrętem).
     pub const MAIN_LOW: [u32; 2] = [48, 49];
     pub const NOSE_LOW: u32 = 50;
-    pub const COUNT: usize = 51;
+    /// APU: wirnik, klapa wlotu, przepustnica zaworu upustowego.
+    pub const APU_ROT: u32 = 51;
+    pub const APU_FLAP: u32 = 52;
+    pub const APU_VALVE: u32 = 53;
+    pub const COUNT: usize = 54;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -197,11 +201,13 @@ pub struct PlaneState {
     pub slide: (f32, f32),
     /// Widoczność świateł pozycyjnych (lewe, prawe, tylne) z miejsca obserwatora – sektory świecenia.
     pub nav_vis: [bool; 3],
+    /// APU: kąt wirnika (rad), otwarcie klapy wlotu i zaworu upustowego (0–1).
+    pub apu: [f32; 3],
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), nav_vis: [true; 3] }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), nav_vis: [true; 3], apu: [0.0; 3] }
     }
 }
 
@@ -238,6 +244,7 @@ impl PlaneState {
         self.steer += (to.steer - self.steer) * (4.0 * dt).min(1.0);
         self.slide = to.slide;
         self.nav_vis = to.nav_vis;
+        self.apu = to.apu;
         self.lift += (to.lift - self.lift) * (6.0 * dt).min(1.0);
         self.nav = to.nav;
         self.beacon = to.beacon;
@@ -750,6 +757,7 @@ impl Plane {
         // wnętrze kokpitu i kadłuba
         crate::model::cockpit::build(&mut m);
         crate::model::cabin::build(&mut m);
+        crate::model::apu::build(&mut m);
         // szyby kokpitu: wielokąt rozpięty na poszyciu (podzielony, żeby szedł za krzywizną)
         for pane in &panes {
             for side in [1.0f32, -1.0] {
@@ -1160,6 +1168,7 @@ impl Plane {
         out[node::REC_ULB as usize] = show(rc[0] * f32::from(build), turn * rise * Mat4::from_translation(Vec3::new(-0.06 * rc[3], 0.0, 0.0)));
         out[node::REC_TEST as usize] = show(rc[5], Mat4::IDENTITY);
         crate::model::cockpit::pose(&mut out, &st.ck);
+        crate::model::apu::pose(&mut out, st.apu[0], st.apu[1], st.apu[2]);
         out[node::MASKS as usize] = if st.masks <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(0.0, -0.55 * smooth(0.0, 1.0, st.masks), 0.0)) };
         let rh = crate::elec::rat_hinge();
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);

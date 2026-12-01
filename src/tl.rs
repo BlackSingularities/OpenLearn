@@ -36,9 +36,25 @@ pub enum TlMode {
     LTaxi,
     LWing,
     LLogo,
+    /// APU: rozruch, przepływ, prąd i powietrze dla samolotu, wyłączanie i zabezpieczenia.
+    ApStart,
+    ApFlow,
+    ApLoads,
+    ApStop,
 }
 
 impl TlMode {
+    /// Zakładka APU – tryb symulacji.
+    pub fn ap(self) -> Option<crate::ap::ApMode> {
+        use crate::ap::ApMode;
+        match self {
+            TlMode::ApStart => Some(ApMode::Start),
+            TlMode::ApFlow => Some(ApMode::Flow),
+            TlMode::ApLoads => Some(ApMode::Loads),
+            TlMode::ApStop => Some(ApMode::Stop),
+            _ => None,
+        }
+    }
     /// Zakładka na cienkim plastrze lewego skrzydła.
     pub fn slice(self) -> bool {
         matches!(self, TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall)
@@ -133,6 +149,8 @@ pub struct Pose {
     /// Światła: pozycyjne, beacon, strobo, lądowania, kołowania; widoczność pozycyjnych (sektory).
     pub lights: Option<[bool; 5]>,
     pub nav_vis: Option<[bool; 3]>,
+    /// APU: kąt wirnika, otwarcie klapy wlotu i zaworu upustowego.
+    pub apu: Option<[f32; 3]>,
 }
 
 /// Stan wszystkich małych symulacji (zerowany przy zmianie zakładki).
@@ -184,6 +202,8 @@ pub struct Sim {
     pub flow: crate::wl::Flow,
     /// Podwozie: dobieg z hamowaniem, kąt zawracania (rad), postój po zawróceniu, klucz ustawień.
     pub roll: crate::gl::Roll,
+    /// APU.
+    pub apu: crate::ap::ApuSim,
     pub th: f32,
     pub wait: f32,
     key: i32,
@@ -222,6 +242,9 @@ pub struct Params {
     pub lair: bool,
     pub ice: bool,
     pub snow: bool,
+    pub run: bool,
+    pub ap_load: f32,
+    pub ap_fault: usize,
 }
 
 impl Params {
@@ -258,6 +281,9 @@ impl Params {
             lair: s.on(EP::LAir),
             ice: s.on(EP::LIce),
             snow: s.on(EP::LSnow),
+            run: s.on(EP::Run),
+            ap_load: s.e(EP::ApLoad),
+            ap_fault: (s.e(EP::ApFault).round() as usize).min(4),
         }
     }
     /// Wznios efektywny: geometryczny + efekt położenia skrzydła.
@@ -410,6 +436,17 @@ impl Sim {
                     slide = (p.x, p.z);
                 }
                 self.pose = Pose { ground: true, yaw: yaw.to_degrees(), steer: pr.tiller.to_radians(), slide, thrust: Some(0.2), ..Default::default() };
+            }
+            TlMode::ApStart | TlMode::ApFlow | TlMode::ApLoads | TlMode::ApStop => {
+                use crate::ap::ApMode;
+                let am = mode.ap().unwrap_or(ApMode::Flow);
+                let key = am as i32 * 10 + pr.ap_fault as i32;
+                if self.apu.key != key {
+                    self.apu.preset(am != ApMode::Start, am == ApMode::Stop, key);
+                }
+                self.apu.step(am, pr.ap_fault, pr.ap_load, pr.run && am != ApMode::Flow, dt);
+                let a = &self.apu;
+                self.pose = Pose { ground: true, apu: Some([a.rot, a.flap, a.valve]), thrust: Some(if a.eng_start > 0.0 { 0.05 } else { 0.0 }), lights: Some([false, a.n > 5.0, false, false, false]), ..Default::default() };
             }
             TlMode::LNav => {
                 let vis = match pr.lview {

@@ -1,6 +1,7 @@
 //! Modele 3D i wskazywanie ich części kursorem.
 
 pub mod a350;
+pub mod apu;
 pub mod cabin;
 pub mod cockpit;
 pub mod engine;
