@@ -14,7 +14,7 @@ pub fn topic() -> Topic {
         summary: "Airbus A350-1000 w 3D: kadłub, skrzydła z ruchomą mechanizacją, silniki, usterzenie, podwozie i światła – każdy podzespół otwiera się po kliknięciu.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![fuselage(), wing(), engine(), tail(), gear(), lights(), apu()],
+        modules: vec![fuselage(), wing(), engine(), tail(), gear(), doors(), lights(), apu()],
         labels: vec![
             (Part::Fuselage, glam::Vec3::new(-12.0, 3.2, 0.0)),
             (Part::Wing, glam::Vec3::new(9.0, 0.6, 22.0)),
@@ -24,6 +24,7 @@ pub fn topic() -> Topic {
             (Part::Apu, glam::Vec3::new(36.0, 1.2, 0.0)),
             (Part::Cockpit, glam::Vec3::new(-34.0, 1.4, 0.9)),
             (Part::Lights, glam::Vec3::new(4.3, 0.4, 33.0)),
+            (Part::Doors, glam::Vec3::new(-30.4, 1.4, 3.0)),
         ],
     }
 }
@@ -411,6 +412,62 @@ Hamulce są w każdym kole głównym: pakiet tarcz z węgla, który przy hamowan
             )
             .focus(Part::Gear)
             .spot([1.3, -4.6, 4.0]),
+        ],
+    }
+}
+
+fn doors() -> Module {
+    Module {
+        id: "drzwi",
+        title: "Drzwi i ewakuacja",
+        summary: "Drzwi typu korek, otwieranie, zjeżdżalnie i ewakuacja w 90 sekund",
+        icon: icon::DOOR_OPEN,
+        part: Some(Part::Doors),
+        tabs: vec![
+            Tab::new(
+                "Drzwi pasażerskie",
+                view([-22.0, 0.6, 12.0], [-29.0, -0.2, 2.8]),
+                "A350-1000 ma po każdej stronie **cztery pary drzwi** – razem osiem. Te same drzwi służą na co dzień do wsiadania i obsługi (catering, sprzątanie), a w razie wypadku – do ewakuacji. Każde mają okienko, przez które załoga przed otwarciem sprawdza, czy na zewnątrz nie ma ognia albo wody.
+
+Drzwi są szersze od zwykłych drzwi w domu (ok. **1 m**) i ważą ponad 100 kg, ale otwiera się je jedną ręką – ciężar równoważą sprężyny i siłowniki.",
+            )
+            .focus(Part::Doors)
+            .spot([-30.4, 1.2, 3.0]),
+            Tab::new(
+                "Jak otwierają się drzwi",
+                view([-23.0, 0.4, 13.0], [-30.0, -0.2, 3.2]),
+                "Drzwi samolotu to tzw. **drzwi korkowe**: są odrobinę większe od otworu i od środka opierają się o framugę. Żeby je otworzyć, trzeba je najpierw **unieść i lekko wciągnąć do środka** – wtedy wychodzą z zaczepów. Dopiero potem wysuwają się na zewnątrz i obracają do przodu, wzdłuż kadłuba.
+
+Uruchom otwieranie albo przesuwaj suwakiem i obserwuj kolejne etapy.",
+            )
+            .focus(Part::Doors)
+            .ctl(Ctl::Play { label: "Otwórz i zamknij drzwi", anim: Anim::DoorCycle })
+            .ctl(Ctl::Slider { field: Field::Door, label: "Otwarcie drzwi", min: 0.0, max: 1.0, unit: "%", scale: 100.0 })
+            .spot([-29.6, -1.2, 3.1]),
+            Tab::new(
+                "Drzwi w locie",
+                view([-40.0, 6.0, 22.0], [-28.0, -0.5, 0.0]),
+                "W locie drzwi **nie da się otworzyć**, nawet siłą kilku osób. Powietrze w kabinie ma wyższe ciśnienie niż na zewnątrz i dociska drzwi do framugi z siłą kilku ton – tak jak korek wciskany od środka w butelkę. Żeby wyjść, trzeba by najpierw wciągnąć drzwi do środka, a na to ciśnienie nie pozwala.
+
+Dodatkowo komputer blokuje klamki, gdy samolot jest w powietrzu albo kabina jest pod ciśnieniem.",
+            )
+            .focus(Part::Doors)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+            })
+            .spot([-27.0, 2.0, 2.0]),
+            Tab::new(
+                "Zjeżdżalnia i ewakuacja",
+                view([-6.0, 26.0, 42.0], [-6.0, -4.0, 4.0]),
+                "Każde drzwi mają w dolnej części złożoną **zjeżdżalnię**. Przed odjazdem od rękawa załoga ją **uzbraja** – przypina do podłogi. Gdy drzwi uzbrojone otworzy się w razie wypadku, zjeżdżalnia wypada na zewnątrz i w kilka sekund napełnia się gazem z butli.
+
+Przepisy wymagają, żeby wszyscy pasażerowie mogli opuścić samolot w **90 sekund**, korzystając tylko z połowy wyjść. Każdy nowy typ samolotu musi to udowodnić w prawdziwej próbie, z setkami ochotników.
+
+Na zwykłym postoju załoga zjeżdżalnię **rozbraja** – dlatego słychać komunikat „drzwi rozbroić, sprawdzić”.",
+            )
+            .focus(Part::Doors)
+            .spot([-16.4, 1.2, 3.0]),
         ],
     }
 }

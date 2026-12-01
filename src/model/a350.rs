@@ -100,7 +100,9 @@ pub mod node {
     pub const STROBE: u32 = 25;
     pub const LANDING: u32 = 26;
     pub const TAXI: u32 = 27;
-    pub const COUNT: usize = 28;
+    /// Drzwi 1 lewe (ruchome).
+    pub const DOOR: u32 = 28;
+    pub const COUNT: usize = 29;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -131,11 +133,13 @@ pub struct PlaneState {
     pub bank: f32,
     pub att_pitch: f32,
     pub att_yaw: f32,
+    /// Drzwi 1L: 0 – zamknięte, 1 – otwarte (oparte o kadłub).
+    pub door: f32,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0 }
     }
 }
 
@@ -153,6 +157,7 @@ impl PlaneState {
         go(&mut self.yaw, to.yaw, 1.6);
         go(&mut self.gear_up, to.gear_up, 0.11);
         go(&mut self.thrust, to.thrust, 0.18);
+        go(&mut self.door, to.door, 0.14);
         self.nav = to.nav;
         self.beacon = to.beacon;
         self.strobe = to.strobe;
@@ -291,19 +296,6 @@ fn ck_poly(pts: &[[f32; 2]]) -> Vec<[f32; 2]> {
         let x = NOSE_X + d;
         [x, if z <= 0.002 { 0.0 } else { fus_theta_z(x, z.max(0.02)) * CK_R }]
     }).collect()
-}
-
-fn in_poly(q: [f32; 2], poly: &[[f32; 2]]) -> bool {
-    let mut inside = false;
-    let mut j = poly.len() - 1;
-    for i in 0..poly.len() {
-        let (pi, pj) = (poly[i], poly[j]);
-        if (pi[1] > q[1]) != (pj[1] > q[1]) && q[0] < (pj[0] - pi[0]) * (q[1] - pi[1]) / (pj[1] - pi[1]) + pi[0] {
-            inside = !inside;
-        }
-        j = i;
-    }
-    inside
 }
 
 /// Drzwi pasażerskie: środki (x), półszerokość, dół i góra (y).
@@ -525,20 +517,15 @@ impl Plane {
         let mask = ck_poly(CK_MASK);
         let panes: Vec<Vec<[f32; 2]>> = CK_PANES.iter().map(|pp| ck_poly(pp)).collect();
         let nose_x = refine(&[RADOME_X, NOSE_X + 3.9, -30.5], 0.035);
-        let hole = |x: f32, th: f32| th.abs() < 1.4 && panes.iter().any(|pl| in_poly([x, th.abs() * CK_R], pl));
-        let mut nose = Piece::grid(&nose_x, &th_dense, surf, Some(&hole));
-        nose.cols = Some(
-            nose_x
-                .iter()
-                .flat_map(|&x| th_dense.iter().map(move |&th| (x, th)))
-                .map(|(x, th)| if th.abs() < 1.5 && in_poly([x, th.abs() * CK_R], &mask) { MASK } else { PAINT })
-                .collect(),
-        );
-        m.add(&nose, PAINT, p(Part::Fuselage));
+        m.add(&Piece::grid(&nose_x, &th_dense, surf, None), PAINT, p(Part::Fuselage));
+        // czarna maska wokół szyb: gładka nakładka na poszyciu (obie burty)
+        for side in [1.0f32, -1.0] {
+            m.add(&surface_patch(&mask, |x, a| fus_pt(x, side * a / CK_R, 0.002)), MASK, p(Part::Cockpit));
+        }
         // szyby kokpitu: wielokąt rozpięty na poszyciu (podzielony, żeby szedł za krzywizną)
         for pane in &panes {
             for side in [1.0f32, -1.0] {
-                let g = surface_patch(pane, |x, a| fus_pt(x, side * a / CK_R, 0.004));
+                let g = surface_patch(pane, |x, a| fus_pt(x, side * a / CK_R, 0.009));
                 m.add(&g, GLASS, p(Part::Cockpit));
             }
         }
@@ -578,11 +565,18 @@ impl Plane {
             x += 0.533;
         }
         // drzwi pasażerskie: wypełnienie (klikalne), obrys i okienko
-        for &dx in &PAX_DOORS {
+        for (i, &dx) in PAX_DOORS.iter().enumerate() {
             for side in [1.0f32, -1.0] {
-                m.add(&side_rect(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.0, side, 0.003), PAINT, p(Part::Doors));
-                m.add(&side_outline(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.028, side), SEAM, p(Part::Doors));
-                m.add(&window(dx, 0.35, 0.12, 0.17, side), WINDOW, p(Part::Doors));
+                // drzwi 1L otwierają się: osobny węzeł, a pod nimi ciemny otwór w kadłubie
+                let nd = if i == 0 && side > 0.0 { node::DOOR << 16 } else { 0 };
+                if nd != 0 {
+                    m.add(&side_rect(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.0, side, 0.004), Mat::new(0x0c0e12, 0.1), p(Part::Doors));
+                    // grubość skrzydła drzwi: druga warstwa od środka
+                    m.add(&side_rect(dx, DOOR_YB + 0.02, DOOR_YT - 0.02, DOOR_HW - 0.02, 0.18, 0.0, side, -0.09), Mat::new(0xd9d4c8, 0.3), p(Part::Doors) | nd);
+                }
+                m.add(&side_rect(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.0, side, 0.007), PAINT, p(Part::Doors) | nd);
+                m.add(&side_outline(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.028, side), SEAM, p(Part::Doors) | nd);
+                m.add(&window(dx, 0.35, 0.12, 0.17, side), WINDOW, p(Part::Doors) | nd);
             }
         }
         // drzwi ładowni (prawa burta)
@@ -905,6 +899,7 @@ impl Plane {
             out[node::MAIN_GEAR[i] as usize] = Mat4::from_translation(pv) * Mat4::from_rotation_x(a) * Mat4::from_translation(-pv);
         }
         out[node::RUDDER as usize] = self.rudder.rot(d(30.0) * st.yaw);
+        out[node::DOOR as usize] = door_pose(st.door);
         let nose = d(-100.0) * smooth(0.0, 1.0, st.gear_up);
         out[node::NOSE_GEAR as usize] = Mat4::from_translation(self.nose_pivot) * Mat4::from_rotation_z(nose) * Mat4::from_translation(-self.nose_pivot);
         // światła: wyłączone = zerowa skala (znikają), błyski stroboskopów i obrotowego beaconu
@@ -933,17 +928,30 @@ impl Plane {
     }
 }
 
+/// Ruch drzwi 1L: najpierw lekko do środka i w górę (drzwi „korek” wychodzą z zaczepów), potem na
+/// zewnątrz, a na końcu obrót do przodu, aż skrzydło drzwi oprze się o kadłub.
+fn door_pose(t: f32) -> Mat4 {
+    let x0 = PAX_DOORS[0];
+    let z0 = fus_sec(x0).2;
+    let lift = smooth(0.0, 0.18, t);
+    let out = smooth(0.15, 0.4, t);
+    let swing = smooth(0.38, 1.0, t);
+    let shift = Vec3::new(0.0, 0.05 * lift, -0.04 * lift * (1.0 - out) + 0.32 * out);
+    let hinge = Vec3::new(x0 - DOOR_HW - 0.12, 0.0, z0 + 0.22);
+    Mat4::from_translation(hinge) * Mat4::from_rotation_y((-168f32).to_radians() * swing) * Mat4::from_translation(-hinge) * Mat4::from_translation(shift)
+}
+
 /// Okno kabiny (superelipsa) na burcie: środek (x, y), półosie, burta (+1 lewa, −1 prawa).
 fn window(x: f32, y: f32, hx: f32, hy: f32, side: f32) -> Piece {
     let n = 28;
-    let mut pos = vec![side_pt(x, y, 0.008) * Vec3::new(1.0, 1.0, side)];
+    let mut pos = vec![side_pt(x, y, 0.011) * Vec3::new(1.0, 1.0, side)];
     for k in 0..n {
         let a = k as f32 / n as f32 * std::f32::consts::TAU;
         let (c, s) = (a.cos(), a.sin());
         let e = 2.0 / 2.8;
         let px = x + hx * c.signum() * c.abs().powf(e);
         let py = y + hy * s.signum() * s.abs().powf(e);
-        pos.push(side_pt(px, py, 0.008) * Vec3::new(1.0, 1.0, side));
+        pos.push(side_pt(px, py, 0.011) * Vec3::new(1.0, 1.0, side));
     }
     let mut idx = Vec::new();
     for k in 0..n as u32 {
@@ -977,8 +985,8 @@ fn side_outline(cx: f32, yb: f32, yt: f32, hw: f32, r: f32, w: f32, side: f32) -
     let mut idx = Vec::new();
     let n = a.len() as u32;
     for (pa, pb) in a.iter().zip(&b) {
-        pos.push(side_pt(pa[0], pa[1], 0.006) * Vec3::new(1.0, 1.0, side));
-        pos.push(side_pt(pb[0], pb[1], 0.006) * Vec3::new(1.0, 1.0, side));
+        pos.push(side_pt(pa[0], pa[1], 0.009) * Vec3::new(1.0, 1.0, side));
+        pos.push(side_pt(pb[0], pb[1], 0.009) * Vec3::new(1.0, 1.0, side));
     }
     for i in 0..n {
         let (o0, i0, o1, i1) = (2 * i, 2 * i + 1, 2 * ((i + 1) % n), 2 * ((i + 1) % n) + 1);
@@ -991,7 +999,12 @@ fn side_outline(cx: f32, yb: f32, yt: f32, hw: f32, r: f32, w: f32, side: f32) -
 fn surface_patch(flat: &[[f32; 2]], f: impl Fn(f32, f32) -> Vec3) -> Piece {
     let tri = ear_clip(flat);
     let mut tris: Vec<[[f32; 2]; 3]> = tri.chunks(3).map(|t| [flat[t[0] as usize], flat[t[1] as usize], flat[t[2] as usize]]).collect();
-    for _ in 0..3 {
+    // dzielenie aż do boków ok. 6 cm – trójkąty idą za krzywizną poszycia
+    let long = |t: &[[f32; 2]; 3]| (0..3).map(|i| { let (a, b) = (t[i], t[(i + 1) % 3]); ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2)).sqrt() }).fold(0.0f32, f32::max);
+    for _ in 0..6 {
+        if tris.iter().all(|t| long(t) < 0.06) {
+            break;
+        }
         let mut next = Vec::with_capacity(tris.len() * 4);
         for [a, b, c] in tris {
             let m = |p: [f32; 2], q: [f32; 2]| [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0];
@@ -1036,6 +1049,15 @@ mod tests {
     fn engine_sits_under_wing() {
         let e = engine_origin();
         assert!((e.x - -4.997).abs() < 0.02 && (e.y - -3.382).abs() < 0.02, "{e:?}");
+    }
+
+    #[test]
+    fn door_swings_forward_along_fuselage() {
+        let c = Vec3::new(PAX_DOORS[0] + DOOR_HW, 0.0, fus_sec(PAX_DOORS[0]).2);
+        let o = door_pose(1.0).transform_point3(c);
+        // tylna krawędź drzwi po otwarciu: przed otworem i odsunięta od burty
+        assert!(o.x < PAX_DOORS[0] - DOOR_HW && o.z > c.z, "{c:?} → {o:?}");
+        assert!(door_pose(0.0).transform_point3(c).distance(c) < 1e-4);
     }
 
     #[test]

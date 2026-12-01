@@ -23,6 +23,7 @@ impl Anim {
             Anim::GearCycle => 24.0,
             Anim::EngineStart => 18.0,
             Anim::LightsSequence => 22.0,
+            Anim::DoorCycle => 22.0,
         }
     }
 
@@ -128,6 +129,17 @@ impl Anim {
                     "Wjazd na pas: stroboskopy i reflektory lądowania"
                 })
             }
+            Anim::DoorCycle => Some(if t < 2.0 {
+                "Załoga sprawdza, czy zjeżdżalnia jest rozbrojona – inaczej by się napełniła"
+            } else if t < 11.0 {
+                p.door = 1.0;
+                if t < 4.0 { "Klamka w górę: drzwi unoszą się i wychodzą z zaczepów" } else if t < 6.5 { "Skrzydło drzwi wysuwa się na zewnątrz" } else { "…i obraca do przodu, aż oprze się o kadłub" }
+            } else if t < 13.0 {
+                p.door = 1.0;
+                "Drzwi otwarte – można podstawić rękaw albo schody"
+            } else {
+                "Zamykanie: ten sam ruch w odwrotnej kolejności"
+            }),
         };
         Beat { state: s, caption, done }
     }
@@ -141,7 +153,7 @@ mod tests {
     #[test]
     fn sequences_end() {
         let base = SceneState { plane: PlaneState::default(), night: false };
-        for a in [Anim::ControlsCycle, Anim::FlapsCycle, Anim::Touchdown, Anim::GearCycle, Anim::EngineStart, Anim::LightsSequence] {
+        for a in [Anim::ControlsCycle, Anim::FlapsCycle, Anim::Touchdown, Anim::GearCycle, Anim::EngineStart, Anim::LightsSequence, Anim::DoorCycle] {
             assert!(a.at(a.duration() + 1.0, &base).done);
             assert!(!a.at(0.5, &base).done);
         }

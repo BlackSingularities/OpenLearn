@@ -22,6 +22,7 @@ pub enum Field {
     Landing,
     Taxi,
     Night,
+    Door,
 }
 
 /// Stan sceny zakładki: samolot, pora dnia.
@@ -49,6 +50,7 @@ impl Field {
             Field::Landing => b(p.landing),
             Field::Taxi => b(p.taxi),
             Field::Night => b(s.night),
+            Field::Door => p.door,
         }
     }
     pub fn set(self, s: &mut SceneState, v: f32) {
@@ -68,6 +70,7 @@ impl Field {
             Field::Landing => p.landing = on,
             Field::Taxi => p.taxi = on,
             Field::Night => s.night = on,
+            Field::Door => p.door = v,
         }
     }
 }
@@ -99,6 +102,8 @@ pub enum Anim {
     EngineStart,
     /// Światła od postoju do startu.
     LightsSequence,
+    /// Otwieranie i zamykanie drzwi.
+    DoorCycle,
 }
 
 /// Ujęcie kamery zakładki.

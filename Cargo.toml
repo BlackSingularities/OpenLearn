@@ -1,6 +1,6 @@
 [package]
 name = "openlearn"
-version = "2.1.0"
+version = "2.0.0"
 edition = "2021"
 rust-version = "1.88"
 description = "Open Learn – modele 3D prawdziwych rzeczy rozbierane na części krok po kroku"

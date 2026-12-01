@@ -277,7 +277,8 @@ impl App {
                 }
             }
         }
-        if frame == 240 {
+        let at_frame = std::env::var("OPENLEARN_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(240u64);
+        if frame == at_frame {
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
         }
         let shot = ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Screenshot { image, .. } = e { Some(image.clone()) } else { None }));
