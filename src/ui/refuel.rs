@@ -1,7 +1,7 @@
 //! Tankowanie: etapy z opisem, kropki paliwa od złącza do zbiorników i od zbiornika do silnika,
 //! ramka jak strona FUEL na ekranie w kokpicie.
 
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Shape, Stroke};
+use eframe::egui::{self, pos2, vec2, Color32, FontId, Pos2, Rect, Shape, Stroke};
 use glam::Vec3;
 
 use super::theme;
@@ -34,7 +34,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     let t = app.refuel_t;
     let time = app.time as f32;
     let running = app.target.on(crate::lesson::EP::Run);
-    let (caption, tanks) = stage(t);
+    let (caption, _) = stage(t);
     // kropki wzdłuż łamanej (w przestrzeni sceny)
     let dots = |pts: &[Vec3], color: Color32| {
         let screen: Vec<Pos2> = pts.iter().filter_map(|q| app.project(*q)).collect();
@@ -66,25 +66,8 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         let e = engine_origin();
         dots(&[Vec3::new(0.0, -1.4, 12.0), Vec3::new(-3.6, -1.9, 10.6), Vec3::new(-4.4, -2.6, 10.6), e + Vec3::new(1.0, 0.0, 0.0)], orange);
     }
-    // ramka FUEL
+    // paliwo w zbiornikach pokazuje strona FUEL na ECAM (dok ekranów)
     let r = app.scene.rect;
-    let rect = Rect::from_min_size(pos2(r.left() + 16.0, r.bottom() - 190.0), vec2(330.0, 150.0));
-    p.rect_filled(rect, 14.0, theme::GLASS_FILL);
-    p.text(rect.left_top() + vec2(14.0, 10.0), Align2::LEFT_TOP, "FUEL – paliwo w zbiornikach", FontId::new(13.0, theme::bold()), theme::PAPER);
-    let names = ["lewe skrzydło", "środkowy", "prawe skrzydło"];
-    let cap = [37.0f32, 50.0, 37.0];
-    for i in 0..3 {
-        let x = rect.left() + 18.0 + i as f32 * 104.0;
-        let tank = Rect::from_min_size(pos2(x, rect.top() + 38.0), vec2(86.0, 60.0));
-        p.rect_stroke(tank, 6.0, Stroke::new(1.0_f32, theme::PAPER_3), egui::StrokeKind::Inside);
-        let k = (tanks[i] / cap[i]).clamp(0.0, 1.0);
-        let mut lvl = tank.shrink(3.0);
-        lvl.set_top(lvl.bottom() - lvl.height() * k);
-        p.rect_filled(lvl, 4.0, orange.gamma_multiply(0.8));
-        p.text(tank.center(), Align2::CENTER_CENTER, format!("{:.1} t", tanks[i]), FontId::new(13.0, theme::bold()), theme::PAPER);
-        p.text(pos2(tank.center().x, tank.bottom() + 6.0), Align2::CENTER_TOP, names[i], FontId::proportional(11.0), theme::PAPER_3);
-    }
-    p.text(rect.left_bottom() + vec2(14.0, -10.0), Align2::LEFT_BOTTOM, format!("razem {:.1} t z 125 t", tanks.iter().sum::<f32>()), FontId::proportional(12.0), theme::PAPER_2);
     if running {
         let g = p.layout(caption.to_string(), FontId::new(14.5, theme::bold()), theme::PAPER, 560.0);
         let b = Rect::from_center_size(pos2(r.center().x, r.top() + 70.0), g.size() + vec2(30.0, 18.0));

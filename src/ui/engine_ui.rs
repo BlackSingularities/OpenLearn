@@ -59,25 +59,6 @@ fn chart(p: &egui::Painter, r: Rect, xr: (f32, f32), yr: (f32, f32), series: &[(
     txt(p, r.left_top() + vec2(4.0, 2.0), Align2::LEFT_TOP, ylabel, 11.0, theme::PAPER_3);
 }
 
-/// Wskaźnik łukowy jak na ekranie silników: wartość, zakres, czerwona granica.
-fn gauge(p: &egui::Painter, c: Pos2, rad: f32, v: f32, max: f32, red: Option<f32>, label: &str, unit: &str) {
-    let a0 = std::f32::consts::PI * 0.8;
-    let span = std::f32::consts::PI * 1.4;
-    let pt = |k: f32, rr: f32| c + vec2((a0 + span * k).cos(), (a0 + span * k).sin()) * rr;
-    let arc: Vec<Pos2> = (0..=40).map(|i| pt(i as f32 / 40.0, rad)).collect();
-    p.add(Shape::line(arc, Stroke::new(2.0_f32, Color32::from_white_alpha(70))));
-    if let Some(rl) = red {
-        let k = (rl / max).clamp(0.0, 1.0);
-        p.line_segment([pt(k, rad - 5.0), pt(k, rad + 4.0)], Stroke::new(3.0_f32, Color32::from_rgb(239, 68, 68)));
-    }
-    let k = (v / max).clamp(0.0, 1.0);
-    let over = red.is_some_and(|rl| v > rl);
-    let col = if over { Color32::from_rgb(239, 68, 68) } else { Color32::from_rgb(74, 222, 128) };
-    p.line_segment([c, pt(k, rad - 2.0)], Stroke::new(2.5_f32, col));
-    bold(p, c + vec2(0.0, rad * 0.55), Align2::CENTER_CENTER, format!("{v:.0}"), 13.0, col);
-    txt(p, c + vec2(0.0, rad + 10.0), Align2::CENTER_CENTER, format!("{label} {unit}"), 10.5, theme::PAPER_3);
-}
-
 fn bar(p: &egui::Painter, r: Rect, frac: f32, c: Color32) {
     p.rect_filled(r, 3.0, Color32::from_white_alpha(14));
     let mut f = r;
@@ -608,36 +589,13 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         EMode::Start | EMode::Failures => {
             let Some(g) = app.eng.gauges.as_ref() else { return };
             let fail = mode == EMode::Failures;
-            let h = if fail { 300.0 } else { 250.0 };
-            let r = panel(app, p, 400.0, h, if fail { "Ekran silników (ECAM) – awaria" } else { "Ekran silników (ECAM) – rozruch" });
-            let gy = r.top() + 34.0;
-            let cols = [(g.n1, 105.0, None, "N1", "%"), (g.n2, 105.0, None, "N2", "%"), (g.egt, 1100.0, Some(if fail { 1000.0 } else { 750.0 }), "EGT", "°C"), (g.ff, 3000.0, None, "FF", "kg/h")];
-            for (i, (v, max, red, l, u)) in cols.iter().enumerate() {
-                gauge(p, pos2(r.left() + 46.0 + i as f32 * 92.0, gy), 30.0, *v, *max, *red, l, u);
-            }
-            let mut y = gy + 52.0;
-            if fail {
-                txt(p, pos2(r.left(), y), Align2::LEFT_TOP, format!("olej {:.0} psi · {:.0} °C · drgania {:.1}", g.oil_p, g.oil_t, g.vib), 12.0, if g.oil_p < 25.0 || g.vib > 3.0 { Color32::from_rgb(250, 204, 21) } else { grey });
-                y += 20.0;
-            } else {
+            // prawdziwy ECAM: N1, EGT, strona ENG i alarm z procedurą
+            super::screens::engine_ecam(app, p, g, fail);
+            if !fail {
+                let r = panel(app, p, 400.0, 74.0, "Rozruch – przełączniki");
                 let sw = |on: bool, name: &str| format!("{} {name}", if on { "●" } else { "○" });
-                txt(p, pos2(r.left(), y), Align2::LEFT_TOP, format!("{}   {}   {}   {}", sw(g.starter, "rozrusznik"), sw(g.ign, "zapłon"), sw(g.fuel_on, "paliwo"), sw(g.flame, "płomień")), 12.0, grey);
-                y += 20.0;
-                txt(p, pos2(r.left(), y), Align2::LEFT_TOP, format!("scenariusz: {}", match scenario_of(t.e(EP::Scenario)) { "hot" => "gorący start", "hung" => "zawis", "wet" => "mokry start", _ => "prawidłowy rozruch" }), 11.5, theme::PAPER_3);
-                y += 18.0;
-            }
-            if let Some((title, col)) = g.ecam {
-                let c = match col {
-                    2 => Color32::from_rgb(239, 68, 68),
-                    1 => Color32::from_rgb(250, 170, 40),
-                    _ => Color32::from_rgb(74, 222, 128),
-                };
-                bold(p, pos2(r.left(), y), Align2::LEFT_TOP, title, 13.0, c);
-                y += 20.0;
-                for a in &g.actions {
-                    txt(p, pos2(r.left() + 8.0, y), Align2::LEFT_TOP, format!("– {a}"), 11.5, Color32::from_rgb(125, 211, 252));
-                    y += 16.0;
-                }
+                txt(p, r.min, Align2::LEFT_TOP, format!("{}   {}   {}   {}", sw(g.starter, "rozrusznik"), sw(g.ign, "zapłon"), sw(g.fuel_on, "paliwo"), sw(g.flame, "płomień")), 12.0, grey);
+                txt(p, r.min + vec2(0.0, 20.0), Align2::LEFT_TOP, format!("scenariusz: {}", match scenario_of(t.e(EP::Scenario)) { "hot" => "gorący start", "hung" => "zawis", "wet" => "mokry start", _ => "prawidłowy rozruch" }), 11.5, theme::PAPER_3);
             }
             if !g.caption.is_empty() && t.on(EP::Run) {
                 let rr = app.scene.rect;

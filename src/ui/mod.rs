@@ -8,6 +8,7 @@ pub mod palette;
 pub mod player;
 pub mod radar_ui;
 pub mod refuel;
+pub mod screens;
 pub mod theme;
 
 use eframe::egui;
