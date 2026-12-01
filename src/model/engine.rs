@@ -8,7 +8,7 @@
 
 use glam::{Mat4, Vec3};
 
-use crate::geom::{lerp_table, lin, smooth, Mat, MeshBuilder, Piece, F_SKIN};
+use crate::geom::{lerp_table, lin, smooth, Mat, MeshBuilder, Piece, F_SKIN, F_SOLID};
 
 /* ------------------------------------------------------------------ części */
 
@@ -224,20 +224,23 @@ pub const X_MID: f32 = 480.0;
 
 /* ------------------------------------------------------------------ materiały */
 
-const PAINT: Mat = Mat::new(0xeef1f4, 0.6);
-const LINER: Mat = Mat::new(0x59616b, 0.25);
-const DUCT: Mat = Mat::new(0x6b737c, 0.3);
-const CASE: Mat = Mat::metal(0x9aa1a9, 0.5);
-const DARK: Mat = Mat::metal(0x4a5058, 0.45);
-const TITAN: Mat = Mat::metal(0x9097a0, 0.65);
-const COMPOSITE: Mat = Mat::new(0x2f3640, 0.55);
-const BRIGHT: Mat = Mat::new(0xf1f5f9, 0.6);
-const STATOR: Mat = Mat::metal(0x7a828c, 0.5);
-const STEEL: Mat = Mat::metal(0xb3bac2, 0.7);
-const COMBUSTOR: Mat = Mat::metal(0xb5653d, 0.45);
-const TURBINE: Mat = Mat::metal(0xc2a24e, 0.55);
-const NOZZLE: Mat = Mat::metal(0x5e646b, 0.4);
-const COPPER: Mat = Mat::metal(0xd08a4a, 0.6);
+const PAINT: Mat = Mat::new(0xe9ecef, 0.72);
+const LINER: Mat = Mat::new(0x3a3f46, 0.12);
+const LIP: Mat = Mat::metal(0xd6dadf, 0.85);
+const DUCT: Mat = Mat::metal(0x5a626c, 0.5);
+const CASE: Mat = Mat::new(0x7d8590, 0.5);
+const DARK: Mat = Mat::metal(0x5a626c, 0.55);
+const TITAN: Mat = Mat::metal(0xb4bcc5, 0.75);
+const COMPOSITE: Mat = Mat::new(0x1f242b, 0.9);
+const BRIGHT: Mat = Mat::new(0xc9ced6, 0.8);
+const STATOR: Mat = Mat::metal(0x7c8590, 0.6);
+const STEEL: Mat = Mat::metal(0x9aa2ac, 0.66);
+const COMBUSTOR: Mat = Mat::metal(0x7d5f48, 0.5);
+const TURBINE: Mat = Mat::metal(0x8f8577, 0.62);
+const TBC: Mat = Mat::new(0xb9a98f, 0.45);
+const NOZZLE: Mat = Mat::metal(0x5a626c, 0.55);
+const COPPER: Mat = Mat::metal(0xb87333, 0.6);
+const SPIN: Mat = Mat::new(0x23272d, 0.95);
 
 fn spool_mat(spool: u8) -> Mat {
     match spool {
@@ -283,29 +286,83 @@ fn rev(f: &Frame, prof: &[(f32, f32)], seg: usize) -> Piece {
     Piece::revolve(&pr, seg, Vec3::ZERO)
 }
 
-/// Pierścień łopatek: `n` łopatek między promieniami `r0`–`r1`, cięciwa `c` (j. tablicowe), skręcenie.
-fn blade_ring(f: &Frame, x: f32, r0: f32, r1: f32, c: f32, n: usize, twist: f32, phase: f32) -> Vec<Piece> {
-    let mut out = Vec::with_capacity(n);
-    let rs = lin(r0, r1, 5);
-    for b in 0..n {
-        let a0 = b as f32 / n as f32 * std::f32::consts::TAU + phase;
-        let mut pos = Vec::new();
-        let mut idx = Vec::new();
-        for (i, &r) in rs.iter().enumerate() {
-            let tw = twist * (1.0 - 0.6 * (r - r0) / (r1 - r0).max(1.0));
-            let half = (c * 0.5 / r.max(1.0)) * tw.sin().abs().max(0.25);
-            let lead = f.p(x - c * 0.5 * tw.cos().abs().max(0.3), r, a0 - half * tw.signum());
-            let trail = f.p(x + c * 0.5 * tw.cos().abs().max(0.3), r, a0 + half * tw.signum());
-            pos.push(lead);
-            pos.push(trail);
-            if i + 1 < rs.len() {
-                let v = (i * 2) as u32;
-                idx.extend_from_slice(&[v, v + 1, v + 2, v + 1, v + 3, v + 2]);
+/// Przekroje jednej łopatki w układzie lokalnym (j. tablicowe): (osiowo, promień, obwodowo) dla wierszy
+/// wzdłuż promienia; każdy wiersz to obwiednia profilu (strona ssąca, potem ciśnieniowa).
+#[allow(clippy::too_many_arguments)]
+fn blade_rows(r0: f32, r1: f32, c_root: f32, c_tip: f32, st_root: f32, st_tip: f32, camber: f32, thick: f32, sweep: f32, m: usize, n: usize, fan: Option<bool>) -> Vec<Vec<(f32, f32, f32)>> {
+    let mut rows = Vec::with_capacity(m + 1);
+    for j in 0..=m {
+        let u = j as f32 / m as f32;
+        let r = r0 + (r1 - r0) * u;
+        let (c, st, cam, th, sw, lean) = match fan {
+            // łopata wentylatora: szeroka, cięciwa rośnie ku końcowi, profil cienki na końcu, krawędź jak szabla
+            Some(_) => {
+                let c = c_root + (c_tip - c_root) * u.powf(0.7);
+                (c, st_root + (st_tip - st_root) * u.powf(0.9), 0.11 * (1.0 - u) + 0.035, 0.12 * (1.0 - u) + 0.022, -0.08 * c * (std::f32::consts::PI * u).sin() + 0.18 * c * u * u * u, 0.07 * c * u * u)
+            }
+            None => {
+                let c = c_root + (c_tip - c_root) * u;
+                (c, st_root + (st_tip - st_root) * u, camber, thick, sweep * u * u * c, 0.0)
+            }
+        };
+        let (s0, s1) = if fan == Some(true) { (-0.5f32, -0.36f32) } else { (-0.5, 0.5) };
+        let th = if fan == Some(true) { th * 1.12 } else { th };
+        let mut row = Vec::with_capacity(2 * (n + 1));
+        for side in 0..2 {
+            for i in 0..=n {
+                let k = if side == 0 { i } else { n - i };
+                let sx = s0 + (s1 - s0) * k as f32 / n as f32;
+                let q = (1.0 - 4.0 * sx * sx).max(0.0);
+                let yc = cam * c * q;
+                let t = th * c * q.sqrt() * if side == 0 { 0.5 } else { -0.5 };
+                let (aa, bb) = (sx * c, yc + t);
+                row.push((aa * st.cos() - bb * st.sin() + sw, r, aa * st.sin() + bb * st.cos() + lean));
             }
         }
-        out.push(Piece { pos, idx, cols: None });
+        rows.push(row);
     }
-    out
+    rows
+}
+
+/// Łopatka z przekrojów, ustawiona w miejscu x pod kątem `a` wokół osi.
+fn place_blade(f: &Frame, x: f32, a: f32, rows: &[Vec<(f32, f32, f32)>]) -> Piece {
+    let (ca, sa) = (a.cos(), a.sin());
+    let pts: Vec<Vec<Vec3>> = rows
+        .iter()
+        .map(|row| {
+            row.iter()
+                .map(|&(dx, r, dz)| Vec3::new(f.x(x + dx), f.r(r * ca - dz * sa), f.r(r * sa + dz * ca)))
+                .collect()
+        })
+        .collect();
+    Piece::loft(&pts, true)
+}
+
+/// Pierścień łopatek z prawdziwym profilem (wygięcie, grubość, skręcenie od nasady do końca).
+/// `twist` > 0 – wirnik, < 0 – kierownica (odwrotne ustawienie).
+fn blade_ring(_f: &Frame, x: f32, r0: f32, r1: f32, c: f32, n: usize, twist: f32, phase: f32) -> Vec<Piece> {
+    let f = _f;
+    let st = twist.abs().min(1.2);
+    let sign = twist.signum();
+    let rows = blade_rows(r0, r1, c * 1.15, c * 0.9, sign * st * 0.8, sign * st * 1.1, sign * 0.1, 0.12, 0.0, 4, 6, None);
+    (0..n).map(|b| place_blade(f, x, b as f32 / n as f32 * std::f32::consts::TAU + phase, &rows)).collect()
+}
+
+/// Łopaty wentylatora: (korpus z kompozytu, tytanowa okuwka krawędzi natarcia) dla każdej łopaty.
+fn fan_ring(f: &Frame, x: f32, r0: f32, r1: f32, c: f32, n: usize, twist: f32) -> Vec<(Piece, Piece)> {
+    let body = blade_rows(r0, r1, c, c * 1.6, twist * 0.45, twist * 1.2, 0.0, 0.0, 0.0, 14, 14, Some(false));
+    let sheath = blade_rows(r0, r1, c, c * 1.6, twist * 0.45, twist * 1.2, 0.0, 0.0, 0.0, 14, 4, Some(true));
+    (0..n)
+        .map(|b| {
+            let a = b as f32 / n as f32 * std::f32::consts::TAU;
+            (place_blade(f, x, a, &body), place_blade(f, x, a, &sheath))
+        })
+        .collect()
+}
+
+/// Tarcza wirnika pod wieńcem: obręcz, środnik i piasta.
+fn rotor_disk(f: &Frame, x: f32, r_rim: f32, w: f32) -> Piece {
+    rev(f, &[(x - w * 0.6, 12.0), (x - w * 0.6, 16.0), (x - w * 0.15, 18.0), (x - w * 0.15, r_rim - 4.0), (x - w * 0.6, r_rim - 2.0), (x - w * 0.6, r_rim), (x + w * 0.6, r_rim), (x + w * 0.6, r_rim - 2.0), (x + w * 0.15, r_rim - 4.0), (x + w * 0.15, 18.0), (x + w * 0.6, 16.0), (x + w * 0.6, 12.0)], 48)
 }
 
 fn node_part(part: EPart, node: u32, flags: u32) -> u32 {
@@ -340,7 +397,7 @@ impl Engine {
                     let (c, rr) = ((outer(x0) + inner(x0)) / 2.0, (outer(x0) - inner(x0)) / 2.0);
                     for k in 1..12 {
                         let a = -std::f32::consts::FRAC_PI_2 + k as f32 / 12.0 * std::f32::consts::PI;
-                        prof.push((x0 - rr * a.cos(), c + rr * a.sin(), false));
+                        prof.push((x0 - rr * a.cos(), c + rr * a.sin(), true));
                     }
                 }
                 prof.extend(xs.iter().map(|&x| (x, outer(x), false)));
@@ -349,15 +406,16 @@ impl Engine {
                 }
                 let rows: Vec<Vec<Vec3>> = prof.iter().map(|&(x, r, _)| (0..seg).map(|k| f.p(x, r, k as f32 / seg as f32 * std::f32::consts::TAU)).collect()).collect();
                 let mut p = Piece::loft(&rows, false);
-                p.cols = Some(prof.iter().flat_map(|&(_, _, inn)| std::iter::repeat_n(if inn { LINER } else { PAINT }, seg)).collect());
+                let nlip = if lip { xs.len() } else { usize::MAX };
+                p.cols = Some(prof.iter().enumerate().flat_map(|(i, &(_, _, inn))| std::iter::repeat_n(if lip && i >= nlip && i < nlip + 11 { LIP } else if inn { LINER } else { PAINT }, seg)).collect());
                 (p, Vec::new())
             };
             let (inlet, _) = ring(64.0, 175.0, true);
-            m.add(&inlet, PAINT, node_part(EPart::Inlet, en::INLET, F_SKIN));
+            m.add(&inlet, PAINT, node_part(EPart::Inlet, en::INLET, F_SKIN | F_SOLID));
             let (mid, _) = ring(175.0, 366.0, false);
-            m.add(&mid, PAINT, node_part(EPart::Bypass, en::NACELLE, F_SKIN));
+            m.add(&mid, PAINT, node_part(EPart::Bypass, en::NACELLE, F_SKIN | F_SOLID));
             let (sleeve, _) = ring(366.0, x_end, false);
-            m.add(&sleeve, PAINT, node_part(EPart::Bypass, en::SLEEVE, F_SKIN));
+            m.add(&sleeve, PAINT, node_part(EPart::Bypass, en::SLEEVE, F_SKIN | F_SOLID));
             // kaskady rewersu (pod osłoną – widać je po jej odsunięciu)
             if cfg.reverser == Reverser::Cascade && !long {
                 let r = inner(407.0) + 6.0;
@@ -405,11 +463,22 @@ impl Engine {
             labels.push((EPart::Bypass, f.p(330.0, outer(330.0) + 20.0, th_l)));
             // wentylator: kołpak, łopaty (jedna jasna – widać obroty), kierownice wylotowe
             let fan_node = en::FAN;
-            m.add(&rev(&f, SPINNER, 48), STEEL, node_part(EPart::Fan, fan_node, 0));
+            m.add(&rev(&f, SPINNER, 48), SPIN, node_part(EPart::Fan, fan_node, 0));
             let n_blades = if cfg.fan_d < 2.0 { 36 } else if cfg.fan_d < 2.6 { 24 } else { 18 };
             let fan_mat = if cfg.spool_colors { spool_mat(0) } else if cfg.fan_d < 2.0 { TITAN } else { COMPOSITE };
-            for (i, b) in blade_ring(&f, 158.0, 36.0, fan_r - 2.0, 30.0, n_blades, 0.95, 0.0).into_iter().enumerate() {
-                m.add(&b, if i == 0 { BRIGHT } else { fan_mat }, node_part(EPart::Fan, fan_node, 0));
+            let chord = if n_blades > 24 { 26.0 } else { 38.0 };
+            for (i, (body, sheath)) in fan_ring(&f, 158.0, 36.0, fan_r - 2.0, chord, n_blades, 0.95).into_iter().enumerate() {
+                m.add(&body, if i == 0 { BRIGHT } else { fan_mat }, node_part(EPart::Fan, fan_node, 0));
+                m.add(&sheath, TITAN, node_part(EPart::Fan, fan_node, 0));
+            }
+            // spirala na kołpaku (żeby obsługa widziała, że wentylator się obraca)
+            let spiral: Vec<Vec3> = lin(0.0, 1.0, 40).iter().map(|&u| {
+                let x = 80.0 + u * 80.0;
+                let r = lerp_table(SPINNER, x) + 0.25;
+                f.p(x, r, u * 4.2)
+            }).collect();
+            for w in spiral.windows(2) {
+                m.add(&Piece::tube(w[0], w[1], f.r(1.0), 4), BRIGHT, node_part(EPart::Fan, fan_node, 0));
             }
             m.add_all(&blade_ring(&f, 186.0, 84.0, fan_r - 3.0, 6.0, 36, -0.3, 0.0), Mat::metal(0xaab2bb, 0.5), node_part(EPart::Fan, en::FAN_ST, 0));
             labels.push((EPart::Fan, f.p(158.0, fan_r * 0.7, th_l)));
@@ -420,7 +489,7 @@ impl Engine {
                 let side = Vec3::new(0.0, -a.sin(), a.cos()) * f.r(4.0);
                 for s in [-1.0f32, 1.0] {
                     let p = Piece::polygon(&pts.iter().map(|q| *q + side * s).collect::<Vec<_>>(), &flat);
-                    m.add(&p, PAINT, node_part(EPart::Bypass, en::NACELLE, 0));
+                    m.add(&p, LINER, node_part(EPart::Bypass, en::NACELLE, 0));
                 }
             }
             // przekładnia (GTF): pierścień kół zębatych za wentylatorem
@@ -472,10 +541,11 @@ impl Engine {
                 m.add(&b, if j == 0 { BRIGHT } else { mat }, node_part(EPart::Hpc, en::HPC, 0));
             }
             m.add_all(&blade_ring(&f, x + pitch * 0.5, r0, r1, pitch * 0.3, nb + 10, -0.55, 0.0), STATOR, node_part(EPart::Hpc, en::HPC_ST, 0));
+            m.add(&rotor_disk(&f, x, r0, pitch * 0.35), DARK, node_part(EPart::Hpc, en::HPC, 0));
         }
         labels.push((EPart::Hpc, f.p(360.0, 66.0, th_l)));
         // bęben wirnika sprężarki
-        m.add(&rev(&f, &[(200.0, 0.0), (205.0, 40.0), (440.0, 38.0), (446.0, 0.0)], 32), DARK, node_part(EPart::Hpc, en::HPC, 0));
+
         // kolektory upustu powietrza na obudowie
         for x in [330.0f32, 395.0] {
             let r = lerp_table(COWL, x) - 3.0;
@@ -501,10 +571,11 @@ impl Engine {
                 let x = span.0 + i as f32 * pitch;
                 let (r0, r1) = (lerp_table(CORE_IN, x) + 1.0, lerp_table(CORE_OUT, x) - 1.0);
                 m.add_all(&blade_ring(&f, x, r0, r1, pitch * 0.3, 70, -0.5, 0.0), NOZZLE, node_part(part, st, 0));
-                let mat = if cfg.spool_colors { spool_mat(spool) } else { TURBINE };
+                let mat = if cfg.spool_colors { spool_mat(spool) } else if part == EPart::Hpt { TBC } else { TURBINE };
                 for (j, b) in blade_ring(&f, x + pitch * 0.5, r0, r1, pitch * 0.35, 80, 0.7, 0.0).into_iter().enumerate() {
                     m.add(&b, if j == 0 { BRIGHT } else { mat }, node_part(part, rot, 0));
                 }
+                m.add(&rotor_disk(&f, x + pitch * 0.5, r0, pitch * 0.4), DARK, node_part(part, rot, 0));
             }
         };
         let (hpt_n, lpt_n) = match cfg.layout {
@@ -565,8 +636,10 @@ impl Engine {
             let xs = lin(150.0, 760.0, 24);
             let rows: Vec<Vec<Vec3>> = xs.iter().map(|&x| {
                 let bot = if x <= 600.0 { lerp_table(NAC_OUT, x) * (fan_r / 166.0) - 6.0 } else { lerp_table(COWL, x.min(765.0)) + 20.0 };
-                let top = top_r + 75.0;
-                let wf = smooth(150.0, 260.0, x) * (1.0 - 0.6 * smooth(690.0, 760.0, x));
+                // przód pylonu: skośna owiewka wznosząca się od grzbietu gondoli do skrzydła
+                let nac_top = lerp_table(NAC_OUT, x.min(600.0)) * (fan_r / 166.0);
+                let top = nac_top + (top_r + 75.0 - nac_top) * smooth(150.0, 360.0, x).max(0.08);
+                let wf = smooth(150.0, 300.0, x) * (1.0 - 0.6 * smooth(690.0, 760.0, x));
                 let hw = 4.0 + 16.0 * wf;
                 let (yc, hh) = ((top + bot) / 2.0, (top - bot) / 2.0);
                 (0..20).map(|k| {

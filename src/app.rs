@@ -316,6 +316,7 @@ impl App {
             xray: false,
             mesh: 0,
             glow: 0,
+            studio: false,
         };
         if let Some(mode) = emode {
             use crate::lesson::EP;
@@ -326,8 +327,9 @@ impl App {
             f.focus = self.eng.selected.map(|p| p.id()).unwrap_or(0);
             f.cut = t.on(EP::Cut).then_some((glam::Vec3::ZERO, 20.0));
             f.xray = t.on(EP::Xray);
-            f.ground = true;
-            f.shadows = 1.0;
+            f.ground = false;
+            f.studio = true;
+            f.shadows = 0.55;
             f.glow = match mode {
                 crate::lesson::EMode::AirPath if t.on(EP::Follow) => crate::engine_scene::EngScene::zone(self.eng.parcel).0.id(),
                 _ => 0,
@@ -404,6 +406,15 @@ impl App {
                             r.start -= s;
                         }
                     }
+                }
+            }
+        }
+        // OPENLEARN_CAM=ex,ey,ez,tx,ty,tz – ujęcie kamery do zrzutu
+        if frame == 120 {
+            if let Ok(c) = std::env::var("OPENLEARN_CAM") {
+                let v: Vec<f32> = c.split(',').filter_map(|x| x.trim().parse().ok()).collect();
+                if v.len() == 6 {
+                    self.scene.cam.set(Shot { eye: Vec3::new(v[0], v[1], v[2]), target: Vec3::new(v[3], v[4], v[5]) });
                 }
             }
         }

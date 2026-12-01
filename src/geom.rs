@@ -20,6 +20,8 @@ pub const F_EMIT: u32 = 2 << 8;
 pub const F_GLASS: u32 = 4 << 8;
 /// Poszycie, które znika w przekroju (gondola, osłona rdzenia).
 pub const F_SKIN: u32 = 8 << 8;
+/// Zamknięta bryła o normalnych skierowanych do wnętrza (zaślepka przekroju).
+pub const F_SOLID: u32 = 16 << 8;
 
 /// Materiał: kolor sRGB, połysk 0–1 i flagi.
 #[derive(Clone, Copy, Debug)]

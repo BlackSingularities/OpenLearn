@@ -100,7 +100,20 @@ fn vnoise(p: vec2<f32>) -> f32 {
     return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
 }
 
+/// Otoczenie „studyjne” do odbić metali: jasny sufit, ciemna podłoga, dwa softboxy.
+fn studio_env(r: vec3<f32>) -> vec3<f32> {
+    var c = mix(vec3<f32>(0.035, 0.038, 0.045), vec3<f32>(0.62, 0.64, 0.68), smoothstep(-0.35, 0.85, r.y));
+    c += vec3<f32>(1.6, 1.55, 1.45) * pow(max(dot(r, normalize(vec3<f32>(-0.35, 0.75, 0.55))), 0.0), 24.0);
+    c += vec3<f32>(0.55, 0.62, 0.75) * pow(max(dot(r, normalize(vec3<f32>(0.6, 0.3, -0.7))), 0.0), 10.0);
+    return c;
+}
+
 fn sky(dir: vec3<f32>) -> vec3<f32> {
+    if (g.misc.z > 0.5) {
+        // tło studia: ciemny gradient z delikatną poświatą u góry
+        let t = clamp(dir.y * 0.5 + 0.5, 0.0, 1.0);
+        return mix(vec3<f32>(0.035, 0.038, 0.045), vec3<f32>(0.16, 0.17, 0.195), t * t);
+    }
     let h = clamp(dir.y, -0.2, 1.0);
     var c = mix(g.sky_hor.rgb, g.sky_top.rgb, pow(max(h, 0.0), 0.55));
     if (h < 0.0) {
@@ -145,7 +158,10 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base: vec3<f32>, gloss: f32, flags: u3
     let sh = mix(1.0, shadow(world, n), g.p1.x);
     let ndl = max(dot(n, l), 0.0);
     // otoczenie: niebo z góry, odbita ziemia z dołu
-    let hemi = mix(vec3<f32>(0.32, 0.30, 0.28), g.sky_top.rgb * 0.9 + vec3<f32>(0.1), n.y * 0.5 + 0.5);
+    var hemi = mix(vec3<f32>(0.32, 0.30, 0.28), g.sky_top.rgb * 0.9 + vec3<f32>(0.1), n.y * 0.5 + 0.5);
+    if (g.misc.z > 0.5) {
+        hemi = mix(vec3<f32>(0.22, 0.22, 0.24), vec3<f32>(0.85, 0.86, 0.9), n.y * 0.5 + 0.5);
+    }
     let night = g.p0.w;
     let amb = hemi * mix(0.55, 0.2, night) + vec3<f32>(0.03, 0.04, 0.07) * night;
     let diff_col = select(base, base * 0.35, metal);
@@ -158,7 +174,19 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base: vec3<f32>, gloss: f32, flags: u3
     let spec = pow(max(dot(n, hv), 0.0), spec_pow) * (spec_pow + 8.0) / 50.0;
     c += fres * spec * sh * g.sun.w * gloss * (1.0 - night);
     let r = reflect(-v, n);
-    c += fres * sky(r) * gloss * 0.55 * mix(1.0, 0.15, night);
+    // metale odbijają otoczenie studyjne (wyraźne refleksy), lakier – niebo
+    var env = sky(r);
+    if (metal || g.misc.z > 0.5) {
+        env = studio_env(r);
+    }
+    let refl = select(0.55, 1.0, metal);
+    c += fres * env * gloss * refl * mix(1.0, 0.15, night);
+    // światło konturowe od tyłu i lampa od strony kamery w studiu (wnętrze przekroju nie ginie w cieniu)
+    if (g.misc.z > 0.5) {
+        c += diff_col * 0.5 * pow(max(dot(n, v), 0.0), 1.5);
+        let rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * max(dot(n, normalize(vec3<f32>(0.5, 0.4, -0.75))), 0.0);
+        c += vec3<f32>(0.45, 0.52, 0.65) * rim;
+    }
     return c;
 }
 
@@ -184,6 +212,11 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4<f3
     if ((flags & 2u) != 0u) {
         // światło: jasny rdzeń (w nocy prześwietlony do bieli)
         return vec4<f32>(tonemap(base * (2.5 + 4.0 * g.p0.w)), 1.0);
+    }
+    // zaślepka przekroju: przez wycięcie widać wnętrze bryły (gondoli) – jednolity, jasny przekrój
+    if (g.cut.w > 0.0 && (flags & 16u) != 0u && facing) {
+        let cap = vec3<f32>(0.62, 0.30, 0.27);
+        return vec4<f32>(tonemap(cap), 1.0);
     }
     var c = shade(f.world, f.nrm, base, f.col.a, flags, facing);
     // wnętrze przekroju doświetlone (inaczej ginie w cieniu gondoli i skrzydła)
