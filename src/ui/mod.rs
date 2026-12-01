@@ -8,6 +8,7 @@ pub mod flow;
 pub mod fus_ui;
 pub mod home;
 pub mod palette;
+pub mod particles;
 pub mod player;
 pub mod radar_ui;
 pub mod rec_ui;

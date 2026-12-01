@@ -1,7 +1,7 @@
-//! Nakładka modułu elektryki: prąd płynący przewodami (kropki od źródeł do szaf rozdzielczych i dalej do
+//! Nakładka modułu elektryki: prąd płynący przewodami (wspólne cząstki od źródeł do szaf rozdzielczych i dalej do
 //! odbiorników), wirujące śmigło RAT i opis bieżącego etapu przebiegu.
 
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Shape, Stroke};
+use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Stroke};
 
 use super::theme;
 use crate::app::App;
@@ -18,28 +18,10 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     let p = ui.painter().with_clip_rect(app.scene.rect);
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
     let time = app.time as f32;
+    let pr = |q: glam::Vec3| app.project(world.transform_point3(q));
     for (path, c, on) in elec::flows(&st) {
-        if !on {
-            continue;
-        }
-        let pts: Vec<Pos2> = path.iter().filter_map(|q| app.project(world.transform_point3(*q))).collect();
-        if pts.len() != path.len() {
-            continue;
-        }
-        let col = Color32::from_rgb(c[0], c[1], c[2]);
-        p.add(Shape::line(pts.clone(), Stroke::new(2.0_f32, col.gamma_multiply(0.35))));
-        let total: f32 = pts.windows(2).map(|w| (w[1] - w[0]).length()).sum();
-        let n = ((total / 26.0) as usize).clamp(6, 40);
-        for i in 0..n {
-            let mut d = (time * 0.35 + i as f32 / n as f32).fract() * total;
-            for w in pts.windows(2) {
-                let l = (w[1] - w[0]).length();
-                if d <= l {
-                    p.circle_filled(w[0] + (w[1] - w[0]) * (d / l.max(1e-3)), 3.0, col);
-                    break;
-                }
-                d -= l;
-            }
+        if on {
+            super::particles::pipe(&p, &pr, &path, Color32::from_rgb(c[0], c[1], c[2]), true, 8.0, time);
         }
     }
     // śmigło RAT: tarcza ruchu, gdy się kręci

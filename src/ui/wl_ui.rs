@@ -18,51 +18,13 @@ const GOLD: Color32 = Color32::from_rgb(253, 230, 138);
 
 /* ======================= strugi ======================= */
 
-/// Punkt na łamanej w odległości `d` od początku (długości odcinków w `cum`).
-fn at(path: &[Vec3], cum: &[f32], d: f32) -> Vec3 {
-    let i = cum.partition_point(|&c| c < d).clamp(1, path.len() - 1);
-    let (a, b) = (cum[i - 1], cum[i]);
-    path[i - 1].lerp(path[i], ((d - a) / (b - a).max(1e-4)).clamp(0.0, 1.0))
-}
-
-/// Cząstki płynące po torach: `count` smug o długości `trail` (m), prędkość `speed` (m/s).
+/// Cząstki płynące po torach (wspólny model cząsteczek): `follow` – tory w układzie samolotu.
 pub(crate) fn streaks(c: &Ctx, paths: &[Vec<Vec3>], count: usize, color: Color32, speed: f32, trail: f32, width: f32, follow: bool) {
-    if paths.is_empty() {
-        return;
-    }
-    let t = c.app.time as f32;
-    let cums: Vec<Vec<f32>> = paths
-        .iter()
-        .map(|p| {
-            let mut acc = 0.0;
-            let mut v = vec![0.0];
-            for w in p.windows(2) {
-                acc += (w[1] - w[0]).length();
-                v.push(acc);
-            }
-            v
-        })
-        .collect();
-    for i in 0..count {
-        let k = i % paths.len();
-        let (path, cum) = (&paths[k], &cums[k]);
-        let len = *cum.last().unwrap_or(&0.0);
-        if path.len() < 2 || len < 0.01 {
-            continue;
-        }
-        let h = (i as f32 * 0.618_034 + k as f32 * 0.137).fract();
-        let ph = (t * speed / len + h).fract();
-        let d = ph * len;
-        let fade = (ph * 8.0).min(1.0) * ((1.0 - ph) * 8.0).min(1.0);
-        let pts: Vec<Pos2> = (0..5)
-            .filter_map(|j| {
-                let q = at(path, cum, (d - trail * (1.0 - j as f32 / 4.0)).max(0.0));
-                if follow { c.pr(q) } else { c.pw(q) }
-            })
-            .collect();
-        if pts.len() > 1 {
-            c.p.add(Shape::line(pts, Stroke::new(width, color.gamma_multiply(fade))));
-        }
+    let look = super::particles::Look::new(color, width, speed, trail);
+    if follow {
+        super::particles::along(&c.p, &|q| c.pr(q), paths, count, look, c.app.time as f32);
+    } else {
+        super::particles::along(&c.p, &|q| c.pw(q), paths, count, look, c.app.time as f32);
     }
 }
 
@@ -488,13 +450,7 @@ fn particle_flow(c: &Ctx, m: &wl::Map, flow: &wl::Flow, col: Color32) {
     for p in &flow.ps {
         let edge = ((p.x - wl::FX0) / 0.5).min((wl::FX1 + 0.6 - p.x) / 0.8).clamp(0.0, 1.0);
         let pts: Vec<Pos2> = p.trail.iter().filter_map(|&(x, y)| c.pw(m.scene(x, y, p.z))).collect();
-        if pts.len() > 1 {
-            let n = pts.len();
-            for (k, w) in pts.windows(2).enumerate() {
-                let a = (k + 1) as f32 / n as f32;
-                c.p.line_segment([w[0], w[1]], Stroke::new(1.0 + 1.4 * a, col.gamma_multiply(edge * a)));
-            }
-        }
+        super::particles::ribbon(&c.p, &pts, col, 2.4, edge);
     }
 }
 

@@ -1,7 +1,7 @@
 //! Nakładka modułu kadłuba: przewody etapów (bieżący jasny, wcześniejsze przygaszone), mgła i ramka przy
 //! dekompresji, dym i gaz gaśniczy w ładowni, ECAM (CRUISE, alarmy) i opis etapu.
 
-use eframe::egui::{self, pos2, vec2, Align2, Color32, Pos2, Rect, Shape, Stroke};
+use eframe::egui::{self, pos2, vec2, Align2, Color32, Rect, Stroke};
 use glam::Vec3;
 
 use super::cockpit::{col, ecam, Dock};
@@ -11,36 +11,10 @@ use crate::app::App;
 use crate::fus::{self, FusMode};
 use crate::story;
 
+/// Przewód etapu ze wspólnymi cząstkami (bieżący etap wyraźny, wcześniejsze przygaszone).
 fn flow(app: &App, p: &egui::Painter, path: &[Vec3], c: Color32, bright: bool) {
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
-    let pts: Vec<Pos2> = path.iter().filter_map(|q| app.project(world.transform_point3(*q))).collect();
-    if pts.len() != path.len() {
-        return;
-    }
-    let a = if bright { 1.0 } else { 0.35 };
-    p.add(Shape::line(pts.clone(), Stroke::new(if bright { 3.0_f32 } else { 2.0 }, c.gamma_multiply(0.45 * a))));
-    let total: f32 = pts.windows(2).map(|w| (w[1] - w[0]).length()).sum();
-    let n = ((total / 22.0) as usize).clamp(4, 60);
-    let t = app.time as f32;
-    for i in 0..n {
-        let mut d = (t * 0.3 + i as f32 / n as f32).fract() * total;
-        for w in pts.windows(2) {
-            let l = (w[1] - w[0]).length();
-            if d <= l {
-                let q = w[0] + (w[1] - w[0]) * (d / l.max(1e-3));
-                if bright {
-                    // strzałka w kierunku przepływu
-                    let dir = (w[1] - w[0]) / l.max(1e-3);
-                    let nrm = vec2(-dir.y, dir.x);
-                    p.add(Shape::convex_polygon(vec![q + dir * 5.0, q - dir * 3.0 + nrm * 3.5, q - dir * 3.0 - nrm * 3.5], c, Stroke::NONE));
-                } else {
-                    p.circle_filled(q, 2.0, c.gamma_multiply(a));
-                }
-                break;
-            }
-            d -= l;
-        }
-    }
+    super::particles::pipe(p, &|q| app.project(world.transform_point3(q)), path, c, bright, 7.0, app.time as f32);
 }
 
 pub fn draw(app: &App, ui: &egui::Ui) {

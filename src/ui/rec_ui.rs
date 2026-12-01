@@ -20,26 +20,10 @@ pub fn rec_state(app: &App) -> Option<(RecMode, rec::State, f32)> {
     Some((m, rec::state(m, t), t))
 }
 
-/// Kropki płynące wzdłuż przewodu (punkty w układzie samolotu).
-fn flow(app: &App, p: &Painter, path: &[Vec3], c: Color32, speed: f32, n: usize) {
+/// Przewód ze wspólnymi cząstkami (punkty w układzie samolotu; `speed` – względna prędkość danych).
+fn flow(app: &App, p: &Painter, path: &[Vec3], c: Color32, speed: f32, _n: usize) {
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
-    let pts: Vec<Pos2> = path.iter().filter_map(|q| app.project(world.transform_point3(*q))).collect();
-    if pts.len() != path.len() {
-        return;
-    }
-    p.add(Shape::line(pts.clone(), Stroke::new(2.0_f32, c.gamma_multiply(0.35))));
-    let total: f32 = pts.windows(2).map(|w| (w[1] - w[0]).length()).sum();
-    for i in 0..n {
-        let mut d = ((app.time as f32) * speed * 0.08 + i as f32 / n as f32).fract() * total;
-        for w in pts.windows(2) {
-            let l = (w[1] - w[0]).length();
-            if d <= l {
-                p.circle_filled(w[0] + (w[1] - w[0]) * (d / l.max(1e-3)), 2.8, c);
-                break;
-            }
-            d -= l;
-        }
-    }
+    super::particles::pipe(p, &|q| app.project(world.transform_point3(q)), path, c, true, speed * 2.0, app.time as f32);
 }
 
 /// Rozchodzące się kręgi (sygnał radiowy albo dźwiękowy).

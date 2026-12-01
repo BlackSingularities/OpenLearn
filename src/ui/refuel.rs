@@ -1,7 +1,7 @@
 //! Tankowanie: etapy z opisem, kropki paliwa od złącza do zbiorników i od zbiornika do silnika,
 //! ramka jak strona FUEL na ekranie w kokpicie.
 
-use eframe::egui::{self, pos2, vec2, Color32, FontId, Pos2, Rect, Shape, Stroke};
+use eframe::egui::{self, pos2, vec2, Color32, FontId, Rect};
 use glam::Vec3;
 
 use super::theme;
@@ -35,25 +35,10 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     let time = app.time as f32;
     let running = app.target.on(crate::lesson::EP::Run);
     let (caption, _) = stage(t);
-    // kropki wzdłuż łamanej (w przestrzeni sceny)
+    // paliwo płynące wężem i rurami (wspólny model cząsteczek)
     let dots = |pts: &[Vec3], color: Color32| {
-        let screen: Vec<Pos2> = pts.iter().filter_map(|q| app.project(*q)).collect();
-        if screen.len() != pts.len() {
-            return;
-        }
-        p.add(Shape::line(screen.clone(), Stroke::new(2.0_f32, color.gamma_multiply(0.4))));
-        let total: f32 = screen.windows(2).map(|w| (w[1] - w[0]).length()).sum();
-        for i in 0..18 {
-            let mut d = ((time * 0.25 + i as f32 / 18.0).fract()) * total;
-            for w in screen.windows(2) {
-                let l = (w[1] - w[0]).length();
-                if d <= l {
-                    p.circle_filled(w[0] + (w[1] - w[0]) * (d / l.max(1e-3)), 3.5, color);
-                    break;
-                }
-                d -= l;
-            }
-        }
+        let len = super::particles::Track::new(pts).len();
+        super::particles::pipe(p, &|q| app.project(q), pts, color, true, 0.25 * len, time);
     };
     let orange = Color32::from_rgb(251, 146, 60);
     let c = refuel_coupler();

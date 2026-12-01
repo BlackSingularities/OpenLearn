@@ -103,14 +103,23 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             if !cfg.has_fan() && !pt.hot {
                 continue;
             }
-            let r = stream_r(&cfg, pt.hot, pt.x) + pt.r * if pt.hot { 14.0 } else { 26.0 };
-            let mut world = f.p(pt.x, r, pt.th);
-            if rev && !pt.hot && pt.x > 380.0 {
-                // strumień zawrócony: wylatuje skośnie do przodu przez kratki
-                let k = (pt.x - 380.0) / 30.0;
-                world = f.p(380.0 - k * 60.0, r + k * 90.0, pt.th);
+            // położenie cząstki w miejscu x (strumień zawrócony wylatuje skośnie do przodu przez kratki)
+            let at = |x: f32| {
+                let r = stream_r(&cfg, pt.hot, x) + pt.r * if pt.hot { 14.0 } else { 26.0 };
+                if rev && !pt.hot && x > 380.0 {
+                    let k = (x - 380.0) / 30.0;
+                    f.p(380.0 - k * 60.0, r + k * 90.0, pt.th)
+                } else {
+                    f.p(x, r, pt.th)
+                }
+            };
+            // wspólny model cząsteczek: wstęga od miejsca sprzed chwili do bieżącego (dłuższa, gdzie strumień szybszy)
+            let (_, _, v_here) = cyc.at(pt.x);
+            let tail = (6.0 + 10.0 * (v_here / cyc.v_core.max(300.0)).min(1.5)).min(pt.x - 100.0).max(0.0);
+            let pts: Vec<Pos2> = (0..5).filter_map(|j| app.project_e(at(pt.x - tail * (1.0 - j as f32 / 4.0)))).collect();
+            if pts.is_empty() {
+                continue;
             }
-            let Some(s) = app.project_e(world) else { continue };
             let (pp, tt, vv) = cyc.at(pt.x);
             let col = match (mode, q) {
                 (EMode::Stations, 0) => heat((pp / cyc.st[3].p.max(1.0)).powf(0.6)),
@@ -120,7 +129,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
                 _ => Color32::from_rgb(110, 190, 255),
             };
             let col = if !pt.hot && mode == EMode::Stations { heat(0.1) } else { col };
-            p.circle_filled(s, 2.4, col);
+            super::particles::ribbon(&p, &pts, col, 2.4, 1.0);
         }
     }
 
@@ -229,24 +238,13 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
     // ---- paliwo i powietrze rozruchowe (rozruch), obiegi oleju i paliwa (osprzęt)
     let bot = std::f32::consts::PI - 0.25;
     let dots = |pts: &[(f32, f32, f32)], color: Color32, rate: f32| {
+        // wspólny model cząsteczek: przewód z wstęgami (tempo – ułamek przewodu na sekundę)
         let path: Vec<Vec3> = pts.iter().map(|&(x, r, a)| f.p(x, r, a)).collect();
-        let screen: Vec<Pos2> = path.iter().filter_map(|q| app.project_e(*q)).collect();
-        if screen.len() != path.len() || rate <= 0.0 {
+        if rate <= 0.0 {
             return;
         }
-        p.add(Shape::line(screen.clone(), Stroke::new(1.5_f32, color.gamma_multiply(0.35))));
-        let total: f32 = screen.windows(2).map(|w| (w[1] - w[0]).length()).sum();
-        for i in 0..14 {
-            let mut d = ((time * rate * 0.12 + i as f32 / 14.0).fract()) * total;
-            for w in screen.windows(2) {
-                let l = (w[1] - w[0]).length();
-                if d <= l {
-                    p.circle_filled(w[0] + (w[1] - w[0]) * (d / l.max(1e-3)), 3.2, color);
-                    break;
-                }
-                d -= l;
-            }
-        }
+        let len = super::particles::Track::new(&path).len();
+        super::particles::pipe(&p, &|q| app.project_e(q), &path, color, true, rate * 0.12 * len, time);
     };
     let fuel_path = [(330.0, 330.0, 0.0), (330.0, 200.0, 0.0), (300.0, 190.0, bot), (270.0, 205.0, bot), (250.0, 190.0, bot), (300.0, 120.0, bot), (452.0, 90.0, bot), (452.0, 55.0, bot)];
     match mode {
