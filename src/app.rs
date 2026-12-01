@@ -80,6 +80,9 @@ pub struct App {
     /// Elektryka: czas przebiegu zakładki (s) i ostatni pokazany etap (do przelotu kamery).
     pub story_t: f32,
     story_stage: i32,
+    /// Kokpit: czas scenariusza zakładki (s) i wybrany scenariusz.
+    pub ck_t: f32,
+    ck_scn: i32,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -127,6 +130,8 @@ impl App {
             wx: Default::default(),
             story_t: 0.0,
             story_stage: -2,
+            ck_t: 0.0,
+            ck_scn: -1,
         }
     }
 
@@ -208,6 +213,8 @@ impl App {
         self.refuel_t = 0.0;
         self.story_t = 0.0;
         self.story_stage = -2;
+        self.ck_t = 0.0;
+        self.ck_scn = -1;
         self.element = None;
         // scenariusze ruszają same (bez przycisku „Rozpocznij”); po końcu – „Jeszcze raz” w górnym pasku
         let (play, run) = {
@@ -236,6 +243,7 @@ impl App {
                 self.refuel_t = 0.0;
                 self.story_t = 0.0;
                 self.story_stage = -2;
+                self.ck_t = 0.0;
                 self.target.eng[crate::lesson::EP::Run as usize] = 1.0;
             }
             None => {}
@@ -338,6 +346,32 @@ impl App {
                 }
             }
             if run && self.story_t > story.total() + 2.0 && self.replay.is_none() {
+                self.replay = Some(Replay::Run);
+            }
+        }
+        // kokpit: scenariusz zakładki (lot, ekrany, dźwignie i drążki w kokpicie)
+        if let Some(m) = if self.screen == Screen::Lesson { self.tab().ck } else { None } {
+            let scn = self.target.e(crate::lesson::EP::CkScn).round() as i32;
+            if scn != self.ck_scn {
+                self.ck_scn = scn;
+                self.ck_t = 0.0;
+                if self.replay == Some(Replay::Run) {
+                    self.replay = None;
+                }
+            }
+            let run = self.target.on(crate::lesson::EP::Run);
+            let dur = crate::ck::duration(m, scn);
+            if run {
+                self.ck_t = (self.ck_t + dt).min(dur + 30.0);
+            }
+            let st = crate::ck::state(m, scn, if run { self.ck_t } else { -1.0 });
+            goal.plane.ck = crate::model::cockpit::CkPose { stick: st.stick, thr: st.thr_lever, flap: st.flaps, spd: st.spoilers };
+            goal.plane.air = if st.ground { 0.0 } else { 1.0 };
+            goal.plane.gear_up = if st.gear_down { 0.0 } else { 1.0 };
+            goal.plane.flaps = st.flaps;
+            goal.plane.spoilers = st.spoilers;
+            goal.plane.thrust = st.n1 / 100.0;
+            if run && dur > 0.0 && self.ck_t > dur + 1.0 && self.replay.is_none() {
                 self.replay = Some(Replay::Run);
             }
         }
@@ -445,7 +479,8 @@ impl App {
             shadows: if self.live.plane.air > 0.5 { 0.0 } else if self.scene.cam.inside { 0.4 } else { 1.0 },
             cut: cutaway.then_some((axis, 20.0)),
             xray: false,
-            fill: cutaway,
+            fill: cutaway || self.scene.cam.inside,
+            inside: self.scene.cam.inside,
             glow: 0,
             studio: false,
             cut_lower: false,
@@ -566,7 +601,9 @@ impl App {
             if let Ok(c) = std::env::var("OPENLEARN_CAM") {
                 let v: Vec<f32> = c.split(',').filter_map(|x| x.trim().parse().ok()).collect();
                 if v.len() == 6 {
+                    let inside = self.scene.cam.inside;
                     self.scene.cam.set(Shot { eye: Vec3::new(v[0], v[1], v[2]), target: Vec3::new(v[3], v[4], v[5]) });
+                    self.scene.cam.inside = inside;
                 }
             }
         }

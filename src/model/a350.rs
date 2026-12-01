@@ -120,7 +120,12 @@ pub mod node {
     pub const REC_BOARD: u32 = 38;
     pub const REC_ULB: u32 = 39;
     pub const REC_TEST: u32 = 40;
-    pub const COUNT: usize = 41;
+    /// Kokpit: boczne drążki, dźwignie ciągu, klap i hamulców aerodynamicznych.
+    pub const CK_STICK: [u32; 2] = [41, 42];
+    pub const CK_THR: [u32; 2] = [43, 44];
+    pub const CK_FLAP: u32 = 45;
+    pub const CK_SPD: u32 = 46;
+    pub const COUNT: usize = 47;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -169,11 +174,13 @@ pub struct PlaneState {
     pub rat_spin: f32,
     /// Czarne skrzynki na stole: [stół i rejestrator, pokrywa, rozłożenie warstw, nadajnik, obrót, stanowisko prób].
     pub rec: [f32; 6],
+    /// Ruchome części kokpitu.
+    pub ck: crate::model::cockpit::CkPose,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6] }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 } }
     }
 }
 
@@ -201,6 +208,7 @@ impl PlaneState {
         self.rat = to.rat;
         self.rat_spin = to.rat_spin;
         self.rec = to.rec;
+        self.ck = to.ck;
         self.nav = to.nav;
         self.beacon = to.beacon;
         self.strobe = to.strobe;
@@ -634,11 +642,63 @@ impl Plane {
         let mask = ck_poly(CK_MASK);
         let panes: Vec<Vec<[f32; 2]>> = CK_PANES.iter().map(|pp| ck_poly(pp)).collect();
         let nose_x = refine(&[RADOME_X, NOSE_X + 3.9, -30.5], 0.035);
-        m.add(&Piece::grid(&nose_x, &th_dense, surf, None), PAINT, p(Part::Fuselage));
-        // czarna maska wokół szyb: gładka nakładka na poszyciu (obie burty)
+        // poszycie nosa z otworami szyb (z kokpitu widać przez szyby na zewnątrz)
+        // otwór w poszyciu nieco większy od szyby (krawędź otworu zakrywa od środka wykładzina, od zewnątrz – maska)
+        let in_pane = |x: f32, th: f32| {
+            let a = th.abs() * CK_R;
+            let r = 0.05;
+            [(0.0f32, 0.0f32), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r), (r, r), (-r, -r), (r, -r), (-r, r)].iter().any(|(dx, da)| panes.iter().any(|pn| in_poly([x + dx, a + da], pn)))
+        };
+        m.add(&Piece::grid(&nose_x, &th_dense, surf, Some(&in_pane)), PAINT, p(Part::Fuselage));
+        // czarna maska wokół szyb: gładka nakładka na poszyciu (obie burty), widoczna tylko z zewnątrz
         for side in [1.0f32, -1.0] {
-            m.add(&surface_patch(&mask, |x, a| fus_pt(x, side * a / CK_R, 0.002)), MASK, p(Part::Cockpit));
+            m.add(&surface_patch(&mask, |x, a| fus_pt(x, side * a / CK_R, 0.002)), MASK, p(Part::Cockpit) | crate::geom::F_ONESIDE);
         }
+        // ramy okien kokpitu od środka: pasy wzdłuż obrysu każdej szyby zakrywają brzegi otworów w poszyciu
+        {
+            let frame = Mat::new(0x2a2f36, 0.25);
+            for pane in &panes {
+                let n = pane.len();
+                let area: f32 = (0..n).map(|i| { let (a, b) = (pane[i], pane[(i + 1) % n]); a[0] * b[1] - b[0] * a[1] }).sum();
+                let sg = if area > 0.0 { 1.0 } else { -1.0 };
+                // normalna na zewnątrz w wierzchołku (średnia sąsiednich krawędzi)
+                let out: Vec<[f32; 2]> = (0..n).map(|i| {
+                    let (a, b, c) = (pane[(i + n - 1) % n], pane[i], pane[(i + 1) % n]);
+                    let e1 = [b[0] - a[0], b[1] - a[1]];
+                    let e2 = [c[0] - b[0], c[1] - b[1]];
+                    let n1 = [e1[1] * sg, -e1[0] * sg];
+                    let n2 = [e2[1] * sg, -e2[0] * sg];
+                    let l1 = (n1[0] * n1[0] + n1[1] * n1[1]).sqrt().max(1e-6);
+                    let l2 = (n2[0] * n2[0] + n2[1] * n2[1]).sqrt().max(1e-6);
+                    let v = [n1[0] / l1 + n2[0] / l2, n1[1] / l1 + n2[1] / l2];
+                    let l = (v[0] * v[0] + v[1] * v[1]).sqrt().max(1e-6);
+                    [v[0] / l, v[1] / l]
+                }).collect();
+                for side in [1.0f32, -1.0] {
+                    let w = 0.085;
+                    let ring = |k: f32, off: f32| -> Vec<Vec3> {
+                        (0..=n).map(|i| {
+                            let i = i % n;
+                            let q = [pane[i][0] + out[i][0] * w * k, (pane[i][1] + out[i][1] * w * k).max(0.0)];
+                            fus_pt(q[0], side * q[1] / CK_R, off)
+                        }).collect()
+                    };
+                    let rows = vec![ring(-0.08, -0.02), ring(1.0, -0.02)];
+                    let mut pos = Vec::new();
+                    let mut idx = Vec::new();
+                    for r in &rows {
+                        pos.extend_from_slice(r);
+                    }
+                    let m1 = (n + 1) as u32;
+                    for i in 0..n as u32 {
+                        idx.extend_from_slice(&[i, i + m1, i + 1, i + 1, i + m1, i + m1 + 1]);
+                    }
+                    m.add(&Piece { pos, idx, cols: None }, frame, p(Part::Cockpit));
+                }
+            }
+        }
+        // wnętrze kokpitu
+        crate::model::cockpit::build(&mut m);
         // szyby kokpitu: wielokąt rozpięty na poszyciu (podzielony, żeby szedł za krzywizną)
         for pane in &panes {
             for side in [1.0f32, -1.0] {
@@ -1041,6 +1101,7 @@ impl Plane {
         out[node::REC_BOARD as usize] = ex(0.55);
         out[node::REC_ULB as usize] = show(rc[0] * f32::from(build), turn * rise * Mat4::from_translation(Vec3::new(-0.06 * rc[3], 0.0, 0.0)));
         out[node::REC_TEST as usize] = show(rc[5], Mat4::IDENTITY);
+        crate::model::cockpit::pose(&mut out, &st.ck);
         let rh = crate::elec::rat_hinge();
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
@@ -1140,6 +1201,21 @@ fn side_outline(cx: f32, yb: f32, yt: f32, hw: f32, r: f32, w: f32, side: f32) -
 }
 
 /// Wielokąt w płaszczyźnie parametrów powierzchni (u, v) → trójkąty dzielone 3× i rzutowane funkcją `f`.
+/// Punkt wewnątrz wielokąta (płaskiego).
+fn in_poly(pt: [f32; 2], poly: &[[f32; 2]]) -> bool {
+    let mut inside = false;
+    let n = poly.len();
+    let mut j = n - 1;
+    for i in 0..n {
+        let (a, b) = (poly[i], poly[j]);
+        if (a[1] > pt[1]) != (b[1] > pt[1]) && pt[0] < (b[0] - a[0]) * (pt[1] - a[1]) / (b[1] - a[1]) + a[0] {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
 fn surface_patch(flat: &[[f32; 2]], f: impl Fn(f32, f32) -> Vec3) -> Piece {
     let tri = ear_clip(flat);
     let mut tris: Vec<[[f32; 2]; 3]> = tri.chunks(3).map(|t| [flat[t[0] as usize], flat[t[1] as usize], flat[t[2] as usize]]).collect();

@@ -207,6 +207,10 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     let flags = (f.part >> 8u) & 255u;
     let part = select(0u, (f.part & 255u) + u32(nb.extra.y), (f.part & 255u) != 0u);
     let cut_on = g.cut.w > 0.0 && nb.extra.z > 0.5;
+    // widoczne tylko z zewnątrz (maska szyb): z kokpitu przez nią widać
+    if ((flags & 32u) != 0u && g.p2.y > 0.5) {
+        discard;
+    }
     // przekrój: ćwiartka poszycia lewego silnika (góra, strona zewnętrzna) znika
     if (cut_on && (flags & 8u) != 0u) {
         let d = f.world - g.cut.xyz;

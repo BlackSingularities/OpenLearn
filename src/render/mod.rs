@@ -79,6 +79,8 @@ pub struct Frame {
     pub xray: bool,
     /// Lampa od strony kamery (wnętrze przekroju nie ginie w cieniu).
     pub fill: bool,
+    /// Kamera w środku samolotu (kokpit) – maska szyb widoczna tylko z zewnątrz znika.
+    pub inside: bool,
     /// Wycinana ćwiartka od dołu (osprzęt pod silnikiem).
     pub cut_lower: bool,
     /// Tło i oświetlenie studyjne (scena silnika).
@@ -316,7 +318,7 @@ impl Renderer {
             p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a350::GROUND, 900.0],
             cut: f.cut.map(|(c, l)| [c.x, c.y, c.z, l]).unwrap_or([0.0; 4]),
             misc: [if f.xray { 1.0 } else { 0.0 }, f.glow as f32, if f.studio { 1.0 } else { 0.0 }, if f.cut_lower { -1.0 } else { 1.0 }],
-            p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
+            p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, if f.inside { 1.0 } else { 0.0 }, 0.0, 0.0],
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

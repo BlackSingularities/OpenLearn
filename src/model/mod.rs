@@ -1,6 +1,7 @@
 //! Modele 3D i wskazywanie ich części kursorem.
 
 pub mod a350;
+pub mod cockpit;
 pub mod engine;
 
 use glam::{Mat4, Vec3};

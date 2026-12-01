@@ -22,6 +22,8 @@ pub const F_GLASS: u32 = 4 << 8;
 pub const F_SKIN: u32 = 8 << 8;
 /// Zamknięta bryła o normalnych skierowanych do wnętrza (zaślepka przekroju).
 pub const F_SOLID: u32 = 16 << 8;
+/// Widoczne tylko z zewnątrz samolotu (np. czarna maska szyb – z kokpitu przez nią widać).
+pub const F_ONESIDE: u32 = 32 << 8;
 
 /// Materiał: kolor sRGB, połysk 0–1 i flagi.
 #[derive(Clone, Copy, Debug)]
