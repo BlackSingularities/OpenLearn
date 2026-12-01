@@ -107,7 +107,7 @@ fn n1_of(app: &App) -> f32 {
 }
 
 pub fn draw(app: &mut App, ui: &egui::Ui) {
-    if app.screen != crate::app::Screen::Lesson || app.tab().radar.is_some() {
+    if app.screen != crate::app::Screen::Lesson || app.tab().radar.is_some() || app.tab().tl.is_some() {
         return;
     }
     let Some(m) = app.loc.module else { return };

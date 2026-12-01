@@ -14,6 +14,7 @@ pub mod rec_ui;
 pub mod refuel;
 pub mod screens;
 pub mod theme;
+pub mod tl_ui;
 
 use eframe::egui;
 

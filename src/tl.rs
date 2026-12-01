@@ -1,0 +1,589 @@
+//! Laboratorium usterzenia (jak w dawnej wersji): odchylenie niekorzystne przy lotkach, równowaga momentów,
+//! podmuch i stateczność dynamiczna z komputerem sterowania i bez, fugoida, wznios i statecznik pionowy, masa
+//! i wyważenie. Każda zakładka ma własną małą symulację, która co klatkę ustawia położenie samolotu w locie
+//! i wychylenia sterów; nakładka (ui::tl_ui) rysuje siły, wykresy i ekrany kokpitu.
+
+use crate::lesson::{SceneState, EP};
+use crate::model::a350;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TlMode {
+    Adverse,
+    Balance,
+    Gust,
+    Phugoid,
+    Lateral,
+    Mass,
+}
+
+pub const G0: f32 = 9.81;
+/// Środek aerodynamiczny skrzydła i punkt neutralny samolotu (ułamek SCA).
+pub const X_AC: f32 = 0.25;
+pub const X_NP: f32 = 0.48;
+/// Moment pochylający profilu (na nos) w jednostkach ciężar × SCA.
+const CM0: f32 = -0.06;
+/// Dopuszczalny zakres środka ciężkości w locie (ułamek SCA).
+pub const FWD_LIM: f32 = 0.15;
+pub const AFT_LIM: f32 = 0.38;
+
+/// Sposoby sterowania przy wychyleniu lotek: nazwa, udział odchylenia niekorzystnego, ster kierunku, opis.
+pub struct YawMode {
+    pub name: &'static str,
+    pub adverse: f32,
+    pub rudder: bool,
+    pub note: &'static str,
+}
+pub const YAW_MODES: [YawMode; 3] = [
+    YawMode { name: "same lotki", adverse: 1.0, rudder: false, note: "Opuszczona lotka zwiększa siłę nośną, ale też opór. Unoszące się skrzydło „hamuje”, więc nos ucieka w przeciwną stronę niż zakręt." },
+    YawMode { name: "lotki różnicowe / spojlery", adverse: 0.35, rudder: false, note: "Lotka idąca w górę wychyla się bardziej, a w A350 pomagają jej spojlery na opadającym skrzydle – dokładają oporu po tej stronie. Uciekanie nosa w złą stronę maleje, ale nie znika." },
+    YawMode { name: "lotki + ster kierunku", adverse: 0.0, rudder: true, note: "Ster kierunku wychyla się w stronę zakrętu i równoważy moment odchylający – lot jest skoordynowany, kulka w środku. W A350 robią to same komputery sterowania – pilot nie musi naciskać pedału." },
+];
+pub const YAW_MODE_OPTS: &[(&str, f32)] = &[("same lotki", 0.0), ("lotki różnicowe / spojlery", 1.0), ("lotki + ster kierunku", 2.0)];
+
+/// Układy skrzydła: nazwa, dodatek do wzniosu efektywnego (°).
+pub const LAYOUTS: [(&str, f32); 3] = [("dolnopłat", -3.0), ("średniopłat", 0.0), ("górnopłat", 3.0)];
+pub const LAYOUT_OPTS: &[(&str, f32)] = &[("dolnopłat", 0.0), ("średniopłat", 1.0), ("górnopłat", 2.0)];
+pub const EXP_OPTS: &[(&str, f32)] = &[("przechylenie – wznios", 0.0), ("odchylenie – statecznik", 1.0)];
+
+/// Średnia cięciwa aerodynamiczna skrzydła: (x krawędzi natarcia, długość).
+pub fn mac() -> (f32, f32) {
+    a350::wing_mac()
+}
+pub fn mac_x(f: f32) -> f32 {
+    let (le, c) = mac();
+    le + f * c
+}
+pub fn pct_of(x: f32) -> f32 {
+    let (le, c) = mac();
+    (x - le) / c * 100.0
+}
+
+/// Punkt działania siły na usterzeniu poziomym (lewa połowa, 25% cięciwy).
+pub fn htp_ac() -> glam::Vec3 {
+    a350::htp_pt(3.2, 0.25)
+}
+pub fn vtp_ac() -> glam::Vec3 {
+    a350::vtp_pt(4.0, 0.3)
+}
+
+/// Równowaga momentów: siła nośna skrzydła i usterzenia (ułamki ciężaru) i zapas stateczności.
+pub struct Balance {
+    pub lw: f32,
+    pub lt: f32,
+    pub sm: f32,
+}
+pub fn balance(xcg: f32) -> Balance {
+    let arm = (htp_ac().x - mac_x(X_AC)) / mac().1;
+    let xt = X_AC + arm;
+    let lw = (xt - xcg - CM0) / (xt - X_AC);
+    Balance { lw, lt: 1.0 - lw, sm: X_NP - xcg }
+}
+
+/// Położenie samolotu i stery wyliczone przez symulację (stopnie; stery −1…1 jak w modelu).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Pose {
+    pub bank: f32,
+    pub pitch: f32,
+    pub yaw: f32,
+    pub lift: f32,
+    pub roll_s: f32,
+    pub pitch_s: f32,
+    pub yaw_s: f32,
+}
+
+/// Stan wszystkich małych symulacji (zerowany przy zmianie zakładki).
+#[derive(Clone, Debug, Default)]
+pub struct Sim {
+    pub mode: Option<TlMode>,
+    pub t: f32,
+    pub pose: Pose,
+    // odchylenie niekorzystne
+    pub yaw_cur: f32,
+    // podmuch: pochylenie, przechylenie, odchylenie i ich prędkości, wychylenia sterów (rad)
+    pub a: f32,
+    pub q: f32,
+    pub b: f32,
+    pub p: f32,
+    pub y: f32,
+    pub r: f32,
+    pub de: f32,
+    pub da: f32,
+    pub dr: f32,
+    pub next_gust: f32,
+    pub last_gust: f32,
+    pub lost: f32,
+    pub seed: u32,
+    gp: f32,
+    gr: f32,
+    tq: f32,
+    tp: f32,
+    tr: f32,
+    pub hist: Vec<f32>,
+    acc: f32,
+    // fugoida: wysokość (m) i prędkość pionowa (m/s) względem wysokości wyważenia
+    pub h: f32,
+    pub hd: f32,
+    pub kick_at: f32,
+    // wznios i statecznik
+    pub exp: i32,
+    pub phi: f32,
+    pub psi: f32,
+    pub next: f32,
+    pub hold: f32,
+    side: f32,
+}
+
+/// Parametry zakładki z suwaków.
+pub struct Params {
+    pub ail: f32,
+    pub yaw_mode: usize,
+    pub cg: f32,
+    pub fbw: bool,
+    pub v_kmh: f32,
+    pub ld: f32,
+    pub exp: i32,
+    pub dih: f32,
+    pub layout: usize,
+    pub fin: f32,
+}
+
+impl Params {
+    pub fn of(s: &SceneState) -> Self {
+        Self {
+            ail: s.e(EP::Ail),
+            yaw_mode: (s.e(EP::YawMode).round() as usize).min(2),
+            cg: s.e(EP::Cg),
+            fbw: s.on(EP::Fbw),
+            v_kmh: s.e(EP::Vel).max(100.0),
+            ld: s.e(EP::Ld).max(1.0),
+            exp: s.e(EP::Exp).round() as i32,
+            dih: s.e(EP::Dih),
+            layout: (s.e(EP::Layout).round() as usize).min(2),
+            fin: s.e(EP::Fin),
+        }
+    }
+    /// Wznios efektywny: geometryczny + efekt położenia skrzydła.
+    pub fn g_eff(&self) -> f32 {
+        self.dih + LAYOUTS[self.layout].1
+    }
+    /// Stateczność kierunkowa: statecznik minus kadłub.
+    pub fn n_beta(&self) -> f32 {
+        self.fin - 0.35
+    }
+}
+
+/// Fugoida (wzory Lanchestera): okres i tłumienie.
+pub fn phugoid(v_kmh: f32, ld: f32) -> (f32, f32, f32) {
+    let v = v_kmh / 3.6;
+    let om = std::f32::consts::SQRT_2 * G0 / v;
+    let zeta = 1.0 / (std::f32::consts::SQRT_2 * ld);
+    (om, std::f32::consts::TAU / om, zeta)
+}
+pub const PH_A: f32 = 60.0;
+pub const PH_KV: f32 = 0.09;
+pub const PH_VIS_T: f32 = 16.0;
+pub const PH_HIST: usize = 260;
+
+/// Podmuch: sztywność aerodynamiczna na 1 SCA zapasu stateczności (1/s²).
+pub const GUST_K: f32 = 150.0;
+
+impl Sim {
+    fn rnd(&mut self) -> f32 {
+        self.seed = ((self.seed as u64 * 16807) % 2147483647) as u32;
+        self.seed as f32 / 2147483647.0
+    }
+
+    pub fn step(&mut self, mode: TlMode, pr: &Params, dt: f32) {
+        if self.mode != Some(mode) {
+            *self = Sim { mode: Some(mode), seed: 7, next_gust: 1.2, last_gust: -10.0, lost: -1.0, kick_at: -1e9, next: 1.5, hold: -1.0, side: 1.0, exp: pr.exp, ..Default::default() };
+        }
+        let dt = dt.min(0.05);
+        self.t += dt;
+        match mode {
+            TlMode::Adverse => {
+                let a = pr.ail;
+                let m = &YAW_MODES[pr.yaw_mode];
+                let wob = (self.t * 1.3).sin() * 0.6;
+                let yaw_t = a * 12.0 * m.adverse;
+                self.yaw_cur += (yaw_t - self.yaw_cur) * (1.0 - (-dt * 1.2).exp());
+                self.pose = Pose { bank: a * 30.0 + wob, pitch: 0.0, yaw: self.yaw_cur, lift: 0.0, roll_s: a * 0.7, pitch_s: 0.0, yaw_s: if m.rudder { -a * 0.6 } else { 0.0 } };
+            }
+            TlMode::Balance => {
+                let b = balance(pr.cg / 100.0);
+                let elev = (-b.lt * 2.2).clamp(-0.3, 0.3).to_degrees();
+                self.pose = Pose { lift: 0.15 * (self.t * 1.2).sin(), pitch_s: elev / 25.0, ..Default::default() };
+            }
+            TlMode::Gust => self.gust(pr, dt),
+            TlMode::Phugoid => self.phugoid(pr, dt),
+            TlMode::Lateral => self.lateral(pr, dt),
+            TlMode::Mass => {
+                self.pose = Pose::default();
+            }
+        }
+    }
+
+    fn gust(&mut self, pr: &Params, dt: f32) {
+        let sm = X_NP - pr.cg / 100.0;
+        let fbw = pr.fbw;
+        const ME: f32 = 500.0;
+        const MA: f32 = 300.0;
+        const MR: f32 = 300.0;
+        let sim = dt * 0.5;
+        if self.lost < 0.0 {
+            // czas symulacji płynie 2× wolniej
+            let simt = self.t * 0.5;
+            if simt > self.next_gust {
+                let r1 = self.rnd() - 0.5;
+                let r2 = self.rnd() - 0.5;
+                self.gp = 50.0 * r1 + if r1 > 0.0 { 10.0 } else { -10.0 };
+                self.gr = 14.0 * r2;
+                self.last_gust = simt;
+                self.next_gust = simt + 3.0;
+            }
+            let kf = (sim / 0.4).min(1.0);
+            let n1 = self.rnd() * 2.0 - 1.0;
+            let n2 = self.rnd() * 2.0 - 1.0;
+            let n3 = self.rnd() * 2.0 - 1.0;
+            self.tq += (n1 * 720.0 - self.tq) * kf;
+            self.tp += (n2 * 270.0 - self.tp) * kf;
+            self.tr += (n3 * 144.0 - self.tr) * kf;
+            const GT: f32 = 0.6;
+            let gt = simt - self.last_gust;
+            let gk = if (0.0..GT).contains(&gt) { (std::f32::consts::PI * gt / GT).sin() * (std::f32::consts::PI / (2.0 * GT)) } else { 0.0 };
+            for _ in 0..4 {
+                let h = sim / 4.0;
+                self.de = if fbw { (-(0.05 * self.a + 0.008 * self.q)).clamp(-0.3, 0.3) } else { 0.0 };
+                self.da = if fbw { (-(0.03 * self.b + 0.01 * self.p)).clamp(-0.3, 0.3) } else { 0.0 };
+                self.dr = if fbw { (-(0.004 * self.y + 0.02 * self.r)).clamp(-0.3, 0.3) } else { 0.0 };
+                let qd = -GUST_K * sm * self.a - 2.5 * self.q + ME * self.de + 75.0 * gk + self.tq;
+                let pd = -1.5 * self.p + MA * self.da + self.gp * gk + self.tp;
+                let rd = -4.0 * self.y - 0.8 * self.r + MR * self.dr + self.gr * gk + self.tr;
+                self.q += qd * h;
+                self.a += self.q * h;
+                self.p += pd * h;
+                self.b += self.p * h;
+                self.r += rd * h;
+                self.y += self.r * h;
+            }
+            if !fbw {
+                self.b *= 1.0 - sim * 0.8;
+            }
+            if self.a.abs() > 35.0 {
+                self.lost = simt;
+            }
+        } else if self.t * 0.5 - self.lost > 1.2 {
+            let simt = self.t * 0.5;
+            self.a = 0.0;
+            self.q = 0.0;
+            self.b = 0.0;
+            self.p = 0.0;
+            self.y = 0.0;
+            self.r = 0.0;
+            self.lost = -1.0;
+            self.next_gust = simt + 1.0;
+        }
+        self.push_hist(self.a, dt, 1.0 / 30.0, 270);
+        self.pose = Pose {
+            bank: self.b.clamp(-45.0, 45.0),
+            pitch: self.a.clamp(-40.0, 40.0),
+            yaw: self.y.clamp(-20.0, 20.0),
+            lift: 0.0,
+            roll_s: self.da.to_degrees() / 25.0,
+            pitch_s: self.de.to_degrees() / 25.0,
+            yaw_s: self.dr.to_degrees() / 30.0,
+        };
+    }
+
+    /// Czas od ostatniego podmuchu (s czasu symulacji).
+    pub fn since_gust(&self) -> f32 {
+        self.t * 0.5 - self.last_gust
+    }
+
+    fn push_hist(&mut self, v: f32, dt: f32, step: f32, max: usize) {
+        self.acc += dt;
+        while self.acc > step {
+            self.acc -= step;
+            self.hist.push(v);
+            if self.hist.len() > max {
+                self.hist.remove(0);
+            }
+        }
+    }
+
+    fn phugoid(&mut self, pr: &Params, dt: f32) {
+        let (w, per, z) = phugoid(pr.v_kmh, pr.ld);
+        let v = pr.v_kmh / 3.6;
+        let sim_dt = dt * (per / PH_VIS_T);
+        let st = self.t * per / PH_VIS_T;
+        let amp = (self.h * self.h + (self.hd / w).powi(2)).sqrt();
+        if amp < 0.25 * PH_A && st - self.kick_at > 1.2 * per {
+            self.hd += PH_A * w * 0.9;
+            self.kick_at = st;
+        }
+        for _ in 0..8 {
+            let h = sim_dt / 8.0;
+            let acc = -2.0 * z * w * self.hd - w * w * self.h;
+            self.hd += acc * h;
+            self.h += self.hd * h;
+        }
+        // historia wysokości: 1,6 okresu na całą długość toru
+        self.acc += sim_dt;
+        let step = 1.6 * per / PH_HIST as f32;
+        while self.acc > step {
+            self.acc -= step;
+            self.hist.push(self.h);
+            if self.hist.len() > PH_HIST {
+                self.hist.remove(0);
+            }
+        }
+        let gamma = (self.hd / v).atan().to_degrees();
+        self.pose = Pose { lift: self.h * PH_KV, pitch: gamma, ..Default::default() };
+    }
+
+    /// Czas fugoidy (s symulacji) od ostatniego podmuchu, w okresach.
+    pub fn since_kick(&self, pr: &Params) -> f32 {
+        let (_, per, _) = phugoid(pr.v_kmh, pr.ld);
+        (self.t * per / PH_VIS_T - self.kick_at) / per
+    }
+
+    fn lateral(&mut self, pr: &Params, dt: f32) {
+        if self.exp != pr.exp {
+            self.exp = pr.exp;
+            self.phi = 0.0;
+            self.p = 0.0;
+            self.psi = 0.0;
+            self.r = 0.0;
+            self.hold = -1.0;
+            self.next = self.t + 1.2;
+            self.hist.clear();
+        }
+        let roll = pr.exp == 0;
+        let g_eff = pr.g_eff();
+        let nb = pr.n_beta();
+        if self.hold < 0.0 {
+            if self.t > self.next {
+                if roll {
+                    self.p += 40.0 * self.side;
+                } else {
+                    self.r += 30.0 * self.side;
+                }
+                self.side = -self.side;
+                self.next = self.t + 8.0;
+            }
+            for _ in 0..6 {
+                let h = dt / 6.0;
+                if roll {
+                    self.p += (-0.6 * g_eff * self.phi - 1.2 * self.p) * h;
+                    self.phi += self.p * h;
+                } else {
+                    self.r += (-3.0 * nb * self.psi - 1.4 * self.r) * h;
+                    self.psi += self.r * h;
+                }
+            }
+            if self.phi.abs() > 45.0 || self.psi.abs() > 40.0 {
+                self.hold = self.t;
+            }
+        } else if self.t - self.hold > 1.5 {
+            self.phi = 0.0;
+            self.p = 0.0;
+            self.psi = 0.0;
+            self.r = 0.0;
+            self.hold = -1.0;
+            self.next = self.t + 1.0;
+        }
+        let v = if roll { self.phi } else { self.psi };
+        self.push_hist(v, dt, 1.0 / 20.0, 240);
+        self.pose = Pose { bank: self.phi, yaw: self.psi, ..Default::default() };
+    }
+}
+
+/* ======================= masa i wyważenie ======================= */
+
+pub const DOW: f32 = 158000.0;
+pub const DOW_F: f32 = 0.30;
+pub const PAX_KG: f32 = 95.0;
+pub const MZFW: f32 = 223000.0;
+pub const MTOW: f32 = 319000.0;
+pub const WING_MAX: f32 = 41000.0;
+pub const CENTER_MAX: f32 = 43000.0;
+
+/// Strefa kabiny: x od–do, rzędy, kolumny, liczba miejsc, połowa szerokości.
+pub struct Zone {
+    pub x0: f32,
+    pub x1: f32,
+    pub rows: usize,
+    pub cols: usize,
+    pub max: usize,
+    pub half_w: f32,
+}
+pub const FRONT: Zone = Zone { x0: -26.0, x1: -16.0, rows: 12, cols: 4, max: 46, half_w: 1.9 };
+pub const REAR: Zone = Zone { x0: -14.6, x1: 21.6, rows: 36, cols: 9, max: 324, half_w: 2.3 };
+/// Luki bagażowe: x od–do, dopuszczalna masa.
+pub const FWD_HOLD: (f32, f32, f32) = (-21.6, -9.8, 25000.0);
+pub const AFT_HOLD: (f32, f32, f32) = (3.8, 14.0, 20000.0);
+
+/// Obwiednia środka ciężkości: [%SCA, masa w t].
+pub const ENVELOPE: [(f32, f32); 6] = [(17.0, 150.0), (17.0, 230.0), (21.0, 319.0), (37.0, 319.0), (41.0, 250.0), (41.0, 150.0)];
+
+pub fn inside(poly: &[(f32, f32)], x: f32, y: f32) -> bool {
+    let mut r = false;
+    let n = poly.len();
+    let mut j = n - 1;
+    for i in 0..n {
+        let (xi, yi) = poly[i];
+        let (xj, yj) = poly[j];
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            r = !r;
+        }
+        j = i;
+    }
+    r
+}
+
+/// Miejsca w strefie (rzędy wzdłuż, kolumny w poprzek – zwężone tam, gdzie zwęża się kadłub).
+pub fn seats(z: &Zone) -> Vec<glam::Vec3> {
+    let y = crate::model::cabin::FLOOR + 0.9;
+    let mut out = Vec::new();
+    for r in 0..z.rows {
+        let x = z.x0 + (r as f32 + 0.5) / z.rows as f32 * (z.x1 - z.x0);
+        let hw = z.half_w.min(crate::model::cabin::half_w(x, y) - 0.45).max(0.2);
+        for c in 0..z.cols {
+            out.push(glam::Vec3::new(x, y, -hw + c as f32 / (z.cols - 1).max(1) as f32 * 2.0 * hw));
+        }
+    }
+    out.truncate(z.max);
+    out
+}
+/// Czy miejsce `i` jest zajęte, gdy w strefie siedzi `n` osób (rozsadzeni równomiernie).
+pub fn taken(i: usize, n: usize, max: usize) -> bool {
+    (i + 1) * n / max > i * n / max
+}
+
+/// Podział paliwa: skrzydła po równo do pełna, reszta do centralnego; ramiona z wypełnionej części.
+pub struct FuelSplit {
+    pub wing: f32,
+    pub center: f32,
+    pub fw: f32,
+    pub fc: f32,
+    pub wing_x: f32,
+    pub center_x: f32,
+    pub x: f32,
+    pub moment: f32,
+}
+pub fn fuel_split(fuel: f32) -> FuelSplit {
+    let wing = fuel.min(2.0 * WING_MAX) / 2.0;
+    let center = (fuel - 2.0 * WING_MAX).max(0.0);
+    let fw = wing / WING_MAX;
+    // zbiornik skrzydłowy wypełniany od kadłuba: odcinki o objętości ~ cięciwa² (skos przesuwa środek do tyłu)
+    let n = 28;
+    let (r0, r1) = (3.3f32, 25.5f32);
+    let seg: Vec<(f32, f32)> = (0..n)
+        .map(|i| {
+            let r = r0 + (r1 - r0) * (i as f32 + 0.5) / n as f32;
+            let le = a350::wing_pt(r, 0.15, true);
+            let te = a350::wing_pt(r, 0.6, true);
+            let c = te.x - le.x;
+            (c * c * 0.12, (le.x + te.x) / 2.0)
+        })
+        .collect();
+    let vol: f32 = seg.iter().map(|s| s.0).sum();
+    let mut left = fw * vol;
+    let (mut vs, mut mx) = (0.0, 0.0);
+    for (v, x) in &seg {
+        if left <= 0.0 {
+            break;
+        }
+        let take = v.min(left);
+        vs += take;
+        mx += take * x;
+        left -= take;
+    }
+    let wing_x = if vs > 0.0 { mx / vs } else { seg[0].1 };
+    let c0 = a350::wing_pt(r0, 0.15, true).x;
+    let c1 = a350::wing_pt(r0, 0.6, true).x;
+    let center_x = (c0 + c1) / 2.0;
+    let moment = 2.0 * wing * wing_x + center * center_x;
+    FuelSplit { wing, center, fw, fc: center / CENTER_MAX, wing_x, center_x, x: if fuel > 0.0 { moment / fuel } else { center_x }, moment }
+}
+
+/// Wynik wyważenia.
+pub struct Loading {
+    pub zfw: f32,
+    pub tow: f32,
+    pub zfw_x: f32,
+    pub tow_x: f32,
+    pub zfw_cg: f32,
+    pub tow_cg: f32,
+    pub ok_z: bool,
+    pub ok_t: bool,
+    pub trim: f32,
+    pub fs: FuelSplit,
+    pub pax_f: usize,
+    pub pax_r: usize,
+    pub cargo_f: f32,
+    pub cargo_r: f32,
+    pub fuel: f32,
+}
+
+pub fn loading(s: &SceneState) -> Loading {
+    let pax_f = s.e(EP::PaxF).round().clamp(0.0, FRONT.max as f32) as usize;
+    let pax_r = s.e(EP::PaxR).round().clamp(0.0, REAR.max as f32) as usize;
+    let cargo_f = s.e(EP::CargoF);
+    let cargo_r = s.e(EP::CargoR);
+    let fuel = s.e(EP::Load);
+    let pax_arm = |z: &Zone, n: usize| {
+        let pts: Vec<f32> = seats(z).iter().enumerate().filter(|(i, _)| taken(*i, n, z.max)).map(|(_, p)| p.x).collect();
+        if pts.is_empty() { (z.x0 + z.x1) / 2.0 } else { pts.iter().sum::<f32>() / pts.len() as f32 }
+    };
+    let items = [
+        (DOW, mac_x(DOW_F)),
+        (pax_f as f32 * PAX_KG, pax_arm(&FRONT, pax_f)),
+        (pax_r as f32 * PAX_KG, pax_arm(&REAR, pax_r)),
+        (cargo_f, (FWD_HOLD.0 + FWD_HOLD.1) / 2.0),
+        (cargo_r, (AFT_HOLD.0 + AFT_HOLD.1) / 2.0),
+    ];
+    let zfw: f32 = items.iter().map(|i| i.0).sum();
+    let zmom: f32 = items.iter().map(|i| i.0 * i.1).sum();
+    let fs = fuel_split(fuel);
+    let tow = zfw + fuel;
+    let zfw_x = zmom / zfw;
+    let tow_x = (zmom + fs.moment) / tow;
+    let zfw_cg = pct_of(zfw_x);
+    let tow_cg = pct_of(tow_x);
+    let ok_z = inside(&ENVELOPE, zfw_cg, zfw / 1000.0) && zfw <= MZFW;
+    let ok_t = inside(&ENVELOPE, tow_cg, tow / 1000.0) && tow <= MTOW;
+    let trim = 2.5 - (tow_cg.clamp(17.0, 41.0) - 17.0) / 24.0 * 5.0;
+    Loading { zfw, tow, zfw_x, tow_x, zfw_cg, tow_cg, ok_z, ok_t, trim, fs, pax_f, pax_r, cargo_f, cargo_r, fuel }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mac_reasonable() {
+        let (le, c) = mac();
+        assert!(c > 8.0 && c < 12.5, "SCA {c}");
+        assert!(le < 0.0 && le > -10.0, "LEMAC {le}");
+    }
+
+    #[test]
+    fn balance_tail_pushes_down() {
+        let b = balance(0.25);
+        assert!(b.lt < 0.0 && b.lw > 1.0);
+        assert!(b.sm > 0.0);
+    }
+
+    #[test]
+    fn default_loading_in_envelope() {
+        let s = SceneState { plane: Default::default(), night: false, eng: crate::lesson::eng_defaults() };
+        let l = loading(&s);
+        assert!(l.ok_z && l.ok_t, "ZFW {:.1}% TOW {:.1}%", l.zfw_cg, l.tow_cg);
+    }
+
+    #[test]
+    fn phugoid_period() {
+        let (_, t, _) = phugoid(500.0, 18.0);
+        assert!((t - 63.0).abs() < 3.0, "T {t}");
+    }
+}

@@ -1,7 +1,8 @@
 //! Samolot pasażerski na przykładzie Airbusa A350-1000: spacer dookoła i moduły podzespołów.
 //! Teksty dla laika: najpierw „co i po co”, potem „jak”; żargon objaśniony przy pierwszym użyciu.
 
-use crate::lesson::{view, Anim, Ctl, Field, Module, Tab, Topic};
+use crate::tl::TlMode;
+use crate::lesson::{view, Anim, Ctl, Field, Module, Tab, Topic, EP};
 use crate::model::a350::Part;
 use crate::ui::theme::icon;
 
@@ -242,6 +243,25 @@ Animacja pokazuje wszystkie po kolei. W A350 pilot nie porusza nimi linkami: ruc
             .ctl(Ctl::Slider { field: Field::Yaw, label: "Odchylenie (ster kierunku)", min: -1.0, max: 1.0, unit: "°", scale: 30.0 })
             .spot([4.0, 2.0, 0.0]),
             Tab::new(
+                "Lotki i odchylenie niekorzystne",
+                view([52.0, 60.0, 26.0], [-2.0, 0.0, 0.0]),
+                "Żeby skręcić, samolot musi się **przechylić** – jak rowerzysta na zakręcie. Wtedy siła, która go niesie, ciągnie go trochę w bok i samolot zakręca. Pilot przechyla samolot **lotkami**: skrzydło z lotką opuszczoną w dół unosi się, a skrzydło z lotką podniesioną opada.
+
+Jest jednak haczyk. Skrzydło, które mocniej niesie, jest też mocniej hamowane przez powietrze (pomarańczowe strzałki). Dlatego na początku przechylania nos samolotu ucieka na chwilę w stronę **przeciwną** do zakrętu – widać to względem przerywanej linii kierunku lotu. To **odchylenie niekorzystne**.
+
+Konstruktorzy zmniejszają ten efekt: lotki wychylają się w górę bardziej niż w dół, pomagają im spojlery, a ster kierunku sam wychyla się w stronę zakrętu. Pilot sprawdza to na wskaźniku z **kulką**: gdy kulka wychodzi ze środka, samolot leci lekko bokiem.",
+            )
+            .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+                p.thrust = 0.6;
+            })
+            .tl(TlMode::Adverse)
+            .ctl(Ctl::Slider { field: Field::E(EP::Ail), label: "Wychylenie lotek (drążek)", min: -1.0, max: 1.0, unit: "", scale: 1.0 })
+            .ctl(Ctl::Choice { field: Field::E(EP::YawMode), label: "Sposób sterowania", options: crate::tl::YAW_MODE_OPTS })
+            .spot(crate::model::a350::wing_pt(27.5, 0.92, true).to_array()),
+            Tab::new(
                 "Statecznik poziomy",
                 view([46.0, 12.0, 20.0], [30.0, 1.0, 4.0]),
                 "Środek ciężkości samolotu leży przed miejscem, w którym działa siła nośna skrzydeł, więc samolot ma naturalną skłonność do opadania nosem. **Statecznik poziomy** z tyłu lekko dociska ogon w dół i równoważy tę skłonność – jak ciężarek na drugim końcu huśtawki.
@@ -256,6 +276,62 @@ Cały statecznik może się powoli przestawiać (tzw. trymowanie), żeby utrzyma
             .ctl(Ctl::Slider { field: Field::Pitch, label: "Ster wysokości (nos w górę +)", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
             .spot([32.0, 1.6, 5.0]),
             Tab::new(
+                "Równowaga momentów",
+                view([-3.0, -1.0, 98.0], [-3.0, -2.0, 0.0]),
+                "Gdy samolot leci równo, wszystkie siły, które go obracają, muszą się znosić – jak na huśtawce, na której dwie osoby siedzą w takich odległościach, że deska stoi poziomo. Ciężar samolotu działa w jego **środku ciężkości**, a siła nośna skrzydła – w punkcie nieco za nim. Do tego wygięte skrzydło samo z siebie lekko „kręci” nosem w dół.
+
+Resztę wyrównuje **poziomy statecznik** na końcu długiego kadłuba. W typowym samolocie dociska on ogon **w dół**, więc skrzydło musi nieść trochę więcej niż sam ciężar samolotu. Im bardziej z przodu jest środek ciężkości, tym mocniej statecznik musi dociskać – a to kosztuje trochę dodatkowego oporu i paliwa.
+
+Ważny jest **punkt neutralny** – fioletowy znacznik na skali pod samolotem. Dopóki środek ciężkości leży przed nim, samolot jest stabilny: gdy nos sam się uniesie, powstaje siła, która go opuszcza z powrotem. Odległość między tymi punktami to **zapas stabilności**. Przesuń suwak za punkt neutralny i zobacz, co dzieje się na wykresie. (Odległości podajemy w procentach tzw. średniej cięciwy – umownej „szerokości” skrzydła, w skrócie SCA.)",
+            )
+            .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+                p.thrust = 0.6;
+            })
+            .tl(TlMode::Balance)
+            .ctl(Ctl::Slider { field: Field::E(EP::Cg), label: "Środek ciężkości (% SCA)", min: 5.0, max: 60.0, unit: "%", scale: 1.0 })
+            .spot((crate::model::a350::htp_pt(5.0, 0.88) + glam::Vec3::Y).to_array()),
+            Tab::new(
+                "Podmuch: stateczność dynamiczna",
+                view([-2.0, 1.0, 88.0], [-2.0, -1.0, 0.0]),
+                "Stabilny samolot po zaburzeniu wraca do równowagi. Ale w jaki sposób? Szybko i bez kołysania, z kilkoma gasnącymi wahnięciami, a może wcale? To opisuje **stateczność dynamiczna**.
+
+Co kilka sekund samolot wpada w **podmuch od dołu** – smugi powietrza uderzają w niego z dołu. Gdy środek ciężkości jest z przodu, samolot wraca szybko i „sztywno”. Gdy przesuwasz go do tyłu, wahania stają się wolniejsze i dłużej trwają. Za punktem neutralnym (48%) każde zaburzenie **narasta** i samolot sam się nie uspokoi. Ten sam ruch widać na sztucznym horyzoncie w kokpicie.
+
+W A350 przez cały czas pracuje komputerowy system sterowania (**fly-by-wire**): po każdym podmuchu sam wychyla ster wysokości, lotki, spojlery i ster kierunku, a pilot nie musi ruszać drążka. Widać to na ekranie F/CTL, który pokazuje wychylenia sterów. Wyłącz go, żeby zobaczyć „gołe” zachowanie samolotu: nos wraca do poprzedniego położenia sam, przechylenie zostaje, a nos kiwa się na boki. Myśliwce, np. F-16, projektuje się celowo jako niestabilne – są przez to zwrotniejsze, ale bez komputera nie dałoby się nimi latać.",
+            )
+            .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+                p.thrust = 0.6;
+            })
+            .tl(TlMode::Gust)
+            .ctl(Ctl::Slider { field: Field::E(EP::Cg), label: "Środek ciężkości (% SCA)", min: 10.0, max: 60.0, unit: "%", scale: 1.0 })
+            .ctl(Ctl::Toggle { field: Field::E(EP::Fbw), label: "Stabilizacja komputerowa (fly-by-wire)" })
+            .spot([-26.0, 4.0, 2.4]),
+            Tab::new(
+                "Fugoida – długie wahania",
+                view([40.0, 6.0, 175.0], [40.0, 0.0, 0.0]),
+                "Samolot wytrącony z równowagi wraca do niej dwoma rodzajami ruchu. Pierwszy to szybkie kiwnięcie nosem po podmuchu – gaśnie w kilka sekund. Drugi, nazywany **fugoidą**, jest bardzo powolny: jedno pełne wahnięcie trwa minutę albo dłużej. Samolot nie kiwa się wtedy nosem – zmienia się jego prędkość i wysokość.
+
+Co jakiś czas samolot dostaje lekkiego „kopniaka”, np. od podmuchu z przodu. Z nadmiarem prędkości skrzydła niosą mocniej, więc samolot łagodnie się wznosi. Wspinając się, zwalnia, więc skrzydła niosą słabiej – samolot zaczyna schodzić i znów przyspiesza. I tak w kółko. Na **szczycie** fali leci najwolniej, w **dołku** najszybciej – tak jak wahadło albo wagonik kolejki górskiej. Za samolotem rysuje się jego tor; w pionie jest powiększony, bo prawdziwe wahania to kilkadziesiąt metrów na odcinku wielu kilometrów.
+
+Im szybciej leci samolot, tym dłuższe są te wahania, a im lepiej szybuje, tym wolniej gasną: szybowiec kołysze się długo, cegła – krótko. W A350 autopilot i komputery tłumią fugoidę, zanim pasażerowie cokolwiek poczują. Na sztucznym horyzoncie i taśmach prędkości i wysokości widać, jak delikatny to ruch.",
+            )
+            .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+                p.thrust = 0.6;
+            })
+            .tl(TlMode::Phugoid)
+            .ctl(Ctl::Slider { field: Field::E(EP::Vel), label: "Prędkość lotu", min: 250.0, max: 950.0, unit: "km/h", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::Ld), label: "Doskonałość L/D", min: 4.0, max: 40.0, unit: "", scale: 1.0 })
+            .spot([-8.0, 4.4, 2.6]),
+            Tab::new(
                 "Statecznik pionowy",
                 view([58.0, 14.0, -18.0], [30.0, 6.0, 0.0]),
                 "Wysoki **statecznik pionowy** działa jak lotka strzały: gdy samolot zaczyna obracać się nosem w bok, napływające powietrze naciska na płetwę i ustawia samolot z powrotem.
@@ -269,6 +345,44 @@ Cały statecznik może się powoli przestawiać (tzw. trymowanie), żeby utrzyma
             })
             .ctl(Ctl::Slider { field: Field::Yaw, label: "Ster kierunku (nos w lewo +)", min: -1.0, max: 1.0, unit: "°", scale: 30.0 })
             .spot([30.0, 9.0, 0.0]),
+            Tab::new(
+                "Wznios i statecznik pionowy",
+                view([88.0, 20.0, 12.0], [0.0, 0.0, 7.0]),
+                "Samolot sam wraca do prostego lotu po zaburzeniu dzięki dwóm sprytnym rozwiązaniom. Każde pokazuje osobne doświadczenie – przełączasz je w ustawieniach. Co 8 sekund podmuch wytrąca samolot, a wykres w ramce pokazuje, czy i jak szybko wraca.
+
+**Przechylenie – wznios** (widok od tyłu). Gdy podmuch przechyli samolot, ten zaczyna się zsuwać w bok, w stronę opuszczonego skrzydła, a powietrze napływa na niego z ukosa (smugi płyną skośnie). Jeśli skrzydła są uniesione ku końcom w literę V – to właśnie **wznios** – ten boczny napływ sprawia, że opuszczone skrzydło niesie mocniej, a uniesione słabiej. Samolot sam się wypoziomuje. Skrzydła na górze kadłuba działają podobnie jak wznios, a na dole – osłabiają ten efekt. Dlatego A350, ze skrzydłami na dole kadłuba, ma wyraźny wznios, a duże samoloty transportowe ze skrzydłami na górze – skrzydła opuszczone ku końcom.
+
+**Odchylenie – statecznik pionowy** (widok z góry). Gdy podmuch obróci nos w bok, powietrze napływa na samolot z ukosa. Statecznik, daleko za środkiem ciężkości, dostaje wtedy boczne pchnięcie, które obraca nos z powrotem pod wiatr – tak samo ustawia się chorągiewka albo strzała z lotkami. Przód kadłuba działa odwrotnie i chce obracać nos dalej. Zmniejsz statecznik poniżej ok. 0,35 – kadłub przeważy i samolot ustawi się bokiem.",
+            )
+            .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+                p.thrust = 0.6;
+            })
+            .tl(TlMode::Lateral)
+            .ctl(Ctl::Choice { field: Field::E(EP::Exp), label: "Doświadczenie", options: crate::tl::EXP_OPTS })
+            .ctl(Ctl::Slider { field: Field::E(EP::Dih), label: "Wznios skrzydeł (przechylenie)", min: -6.0, max: 10.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Choice { field: Field::E(EP::Layout), label: "Położenie skrzydła (przechylenie)", options: crate::tl::LAYOUT_OPTS })
+            .ctl(Ctl::Slider { field: Field::E(EP::Fin), label: "Wielkość statecznika pionowego (odchylenie)", min: 0.0, max: 2.0, unit: "", scale: 1.0 })
+            .spot((crate::tl::vtp_ac() + glam::Vec3::new(0.0, 1.5, 0.6)).to_array()),
+            Tab::new(
+                "Masa i wyważenie",
+                view([0.0, 18.0, 92.0], [-3.0, -1.0, 0.0]),
+                "Wszystko, co mówiliśmy o stabilności, zależy od tego, gdzie leży **środek ciężkości**. Dlatego przed każdym lotem powstaje **arkusz załadunkowy**: zestawienie, ile waży każdy element (pasażerowie, bagaż, ładunek, paliwo) i gdzie się znajduje. Z niego wynika masa samolotu i położenie środka ciężkości. Pasażerów (kropki) i ładunek w ładowniach widać „przez” poszycie.
+
+Środek ciężkości musi leżeć w dopuszczalnym obszarze – na wykresie to **obwiednia**. Nie może być za bardzo z przodu, bo przy lądowaniu stery nie dałyby rady podnieść nosa. Nie może być za bardzo z tyłu, bo samolot stałby się niestabilny. Sprawdza się dwa stany: bez paliwa i na starcie – bo w czasie lotu paliwo się spala, a środek ciężkości przesuwa.
+
+Spróbuj posadzić wszystkich pasażerów z tyłu przy pustej przedniej ładowni. Właśnie dlatego w pustawym samolocie załoga czasem prosi kogoś o przesiadkę. Od położenia środka ciężkości zależy też ustawienie **trymera** statecznika do startu.",
+            )
+            .focus(Part::Tail)
+            .tl(TlMode::Mass)
+            .ctl(Ctl::Slider { field: Field::E(EP::PaxF), label: "Pasażerowie – klasa biznes (z przodu)", min: 0.0, max: 46.0, unit: "", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::PaxR), label: "Pasażerowie – klasa ekonomiczna", min: 0.0, max: 324.0, unit: "", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::CargoF), label: "Przedni luk bagażowy", min: 0.0, max: 25000.0, unit: "t", scale: 0.001 })
+            .ctl(Ctl::Slider { field: Field::E(EP::CargoR), label: "Tylny luk bagażowy", min: 0.0, max: 20000.0, unit: "t", scale: 0.001 })
+            .ctl(Ctl::Slider { field: Field::E(EP::Load), label: "Paliwo", min: 0.0, max: 125000.0, unit: "t", scale: 0.001 })
+            .spot([-12.0, 3.9, 2.8]),
         ],
     }
 }

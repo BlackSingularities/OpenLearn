@@ -76,6 +76,8 @@ pub struct App {
     pub element: Option<usize>,
     /// Radar pogodowy: symulacja (antena, pogoda, lot) i obraz radaru na ND.
     pub radar: crate::radar::Sim,
+    /// Symulacje laboratorium usterzenia.
+    pub tl: crate::tl::Sim,
     pub wx: crate::ui::cockpit::nd::WxLayer,
     /// Elektryka: czas przebiegu zakładki (s) i ostatni pokazany etap (do przelotu kamery).
     pub story_t: f32,
@@ -127,6 +129,7 @@ impl App {
             replay: None,
             element: None,
             radar: crate::radar::Sim::default(),
+            tl: crate::tl::Sim::default(),
             wx: Default::default(),
             story_t: 0.0,
             story_stage: -2,
@@ -215,6 +218,7 @@ impl App {
         self.story_stage = -2;
         self.ck_t = 0.0;
         self.ck_scn = -1;
+        self.tl = crate::tl::Sim::default();
         self.element = None;
         // scenariusze ruszają same (bez przycisku „Rozpocznij”); po końcu – „Jeszcze raz” w górnym pasku
         let (play, run) = {
@@ -396,6 +400,26 @@ impl App {
             goal.plane.bank = goal.plane.roll * 30f32.to_radians();
             goal.plane.att_pitch = goal.plane.pitch * 8f32.to_radians();
             goal.plane.att_yaw = goal.plane.yaw * 10f32.to_radians();
+        }
+        // laboratorium usterzenia: położenie samolotu i stery z małej symulacji zakładki
+        if let Some(m) = if self.screen == Screen::Lesson { self.tab().tl } else { None } {
+            let pr = crate::tl::Params::of(&self.target);
+            let (first, prev) = (self.tl.mode != Some(m), self.tl.exp);
+            self.tl.step(m, &pr, dt);
+            // wznios oglądamy od tyłu, statecznik pionowy – z góry
+            if m == crate::tl::TlMode::Lateral && !first && prev != self.tl.exp {
+                let (eye, target) = if self.tl.exp == 1 { (glam::Vec3::new(-18.0, 118.0, 30.0), glam::Vec3::new(-18.0, 0.0, -8.0)) } else { (glam::Vec3::new(88.0, 20.0, 12.0), glam::Vec3::new(0.0, 0.0, 7.0)) };
+                self.scene.cam.fly_to(Shot { eye, target }, false);
+            }
+            let ps = self.tl.pose;
+            goal.plane.bank = ps.bank.to_radians();
+            goal.plane.att_pitch = ps.pitch.to_radians();
+            goal.plane.att_yaw = ps.yaw.to_radians();
+            goal.plane.lift = ps.lift;
+            goal.plane.roll = ps.roll_s;
+            goal.plane.pitch = ps.pitch_s;
+            goal.plane.yaw = ps.yaw_s;
+            goal.plane.snap = true;
         }
         // radar pogodowy: antena, owiewka, a w zakładkach lotu – położenie samolotu z symulacji
         let rmode = if self.screen == Screen::Lesson { self.tab().radar } else { None };

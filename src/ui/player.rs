@@ -119,6 +119,9 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     if app.tab().ck.is_some() {
         super::ck_ui::draw(app, ui);
     }
+    if app.tab().tl.is_some() {
+        super::tl_ui::draw(app, ui);
+    }
     super::screens::draw(app, ui);
     // poświata świateł (silniejsza nocą)
     let night = app.night;

@@ -180,11 +180,15 @@ pub struct PlaneState {
     pub ck: crate::model::cockpit::CkPose,
     /// Maski tlenowe: 0 – schowane, 1 – wypadły.
     pub masks: f32,
+    /// Przesunięcie samolotu w pionie (m) – np. fugoida.
+    pub lift: f32,
+    /// Położenie w locie ustawiane wprost (symulacje usterzenia), bez bezwładności.
+    pub snap: bool,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false }
     }
 }
 
@@ -214,6 +218,8 @@ impl PlaneState {
         self.rec = to.rec;
         self.ck = to.ck;
         self.masks = to.masks;
+        self.snap = to.snap;
+        self.lift += (to.lift - self.lift) * (6.0 * dt).min(1.0);
         self.nav = to.nav;
         self.beacon = to.beacon;
         self.strobe = to.strobe;
@@ -229,6 +235,12 @@ impl PlaneState {
         follow(&mut self.bank, to.bank, 1.2);
         follow(&mut self.att_pitch, to.att_pitch, 1.2);
         follow(&mut self.att_yaw, to.att_yaw, 1.2);
+        if to.snap {
+            self.bank = to.bank;
+            self.att_pitch = to.att_pitch;
+            self.att_yaw = to.att_yaw;
+            self.lift = to.lift;
+        }
     }
 }
 
@@ -409,6 +421,20 @@ const W_WL_A: f32 = 1.361;
 pub const W_REND: f32 = W_TIP + W_WL;
 const HTP_TIP: f32 = 9.45;
 const VTP_TIP: f32 = 10.92;
+
+/// Średnia cięciwa aerodynamiczna skrzydła (SCA): x krawędzi natarcia i długość.
+pub fn wing_mac() -> (f32, f32) {
+    let (mut a, mut b, mut c) = (0.0, 0.0, 0.0);
+    let n = 400;
+    for i in 0..n {
+        let z = ((i as f32 + 0.5) / n as f32 * W_TIP).max(W_SIDE);
+        let ch = w_te(z) - w_le(z);
+        a += ch;
+        b += ch * ch;
+        c += ch * w_le(z);
+    }
+    (c / a, b / a)
+}
 
 fn w_le(z: f32) -> f32 {
     -9.6 + 0.675 * (z - W_SIDE)
@@ -1061,7 +1087,7 @@ impl Plane {
         let d = |deg: f32| deg.to_radians();
         // cały samolot w locie obraca się wokół środka ciężkości
         let cg = Vec3::new(0.0, -1.0, 0.0);
-        let world = Mat4::from_translation(cg) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
+        let world = Mat4::from_translation(cg + Vec3::Y * st.lift) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
         // sloty: wysunięcie do przodu i w dół; klapy Fowlera: odjazd do tyłu i obrót w dół
         for i in 0..2 {
             let mz = if i == 0 { 1.0 } else { -1.0 };
