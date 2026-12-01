@@ -18,6 +18,8 @@ pub struct Vertex {
 pub const F_METAL: u32 = 1 << 8;
 pub const F_EMIT: u32 = 2 << 8;
 pub const F_GLASS: u32 = 4 << 8;
+/// Poszycie, które znika w przekroju (gondola, osłona rdzenia).
+pub const F_SKIN: u32 = 8 << 8;
 
 /// Materiał: kolor sRGB, połysk 0–1 i flagi.
 #[derive(Clone, Copy, Debug)]

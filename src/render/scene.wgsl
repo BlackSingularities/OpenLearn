@@ -13,6 +13,8 @@ struct Globals {
     p0: vec4<f32>,
     // siła cieni, widać ziemię (0/1), wysokość ziemi, mgła (m)
     p1: vec4<f32>,
+    // przekrój lewego silnika: oś silnika (xyz), włączony (w > 0.5)
+    cut: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -54,6 +56,7 @@ fn vs_mesh(v: VIn) -> VOut {
 
 @vertex
 fn vs_shadow(v: VIn) -> @builtin(position) vec4<f32> {
+    // bez przekroju w cieniu – i tak niewiele zmienia, a przekrój działa z każdej strony
     let m = nodes[(v.part >> 16u) & 31u];
     return g.light_vp * (m * vec4<f32>(v.pos, 1.0));
 }
@@ -124,12 +127,23 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base: vec3<f32>, gloss: f32, flags: u3
 fn fs_mesh(f: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4<f32> {
     let flags = (f.part >> 8u) & 255u;
     let part = f.part & 255u;
+    // przekrój: ćwiartka poszycia lewego silnika (góra, strona zewnętrzna) znika
+    if (g.cut.w > 0.5 && (flags & 8u) != 0u) {
+        let d = f.world - g.cut.xyz;
+        if (f.world.z > 0.0 && d.y > 0.0 && d.z > 0.0 && d.x > -5.0 && d.x < 6.0) {
+            discard;
+        }
+    }
     let base = srgb_to_linear(f.col.rgb);
     if ((flags & 2u) != 0u) {
         // światło: jasny rdzeń (w nocy prześwietlony do bieli)
         return vec4<f32>(tonemap(base * (2.5 + 4.0 * g.p0.w)), 1.0);
     }
     var c = shade(f.world, f.nrm, base, f.col.a, flags, facing);
+    // wnętrze przekroju doświetlone (inaczej ginie w cieniu gondoli i skrzydła)
+    if (g.cut.w > 0.5 && part == 3u && f.world.z > 0.0 && length((f.world - g.cut.xyz).yz) < 1.9) {
+        c += base * 0.55;
+    }
     // wyróżnienie części: chłodna poświata na krawędziach i lekkie rozjaśnienie
     let hover = u32(g.p0.y) == part && part != 0u;
     let focus = u32(g.p0.z) == part && part != 0u;

@@ -480,6 +480,8 @@ const TITAN: Mat = Mat::metal(0x7f8790, 0.6);
 const CORE: Mat = Mat::metal(0x9aa1a9, 0.5);
 const NOZZLE: Mat = Mat::metal(0x5e646b, 0.4);
 const DUCT: Mat = Mat::new(0x4b525a, 0.3);
+const COMBUSTOR: Mat = Mat::metal(0xb5653d, 0.45);
+const TURBINE: Mat = Mat::metal(0xc2a24e, 0.55);
 
 /* ------------------------------------------------------------------ budowa */
 
@@ -679,13 +681,39 @@ impl Plane {
                 .collect();
             let mut nac = Piece::loft(&rows, false);
             nac.cols = Some(prof_pts.iter().flat_map(|&(_, _, inner)| std::iter::repeat_n(if inner { DUCT } else { PAINT }, seg)).collect());
-            m.add(&nac, PAINT, p(Part::Engine));
+            m.add(&nac, PAINT, p(Part::Engine) | crate::geom::F_SKIN);
             // osłona rdzenia i stożek wylotowy
             let rev = |tab: &[(f32, f32)]| -> Piece {
                 let pr: Vec<(f32, f32)> = tab.iter().map(|&(x, r)| (ax(x), r / 100.0)).collect();
                 Piece::revolve(&pr, 48, Vec3::ZERO).transformed(tr)
             };
-            m.add(&rev(&COWL), CORE, p(Part::Engine));
+            m.add(&rev(&COWL), CORE, p(Part::Engine) | crate::geom::F_SKIN);
+            // wnętrze rdzenia (widać je w przekroju): ścianka kanału, sprężarka, komora spalania, turbiny, wał
+            let rot = p(Part::Engine) | (fan_node << 16);
+            let inner: Vec<(f32, f32)> = COWL.iter().map(|&(x, r)| (x, r - 6.0)).collect();
+            m.add(&rev(&inner), DUCT, p(Part::Engine) | crate::geom::F_SKIN);
+            m.add(&Piece::tube(tr(Vec3::new(ax(120.0), 0.0, 0.0)), tr(Vec3::new(ax(880.0), 0.0, 0.0)), 0.1 * ENG_K, 16), STEEL, rot);
+            // sprężarka: wieńce wirników (tytan) i kierownic (stal), coraz mniejsze ku tyłowi
+            for i in 0..14 {
+                let x = 215.0 + i as f32 * 17.0;
+                let k = i as f32 / 13.0;
+                let (hub, tip) = (50.0 - 8.0 * k, 92.0 - 38.0 * k);
+                let (mat, part) = if i % 2 == 0 { (TITAN, rot) } else { (STEEL, p(Part::Engine)) };
+                m.add(&rev(&[(x, hub), (x - 2.0, tip), (x + 6.0, tip), (x + 8.0, hub)]), mat, part);
+            }
+            // bęben wirnika sprężarki
+            m.add(&rev(&[(205.0, 0.0), (210.0, 50.0), (450.0, 42.0), (455.0, 0.0)]), DARK, rot);
+            // komora spalania: pierścień z czerwonawej stopu niklu
+            m.add(&rev(&[(455.0, 46.0), (462.0, 40.0), (520.0, 42.0), (528.0, 52.0), (520.0, 66.0), (462.0, 68.0)]), COMBUSTOR, p(Part::Engine));
+            // turbiny: wysokiego, pośredniego i niskiego ciśnienia (coraz większe)
+            for i in 0..9 {
+                let x = 535.0 + i as f32 * 20.0;
+                let k = i as f32 / 8.0;
+                let (hub, tip) = (44.0 + 6.0 * k, 64.0 + 20.0 * k);
+                let (mat, part) = if i % 2 == 0 { (TURBINE, rot) } else { (NOZZLE, p(Part::Engine)) };
+                m.add(&rev(&[(x, hub), (x - 2.0, tip), (x + 7.0, tip), (x + 9.0, hub)]), mat, part);
+            }
+            m.add(&rev(&[(530.0, 0.0), (535.0, 44.0), (705.0, 50.0), (710.0, 0.0)]), DARK, rot);
             m.add(&rev(&PLUG), NOZZLE, p(Part::Engine));
             // wentylator: kołpak, tarcza i 22 skręcone łopaty
             let fan_part = p(Part::Engine) | (fan_node << 16);

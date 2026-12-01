@@ -127,11 +127,13 @@ pub struct Tab {
     pub spot: Option<Vec3>,
     /// Strugi powietrza opływające skrzydło.
     pub flow: bool,
+    /// Przekrój lewego silnika.
+    pub cutaway: bool,
 }
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false }, controls: Vec::new(), auto: None, spot: None, flow: false }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);
@@ -155,6 +157,10 @@ impl Tab {
     }
     pub fn spot(mut self, p: [f32; 3]) -> Self {
         self.spot = Some(Vec3::from_array(p));
+        self
+    }
+    pub fn cutaway(mut self) -> Self {
+        self.cutaway = true;
         self
     }
     pub fn flow(mut self) -> Self {

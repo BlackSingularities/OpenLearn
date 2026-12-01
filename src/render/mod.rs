@@ -29,6 +29,7 @@ struct Globals {
     sky_hor: [f32; 4],
     p0: [f32; 4],
     p1: [f32; 4],
+    cut: [f32; 4],
 }
 
 /// Wszystko, co zmienia się z klatki na klatkę.
@@ -43,6 +44,8 @@ pub struct Frame {
     pub night: f32,
     pub ground: bool,
     pub shadows: f32,
+    /// Przekrój lewego silnika (oś silnika).
+    pub cut: Option<Vec3>,
 }
 
 struct Target {
@@ -251,6 +254,7 @@ impl Renderer {
             sky_hor: day_hor.lerp(night_hor, night).extend(1.0).to_array(),
             p0: [f.time, f.hover as f32, f.focus as f32, night],
             p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a350::GROUND, 900.0],
+            cut: f.cut.map(|c| [c.x, c.y, c.z, 1.0]).unwrap_or([0.0; 4]),
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

@@ -259,13 +259,16 @@ Silnik jest wysunięty daleko przed skrzydło – jego masa z przodu tłumi drga
             .spot([-7.0, -1.2, 10.6]),
             Tab::new(
                 "Skąd się bierze ciąg",
-                view([-16.0, -2.4, 16.0], [-7.0, -3.4, 10.6]),
+                view([-1.0, 1.2, 21.0], [-4.0, -3.4, 10.6]),
                 "Silnik działa jak bardzo mocna dmuchawa: zasysa powietrze z przodu i wyrzuca je do tyłu znacznie szybciej. Skoro pcha powietrze do tyłu, powietrze pcha silnik – a z nim samolot – **do przodu**. To trzecia zasada dynamiki Newtona.
 
-Każdej sekundy przy starcie przez jeden silnik przepływa ponad **1 tona powietrza**. Przesuń dźwignię ciągu i zobacz, jak przyspiesza wentylator.",
+Każdej sekundy przy starcie przez jeden silnik przepływa ponad **1 tona powietrza**. Przesuń dźwignię ciągu i zobacz, jak przyspiesza wentylator.
+
+Lewy silnik jest pokazany **w przekroju**. Za wentylatorem widać rdzeń: najpierw **sprężarkę** – kilkanaście wieńców coraz krótszych łopatek, które ściskają powietrze – potem miedzianą **komorę spalania**, a za nią złote **turbiny**, które odbierają energię gorącym spalinom i przez wał kręcą sprężarką i wentylatorem.",
             )
             .focus(Part::Engine)
             .plane(|p| p.thrust = 0.4)
+            .cutaway()
             .ctl(Ctl::Slider { field: Field::Thrust, label: "Dźwignia ciągu", min: 0.0, max: 1.0, unit: "%", scale: 100.0 })
             .spot([-9.0, -1.6, 10.6]),
             Tab::new(
@@ -277,6 +280,7 @@ Lepiej przyspieszyć dużo powietrza trochę niż mało powietrza bardzo mocno: 
             )
             .focus(Part::Engine)
             .plane(|p| p.thrust = 0.3)
+            .cutaway()
             .spot([-8.5, -2.0, 10.6]),
             Tab::new(
                 "Rozruch silnika",
@@ -286,6 +290,7 @@ Lepiej przyspieszyć dużo powietrza trochę niż mało powietrza bardzo mocno: 
 Spalanie przyspiesza turbinę, turbina – sprężarkę i wentylator. Po ok. minucie silnik sam utrzymuje **bieg jałowy**. Uruchom rozruch przyciskiem.",
             )
             .focus(Part::Engine)
+            .cutaway()
             .ctl(Ctl::Play { label: "Uruchom silniki", anim: Anim::EngineStart })
             .spot([-4.0, -1.4, 10.6]),
         ],

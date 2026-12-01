@@ -219,6 +219,7 @@ impl App {
             night: self.night,
             ground: true,
             shadows: if self.scene.cam.inside { 0.4 } else { 1.0 },
+            cut: (self.screen == Screen::Lesson && self.tab().cutaway).then_some(self.scene.plane.engine),
         };
         if let Some(r) = self.scene.renderer.as_mut() {
             let id = r.render(rs, size, &f);
