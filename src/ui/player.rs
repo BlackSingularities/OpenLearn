@@ -38,6 +38,20 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
     }
     // wskazywanie części tylko tam, gdzie wolno kliknąć (widok całości i strona główna modułu)
     app.hover = None;
+    // scena silnika: każdą część można wskazać i kliknąć (opis w panelu)
+    if app.engine_mode().is_some() {
+        app.eng.hover = if resp.dragged() { None } else { resp.hover_pos().and_then(|pos| app.pick_engine(pos)) };
+        if let Some(part) = app.eng.hover {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            resp.clone().on_hover_text_at_pointer(part.name());
+            if resp.clicked() {
+                app.eng.selected = Some(part);
+            }
+        } else if resp.clicked() {
+            app.eng.selected = None;
+        }
+        return;
+    }
     if app.module_home() && !resp.dragged() {
         if let Some(pos) = resp.hover_pos() {
             app.hover = app.pick(pos);
@@ -65,7 +79,14 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
 }
 
 fn overlays(app: &mut App, ui: &mut egui::Ui) {
+    if app.engine_mode().is_some() {
+        super::engine_ui::draw(app, ui);
+        return;
+    }
     let p = ui.painter().clone();
+    if app.tab().refuel {
+        super::refuel::draw(app, ui);
+    }
     if app.tab().flow {
         super::flow::draw(app, ui);
     }
@@ -322,6 +343,15 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             }
         });
     }
+    if let (Some(_), Some(part)) = (app.engine_mode(), app.eng.selected) {
+        ui.add_space(10.0);
+        let [r, g, b] = part.color();
+        egui::Frame::new().fill(Color32::from_rgb(r, g, b).gamma_multiply(0.12)).stroke(Stroke::new(1.0_f32, Color32::from_rgb(r, g, b))).corner_radius(12).inner_margin(12).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new(part.name()).size(16.0).family(theme::bold()).color(Color32::from_rgb(r, g, b)));
+            ui.add(egui::Label::new(RichText::new(part.desc()).size(14.0).color(theme::PAPER_2)).wrap());
+        });
+    }
     if app.loc.module.is_none() {
         ui.add_space(14.0);
         ui.label(theme::kicker("Podzespoły – kliknij albo wybierz z listy"));
@@ -356,7 +386,9 @@ fn control(app: &mut App, ui: &mut egui::Ui, c: &Ctl) {
             ui.horizontal(|ui| {
                 ui.label(RichText::new(*label).size(13.5).color(theme::PAPER_2));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(format!("{:.0} {unit}", v * scale)).size(13.5).family(theme::bold()));
+                    let shown = v * scale;
+                    let dec = if (max - min) * scale <= 2.5 { 2 } else if (max - min) * scale <= 20.0 { 1 } else { 0 };
+                    ui.label(RichText::new(format!("{shown:.dec$} {unit}")).size(13.5).family(theme::bold()));
                 });
             });
             ui.spacing_mut().slider_width = ui.available_width() - 8.0;
@@ -386,6 +418,27 @@ fn control(app: &mut App, ui: &mut egui::Ui, c: &Ctl) {
                 app.caption = None;
                 field.set(&mut app.target, if on { 1.0 } else { 0.0 });
             }
+        }
+        Ctl::Choice { field, label, options } => {
+            let v = field.get(&app.target);
+            ui.label(RichText::new(*label).size(13.5).color(theme::PAPER_2));
+            let cur = options.iter().find(|o| (o.1 - v).abs() < 0.01).map(|o| o.0).unwrap_or("–");
+            egui::ComboBox::from_id_salt(("lista", *label)).width(ui.available_width() - 8.0).selected_text(cur).show_ui(ui, |ui| {
+                for (name, val) in options.iter() {
+                    if ui.selectable_label((val - v).abs() < 0.01, *name).clicked() {
+                        field.set(&mut app.target, *val);
+                    }
+                }
+            });
+            ui.add_space(6.0);
+        }
+        Ctl::Run { field, label, label_on } => {
+            let on = field.get(&app.target) > 0.5;
+            let text = if on { format!("{}  {label_on}", icon::STOP) } else { format!("{}  {label}", icon::PLAY) };
+            if ui.add_sized([ui.available_width(), 36.0], theme::primary(&text)).clicked() {
+                field.set(&mut app.target, if on { 0.0 } else { 1.0 });
+            }
+            ui.add_space(4.0);
         }
         Ctl::Play { label, anim } => {
             let busy = app.running.as_ref().is_some_and(|r| r.anim == *anim && !r.looping);

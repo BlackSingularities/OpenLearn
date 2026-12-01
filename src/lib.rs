@@ -4,10 +4,12 @@
 pub mod anim;
 pub mod app;
 pub mod camera;
+pub mod engine_scene;
 pub mod geom;
 pub mod lesson;
 pub mod model;
 pub mod render;
+pub mod sim;
 pub mod topics;
 pub mod ui;
 pub mod updater;

@@ -30,6 +30,7 @@ struct Globals {
     p0: [f32; 4],
     p1: [f32; 4],
     cut: [f32; 4],
+    misc: [f32; 4],
 }
 
 /// Wszystko, co zmienia się z klatki na klatkę.
@@ -44,8 +45,39 @@ pub struct Frame {
     pub night: f32,
     pub ground: bool,
     pub shadows: f32,
-    /// Przekrój lewego silnika (oś silnika).
-    pub cut: Option<Vec3>,
+    /// Przekrój silnika: środek osi i połowa długości wycinanego odcinka.
+    pub cut: Option<(Vec3, f32)>,
+    /// Rentgen: poszycie (gondola, osłony) prawie przezroczyste.
+    pub xray: bool,
+    /// Która siatka (0 – samolot, 1 – silnik).
+    pub mesh: usize,
+    /// Wyróżniona część poświatą ciągłą (np. część, w której jest porcja powietrza).
+    pub glow: u32,
+}
+
+struct Mesh {
+    vbuf: wgpu::Buffer,
+    ibuf: wgpu::Buffer,
+    opaque: u32,
+    glass: u32,
+}
+
+fn upload(device: &wgpu::Device, verts: &[Vertex], idx: &[u32]) -> Mesh {
+    let mut opaque_idx = Vec::with_capacity(idx.len());
+    let mut glass_idx = Vec::new();
+    for t in idx.chunks(3) {
+        if verts[t[0] as usize].part & F_GLASS != 0 { glass_idx.extend_from_slice(t) } else { opaque_idx.extend_from_slice(t) }
+    }
+    let opaque = opaque_idx.len() as u32;
+    let glass = glass_idx.len() as u32;
+    opaque_idx.extend(glass_idx);
+    if opaque_idx.is_empty() {
+        opaque_idx.extend_from_slice(&[0, 0, 0]);
+    }
+    let vb: &[u8] = if verts.is_empty() { &[0u8; std::mem::size_of::<Vertex>()] } else { bytemuck::cast_slice(verts) };
+    let vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("wierzchołki"), contents: vb, usage: wgpu::BufferUsages::VERTEX });
+    let ibuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("indeksy"), contents: bytemuck::cast_slice(&opaque_idx), usage: wgpu::BufferUsages::INDEX });
+    Mesh { vbuf, ibuf, opaque, glass }
 }
 
 struct Target {
@@ -67,10 +99,7 @@ pub struct Renderer {
     bind: wgpu::BindGroup,
     shadow_bind: wgpu::BindGroup,
     shadow_view: wgpu::TextureView,
-    vbuf: wgpu::Buffer,
-    ibuf: wgpu::Buffer,
-    opaque: u32,
-    glass: u32,
+    meshes: Vec<Mesh>,
     target: Option<Target>,
 }
 
@@ -179,19 +208,18 @@ impl Renderer {
             cache: None,
         });
 
-        // szyby na końcu bufora indeksów (rysowane po bryłach nieprzezroczystych)
-        let mut opaque_idx = Vec::with_capacity(idx.len());
-        let mut glass_idx = Vec::new();
-        for t in idx.chunks(3) {
-            if verts[t[0] as usize].part & F_GLASS != 0 { glass_idx.extend_from_slice(t) } else { opaque_idx.extend_from_slice(t) }
+        let meshes = vec![upload(device, verts, idx)];
+        log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), idx.len() / 3);
+        Self { mesh_pipe, glass_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None }
+    }
+
+    /// Wstawia albo podmienia siatkę w gnieździe `slot` (np. silnik przebudowany po zmianie parametrów).
+    pub fn set_mesh(&mut self, rs: &RenderState, slot: usize, verts: &[Vertex], idx: &[u32]) {
+        let m = upload(&rs.device, verts, idx);
+        while self.meshes.len() <= slot {
+            self.meshes.push(upload(&rs.device, &[], &[]));
         }
-        let opaque = opaque_idx.len() as u32;
-        let glass = glass_idx.len() as u32;
-        opaque_idx.extend(glass_idx);
-        let vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("wierzchołki"), contents: bytemuck::cast_slice(verts), usage: wgpu::BufferUsages::VERTEX });
-        let ibuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("indeksy"), contents: bytemuck::cast_slice(&opaque_idx), usage: wgpu::BufferUsages::INDEX });
-        log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), (opaque + glass) / 3);
-        Self { mesh_pipe, glass_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, vbuf, ibuf, opaque, glass, target: None }
+        self.meshes[slot] = m;
     }
 
     fn ensure_target(&mut self, rs: &RenderState, size: [u32; 2]) -> egui::TextureId {
@@ -254,7 +282,8 @@ impl Renderer {
             sky_hor: day_hor.lerp(night_hor, night).extend(1.0).to_array(),
             p0: [f.time, f.hover as f32, f.focus as f32, night],
             p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a350::GROUND, 900.0],
-            cut: f.cut.map(|c| [c.x, c.y, c.z, 1.0]).unwrap_or([0.0; 4]),
+            cut: f.cut.map(|(c, l)| [c.x, c.y, c.z, l]).unwrap_or([0.0; 4]),
+            misc: [if f.xray { 1.0 } else { 0.0 }, f.glow as f32, 0.0, 0.0],
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
@@ -284,9 +313,10 @@ impl Renderer {
             if f.shadows > 0.0 {
                 pass.set_pipeline(&self.shadow_pipe);
                 pass.set_bind_group(0, &self.shadow_bind, &[]);
-                pass.set_vertex_buffer(0, self.vbuf.slice(..));
-                pass.set_index_buffer(self.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..self.opaque, 0, 0..1);
+                let m = &self.meshes[f.mesh.min(self.meshes.len() - 1)];
+                pass.set_vertex_buffer(0, m.vbuf.slice(..));
+                pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..m.opaque, 0, 0..1);
             }
         }
         {
@@ -313,13 +343,14 @@ impl Renderer {
                 pass.set_pipeline(&self.ground_pipe);
                 pass.draw(0..6, 0..1);
             }
-            pass.set_vertex_buffer(0, self.vbuf.slice(..));
-            pass.set_index_buffer(self.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+            let m = &self.meshes[f.mesh.min(self.meshes.len() - 1)];
+            pass.set_vertex_buffer(0, m.vbuf.slice(..));
+            pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
             pass.set_pipeline(&self.mesh_pipe);
-            pass.draw_indexed(0..self.opaque, 0, 0..1);
-            if self.glass > 0 {
+            pass.draw_indexed(0..m.opaque, 0, 0..1);
+            if m.glass > 0 {
                 pass.set_pipeline(&self.glass_pipe);
-                pass.draw_indexed(self.opaque..self.opaque + self.glass, 0, 0..1);
+                pass.draw_indexed(m.opaque..m.opaque + m.glass, 0, 0..1);
             }
         }
         queue.submit(Some(enc.finish()));

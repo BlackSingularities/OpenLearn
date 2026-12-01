@@ -246,61 +246,7 @@ Zagięta w górę końcówka – **winglet** – osłabia ten przepływ wokół 
 }
 
 fn engine() -> Module {
-    Module {
-        id: "silnik",
-        title: "Silnik",
-        summary: "Turbowentylator: wentylator, rdzeń, ciąg i rozruch",
-        icon: icon::FAN,
-        part: Some(Part::Engine),
-        tabs: vec![
-            Tab::new(
-                "Turbowentylator pod skrzydłem",
-                view([-22.0, -1.0, 22.0], [-5.0, -3.4, 10.6]),
-                "Silnik wisi na **pylonie** – wysięgniku przykręconym do skrzydła. Zewnętrzna osłona to **gondola**: w środku jest wentylator, a za nim rdzeń, czyli właściwy silnik odrzutowy.
-
-Silnik jest wysunięty daleko przed skrzydło – jego masa z przodu tłumi drgania skrzydła, a gorące spaliny nie owiewają klap.",
-            )
-            .focus(Part::Engine)
-            .plane(|p| p.thrust = 0.25)
-            .spot([-7.0, -1.2, 10.6]),
-            Tab::new(
-                "Skąd się bierze ciąg",
-                view([-1.0, 1.2, 21.0], [-4.0, -3.4, 10.6]),
-                "Silnik działa jak bardzo mocna dmuchawa: zasysa powietrze z przodu i wyrzuca je do tyłu znacznie szybciej. Skoro pcha powietrze do tyłu, powietrze pcha silnik – a z nim samolot – **do przodu**. To trzecia zasada dynamiki Newtona.
-
-Każdej sekundy przy starcie przez jeden silnik przepływa ponad **1 tona powietrza**. Przesuń dźwignię ciągu i zobacz, jak przyspiesza wentylator.
-
-Lewy silnik jest pokazany **w przekroju**. Za wentylatorem widać rdzeń: najpierw **sprężarkę** – kilkanaście wieńców coraz krótszych łopatek, które ściskają powietrze – potem miedzianą **komorę spalania**, a za nią złote **turbiny**, które odbierają energię gorącym spalinom i przez wał kręcą sprężarką i wentylatorem.",
-            )
-            .focus(Part::Engine)
-            .plane(|p| p.thrust = 0.4)
-            .cutaway()
-            .ctl(Ctl::Slider { field: Field::Thrust, label: "Dźwignia ciągu", min: 0.0, max: 1.0, unit: "%", scale: 100.0 })
-            .spot([-9.0, -1.6, 10.6]),
-            Tab::new(
-                "Wielki wentylator – bypass",
-                view([-12.0, -3.0, 12.6], [-8.0, -3.4, 10.6]),
-                "Tylko mała część powietrza (ok. jednej dziesiątej) wpada do rdzenia, gdzie jest sprężana, mieszana z paliwem i spalana. Reszta płynie **obok rdzenia** – stąd angielska nazwa bypass, czyli obejście – i daje większość ciągu.
-
-Lepiej przyspieszyć dużo powietrza trochę niż mało powietrza bardzo mocno: zużywa się mniej paliwa, a silnik jest dużo cichszy. Dlatego wentylatory nowoczesnych samolotów są tak ogromne – w A350 ma średnicę **3 m**.",
-            )
-            .focus(Part::Engine)
-            .plane(|p| p.thrust = 0.3)
-            .cutaway()
-            .spot([-8.5, -2.0, 10.6]),
-            Tab::new(
-                "Rozruch silnika",
-                view([-20.0, -3.6, 20.0], [-5.0, -3.4, 10.6]),
-                "Silnika odrzutowego nie da się odpalić jak samochodu. Najpierw sprężone powietrze z **APU** kręci **rozrusznik**, a ten – wał rdzenia. Gdy rdzeń zassie dość powietrza, komputer silnika podaje paliwo i włącza **zapłon**.
-
-Spalanie przyspiesza turbinę, turbina – sprężarkę i wentylator. Po ok. minucie silnik sam utrzymuje **bieg jałowy**. Uruchom rozruch przyciskiem.",
-            )
-            .focus(Part::Engine)
-            .cutaway()
-            .ctl(Ctl::Play { label: "Uruchom silniki", anim: Anim::EngineStart })
-            .spot([-4.0, -1.4, 10.6]),
-        ],
-    }
+    super::engine_tabs::engine()
 }
 
 fn tail() -> Module {

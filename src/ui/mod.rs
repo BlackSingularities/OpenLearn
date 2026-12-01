@@ -1,9 +1,11 @@
 //! Interfejs: strona główna, odtwarzacz lekcji, paleta poleceń.
 
+pub mod engine_ui;
 pub mod flow;
 pub mod home;
 pub mod palette;
 pub mod player;
+pub mod refuel;
 pub mod theme;
 
 use eframe::egui;

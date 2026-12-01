@@ -15,6 +15,8 @@ struct Globals {
     p1: vec4<f32>,
     // przekrój lewego silnika: oś silnika (xyz), włączony (w > 0.5)
     cut: vec4<f32>,
+    // rentgen (x), część z ciągłą poświatą (y)
+    misc: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -165,9 +167,16 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4<f3
     let flags = (f.part >> 8u) & 255u;
     let part = f.part & 255u;
     // przekrój: ćwiartka poszycia lewego silnika (góra, strona zewnętrzna) znika
-    if (g.cut.w > 0.5 && (flags & 8u) != 0u) {
+    if (g.cut.w > 0.0 && (flags & 8u) != 0u) {
         let d = f.world - g.cut.xyz;
-        if (f.world.z > 0.0 && d.y > 0.0 && d.z > 0.0 && d.x > -5.0 && d.x < 6.0) {
+        if (d.y > 0.0 && d.z > 0.0 && abs(d.x) < g.cut.w) {
+            discard;
+        }
+    }
+    // rentgen: poszycie rysowane rzadkim rastrem (przezroczystość bez sortowania)
+    if (g.misc.x > 0.5 && (flags & 8u) != 0u) {
+        let q = vec2<u32>(f.clip.xy);
+        if (((q.x + q.y * 2u) % 4u) != 0u) {
             discard;
         }
     }
@@ -178,12 +187,12 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4<f3
     }
     var c = shade(f.world, f.nrm, base, f.col.a, flags, facing);
     // wnętrze przekroju doświetlone (inaczej ginie w cieniu gondoli i skrzydła)
-    if (g.cut.w > 0.5 && part == 3u && f.world.z > 0.0 && length((f.world - g.cut.xyz).yz) < 1.9) {
+    if (g.cut.w > 0.0 && (part == 3u || g.cut.w > 8.0) && length((f.world - g.cut.xyz).yz) < 1.9 && f.world.z > g.cut.z - 0.1) {
         c += base * 0.55;
     }
     // wyróżnienie części: chłodna poświata na krawędziach i lekkie rozjaśnienie
     let hover = u32(g.p0.y) == part && part != 0u;
-    let focus = u32(g.p0.z) == part && part != 0u;
+    let focus = (u32(g.p0.z) == part || u32(g.misc.y) == part) && part != 0u;
     if (hover || focus) {
         let v = normalize(g.eye.xyz - f.world);
         var n = normalize(f.nrm);

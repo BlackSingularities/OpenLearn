@@ -152,7 +152,7 @@ mod tests {
 
     #[test]
     fn sequences_end() {
-        let base = SceneState { plane: PlaneState::default(), night: false };
+        let base = SceneState { plane: PlaneState::default(), night: false, eng: crate::lesson::eng_defaults() };
         for a in [Anim::ControlsCycle, Anim::FlapsCycle, Anim::Touchdown, Anim::GearCycle, Anim::EngineStart, Anim::LightsSequence, Anim::DoorCycle] {
             assert!(a.at(a.duration() + 1.0, &base).done);
             assert!(!a.at(0.5, &base).done);

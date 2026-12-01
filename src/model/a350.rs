@@ -102,7 +102,9 @@ pub mod node {
     pub const TAXI: u32 = 27;
     /// Drzwi 1 lewe (ruchome).
     pub const DOOR: u32 = 28;
-    pub const COUNT: usize = 29;
+    /// Cysterna paliwowa (zakładka tankowania).
+    pub const TRUCK: u32 = 29;
+    pub const COUNT: usize = 30;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -135,11 +137,15 @@ pub struct PlaneState {
     pub att_yaw: f32,
     /// Drzwi 1L: 0 – zamknięte, 1 – otwarte (oparte o kadłub).
     pub door: f32,
+    /// Cysterna: 0 – nie ma jej, 0–1 – podjazd, 1 – pod skrzydłem.
+    pub truck: f32,
+    /// Platforma i wąż cysterny podłączone.
+    pub hose: bool,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false }
     }
 }
 
@@ -158,6 +164,8 @@ impl PlaneState {
         go(&mut self.gear_up, to.gear_up, 0.11);
         go(&mut self.thrust, to.thrust, 0.18);
         go(&mut self.door, to.door, 0.14);
+        self.truck = to.truck;
+        self.hose = to.hose;
         self.nav = to.nav;
         self.beacon = to.beacon;
         self.strobe = to.strobe;
@@ -413,6 +421,11 @@ impl Surf {
     fn mid(self, r: f32, s: f32) -> Vec3 {
         (self.pt(r, s, true) + self.pt(r, s, false)) / 2.0
     }
+}
+
+/// Złącze tankowania pod prawym skrzydłem.
+pub fn refuel_coupler() -> Vec3 {
+    Surf::Wing.pt(14.5, 0.25, false) * Vec3::new(1.0, 1.0, -1.0)
 }
 
 /// Punkt w płaszczyźnie przekroju lewego skrzydła na stacji `r`: u – ułamek cięciwy od krawędzi natarcia,
@@ -831,6 +844,30 @@ impl Plane {
         }
         lamp(&mut m, Vec3::new(-31.35, GROUND + 1.7, 0.0), 0.1, 0xfff4dc, node::TAXI);
 
+        // ---- cysterna paliwowa pod prawym skrzydłem (widoczna tylko przy tankowaniu)
+        {
+            let tp = node::TRUCK << 16;
+            let zc = -17.0;
+            let g = GROUND;
+            let body = Mat::new(0xd9dde2, 0.4);
+            let cab = Mat::new(0xc0392b, 0.5);
+            m.add_all(&Piece::cuboid(Vec3::new(-6.2, g + 1.55, zc), Vec3::new(1.2, 1.15, 1.25)), cab, tp);
+            m.add_all(&Piece::cuboid(Vec3::new(-6.9, g + 2.0, zc), Vec3::new(0.5, 0.45, 1.15)), Mat::glass(0x1d2a39), tp);
+            m.add(&Piece::cylinder(Vec3::new(-0.6, g + 2.0, zc), Vec3::X, 1.3, 9.0, 32), body, tp);
+            m.add_all(&Piece::cuboid(Vec3::new(-0.6, g + 0.75, zc), Vec3::new(5.4, 0.25, 1.0)), DARK, tp);
+            for x in [-6.2f32, -1.5, 0.5, 2.8] {
+                for s2 in [-1.0f32, 1.0] {
+                    m.add(&Piece::cylinder(Vec3::new(x, g + 0.5, zc + s2 * 1.05), Vec3::Z, 0.5, 0.35, 20), TYRE, tp);
+                }
+            }
+            // podnoszona platforma i wąż do złącza pod skrzydłem
+            m.add_all(&Piece::cuboid(Vec3::new(-2.0, g + 3.55, zc + 1.0), Vec3::new(1.0, 0.08, 0.8)), Mat::new(0xf1c40f, 0.4), tp);
+            let coupler = Surf::Wing.pt(14.5, 0.25, false) * Vec3::new(1.0, 1.0, -1.0);
+            m.add(&Piece::tube(Vec3::new(-2.0, g + 3.65, zc + 1.4), coupler + Vec3::new(0.0, -0.05, 0.0), 0.07, 10), Mat::new(0x1b1e22, 0.2), tp);
+            // przewód uziemiający
+            m.add(&Piece::tube(Vec3::new(-3.6, g + 1.0, zc + 1.3), Vec3::new(-3.0, g + 0.02, zc + 4.5), 0.02, 6), Mat::new(0x2ecc71, 0.3), tp);
+        }
+
         // ---- zawiasy powierzchni ruchomych
         let w = Surf::Wing;
         let up = Vec3::Y;
@@ -900,6 +937,7 @@ impl Plane {
         }
         out[node::RUDDER as usize] = self.rudder.rot(d(30.0) * st.yaw);
         out[node::DOOR as usize] = door_pose(st.door);
+        out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
         let nose = d(-100.0) * smooth(0.0, 1.0, st.gear_up);
         out[node::NOSE_GEAR as usize] = Mat4::from_translation(self.nose_pivot) * Mat4::from_rotation_z(nose) * Mat4::from_translation(-self.nose_pivot);
         // światła: wyłączone = zerowa skala (znikają), błyski stroboskopów i obrotowego beaconu

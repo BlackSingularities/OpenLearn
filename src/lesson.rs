@@ -23,13 +23,81 @@ pub enum Field {
     Taxi,
     Night,
     Door,
+    E(EP),
 }
 
-/// Stan sceny zakładki: samolot, pora dnia.
+/// Parametry sceny silnika (suwaki, przełączniki i listy zakładek modułu silnika).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(usize)]
+pub enum EP {
+    Throttle,
+    Diam,
+    Explode,
+    Cut,
+    Flow,
+    Labels,
+    Xray,
+    Rotate,
+    V0,
+    Alt,
+    View,
+    Stream,
+    Follow,
+    Trail,
+    Pace,
+    Q,
+    Regime,
+    X,
+    Stations,
+    Stages,
+    Pis,
+    N2,
+    Vsv,
+    CExplode,
+    Fuel,
+    Air,
+    Cfg,
+    Bearings,
+    Bpr,
+    RType,
+    Deploy,
+    Ab,
+    Nozzle,
+    Scenario,
+    Speed,
+    Run,
+    Failure,
+    EngRun,
+}
+
+impl EP {
+    pub const N: usize = EP::EngRun as usize + 1;
+}
+
+/// Wartości domyślne parametrów silnika.
+pub fn eng_defaults() -> [f32; EP::N] {
+    let mut e = [0.0f32; EP::N];
+    for (k, v) in [(EP::Throttle, 0.6), (EP::Diam, 3.0), (EP::Cut, 1.0), (EP::Flow, 1.0), (EP::Labels, 1.0), (EP::Pace, 1.0), (EP::Follow, 1.0), (EP::Trail, 1.0), (EP::X, 440.0), (EP::Stations, 1.0), (EP::Stages, 9.0), (EP::Pis, 1.3), (EP::N2, 0.95), (EP::Vsv, 1.0), (EP::Fuel, 0.7), (EP::Cfg, 1.0), (EP::Bearings, 1.0), (EP::Bpr, 5.0), (EP::Nozzle, 0.3), (EP::Speed, 1.5), (EP::EngRun, 1.0), (EP::V0, 0.0)] {
+        e[k as usize] = v;
+    }
+    e
+}
+
+/// Stan sceny zakładki: samolot, pora dnia, parametry silnika.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SceneState {
     pub plane: PlaneState,
     pub night: bool,
+    pub eng: [f32; EP::N],
+}
+
+impl SceneState {
+    pub fn e(&self, k: EP) -> f32 {
+        self.eng[k as usize]
+    }
+    pub fn on(&self, k: EP) -> bool {
+        self.eng[k as usize] > 0.5
+    }
 }
 
 impl Field {
@@ -51,6 +119,7 @@ impl Field {
             Field::Taxi => b(p.taxi),
             Field::Night => b(s.night),
             Field::Door => p.door,
+            Field::E(k) => s.eng[k as usize],
         }
     }
     pub fn set(self, s: &mut SceneState, v: f32) {
@@ -71,6 +140,7 @@ impl Field {
             Field::Taxi => p.taxi = on,
             Field::Night => s.night = on,
             Field::Door => p.door = v,
+            Field::E(k) => s.eng[k as usize] = v,
         }
     }
 }
@@ -83,8 +153,12 @@ pub enum Ctl {
     /// Lista położeń (np. klapy 0, 1, 2, 3, FULL).
     Steps { field: Field, label: &'static str, options: &'static [(&'static str, f32)] },
     Toggle { field: Field, label: &'static str },
+    /// Lista rozwijana (wybory o długich nazwach).
+    Choice { field: Field, label: &'static str, options: &'static [(&'static str, f32)] },
     /// Przycisk uruchamiający scenariusz.
     Play { label: &'static str, anim: Anim },
+    /// Przycisk włączający parametr (np. „Rozpocznij” / „Zatrzymaj i wróć do początku”).
+    Run { field: Field, label: &'static str, label_on: &'static str },
 }
 
 /// Scenariusze – zaplanowane w czasie zmiany stanu z opisami w dymku.
@@ -104,6 +178,24 @@ pub enum Anim {
     LightsSequence,
     /// Otwieranie i zamykanie drzwi.
     DoorCycle,
+}
+
+/// Tryb sceny silnika (każda zakładka modułu silnika ma własne symulacje i ramki).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum EMode {
+    View3d,
+    Thrust,
+    AirPath,
+    Stations,
+    Compressor,
+    Combustor,
+    Shafts,
+    Bypass,
+    Reverser,
+    Afterburner,
+    Start,
+    Accessories,
+    Failures,
 }
 
 /// Ujęcie kamery zakładki.
@@ -134,11 +226,15 @@ pub struct Tab {
     pub flow: bool,
     /// Przekrój lewego silnika.
     pub cutaway: bool,
+    /// Scena samego silnika (zamiast samolotu).
+    pub engine: Option<EMode>,
+    /// Scenariusz tankowania na samolocie.
+    pub refuel: bool,
 }
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, eng: eng_defaults() }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false, engine: None, refuel: false }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);
@@ -162,6 +258,19 @@ impl Tab {
     }
     pub fn spot(mut self, p: [f32; 3]) -> Self {
         self.spot = Some(Vec3::from_array(p));
+        self
+    }
+    pub fn engine(mut self, m: EMode) -> Self {
+        self.engine = Some(m);
+        self
+    }
+    pub fn refuel(mut self) -> Self {
+        self.refuel = true;
+        self
+    }
+    /// Ustawia parametr silnika.
+    pub fn e(mut self, k: EP, v: f32) -> Self {
+        self.scene.eng[k as usize] = v;
         self
     }
     pub fn cutaway(mut self) -> Self {

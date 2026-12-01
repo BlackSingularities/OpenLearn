@@ -1,6 +1,7 @@
 //! Rejestr modeli. Nowy model = moduł z funkcją `topic()` zwracającą `lesson::Topic` i wpis w `all()`.
 
 pub mod airliner;
+pub mod engine_tabs;
 
 use crate::lesson::Topic;
 

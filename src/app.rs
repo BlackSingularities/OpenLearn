@@ -59,6 +59,10 @@ pub struct App {
     pub fan_angle: f32,
     pub help: bool,
     pub update: crate::updater::Shared,
+    /// Scena samego silnika (zakładki modułu silnika).
+    pub eng: crate::engine_scene::EngScene,
+    /// Czas scenariusza tankowania (s).
+    pub refuel_t: f32,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -78,7 +82,7 @@ impl App {
         if std::env::var_os("OPENLEARN_SHOT").is_none() {
             crate::updater::check(update.clone());
         }
-        let state = SceneState { plane: PlaneState::default(), night: false };
+        let state = SceneState { plane: PlaneState::default(), night: false, eng: crate::lesson::eng_defaults() };
         Self {
             topics,
             screen: Screen::Home,
@@ -95,6 +99,8 @@ impl App {
             fan_angle: 0.0,
             help: false,
             update,
+            eng: crate::engine_scene::EngScene::new(),
+            refuel_t: 0.0,
         }
     }
 
@@ -104,6 +110,11 @@ impl App {
 
     pub fn tab(&self) -> &crate::lesson::Tab {
         &self.topic().tabs(self.loc.module)[self.loc.tab]
+    }
+
+    /// Tryb sceny silnika, gdy zakładka pokazuje sam silnik.
+    pub fn engine_mode(&self) -> Option<crate::lesson::EMode> {
+        if self.screen == Screen::Lesson { self.tab().engine } else { None }
     }
 
     /// Strona główna modułu albo widok całości – tylko tu samolot jest klikalny (złota zasada).
@@ -143,7 +154,7 @@ impl App {
         self.screen = Screen::Home;
         self.running = None;
         self.caption = None;
-        self.target = SceneState { plane: PlaneState::default(), night: false };
+        self.target = SceneState { plane: PlaneState::default(), night: false, eng: crate::lesson::eng_defaults() };
     }
 
     /// Wstecz: zakładka → strona główna modułu → cały model → strona główna programu.
@@ -185,7 +196,18 @@ impl App {
             }
         }
         if self.screen == Screen::Home {
-            goal = SceneState { plane: PlaneState { thrust: 0.0, ..Default::default() }, night: false };
+            goal = SceneState { plane: PlaneState { thrust: 0.0, ..Default::default() }, night: false, eng: crate::lesson::eng_defaults() };
+        }
+        // tankowanie: cysterna podjeżdża, podłącza wąż, paliwo płynie do zbiorników, potem do silnika
+        if self.screen == Screen::Lesson && self.tab().refuel {
+            if self.target.on(crate::lesson::EP::Run) {
+                self.refuel_t += dt;
+            } else {
+                self.refuel_t = 0.0;
+            }
+            let t = self.refuel_t;
+            goal.plane.truck = if self.target.on(crate::lesson::EP::Run) { (t / 7.0).clamp(0.01, 1.0) } else { 0.0 };
+            goal.plane.hose = t > 10.0;
         }
         // w locie samolot obraca się zgodnie ze sterami
         if goal.plane.air > 0.5 {
@@ -201,6 +223,13 @@ impl App {
         let rps = self.live.plane.thrust * 9.0;
         self.fan_angle = (self.fan_angle + rps * dt * std::f32::consts::TAU) % std::f32::consts::TAU;
         self.scene.nodes = self.scene.plane.pose(&self.live.plane, self.time as f32, self.fan_angle).to_vec();
+        if let Some(mode) = self.engine_mode() {
+            let target = self.target;
+            self.eng.update(mode, &target, dt);
+            if target.on(crate::lesson::EP::Rotate) {
+                self.scene.cam.orbit(dt * 25.0, 0.0);
+            }
+        }
         self.scene.cam.update(dt);
     }
 
@@ -214,8 +243,15 @@ impl App {
         }
         self.scene.aspect = rect.width() / rect.height();
         self.scene.rect = rect;
+        let emode = self.engine_mode();
+        if emode.is_some() && self.eng.dirty {
+            if let Some(r) = self.scene.renderer.as_mut() {
+                r.set_mesh(rs, 1, &self.eng.engine.mesh.verts, &self.eng.engine.mesh.idx);
+                self.eng.dirty = false;
+            }
+        }
         let focus = if self.screen == Screen::Lesson { self.tab().focus.map(|p| p.id()).unwrap_or(0) } else { 0 };
-        let f = Frame {
+        let mut f = Frame {
             view_proj: self.scene.cam.view_proj(self.scene.aspect),
             eye: self.scene.cam.eye(),
             nodes: self.scene.nodes.clone(),
@@ -225,8 +261,27 @@ impl App {
             night: self.night,
             ground: self.live.plane.air < 0.5,
             shadows: if self.live.plane.air > 0.5 { 0.0 } else if self.scene.cam.inside { 0.4 } else { 1.0 },
-            cut: (self.screen == Screen::Lesson && self.tab().cutaway).then_some(self.scene.plane.engine),
+            cut: (self.screen == Screen::Lesson && self.tab().cutaway).then_some((self.scene.plane.engine + glam::Vec3::X * 0.5, 6.0)),
+            xray: false,
+            mesh: 0,
+            glow: 0,
         };
+        if let Some(mode) = emode {
+            use crate::lesson::EP;
+            let t = &self.target;
+            f.mesh = 1;
+            f.nodes = self.eng.nodes.clone();
+            f.hover = self.eng.hover.map(|p| p.id()).unwrap_or(0);
+            f.focus = self.eng.selected.map(|p| p.id()).unwrap_or(0);
+            f.cut = t.on(EP::Cut).then_some((glam::Vec3::ZERO, 20.0));
+            f.xray = t.on(EP::Xray);
+            f.ground = true;
+            f.shadows = 1.0;
+            f.glow = match mode {
+                crate::lesson::EMode::AirPath if t.on(EP::Follow) => crate::engine_scene::EngScene::zone(self.eng.parcel).0.id(),
+                _ => 0,
+            };
+        }
         if let Some(r) = self.scene.renderer.as_mut() {
             let id = r.render(rs, size, &f);
             ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
@@ -242,6 +297,15 @@ impl App {
         let n = c.truncate() / c.w;
         let r = self.scene.rect;
         Some(egui::pos2(r.left() + (n.x * 0.5 + 0.5) * r.width(), r.top() + (0.5 - n.y * 0.5) * r.height()))
+    }
+
+    /// Część silnika pod kursorem (scena silnika).
+    pub fn pick_engine(&self, pos: egui::Pos2) -> Option<crate::model::engine::EPart> {
+        let r = self.scene.rect;
+        let ndc = [((pos.x - r.left()) / r.width()) * 2.0 - 1.0, 1.0 - ((pos.y - r.top()) / r.height()) * 2.0];
+        let (o, d) = self.scene.cam.ray(self.scene.aspect, ndc);
+        let (part, _) = self.eng.picker.pick(o, d, &self.eng.nodes)?;
+        crate::model::engine::EPart::from_id(part)
     }
 
     /// Część pod kursorem.
@@ -267,6 +331,21 @@ impl App {
                 let module = self.topic().module(m);
                 let tab = t.parse().unwrap_or(0);
                 self.go(Loc { topic: 0, module, tab });
+                if std::env::var_os("OPENLEARN_RUN").is_some() {
+                    self.target.eng[crate::lesson::EP::Run as usize] = 1.0;
+                }
+                // OPENLEARN_SET=nr=wartość,… – parametry silnika do zrzutów
+                if let Ok(set) = std::env::var("OPENLEARN_SET") {
+                    for kv in set.split(',') {
+                        if let Some((k, v)) = kv.split_once('=') {
+                            if let (Ok(k), Ok(v)) = (k.parse::<usize>(), v.parse::<f32>()) {
+                                if k < crate::lesson::EP::N {
+                                    self.target.eng[k] = v;
+                                }
+                            }
+                        }
+                    }
+                }
                 if let Some(s) = std::env::var("OPENLEARN_PLAY").ok().and_then(|v| v.parse::<f64>().ok()) {
                     if let Some(c) = self.tab().controls.iter().find_map(|c| if let crate::lesson::Ctl::Play { anim, .. } = c { Some(*anim) } else { None }) {
                         self.play(c);

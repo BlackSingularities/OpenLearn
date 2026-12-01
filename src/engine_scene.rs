@@ -1,0 +1,301 @@
+//! Scena samego silnika: konfiguracja z parametrów zakładki, przebudowa siatki, obroty wałów,
+//! cząstki powietrza (strumień gorący i zimny), porcja powietrza śledzona przez silnik, scenariusze.
+
+use glam::Mat4;
+
+use crate::lesson::{EMode, SceneState, EP};
+use crate::model::engine::{self, EPart, Engine, EngineCfg, EnginePose, Frame, Layout, Reverser, CORE_IN, CORE_OUT};
+use crate::model::Picker;
+use crate::sim::{self, Cycle, Gauges};
+
+/// Cząstka powietrza: strumień (0 – gorący, 1 – zimny), położenie x (j. tablicowe), kąt.
+#[derive(Clone, Copy)]
+pub struct Particle {
+    pub hot: bool,
+    pub x: f32,
+    pub th: f32,
+    pub r: f32,
+}
+
+pub struct EngScene {
+    pub engine: Engine,
+    pub picker: Picker,
+    pub nodes: Vec<Mat4>,
+    pub pose: EnginePose,
+    /// Siatkę trzeba wysłać na kartę.
+    pub dirty: bool,
+    pub selected: Option<EPart>,
+    pub hover: Option<EPart>,
+    /// Czas scenariusza (s) i czy trwa.
+    pub run_t: f32,
+    run_prev: bool,
+    pub particles: Vec<Particle>,
+    /// Śledzona porcja powietrza: położenie x i ślad.
+    pub parcel: f32,
+    pub trail: Vec<f32>,
+    /// Bieżący punkt pracy i wskaźniki.
+    pub cycle: Cycle,
+    pub gauges: Option<Gauges>,
+    /// Obroty względne wałów (0–1,05) użyte do animacji.
+    pub n1: f32,
+    pub n2: f32,
+    mode: Option<EMode>,
+}
+
+impl Default for EngScene {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Wartości list (indeks opcji → tekstowa nazwa dla symulacji).
+pub fn layout_of(v: f32) -> (Layout, &'static str) {
+    match v.round() as i32 {
+        0 => (Layout::Jet1, "jet1"),
+        2 => (Layout::Tf3, "tf3"),
+        3 => (Layout::Gtf, "gtf"),
+        _ => (Layout::Tf2, "tf2"),
+    }
+}
+
+pub fn scenario_of(v: f32) -> &'static str {
+    ["normal", "hot", "hung", "wet"][(v.round() as usize).min(3)]
+}
+
+pub fn failure_of(v: f32) -> &'static str {
+    ["surge", "bird", "fbo", "flameout", "fire", "oil", "ash", "turbine"][(v.round() as usize).min(7)]
+}
+
+/// Promień środka strumienia gorącego i zimnego w miejscu x.
+pub fn stream_r(cfg: &EngineCfg, hot: bool, x: f32) -> f32 {
+    use crate::geom::lerp_table;
+    if hot {
+        if x < 196.0 {
+            50.0 + (x - 60.0).max(0.0) * 0.06
+        } else if x < 760.0 {
+            (lerp_table(CORE_IN, x) + lerp_table(CORE_OUT, x)) / 2.0
+        } else {
+            42.0 - (x - 760.0) * 0.04
+        }
+    } else {
+        let fr = cfg.fan_r() / 166.0;
+        if x < 196.0 {
+            (110.0 + (x - 60.0).max(0.0) * 0.1) * fr.max(0.6)
+        } else if x < 600.0 {
+            let cowl = [(196.0, 82.0), (270.0, 102.0), (430.0, 103.0), (600.0, 95.0)];
+            let nac = [(196.0, 166.0), (230.0, 161.0), (320.0, 153.0), (420.0, 143.0), (520.0, 135.0), (600.0, 129.0)];
+            (lerp_table(&cowl, x) + lerp_table(&nac, x) * fr) / 2.0
+        } else {
+            (112.0 * fr.max(0.7)) - (x - 600.0) * 0.08
+        }
+    }
+}
+
+impl EngScene {
+    pub fn new() -> Self {
+        let engine = Engine::build(EngineCfg::default());
+        let picker = Picker::new(&engine.mesh);
+        let mut particles = Vec::new();
+        for i in 0..260 {
+            let hot = i % 4 == 0;
+            let h = (i as f32 * 0.618_034).fract();
+            particles.push(Particle { hot, x: 60.0 + h * 840.0, th: 0.12 + (i as f32 * 0.371).fract() * 1.3, r: (i as f32 * 0.7713).fract() - 0.5 });
+        }
+        Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, mode: None }
+    }
+
+    /// Konfiguracja silnika wynikająca z zakładki i parametrów.
+    pub fn cfg_for(mode: EMode, s: &SceneState) -> EngineCfg {
+        let mut c = EngineCfg { fan_d: 3.0, ..Default::default() };
+        match mode {
+            EMode::View3d => c.fan_d = s.e(EP::Diam),
+            EMode::Compressor => {
+                c.hpc_stages = s.e(EP::Stages).round().clamp(1.0, 14.0) as u32;
+                c.hpc_spread = if s.on(EP::CExplode) { 1.0 } else { 0.0 };
+            }
+            EMode::Shafts => {
+                c.layout = layout_of(s.e(EP::Cfg)).0;
+                c.spool_colors = true;
+            }
+            EMode::Bypass => {
+                c.bpr = Some(s.e(EP::Bpr));
+                c.wing = false;
+            }
+            EMode::Reverser => {
+                c.reverser = match s.e(EP::RType).round() as i32 {
+                    1 => Reverser::Door,
+                    2 => Reverser::Bucket,
+                    _ => Reverser::Cascade,
+                };
+            }
+            EMode::Afterburner => {
+                c.layout = Layout::Military;
+                c.wing = false;
+            }
+            _ => {}
+        }
+        c
+    }
+
+    pub fn reset_run(&mut self) {
+        self.run_t = 0.0;
+        self.trail.clear();
+    }
+
+    /// Krok sceny: przebudowa przy zmianie konfiguracji, punkt pracy, obroty, cząstki.
+    pub fn update(&mut self, mode: EMode, s: &SceneState, dt: f32) {
+        if self.mode != Some(mode) {
+            self.mode = Some(mode);
+            self.selected = None;
+            self.reset_run();
+        }
+        let cfg = Self::cfg_for(mode, s);
+        if cfg != self.engine.cfg {
+            self.engine = Engine::build(cfg);
+            self.picker = Picker::new(&self.engine.mesh);
+            self.dirty = true;
+        }
+        // scenariusze uruchamiane przyciskiem
+        let run = s.on(EP::Run);
+        if run && !self.run_prev {
+            self.reset_run();
+        }
+        self.run_prev = run;
+        let speed = s.e(EP::Speed).max(0.1);
+        if run {
+            self.run_t += dt * speed;
+        }
+        // punkt pracy
+        let (thr, v0, h) = match mode {
+            EMode::Thrust => (s.e(EP::Throttle), s.e(EP::V0), s.e(EP::Alt)),
+            EMode::Stations => match s.e(EP::Regime).round() as i32 {
+                1 => (0.85, 250.0, 11000.0),
+                2 => (0.0, 0.0, 0.0),
+                _ => (1.0, 0.0, 0.0),
+            },
+            EMode::Bypass => (0.9, s.e(EP::V0), 10000.0),
+            EMode::Reverser => (0.2 + 0.6 * s.e(EP::Deploy), 60.0, 0.0),
+            EMode::Afterburner => (0.95, 0.0, 0.0),
+            EMode::Combustor => (s.e(EP::Fuel), 0.0, 0.0),
+            EMode::Accessories => (0.0, 0.0, 0.0),
+            EMode::Compressor => ((s.e(EP::N2) - 0.62) / 0.4, 0.0, 0.0),
+            _ => (s.e(EP::Throttle), 0.0, 0.0),
+        };
+        self.cycle = sim::cycle(thr.clamp(0.0, 1.0), v0, h, 9.3);
+        self.gauges = match mode {
+            EMode::Start => Some(sim::start(scenario_of(s.e(EP::Scenario)), if run { self.run_t } else { 0.0 })),
+            EMode::Failures => Some(sim::failure(failure_of(s.e(EP::Failure)), if run { self.run_t } else { 0.0 })),
+            _ => None,
+        };
+        let (n1, n2) = match (&self.gauges, mode) {
+            (Some(g), _) => (g.n1 / 100.0, g.n2 / 100.0),
+            (None, EMode::Accessories) => {
+                if s.on(EP::EngRun) { (0.2, 0.64) } else { (0.0, 0.0) }
+            }
+            (None, EMode::Compressor) => (s.e(EP::N2) * 0.9, s.e(EP::N2)),
+            _ => (self.cycle.n1, self.cycle.n2),
+        };
+        // obroty dochodzą płynnie (bezwładność wirników)
+        self.n1 += (n1 - self.n1) * (dt * 1.5).min(1.0);
+        self.n2 += (n2 - self.n2) * (dt * 1.5).min(1.0);
+        let tau = std::f32::consts::TAU;
+        let geared = self.engine.cfg.geared();
+        self.pose.a_n1 = (self.pose.a_n1 + self.n1 * 5.0 * tau * dt) % tau;
+        self.pose.a_n2 = (self.pose.a_n2 + self.n2 * 9.0 * tau * dt) % tau;
+        self.pose.a_ip = (self.pose.a_ip + self.n2 * 7.0 * tau * dt) % tau;
+        self.pose.a_fan = if geared { (self.pose.a_fan + self.n1 * 1.7 * tau * dt) % tau } else { self.pose.a_n1 };
+        let explode = match mode {
+            EMode::View3d => s.e(EP::Explode),
+            EMode::Combustor if s.on(EP::CExplode) => 0.6,
+            _ => 0.0,
+        };
+        self.pose.explode += (explode - self.pose.explode) * (dt * 3.0).min(1.0);
+        let deploy = if mode == EMode::Reverser { s.e(EP::Deploy) } else { 0.0 };
+        self.pose.sleeve = if self.engine.cfg.reverser == Reverser::Cascade { deploy } else { 0.0 };
+        self.pose.rev = if self.engine.cfg.reverser != Reverser::Cascade { deploy } else { 0.0 };
+        self.pose.nozzle += (s.e(EP::Nozzle) - self.pose.nozzle) * (dt * 3.0).min(1.0);
+        self.nodes = engine::pose(&self.engine, &self.pose);
+
+        // cząstki: prędkość z punktu pracy (w komorze wolno, w dyszy szybko)
+        let vis = 0.9 * s.e(EP::Pace).max(0.25);
+        let cyc = self.cycle.clone();
+        let flowing = self.n1 > 0.03 || self.n2 > 0.1;
+        let rev_on = mode == EMode::Reverser && deploy > 0.4;
+        let end = if self.engine.cfg.layout == Layout::Military { 1150.0 } else { 920.0 };
+        for p in &mut self.particles {
+            if !flowing {
+                break;
+            }
+            let v = if p.hot { cyc.at(p.x).2 } else if p.x < 200.0 { 170.0 } else { 170.0 + (cyc.v_bypass - 170.0) * ((p.x - 200.0) / 500.0).clamp(0.0, 1.0) };
+            p.x += v * vis * dt * (0.35 + 0.65 * self.n1.max(0.3));
+            let limit = if !p.hot && rev_on { 410.0 } else { end };
+            if p.x > limit {
+                p.x = 40.0 + (p.th * 97.0).fract() * 30.0;
+            }
+        }
+        // śledzona porcja
+        if s.on(EP::Follow) && mode == EMode::AirPath {
+            let hot = s.e(EP::Stream).round() as i32 != 2;
+            let v = if hot { cyc.at(self.parcel).2 } else { 200.0 };
+            self.parcel += v * 0.35 * s.e(EP::Pace).max(0.25) * dt;
+            if self.parcel > end {
+                self.parcel = 40.0;
+                self.trail.clear();
+            }
+            if s.on(EP::Trail) {
+                self.trail.push(self.parcel);
+                if self.trail.len() > 90 {
+                    self.trail.remove(0);
+                }
+            } else {
+                self.trail.clear();
+            }
+        }
+    }
+
+    pub fn frame(&self) -> Frame {
+        Frame { k: self.engine.cfg.k() }
+    }
+
+    /// Zespół, w którym jest miejsce x strumienia gorącego.
+    pub fn zone(x: f32) -> (EPart, &'static str) {
+        if x < 140.0 {
+            (EPart::Inlet, "ssanie")
+        } else if x < 196.0 {
+            (EPart::Fan, "ssanie")
+        } else if x < engine::SPAN_LPC.1 {
+            (EPart::Lpc, "sprężanie")
+        } else if x < 445.0 {
+            (EPart::Hpc, "sprężanie")
+        } else if x < 545.0 {
+            (EPart::Comb, "spalanie")
+        } else if x < 590.0 {
+            (EPart::Hpt, "rozprężanie")
+        } else if x < 690.0 {
+            (EPart::Lpt, "rozprężanie")
+        } else {
+            (EPart::Nozzle, "rozprężanie")
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rebuilds_when_config_changes() {
+        let mut e = EngScene::new();
+        let mut s = SceneState { plane: Default::default(), night: false, eng: crate::lesson::eng_defaults() };
+        e.update(EMode::View3d, &s, 0.016);
+        e.dirty = false;
+        s.eng[EP::Diam as usize] = 2.0;
+        e.update(EMode::View3d, &s, 0.016);
+        assert!(e.dirty);
+        s.eng[EP::Run as usize] = 1.0;
+        for _ in 0..100 {
+            e.update(EMode::Start, &s, 0.1);
+        }
+        assert!(e.gauges.as_ref().unwrap().n2 > 10.0);
+    }
+}
