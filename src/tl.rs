@@ -28,6 +28,14 @@ pub enum TlMode {
     Shock,
     Brakes,
     Steer,
+    /// Światła: pozycyjne z kokpitu innego samolotu, beacon i strobo, reflektory lądowania, kołowanie,
+    /// reflektor skrzydła, światła logo.
+    LNav,
+    LAnti,
+    LLand,
+    LTaxi,
+    LWing,
+    LLogo,
 }
 
 impl TlMode {
@@ -122,6 +130,9 @@ pub struct Pose {
     pub slide: (f32, f32),
     pub pivot: Option<glam::Vec3>,
     pub thrust: Option<f32>,
+    /// Światła: pozycyjne, beacon, strobo, lądowania, kołowania; widoczność pozycyjnych (sektory).
+    pub lights: Option<[bool; 5]>,
+    pub nav_vis: Option<[bool; 3]>,
 }
 
 /// Stan wszystkich małych symulacji (zerowany przy zmianie zakładki).
@@ -207,6 +218,10 @@ pub struct Params {
     pub tiller: f32,
     pub lvl: usize,
     pub hint: bool,
+    pub lview: usize,
+    pub lair: bool,
+    pub ice: bool,
+    pub snow: bool,
 }
 
 impl Params {
@@ -239,6 +254,10 @@ impl Params {
             tiller: s.e(EP::GTiller),
             lvl: (s.e(EP::GLvl).round() as usize).min(2),
             hint: s.on(EP::GHint),
+            lview: (s.e(EP::LView).round() as usize).min(4),
+            lair: s.on(EP::LAir),
+            ice: s.on(EP::LIce),
+            snow: s.on(EP::LSnow),
         }
     }
     /// Wznios efektywny: geometryczny + efekt położenia skrzydła.
@@ -391,6 +410,42 @@ impl Sim {
                     slide = (p.x, p.z);
                 }
                 self.pose = Pose { ground: true, yaw: yaw.to_degrees(), steer: pr.tiller.to_radians(), slide, thrust: Some(0.2), ..Default::default() };
+            }
+            TlMode::LNav => {
+                let vis = match pr.lview {
+                    0 => [true, false, false],
+                    1 => [false, true, false],
+                    2 => [true, true, false],
+                    3 => [false, false, true],
+                    _ => [true; 3],
+                };
+                self.pose = Pose { lights: Some([true, true, true, false, false]), nav_vis: Some(vis), thrust: Some(0.6), ..Default::default() };
+            }
+            TlMode::LAnti => {
+                // STROBE w położeniu AUTO: błyska dopiero w powietrzu
+                self.pose = Pose { ground: !pr.lair, lights: Some([true, true, pr.lair, false, false]), thrust: Some(if pr.lair { 0.6 } else { 0.25 }), ..Default::default() };
+            }
+            TlMode::LLand => {
+                let s = crate::ll::approach(self.t % crate::ll::LAND_CYCLE);
+                self.pose = Pose {
+                    ground: s.h <= 0.0,
+                    lift: s.h.max(0.0),
+                    pitch: s.pitch,
+                    flaps: 1.0,
+                    spoil: if s.h <= 0.0 && s.v > 12.0 { 1.0 } else { 0.0 },
+                    lights: Some([true, true, true, s.landing, s.taxi]),
+                    thrust: Some(if s.h > 0.0 { 0.35 } else { 0.15 }),
+                    ..Default::default()
+                };
+            }
+            TlMode::LTaxi => {
+                self.pose = Pose { ground: true, lights: Some([true, true, false, false, true]), thrust: Some(0.2), ..Default::default() };
+            }
+            TlMode::LWing => {
+                self.pose = Pose { lights: Some([true, true, true, false, false]), thrust: Some(0.6), ..Default::default() };
+            }
+            TlMode::LLogo => {
+                self.pose = Pose { ground: true, lights: Some([true, true, false, false, false]), thrust: Some(0.2), ..Default::default() };
             }
             TlMode::Spoiler => {
                 self.pose = match pr.use_ {
@@ -583,6 +638,7 @@ pub fn view_key(mode: TlMode, pr: &Params) -> i32 {
     match mode {
         TlMode::Lateral => pr.exp,
         TlMode::Vortex => pr.cam as i32,
+        TlMode::LNav => pr.lview as i32,
         _ => 0,
     }
 }
@@ -597,6 +653,12 @@ pub fn view_of(mode: TlMode, key: i32) -> Option<(glam::Vec3, glam::Vec3)> {
         (TlMode::Vortex, 2) => Some((V::new(70.0, 160.0, 8.0), V::new(70.0, 0.0, 0.0))),
         (TlMode::Vortex, 3) => Some((V::new(-4.0, 9.0, 52.0), V::new(10.0, 0.0, 29.0))),
         (TlMode::Vortex, _) => Some((V::new(112.0, 30.0, 82.0), V::new(34.0, -2.0, 0.0))),
+        // obserwator w kokpicie innego samolotu: z lewej burty, z prawej, z przodu, z tyłu; sektory – z góry
+        (TlMode::LNav, 0) => Some((V::new(-30.0, 6.0, 170.0), V::new(-2.0, 0.0, 0.0))),
+        (TlMode::LNav, 1) => Some((V::new(-30.0, 6.0, -170.0), V::new(-2.0, 0.0, 0.0))),
+        (TlMode::LNav, 2) => Some((V::new(-170.0, 6.0, 0.0), V::new(0.0, 0.0, 0.0))),
+        (TlMode::LNav, 3) => Some((V::new(170.0, 8.0, 0.0), V::new(0.0, 0.0, 0.0))),
+        (TlMode::LNav, _) => Some((V::new(-30.0, 64.0, 50.0), V::new(2.0, -2.0, 0.0))),
         _ => None,
     }
 }

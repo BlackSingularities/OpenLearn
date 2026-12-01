@@ -426,6 +426,14 @@ impl App {
             goal.plane.stroke_nose = ps.stroke_nose;
             goal.plane.steer = ps.steer;
             goal.plane.slide = ps.slide;
+            if let Some([nav, beacon, strobe, landing, taxi]) = ps.lights {
+                goal.plane.nav = nav;
+                goal.plane.beacon = beacon;
+                goal.plane.strobe = strobe;
+                goal.plane.landing = landing;
+                goal.plane.taxi = taxi;
+            }
+            goal.plane.nav_vis = ps.nav_vis.unwrap_or([true; 3]);
             if let Some(th) = ps.thrust {
                 goal.plane.thrust = th;
             }

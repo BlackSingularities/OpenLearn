@@ -662,11 +662,13 @@ Na zwykłym postoju załoga zjeżdżalnię **rozbraja** – dlatego słychać ko
     }
 }
 
+const NAV_VIEW: &[(&str, f32)] = &[("przecina drogę z prawej na lewo", 0.0), ("przecina drogę z lewej na prawo", 1.0), ("leci prosto na ciebie", 2.0), ("oddala się od ciebie", 3.0), ("sektory świateł – widok z góry", 4.0)];
+
 fn lights() -> Module {
     Module {
         id: "swiatla",
         title: "Światła zewnętrzne",
-        summary: "Pozycyjne, migające ostrzegawcze, reflektory – nocą",
+        summary: "Pozycyjne, beacon i strobo, reflektory lądowania i kołowania, reflektor skrzydła i logo – nocą",
         icon: icon::LIGHTBULB,
         part: Some(Part::Lights),
         elements: super::elements::lights(),
@@ -692,34 +694,91 @@ Przejdź po zakładkach albo przełączaj światła sam.",
             .ctl(Ctl::Toggle { field: Field::Night, label: "Noc" })
             .spot([-2.0, 4.0, 0.0]),
             Tab::new(
-                "Światła pozycyjne",
-                view([-90.0, 12.0, 8.0], [10.0, 0.0, 0.0]),
-                "Na końcu **lewego** skrzydła świeci **czerwone**, na końcu **prawego** – **zielone**, a na ogonie **białe**. To jak na statkach: patrząc na samolot, od razu wiesz, czy leci w twoją stronę (czerwone po twojej prawej), czy od ciebie (widzisz białe).
+                "Światła pozycyjne (NAV)",
+                view([-30.0, 6.0, 170.0], [-2.0, 0.0, 0.0]),
+                "Nocą z samolotu widać tylko jego światła. Żeby pilot innego samolotu wiedział, w którą stronę lecimy, **światła pozycyjne** świecą tylko w wyznaczonych kierunkach (sektorach): **czerwone** na końcu lewego skrzydła – od nosa 110° w lewo, **zielone** na prawym – 110° w prawo, a **białe** z tyłu – 140° do tyłu. Sektory prawie na siebie nie zachodzą.
 
-Światła pozycyjne świecą bez przerwy, od przygotowania samolotu do lotu aż do wyłączenia na postoju.",
+Patrzysz z kokpitu innego samolotu, nocą. Widzisz **czerwone**? To jego lewy bok – leci z prawej na lewo. **Zielone** – prawy bok, leci z lewej na prawo. **Czerwone i zielone naraz** – leci prosto na ciebie. **Tylko białe** – oddala się. Mapka w ramce pokazuje z góry, w który sektor patrzysz. Tak samo oznakowane są statki.
+
+Światła pozycyjne włącza przełącznik **NAV & LOGO**. Są zapalone zawsze, gdy samolot ma prąd – także na postoju.",
             )
             .focus(Part::Lights)
             .night()
-            .plane(|p| p.nav = true)
-            .ctl(Ctl::Toggle { field: Field::Nav, label: "Pozycyjne (NAV)" })
+            .tl(TlMode::LNav)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+            })
+            .ctl(Ctl::Choice { field: Field::E(EP::LView), label: "Samolot przed tobą", options: NAV_VIEW })
             .spot([4.3, 0.6, 31.5]),
             Tab::new(
-                "Beacon i stroboskopy",
+                "Beacon i strobo",
                 view([-26.0, 24.0, 60.0], [2.0, -1.0, 0.0]),
-                "**Beacon** to czerwone światło migające na grzbiecie i pod brzuchem. Załoga włącza je tuż przed uruchomieniem silników i wypychaniem – to sygnał dla obsługi na płycie: „uwaga, silniki zaraz ruszą”.
+                "Światła ostrzegawcze błyskają, bo błysk przyciąga wzrok dużo lepiej niż stałe światło. Czerwone **beacony** na grzbiecie i pod brzuchem błyskają mniej więcej raz na sekundę. Piloci zapalają je tuż przed wypchnięciem i uruchomieniem silników. Dla ludzi na płycie to znak: silniki pracują albo zaraz ruszą – trzymaj się z daleka.
 
-**Stroboskopy** to bardzo jasne białe błyski. Włącza się je przy wjeździe na pas startowy i świecą przez cały lot – widać je z kilkudziesięciu kilometrów.",
+Białe **stroboskopy** na końcach skrzydeł błyskają podwójnie, a na ogonie – pojedynczo. Są tak jasne, że na ziemi oślepiałyby innych, więc świecą dopiero na pasie startowym i w powietrzu. W położeniu **AUTO** zapalają się same, gdy koła oderwą się od ziemi – wyłącz „Samolot w powietrzu” i zobacz.
+
+Wykres w ramce pokazuje rytm błysków, a ustawienie przełączników – panel świateł w rogu ekranu.",
             )
             .focus(Part::Lights)
             .night()
-            .plane(|p| {
-                p.nav = true;
-                p.beacon = true;
-                p.strobe = true;
-            })
-            .ctl(Ctl::Toggle { field: Field::Beacon, label: "Beacon" })
-            .ctl(Ctl::Toggle { field: Field::Strobe, label: "Stroboskopy" })
+            .tl(TlMode::LAnti)
+            .ctl(Ctl::Toggle { field: Field::E(EP::LAir), label: "Samolot w powietrzu" })
             .spot([-2.0, 3.6, 0.0]),
+            Tab::new(
+                "Reflektory lądowania",
+                view([58.0, 22.0, 46.0], [-60.0, 2.0, 0.0]),
+                "Lądowanie nocą. Dwa **reflektory lądowania** w przedniej krawędzi skrzydeł przy kadłubie oświetlają pas przed samolotem – im niżej samolot, tym jaśniejsza plama światła na pasie. Gdy samolot zwolni do prędkości kołowania, załoga gasi reflektory lądowania i zapala reflektor kołowania na przedniej goleni.
+
+Do pasa prowadzą **światła podejścia** – „biegnący” błysk wskazuje, gdzie zaczyna się pas. Zielone światła oznaczają **początek pasa**, białe – jego krawędzie i środek. Z lewej świecą cztery lampy **PAPI**, które mówią pilotowi, czy schodzi pod właściwym kątem: dwie białe i dwie czerwone – dobrze; więcej białych – za wysoko; więcej czerwonych – za nisko.
+
+Reflektory lądowania zapala się przy starcie i przy zniżaniu poniżej ok. 3 km: wtedy samolot lepiej widzą inni piloci – i ptaki. We mgle bywa odwrotnie: odbite światło oślepia, więc pilot może je zgasić.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LLand)
+            .spot([3.4, -1.0, 4.6]),
+            Tab::new(
+                "Kołowanie i zjazd z pasa",
+                view([46.0, 26.0, 52.0], [-45.0, -6.0, -10.0]),
+                "Po wylądowaniu samolot zwalnia i skręca z pasa na drogę kołowania. Na przedniej goleni świeci **reflektor kołowania** – szeroka wiązka przed samolotem – a dwa **reflektory zjazdu z pasa** oświetlają ukośnie boki zakrętu, tam, gdzie samolot zaraz skręci.
+
+Przed startem pilot włącza jeszcze wąski, daleko sięgający **reflektor startowy**. Wszystkie reflektory na goleni chowają się razem z podwoziem, więc po starcie gasną same. Przed stanowiskiem pilot je wyłącza, żeby nie oślepiać obsługi naziemnej.
+
+Gdy samolot zjedzie z pasa, załoga gasi reflektory zjazdu – zobacz, jak znika światło po bokach.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LTaxi)
+            .spot([-31.9, -4.0, -1.2]),
+            Tab::new(
+                "Oświetlenie skrzydła",
+                view([-13.0, 1.8, 5.2], [0.0, -1.6, 13.0]),
+                "Patrzymy przez okno kabiny na lewe skrzydło – nocą, w chmurze. Na boku kadłuba przed skrzydłem jest **reflektor skrzydła**. Oświetla **przednią krawędź skrzydła** i **wlot silnika** – miejsca, na których lód osadza się najpierw.
+
+Załoga zapala go na chwilę, żeby sprawdzić, czy na skrzydle jest lód i czy działa ogrzewanie przeciw oblodzeniu. Tutaj reflektor zapala się co kilka sekund – gdy gaśnie, skrzydła prawie nie widać i lód łatwo przegapić. Płatki śniegu błyszczą tylko w świetle reflektora – widać, dokąd on świeci.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LWing)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+            })
+            .ctl(Ctl::Toggle { field: Field::E(EP::LIce), label: "Lód na krawędzi natarcia" })
+            .ctl(Ctl::Toggle { field: Field::E(EP::LSnow), label: "Lot w chmurze ze śniegiem" })
+            .spot([-12.1, 1.0, 3.4]),
+            Tab::new(
+                "Światła logo",
+                view([54.0, 5.0, 34.0], [25.0, 4.0, 0.0]),
+                "Na górze poziomych „skrzydełek” ogona, przy kadłubie, są **światła logo**. Świecą w górę i oświetlają pionowy statecznik z logo linii lotniczej. To nie tylko reklama: jasno oświetlony ogon dobrze widać z wieży i z innych samolotów na lotnisku.
+
+Włącza je ten sam przełącznik co światła pozycyjne – **NAV & LOGO**. W Airbusach logo świeci jednak tylko na ziemi albo przy wysuniętych klapach, czyli przy starcie i lądowaniu. Co kilka sekund przełącznik na chwilę gaśnie – zobacz, jak ogon znika w ciemności.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LLogo)
+            .spot([31.5, 2.6, 2.4]),
             Tab::new(
                 "Kiedy które światła",
                 view([-40.0, 14.0, 50.0], [0.0, -1.0, 0.0]),
