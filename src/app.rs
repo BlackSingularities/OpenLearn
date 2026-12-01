@@ -340,6 +340,17 @@ impl App {
                 crate::story::Story::Fus(fm) => {
                     goal.plane.masks = if fm == crate::fus::FusMode::Decomp { crate::fus::decomp(t).masks } else { 0.0 };
                 }
+                crate::story::Story::Door(dm) => {
+                    for k in 0..8 {
+                        let ds = crate::dr::state(dm, t, k % 4, if k < 4 { 1.0 } else { -1.0 });
+                        goal.plane.doors[k] = ds.u;
+                        goal.plane.slides[k] = ds.k;
+                    }
+                    if crate::dr::flight(dm) {
+                        goal.plane.air = 1.0;
+                        goal.plane.gear_up = 1.0;
+                    }
+                }
                 crate::story::Story::Rec(rm) => {
                     let st = crate::rec::state(rm, t);
                     goal.plane.rec = [st.bench, st.lid, st.explode, st.ulb, st.turn, if rm == crate::rec::RecMode::Tests { 1.0 } else { 0.0 }];

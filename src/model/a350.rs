@@ -134,7 +134,10 @@ pub mod node {
     pub const APU_ROT: u32 = 51;
     pub const APU_FLAP: u32 = 52;
     pub const APU_VALVE: u32 = 53;
-    pub const COUNT: usize = 54;
+    /// Drzwi pasażerskie (1L–4L, 1R–4R) – 1L to dawny węzeł DOOR – i zjeżdżalnie awaryjne przy nich.
+    pub const PAX_DOOR: [u32; 8] = [28, 54, 55, 56, 57, 58, 59, 60];
+    pub const SLIDE: [u32; 8] = [61, 62, 63, 64, 65, 66, 67, 68];
+    pub const COUNT: usize = 69;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -203,11 +206,14 @@ pub struct PlaneState {
     pub nav_vis: [bool; 3],
     /// APU: kąt wirnika (rad), otwarcie klapy wlotu i zaworu upustowego (0–1).
     pub apu: [f32; 3],
+    /// Otwarcie drzwi (1L–4L, 1R–4R) i napełnienie zjeżdżalni (0–1).
+    pub doors: [f32; 8],
+    pub slides: [f32; 8],
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), nav_vis: [true; 3], apu: [0.0; 3] }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8] }
     }
 }
 
@@ -245,6 +251,8 @@ impl PlaneState {
         self.slide = to.slide;
         self.nav_vis = to.nav_vis;
         self.apu = to.apu;
+        self.doors = to.doors;
+        self.slides = to.slides;
         self.lift += (to.lift - self.lift) * (6.0 * dt).min(1.0);
         self.nav = to.nav;
         self.beacon = to.beacon;
@@ -803,9 +811,11 @@ impl Plane {
         // drzwi pasażerskie: wypełnienie (klikalne), obrys i okienko
         for (i, &dx) in PAX_DOORS.iter().enumerate() {
             for side in [1.0f32, -1.0] {
-                // drzwi 1L otwierają się: osobny węzeł, a pod nimi ciemny otwór w kadłubie
-                let nd = if i == 0 && side > 0.0 { node::DOOR << 16 } else { 0 };
-                if nd != 0 {
+                // każde drzwi otwierają się: osobny węzeł, a pod nimi ciemny otwór w kadłubie
+                let k = if side > 0.0 { i } else { 4 + i };
+                let nd = node::PAX_DOOR[k] << 16;
+                slide(&mut m, dx, side, p(Part::Doors) | (node::SLIDE[k] << 16));
+                {
                     m.add(&side_rect(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.0, side, 0.004), Mat::new(0x0c0e12, 0.1), p(Part::Doors));
                     // grubość skrzydła drzwi: druga warstwa od środka
                     m.add(&side_rect(dx, DOOR_YB + 0.02, DOOR_YT - 0.02, DOOR_HW - 0.02, 0.18, 0.0, side, -0.09), Mat::new(0xd9d4c8, 0.3), p(Part::Doors) | nd);
@@ -1144,7 +1154,20 @@ impl Plane {
             out[node::MAIN_LOW[i] as usize] = out[node::MAIN_GEAR[i] as usize] * Mat4::from_translation(Vec3::Y * st.stroke * (1.0 - st.gear_up));
         }
         out[node::RUDDER as usize] = self.rudder.rot(d(30.0) * st.yaw);
-        out[node::DOOR as usize] = door_pose(st.door);
+        for k in 0..8 {
+            let side = if k < 4 { 1.0 } else { -1.0 };
+            let u = if k == 0 { st.door.max(st.doors[0]) } else { st.doors[k] };
+            out[node::PAX_DOOR[k] as usize] = door_pose(PAX_DOORS[k % 4], side, u);
+            let sk = st.slides[k];
+            out[node::SLIDE[k] as usize] = if sk <= 0.002 {
+                Mat4::from_scale(Vec3::ZERO)
+            } else {
+                let o = slide_sill(PAX_DOORS[k % 4], side);
+                // zjeżdżalnia rozwija się od progu: na początku mały pakiet, potem pełna długość
+                let sc = Vec3::new(if sk < 0.12 { 0.35 + 5.0 * sk } else { 1.0 }, sk.max(0.04), sk.max(0.04));
+                Mat4::from_translation(o) * Mat4::from_scale(sc) * Mat4::from_translation(-o)
+            };
+        }
         let hg = radome_hinge();
         out[node::RADOME as usize] = Mat4::from_translation(hg) * Mat4::from_rotation_z(-95f32.to_radians() * smooth(0.0, 1.0, st.radome)) * Mat4::from_translation(-hg);
         out[node::ANTENNA as usize] = radar_rot(st.ant_az, st.ant_tilt);
@@ -1206,8 +1229,12 @@ impl Plane {
 
 /// Ruch drzwi 1L: najpierw lekko do środka i w górę (drzwi „korek” wychodzą z zaczepów), potem na
 /// zewnątrz, a na końcu obrót do przodu, aż skrzydło drzwi oprze się o kadłub.
-fn door_pose(t: f32) -> Mat4 {
-    let x0 = PAX_DOORS[0];
+fn door_pose(x0: f32, side: f32, t: f32) -> Mat4 {
+    if side < 0.0 {
+        // prawa burta: odbicie lustrzane ruchu lewych drzwi
+        let m = Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0));
+        return m * door_pose(x0, 1.0, t) * m;
+    }
     let z0 = fus_sec(x0).2;
     let lift = smooth(0.0, 0.18, t);
     let out = smooth(0.15, 0.4, t);
@@ -1215,6 +1242,40 @@ fn door_pose(t: f32) -> Mat4 {
     let shift = Vec3::new(0.0, 0.05 * lift, -0.04 * lift * (1.0 - out) + 0.32 * out);
     let hinge = Vec3::new(x0 - DOOR_HW - 0.12, 0.0, z0 + 0.22);
     Mat4::from_translation(hinge) * Mat4::from_rotation_y((-168f32).to_radians() * swing) * Mat4::from_translation(-hinge) * Mat4::from_translation(shift)
+}
+
+/// Próg drzwi na burcie (początek zjeżdżalni).
+pub fn slide_sill(dx: f32, side: f32) -> Vec3 {
+    let z = side_pt(dx, DOOR_YB, 0.0).z;
+    Vec3::new(dx, DOOR_YB - 0.03, side * (z + 0.05))
+}
+
+/// Punkt rozwiniętej zjeżdżalni: u – od progu (0) do końca na płycie (1), w – w poprzek (m).
+pub fn slide_point(dx: f32, side: f32, u: f32, w: f32) -> Vec3 {
+    let o = slide_sill(dx, side);
+    let end = Vec3::new(dx + 0.6, GROUND + 0.4, o.z + side * 7.6);
+    let p = o.lerp(end, u);
+    // lekko wklęsła rampa, na końcu płaski odcinek wyhamowania
+    let sag = (u * std::f32::consts::PI).sin() * 0.45;
+    Vec3::new(p.x + w, p.y - sag + if u > 0.85 { (u - 0.85) * 2.0 } else { 0.0 }, p.z)
+}
+
+/// Zjeżdżalnia awaryjna: dwa tory z napompowanymi burtami, od progu drzwi do płyty (rysowana rozwinięta;
+/// napełnianie – skala węzła od progu).
+fn slide(m: &mut MeshBuilder, dx: f32, side: f32, part: u32) {
+    let at = |u: f32, w: f32| slide_point(dx, side, u, w);
+    let us: Vec<f32> = (0..=16).map(|i| i as f32 / 16.0).collect();
+    let ws = [-0.95f32, -0.05, 0.05, 0.95];
+    let bed = Piece::grid(&us, &ws, |u, w| at(u, w), None);
+    m.add(&bed, Mat::new(0xf3d26a, 0.35), part);
+    for w in [-1.05f32, 1.05, 0.0] {
+        let r = if w == 0.0 { 0.08 } else { 0.22 };
+        for k in 0..us.len() - 1 {
+            m.add(&Piece::tube(at(us[k], w) + Vec3::Y * r * 0.6, at(us[k + 1], w) + Vec3::Y * r * 0.6, r, 12), Mat::new(0xf0b429, 0.45), part);
+        }
+    }
+    m.add(&Piece::tube(at(1.0, -1.05) + Vec3::Y * 0.13, at(1.0, 1.05) + Vec3::Y * 0.13, 0.22, 12), Mat::new(0xf0b429, 0.45), part);
+    m.add(&Piece::tube(at(0.0, -1.05) + Vec3::Y * 0.6, at(0.0, 1.05) + Vec3::Y * 0.6, 0.18, 12), Mat::new(0xf0b429, 0.45), part);
 }
 
 /// Okno kabiny (superelipsa) na burcie: środek (x, y), półosie, burta (+1 lewa, −1 prawa).
@@ -1250,8 +1311,26 @@ fn round_rect(cx: f32, yb: f32, yt: f32, hw: f32, r: f32) -> Vec<[f32; 2]> {
 }
 
 fn side_rect(cx: f32, yb: f32, yt: f32, hw: f32, r: f32, _w: f32, side: f32, out: f32) -> Piece {
-    let flat = round_rect(cx, yb, yt, hw, r);
-    surface_patch(&flat, |x, y| side_pt(x, y, out) * Vec3::new(1.0, 1.0, side))
+    // siatka na prostokącie, punkty w narożnikach dociągnięte do zaokrąglenia
+    let us: Vec<f32> = (0..=16).map(|i| cx - hw + 2.0 * hw * i as f32 / 16.0).collect();
+    let vs: Vec<f32> = (0..=28).map(|j| yb + (yt - yb) * j as f32 / 28.0).collect();
+    let g = Piece::grid(&us, &vs, |x, y| {
+        let (ccx, ccy) = ((x - cx).abs().min(hw - r), ((y - (yb + yt) / 2.0).abs()).min((yt - yb) / 2.0 - r));
+        let (dx, dy) = ((x - cx).abs() - ccx, (y - (yb + yt) / 2.0).abs() - ccy);
+        let d = (dx * dx + dy * dy).sqrt();
+        let (px, py) = if d > r && dx > 0.0 && dy > 0.0 { (ccx + dx * r / d, ccy + dy * r / d) } else { ((x - cx).abs(), (y - (yb + yt) / 2.0).abs()) };
+        let (x2, y2) = (cx + px * (x - cx).signum(), (yb + yt) / 2.0 + py * (y - (yb + yt) / 2.0).signum());
+        side_pt(x2, y2, out) * Vec3::new(1.0, 1.0, side)
+    }, None);
+    if side < 0.0 {
+        // odbicie odwraca kolejność wierzchołków – ściana ma patrzeć na zewnątrz
+        let mut g = g;
+        for t in g.idx.chunks_mut(3) {
+            t.swap(1, 2);
+        }
+        return g;
+    }
+    g
 }
 
 fn side_outline(cx: f32, yb: f32, yt: f32, hw: f32, r: f32, w: f32, side: f32) -> Piece {
@@ -1345,10 +1424,10 @@ mod tests {
     #[test]
     fn door_swings_forward_along_fuselage() {
         let c = Vec3::new(PAX_DOORS[0] + DOOR_HW, 0.0, fus_sec(PAX_DOORS[0]).2);
-        let o = door_pose(1.0).transform_point3(c);
+        let o = door_pose(PAX_DOORS[0], 1.0, 1.0).transform_point3(c);
         // tylna krawędź drzwi po otwarciu: przed otworem i odsunięta od burty
         assert!(o.x < PAX_DOORS[0] - DOOR_HW && o.z > c.z, "{c:?} → {o:?}");
-        assert!(door_pose(0.0).transform_point3(c).distance(c) < 1e-4);
+        assert!(door_pose(PAX_DOORS[0], 1.0, 0.0).transform_point3(c).distance(c) < 1e-4);
     }
 
     #[test]

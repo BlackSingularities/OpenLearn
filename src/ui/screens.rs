@@ -62,7 +62,9 @@ fn sd(app: &App, page: ecam::Page) -> ecam::SdPage {
         }
         ecam::Page::Door => {
             let mut open = [false; 8];
-            open[0] = p.door > 0.04;
+            for (k, o) in open.iter_mut().enumerate() {
+                *o = p.doors[k] > 0.04 || (k == 0 && p.door > 0.04);
+            }
             ecam::SdPage::Door(ecam::Door { open, armed: [air; 8], cargo: [false; 3] })
         }
         ecam::Page::Apu => ecam::SdPage::Apu(ecam::Apu {
@@ -107,7 +109,7 @@ fn n1_of(app: &App) -> f32 {
 }
 
 pub fn draw(app: &mut App, ui: &egui::Ui) {
-    if app.screen != crate::app::Screen::Lesson || app.tab().radar.is_some() || app.tab().tl.is_some() {
+    if app.screen != crate::app::Screen::Lesson || app.tab().radar.is_some() || app.tab().tl.is_some() || matches!(app.tab().story, Some(crate::story::Story::Door(_))) {
         return;
     }
     let Some(m) = app.loc.module else { return };

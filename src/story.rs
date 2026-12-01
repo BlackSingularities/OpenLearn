@@ -20,6 +20,7 @@ pub enum Story {
     Elec(crate::elec::EMode),
     Rec(crate::rec::RecMode),
     Fus(crate::fus::FusMode),
+    Door(crate::dr::DoorMode),
 }
 
 impl Story {
@@ -28,6 +29,7 @@ impl Story {
             Story::Elec(m) => crate::elec::stages(m),
             Story::Rec(m) => crate::rec::stages(m),
             Story::Fus(m) => crate::fus::stages(m),
+            Story::Door(m) => crate::dr::stages(m),
         }
     }
     pub fn views(self) -> Vec<(Vec3, Vec3)> {
@@ -35,6 +37,7 @@ impl Story {
             Story::Elec(m) => crate::elec::views(m),
             Story::Rec(m) => crate::rec::views(m),
             Story::Fus(m) => crate::fus::views(m),
+            Story::Door(m) => crate::dr::views(m),
         }
     }
     /// Strona główna modułu – bez przebiegu.

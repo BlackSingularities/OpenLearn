@@ -25,7 +25,7 @@ struct Globals {
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
 struct NodeBlock {
-    m: array<mat4x4<f32>, 64>,
+    m: array<mat4x4<f32>, 96>,
     extra: vec4<f32>,
 };
 

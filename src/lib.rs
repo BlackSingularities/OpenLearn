@@ -6,6 +6,7 @@ pub mod ap;
 pub mod app;
 pub mod camera;
 pub mod ck;
+pub mod dr;
 pub mod elec;
 pub mod engine_scene;
 pub mod fus;
@@ -47,6 +48,16 @@ pub fn run() -> eframe::Result<()> {
 fn wgpu_config() -> eframe::egui_wgpu::WgpuConfiguration {
     use eframe::egui_wgpu::{self, WgpuSetup, WgpuSetupCreateNew};
     let mut setup = WgpuSetupCreateNew::default();
+    // wspólny model samolotu ze wszystkimi wnętrzami ma kilka milionów wierzchołków – bufor większy niż
+    // domyślne 256 MB, w granicach tego, na co pozwala karta
+    setup.device_descriptor = std::sync::Arc::new(|adapter: &wgpu::Adapter| {
+        let base = if adapter.get_info().backend == wgpu::Backend::Gl { wgpu::Limits::downlevel_webgl2_defaults() } else { wgpu::Limits::default() };
+        wgpu::DeviceDescriptor {
+            label: Some("openlearn"),
+            required_limits: wgpu::Limits { max_texture_dimension_2d: 8192, max_buffer_size: adapter.limits().max_buffer_size.max(base.max_buffer_size), ..base },
+            ..Default::default()
+        }
+    });
     setup.native_adapter_selector = Some(std::sync::Arc::new(|adapters: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>| {
         let score = |a: &wgpu::Adapter| {
             let info = a.get_info();

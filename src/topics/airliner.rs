@@ -1,6 +1,7 @@
 //! Samolot pasażerski na przykładzie Airbusa A350-1000: spacer dookoła i moduły podzespołów.
 //! Teksty dla laika: najpierw „co i po co”, potem „jak”; żargon objaśniony przy pierwszym użyciu.
 
+use crate::dr::DoorMode;
 use crate::tl::TlMode;
 use crate::lesson::{view, Anim, Ctl, Field, Module, Tab, Topic, EP};
 use crate::model::a350::Part;
@@ -605,6 +606,14 @@ Ustaw suwakiem skręt koła (w lewo albo w prawo) i wybierz pas – od razu zoba
     }
 }
 
+/// Zakładka drzwi: przebieg etapami (rusza sam, kamera przelatuje do etapów).
+fn door_tab(title: &'static str, text: &'static str, m: DoorMode) -> Tab {
+    let v = crate::dr::views(m)[0];
+    let mut t = Tab::new(title, view(v.0.to_array(), v.1.to_array()), text).focus(Part::Doors);
+    t.story = Some(crate::story::Story::Door(m));
+    t.ctl(Ctl::Run { field: Field::E(EP::Run), label: "Rozpocznij", label_on: "Zatrzymaj" })
+}
+
 fn doors() -> Module {
     Module {
         id: "drzwi",
@@ -623,41 +632,51 @@ Drzwi są szersze od zwykłych drzwi w domu (ok. **1 m**) i ważą ponad 100 kg,
             )
             .focus(Part::Doors)
             .spot([-30.4, 1.2, 3.0]),
-            Tab::new(
+            door_tab(
                 "Jak otwierają się drzwi",
-                view([-23.0, 0.4, 13.0], [-30.0, -0.2, 3.2]),
-                "Drzwi samolotu to tzw. **drzwi korkowe**: są odrobinę większe od otworu i od środka opierają się o framugę. Żeby je otworzyć, trzeba je najpierw **unieść i lekko wciągnąć do środka** – wtedy wychodzą z zaczepów. Dopiero potem wysuwają się na zewnątrz i obracają do przodu, wzdłuż kadłuba.
+                "Drzwi samolotu to tzw. **drzwi korkowe**: są odrobinę większe od otworu i od środka opierają się o ograniczniki w ramie. Żeby je otworzyć, trzeba je najpierw **unieść** – wtedy ich ograniczniki przechodzą ponad ogranicznikami ramy. Dopiero potem drzwi wychodzą na zewnątrz i obracają się do przodu, wzdłuż kadłuba.
 
-Otwieranie rusza samo – obserwuj kolejne etapy. Suwakiem możesz ustawić drzwi w dowolnym położeniu, a przycisk **„Jeszcze raz”** w górnym pasku powtarza całość.",
+Przebieg rusza sam i pokazuje drzwi 2L krok po kroku – kamera przelatuje do każdego etapu, a opis pojawia się na dole. **„Jeszcze raz”** w górnym pasku powtarza całość.",
+                DoorMode::Open,
             )
-            .focus(Part::Doors)
-            .ctl(Ctl::Play { label: "Otwórz i zamknij drzwi", anim: Anim::DoorCycle })
-            .ctl(Ctl::Slider { field: Field::Door, label: "Otwarcie drzwi", min: 0.0, max: 1.0, unit: "%", scale: 100.0 })
-            .spot([-29.6, -1.2, 3.1]),
-            Tab::new(
+            .spot([-16.0, -1.2, 3.1]),
+            door_tab(
+                "Uzbrajanie zjeżdżalni",
+                "Każde drzwi mają na dole złożoną **zjeżdżalnię** w pojemniku. Przed wypchnięciem samolotu załoga ją **uzbraja**: przestawia dźwignię na ARMED, a ta przekłada metalowy **drążek** zjeżdżalni do uchwytów w podłodze. Od tej chwili otwarcie drzwi wyciągnie zjeżdżalnię na zewnątrz.
+
+Patrzysz od środka kabiny na drzwi 2L. Po przylocie, zanim drzwi zostaną otwarte, załoga je **rozbraja** – dlatego słychać komunikat „drzwi rozbroić, sprawdzić”.",
+                DoorMode::Arm,
+            )
+            .spot([-16.4, -0.6, 2.6]),
+            door_tab(
+                "Zjeżdżalnia awaryjna",
+                "Ewakuacja na ziemi przez uzbrojone drzwi 2L. Członek załogi patrzy przez okienko, czy na zewnątrz nie ma ognia, i podnosi dźwignię. **Siłownik** z butlą gazu otwiera ciężkie drzwi w ok. 2 sekundy, a drążek trzymany w podłodze wyciąga pakiet zjeżdżalni.
+
+Butla napełnia zjeżdżalnię, a dysze zasysają przy tym powietrze z otoczenia – po ok. **6 sekundach** zjeżdżalnia jest gotowa, a wzdłuż jej brzegów zapalają się światła. Ma dwa tory, a na wodzie służy jako tratwa.",
+                DoorMode::Slide,
+            )
+            .spot([-15.4, -3.6, 6.0]),
+            door_tab(
+                "Ewakuacja w 90 sekund",
+                "Kapitan ogłasza ewakuację. Uzbrojone drzwi otwierają się kolejno, a **osiem zjeżdżalni** napełnia się jednocześnie. Pasażerowie wskakują na nie bez zatrzymywania się, bez bagażu – przez każde drzwi może wyjść ok. **110 osób**.
+
+Przepisy wymagają, żeby wszyscy pasażerowie mogli opuścić samolot w **90 sekund**, korzystając tylko z połowy wyjść. Każdy nowy typ samolotu musi to udowodnić w prawdziwej próbie, z setkami ochotników, w ciemności i z bagażami porozrzucanymi w przejściach.",
+                DoorMode::Evac,
+            )
+            .spot([-6.0, -4.0, 9.0]),
+            door_tab(
                 "Drzwi w locie",
-                view([-40.0, 6.0, 22.0], [-28.0, -0.5, 0.0]),
-                "W locie drzwi **nie da się otworzyć**, nawet siłą kilku osób. Powietrze w kabinie ma wyższe ciśnienie niż na zewnątrz i dociska drzwi do framugi z siłą kilku ton – tak jak korek wciskany od środka w butelkę. Żeby wyjść, trzeba by najpierw wciągnąć drzwi do środka, a na to ciśnienie nie pozwala.
+                "W locie drzwi **nie da się otworzyć**, nawet siłą kilku osób. Powietrze w kabinie ma wyższe ciśnienie niż na zewnątrz i dociska drzwi do ograniczników ramy z siłą ok. **12 ton** – tak jak korek wciskany od środka w butelkę. Żeby wyjść, trzeba by najpierw unieść drzwi i wciągnąć je do środka, a na to ciśnienie nie pozwala.
 
-Dodatkowo komputer blokuje klamki, gdy samolot jest w powietrzu albo kabina jest pod ciśnieniem.",
+Dodatkowo w locie mechanizm blokuje specjalny zamek, który zwalnia się dopiero na ziemi.",
+                DoorMode::Press,
             )
-            .focus(Part::Doors)
             .plane(|p| {
                 p.air = 1.0;
                 p.gear_up = 1.0;
+                p.thrust = 0.6;
             })
-            .spot([-27.0, 2.0, 2.0]),
-            Tab::new(
-                "Zjeżdżalnia i ewakuacja",
-                view([-6.0, 26.0, 42.0], [-6.0, -4.0, 4.0]),
-                "Każde drzwi mają w dolnej części złożoną **zjeżdżalnię**. Przed odjazdem od rękawa załoga ją **uzbraja** – przypina do podłogi. Gdy drzwi uzbrojone otworzy się w razie wypadku, zjeżdżalnia wypada na zewnątrz i w kilka sekund napełnia się gazem z butli.
-
-Przepisy wymagają, żeby wszyscy pasażerowie mogli opuścić samolot w **90 sekund**, korzystając tylko z połowy wyjść. Każdy nowy typ samolotu musi to udowodnić w prawdziwej próbie, z setkami ochotników.
-
-Na zwykłym postoju załoga zjeżdżalnię **rozbraja** – dlatego słychać komunikat „drzwi rozbroić, sprawdzić”.",
-            )
-            .focus(Part::Doors)
-            .spot([-16.4, 1.2, 3.0]),
+            .spot([-16.4, 0.9, 2.4]),
         ],
     }
 }
