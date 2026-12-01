@@ -241,6 +241,12 @@ const TBC: Mat = Mat::new(0xb9a98f, 0.45);
 const NOZZLE: Mat = Mat::metal(0x5a626c, 0.55);
 const COPPER: Mat = Mat::metal(0xb87333, 0.6);
 const SPIN: Mat = Mat::new(0x23272d, 0.95);
+const NGV_HP: Mat = Mat::new(0xb3a48c, 0.45);
+const NGV_LP: Mat = Mat::metal(0x857b6e, 0.55);
+const DISK: Mat = Mat::metal(0x6d747d, 0.6);
+const TRF: Mat = Mat::metal(0x8a9099, 0.55);
+const NOZZLE_LIP: Mat = Mat::metal(0x9c958c, 0.6);
+const HOT: Mat = Mat::metal(0x6a5546, 0.45);
 
 fn spool_mat(spool: u8) -> Mat {
     match spool {
@@ -345,6 +351,13 @@ fn blade_ring(_f: &Frame, x: f32, r0: f32, r1: f32, c: f32, n: usize, twist: f32
     let st = twist.abs().min(1.2);
     let sign = twist.signum();
     let rows = blade_rows(r0, r1, c * 1.15, c * 0.9, sign * st * 0.8, sign * st * 1.1, sign * 0.1, 0.12, 0.0, 4, 6, None);
+    (0..n).map(|b| place_blade(f, x, b as f32 / n as f32 * std::f32::consts::TAU + phase, &rows)).collect()
+}
+
+/// Wieniec turbiny: łopatki grube i mocno wygięte (strumień skręcany o ok. 100°), kierownice w drugą stronę.
+fn turbine_ring(f: &Frame, x: f32, r0: f32, r1: f32, c: f32, n: usize, rotor: bool, phase: f32) -> Vec<Piece> {
+    let sign = if rotor { 1.0 } else { -1.0 };
+    let rows = blade_rows(r0, r1, c * 1.05, c * 0.95, sign * 0.55, sign * 0.8, sign * 0.24, 0.24, 0.0, 4, 8, None);
     (0..n).map(|b| place_blade(f, x, b as f32 / n as f32 * std::f32::consts::TAU + phase, &rows)).collect()
 }
 
@@ -525,7 +538,6 @@ impl Engine {
         let core_i: Vec<(f32, f32)> = xs.iter().map(|&x| (x, lerp_table(CORE_OUT, x) + 1.0)).collect();
         m.add(&solid_ring(&f, &core_o, &core_i, seg, STEEL, DUCT), DUCT, node_part(EPart::Hpc, en::CASING, F_SKIN | F_SOLID));
         m.add(&rev(&f, CORE_IN, 48), DARK, node_part(EPart::Shafts, en::SHAFT_HP, 0));
-        labels.push((EPart::Nozzle, f.p(800.0, 70.0, th_l)));
 
         // sprężarka NP / pośrednia
         let lp_spool: u8 = if cfg.layout == Layout::Tf3 { 1 } else { 0 };
@@ -646,19 +658,33 @@ impl Engine {
         m.add_all(&blade_ring(&f, 541.0, 31.0, 55.0, 6.0, 48, -0.6, 0.0), TBC, cp);
         labels.push((EPart::Comb, f.p(495.0, 58.0, th_l)));
 
-        // turbiny
-        let hp_spool: u8 = if cfg.layout == Layout::Tf3 { 2 } else { 2 };
+        // turbiny: kierownice (dysze turbiny), wirniki z tarczami; turbina NP z bandażami na końcach łopatek
+        let hp_spool: u8 = 2;
         let rows = |m: &mut MeshBuilder, span: (f32, f32), stages: usize, part: EPart, rot: u32, st: u32, spool: u8| {
             let pitch = (span.1 - span.0) / stages as f32;
+            let lpt = part == EPart::Lpt;
             for i in 0..stages {
                 let x = span.0 + i as f32 * pitch;
                 let (r0, r1) = (lerp_table(CORE_IN, x) + 1.0, lerp_table(CORE_OUT, x) - 1.0);
-                m.add_all(&blade_ring(&f, x, r0, r1, pitch * 0.3, 70, -0.5, 0.0), NOZZLE, node_part(part, st, 0));
+                let ngv = if lpt { NGV_LP } else { NGV_HP };
+                m.add_all(&turbine_ring(&f, x, r0, r1, pitch * 0.32, if lpt { 72 } else { 40 }, false, 0.0), ngv, node_part(part, st, 0));
+                // platformy kierownic (pierścienie u nasady i na końcu)
+                m.add(&rev(&f, &[(x - pitch * 0.17, r1), (x + pitch * 0.17, r1)], 72), ngv, node_part(part, st, 0));
+                m.add(&rev(&f, &[(x - pitch * 0.17, r0), (x + pitch * 0.17, r0)], 72), ngv, node_part(part, st, 0));
                 let mat = if cfg.spool_colors { spool_mat(spool) } else if part == EPart::Hpt { TBC } else { TURBINE };
-                for (j, b) in blade_ring(&f, x + pitch * 0.5, r0, r1, pitch * 0.35, 80, 0.7, 0.0).into_iter().enumerate() {
+                let xr = x + pitch * 0.5;
+                let (q0, q1) = (lerp_table(CORE_IN, xr) + 1.0, lerp_table(CORE_OUT, xr) - (if lpt { 2.5 } else { 1.0 }));
+                for (j, b) in turbine_ring(&f, xr, q0, q1, pitch * 0.36, if lpt { 96 } else { 66 }, true, 0.0).into_iter().enumerate() {
                     m.add(&b, if j == 0 { BRIGHT } else { mat }, node_part(part, rot, 0));
                 }
-                m.add(&rotor_disk(&f, x + pitch * 0.5, r0, pitch * 0.4), DARK, node_part(part, rot, 0));
+                if lpt {
+                    // bandaż: pierścień łączący końce łopatek, z uszczelnieniem labiryntowym
+                    m.add(&solid_ring(&f, &[(xr - pitch * 0.2, q1 + 2.4), (xr + pitch * 0.2, q1 + 2.4)], &[(xr - pitch * 0.2, q1), (xr + pitch * 0.2, q1)], 72, TURBINE, TURBINE), mat, node_part(part, rot, 0));
+                    for dx in [-0.1f32, 0.1] {
+                        m.add(&rev(&f, &[(xr + pitch * dx - 0.6, q1 + 2.4), (xr + pitch * dx, q1 + 3.6), (xr + pitch * dx + 0.6, q1 + 2.4)], 72), mat, node_part(part, rot, 0));
+                    }
+                }
+                m.add(&rotor_disk(&f, xr, q0, pitch * 0.42), DISK, node_part(part, rot, 0));
             }
         };
         let (hpt_n, lpt_n) = match cfg.layout {
@@ -675,12 +701,40 @@ impl Engine {
             rows(&mut m, (if cfg.layout == Layout::Tf3 { 605.0 } else { SPAN_LPT.0 }, SPAN_LPT.1), lpt_n, EPart::Lpt, en::LPT, en::LPT_ST, 0);
             labels.push((EPart::Lpt, f.p(640.0, 72.0, th_l)));
         }
-        // tylna rama turbiny, stożek wylotowy
-        for k in 0..12 {
-            let a = k as f32 / 12.0 * std::f32::consts::TAU;
-            m.add(&Piece::tube(f.p(705.0, 34.0, a), f.p(705.0, 72.0, a), f.r(1.8), 6), CASE, node_part(EPart::Nozzle, en::NOZZLE, 0));
+        // aktywna regulacja luzów: rury z otworkami owinięte wokół obudowy turbin, zasilane z kolektora
+        let np = node_part(EPart::Lpt, en::CASING, F_SKIN);
+        for x in [566.0f32, 612.0, 640.0, 668.0] {
+            let r = lerp_table(CORE_OUT, x) + 7.0;
+            let ring: Vec<Vec3> = (0..=48).map(|i| f.p(x, r, i as f32 / 48.0 * std::f32::consts::TAU)).collect();
+            for w in ring.windows(2) {
+                m.add(&Piece::tube(w[0], w[1], f.r(1.6), 6), STEEL, np);
+            }
         }
-        m.add(&rev(&f, PLUG, 48), NOZZLE, node_part(EPart::Nozzle, en::NOZZLE, 0));
+        let feed: Vec<Vec3> = [(566.0f32, 70.0f32), (566.0, 82.0), (668.0, 90.0), (668.0, 81.0)].iter().map(|&(x, r)| f.p(x, r, 2.3)).collect();
+        for w in feed.windows(2) {
+            m.add(&Piece::tube(w[0], w[1], f.r(2.2), 8), STEEL, np);
+        }
+
+        // tylna rama turbiny: opływowe wsporniki (prostują strumień), piasta z tylnym łożyskiem
+        let np = node_part(EPart::Nozzle, en::NOZZLE, 0);
+        m.add_all(&blade_ring(&f, 705.0, 35.0, 72.5, 16.0, 12, -0.12, 0.2), TRF, np);
+        m.add(&rev(&f, &[(690.0, 34.0), (690.0, 36.0), (722.0, 36.0), (722.0, 34.0)], 48), TRF, np);
+        // stożek wylotowy z przebarwieniem od gorących spalin
+        let plug = {
+            let pr: Vec<(f32, f32)> = PLUG.iter().map(|&(x, r)| (f.x(x), f.r(r))).collect();
+            let mut p = Piece::revolve(&pr, 64, Vec3::ZERO);
+            p.cols = Some(PLUG.iter().flat_map(|&(x, _)| {
+                let k = ((x - 690.0) / 255.0).clamp(0.0, 1.0);
+                let c = |a: f32, b: f32| (a + (b - a) * k) as u32;
+                std::iter::repeat_n(Mat::metal((c(140.0, 96.0) << 16) | (c(128.0, 101.0) << 8) | c(116.0, 110.0), 0.55), 64)
+            }).collect());
+            p
+        };
+        m.add(&plug, NOZZLE, np);
+        // krawędź wylotu gorącego strumienia (cienki, ostry pierścień dyszy)
+        let lip_r = lerp_table(COWL, 765.0);
+        m.add(&solid_ring(&f, &[(745.0, lip_r + 2.0), (766.0, lip_r)], &[(745.0, lip_r - 4.0), (766.0, lip_r - 1.2)], 72, NOZZLE_LIP, HOT), NOZZLE_LIP, node_part(EPart::Nozzle, en::CASING, F_SKIN | F_SOLID));
+        labels.push((EPart::Nozzle, f.p(800.0, 70.0, th_l)));
 
         // wały i łożyska
         let lp_mat = if cfg.spool_colors { spool_mat(0) } else { STEEL };
