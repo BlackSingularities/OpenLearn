@@ -107,6 +107,9 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     if app.tab().flow {
         super::flow::draw(app, ui);
     }
+    if app.tab().radar.is_some() {
+        super::radar_ui::draw(app, ui);
+    }
     // poświata świateł (silniejsza nocą)
     let night = app.night;
     for (pos, rgb, nd) in app.scene.plane.lamps.clone() {

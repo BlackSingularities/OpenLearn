@@ -104,7 +104,10 @@ pub mod node {
     pub const DOOR: u32 = 28;
     /// Cysterna paliwowa (zakładka tankowania).
     pub const TRUCK: u32 = 29;
-    pub const COUNT: usize = 30;
+    /// Owiewka radaru (podnoszona na zawiasie u góry) i antena radaru (przemiatanie i pochylenie).
+    pub const RADOME: u32 = 30;
+    pub const ANTENNA: u32 = 31;
+    pub const COUNT: usize = 32;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -141,11 +144,16 @@ pub struct PlaneState {
     pub truck: f32,
     /// Platforma i wąż cysterny podłączone.
     pub hose: bool,
+    /// Owiewka radaru: 0 – zamknięta, 1 – podniesiona.
+    pub radome: f32,
+    /// Antena radaru: kąt przemiatania (°, w prawo +) i pochylenie (°, w górę +).
+    pub ant_az: f32,
+    pub ant_tilt: f32,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0 }
     }
 }
 
@@ -166,6 +174,9 @@ impl PlaneState {
         go(&mut self.door, to.door, 0.14);
         self.truck = to.truck;
         self.hose = to.hose;
+        self.radome = to.radome;
+        self.ant_az = to.ant_az;
+        self.ant_tilt = to.ant_tilt;
         self.nav = to.nav;
         self.beacon = to.beacon;
         self.strobe = to.strobe;
@@ -438,6 +449,31 @@ pub fn vtp_pt(r: f32, s: f32) -> Vec3 {
     Surf::Vtp.pt(r, s, true)
 }
 
+/// Przegub anteny radaru (na grodzi pod owiewką), ramię i promień płyty anteny.
+pub const RADAR_ARM: f32 = 0.3;
+pub const RADAR_R: f32 = 0.38;
+pub fn radar_pivot() -> Vec3 {
+    Vec3::new(RADOME_X - 0.23, fus_sec(RADOME_X - 0.5).0, 0.0)
+}
+
+/// Zawias owiewki radaru (u góry przekroju na początku owiewki).
+pub fn radome_hinge() -> Vec3 {
+    let (yc, h, _) = fus_sec(RADOME_X);
+    Vec3::new(RADOME_X, yc + h, 0.0)
+}
+
+/// Środek przedniej powierzchni płyty anteny dla danego przemiatania i pochylenia (°) – stąd wychodzi wiązka.
+pub fn radar_face(az: f32, tilt: f32) -> Vec3 {
+    let pv = radar_pivot();
+    radar_rot(az, tilt).transform_point3(pv + Vec3::new(-RADAR_ARM - 0.02, 0.0, 0.0))
+}
+
+/// Ruch anteny: obrót wokół przegubu – przemiatanie (w prawo +) i pochylenie (w górę +).
+pub fn radar_rot(az: f32, tilt: f32) -> Mat4 {
+    let pv = radar_pivot();
+    Mat4::from_translation(pv) * Mat4::from_rotation_y(-az.to_radians()) * Mat4::from_rotation_z(-tilt.to_radians()) * Mat4::from_translation(-pv)
+}
+
 /// Złącze tankowania pod prawym skrzydłem.
 pub fn refuel_coupler() -> Vec3 {
     Surf::Wing.pt(14.5, 0.25, false) * Vec3::new(1.0, 1.0, -1.0)
@@ -536,7 +572,34 @@ impl Plane {
         }
         th_dense.push(pi);
         let surf = |x: f32, th: f32| fus_pt(x, th, 0.0);
-        m.add(&Piece::grid(&refine(&[NOSE_X, RADOME_X], 0.08), &th_coarse, surf, None), RADOME, p(Part::Radar));
+        m.add(&Piece::grid(&refine(&[NOSE_X, RADOME_X], 0.08), &th_coarse, surf, None), RADOME, p(Part::Radar) | (node::RADOME << 16));
+        // ---- radar pogodowy pod owiewką: gródź, antena na przegubie z napędem, dwa nadajniki-odbiorniki
+        {
+            let (yc, _, _) = fus_sec(RADOME_X);
+            let gr = Mat::new(0x7b828c, 0.35);
+            m.add(&Piece::grid(&lin(0.0, 1.0, 6), &th_coarse, |u, th| {
+                let rim = fus_pt(RADOME_X + 0.005, th, -0.015);
+                Vec3::new(RADOME_X + 0.005, yc + (rim.y - yc) * u, rim.z * u)
+            }, None), gr, p(Part::Radar));
+            let pv = radar_pivot();
+            m.add_all(&Piece::cuboid(pv + Vec3::new(0.07, 0.0, 0.0), Vec3::new(0.07, 0.13, 0.11)), DARK, p(Part::Radar));
+            m.add(&Piece::cylinder(pv + Vec3::new(0.0, 0.0, 0.0), Vec3::Y, 0.06, 0.2, 16), STEEL, p(Part::Radar));
+            let ant = p(Part::Radar) | (node::ANTENNA << 16);
+            let plate = pv + Vec3::new(-RADAR_ARM, 0.0, 0.0);
+            m.add(&Piece::tube(pv, plate + Vec3::X * 0.03, 0.035, 10), STEEL, ant);
+            m.add(&Piece::cylinder(plate, Vec3::X, RADAR_R, 0.035, 48), Mat::new(0xc9ced5, 0.55), ant);
+            // szczeliny anteny szczelinowej: ciemne paski na płycie
+            for k in -4i32..=4 {
+                let y = k as f32 * 0.075;
+                let half = (RADAR_R * RADAR_R - y * y).max(0.0).sqrt() * 0.82;
+                m.add_all(&Piece::cuboid(plate + Vec3::new(-0.02, y, 0.0), Vec3::new(0.004, 0.012, half)), Mat::new(0x5b636c, 0.3), ant);
+            }
+            for side in [1.0f32, -1.0] {
+                let c = Vec3::new(RADOME_X - 0.3, yc - 0.78, 0.26 * side);
+                m.add_all(&Piece::cuboid(c, Vec3::new(0.2, 0.13, 0.11)), Mat::new(0x2b3036, 0.45), p(Part::Radar));
+                m.add_all(&Piece::cuboid(c + Vec3::new(-0.205, 0.02, 0.0), Vec3::new(0.006, 0.07, 0.08)), Mat::new(0x8a939e, 0.5), p(Part::Radar));
+            }
+        }
 
         let mask = ck_poly(CK_MASK);
         let panes: Vec<Vec<[f32; 2]>> = CK_PANES.iter().map(|pp| ck_poly(pp)).collect();
@@ -843,6 +906,9 @@ impl Plane {
         }
         out[node::RUDDER as usize] = self.rudder.rot(d(30.0) * st.yaw);
         out[node::DOOR as usize] = door_pose(st.door);
+        let hg = radome_hinge();
+        out[node::RADOME as usize] = Mat4::from_translation(hg) * Mat4::from_rotation_z(-95f32.to_radians() * smooth(0.0, 1.0, st.radome)) * Mat4::from_translation(-hg);
+        out[node::ANTENNA as usize] = radar_rot(st.ant_az, st.ant_tilt);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
         let nose = d(-100.0) * smooth(0.0, 1.0, st.gear_up);
         out[node::NOSE_GEAR as usize] = Mat4::from_translation(self.nose_pivot) * Mat4::from_rotation_z(nose) * Mat4::from_translation(-self.nose_pivot);

@@ -24,16 +24,16 @@ fn heat(t: f32) -> Color32 {
     Color32::from_rgb(255, 50, 40)
 }
 
-fn txt(p: &egui::Painter, at: Pos2, a: Align2, s: impl ToString, size: f32, c: Color32) {
+pub(crate) fn txt(p: &egui::Painter, at: Pos2, a: Align2, s: impl ToString, size: f32, c: Color32) {
     p.text(at, a, s.to_string(), FontId::proportional(size), c);
 }
 
-fn bold(p: &egui::Painter, at: Pos2, a: Align2, s: impl ToString, size: f32, c: Color32) {
+pub(crate) fn bold(p: &egui::Painter, at: Pos2, a: Align2, s: impl ToString, size: f32, c: Color32) {
     p.text(at, a, s.to_string(), FontId::new(size, theme::bold()), c);
 }
 
 /// Ramka z wynikami w lewym dolnym rogu sceny; zwraca wnętrze.
-fn panel(app: &App, p: &egui::Painter, w: f32, h: f32, title: &str) -> Rect {
+pub(crate) fn panel(app: &App, p: &egui::Painter, w: f32, h: f32, title: &str) -> Rect {
     let r = app.scene.rect;
     let rect = Rect::from_min_size(pos2(r.left() + 16.0, r.bottom() - h - 40.0), vec2(w, h));
     p.rect_filled(rect, 14.0, theme::GLASS_FILL);

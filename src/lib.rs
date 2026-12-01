@@ -8,6 +8,7 @@ pub mod engine_scene;
 pub mod geom;
 pub mod lesson;
 pub mod model;
+pub mod radar;
 pub mod render;
 pub mod sim;
 pub mod topics;

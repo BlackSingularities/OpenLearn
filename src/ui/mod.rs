@@ -1,10 +1,12 @@
 //! Interfejs: strona główna, odtwarzacz lekcji, paleta poleceń.
 
+pub mod cockpit;
 pub mod engine_ui;
 pub mod flow;
 pub mod home;
 pub mod palette;
 pub mod player;
+pub mod radar_ui;
 pub mod refuel;
 pub mod theme;
 

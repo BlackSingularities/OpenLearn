@@ -74,6 +74,9 @@ pub struct App {
     pub replay: Option<Replay>,
     /// Kliknięty element modułu (strona główna modułu).
     pub element: Option<usize>,
+    /// Radar pogodowy: symulacja (antena, pogoda, lot) i obraz radaru na ND.
+    pub radar: crate::radar::Sim,
+    pub wx: crate::ui::cockpit::nd::WxLayer,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -117,6 +120,8 @@ impl App {
             refuel_t: 0.0,
             replay: None,
             element: None,
+            radar: crate::radar::Sim::default(),
+            wx: Default::default(),
         }
     }
 
@@ -131,6 +136,23 @@ impl App {
     /// Tryb sceny silnika, gdy zakładka pokazuje sam silnik.
     pub fn engine_mode(&self) -> Option<crate::lesson::EMode> {
         if self.screen == Screen::Lesson { self.tab().engine } else { None }
+    }
+
+    /// Wartości kontrolek radaru pogodowego.
+    pub fn radar_params(&self) -> crate::radar::Params {
+        use crate::lesson::EP;
+        let t = &self.target;
+        crate::radar::Params {
+            tilt: t.e(EP::Tilt),
+            range: t.e(EP::Range),
+            storm: t.e(EP::Storm).round() as i32,
+            auto: t.on(EP::Auto),
+            fl: t.e(EP::Fl),
+            gcs: t.on(EP::Gcs),
+            wxt: t.on(EP::Wxt),
+            pws_on: t.on(EP::PwsOn),
+            side_down: t.on(EP::Side),
+        }
     }
 
     /// Czy widać samolot. Zawsze – poza zakładkami silnika, w których silnik trzeba pokazać osobno
@@ -295,6 +317,22 @@ impl App {
             goal.plane.bank = goal.plane.roll * 30f32.to_radians();
             goal.plane.att_pitch = goal.plane.pitch * 8f32.to_radians();
             goal.plane.att_yaw = goal.plane.yaw * 10f32.to_radians();
+        }
+        // radar pogodowy: antena, owiewka, a w zakładkach lotu – położenie samolotu z symulacji
+        let rmode = if self.screen == Screen::Lesson { self.tab().radar } else { None };
+        let rp = self.radar_params();
+        self.radar.step(rmode, &rp, self.target.on(crate::lesson::EP::Open), dt);
+        goal.plane.radome = self.radar.open;
+        goal.plane.ant_az = self.radar.az;
+        goal.plane.ant_tilt = self.radar.tilt_now;
+        if let Some(m) = rmode.filter(|m| *m != crate::radar::RMode::Home) {
+            let s = &self.radar;
+            let bump = if matches!(m, crate::radar::RMode::Turb | crate::radar::RMode::Avoid) { 1.6 } else { 1.0 };
+            let wob = ((s.t * 0.9).sin() * 0.7 + (s.t * 2.3 + 1.0).sin() * 0.35) * bump;
+            let nod = ((s.t * 1.3 + 2.0).sin() * 0.25 + (s.t * 3.1).sin() * 0.1) * bump;
+            goal.plane.bank = (s.bank + wob).to_radians();
+            goal.plane.att_pitch = (s.pitch + nod).to_radians();
+            goal.plane.att_yaw = 0.0;
         }
         self.live.plane.approach(&goal.plane, dt);
         self.live.night = goal.night;
