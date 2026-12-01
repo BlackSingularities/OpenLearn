@@ -215,7 +215,8 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4<f3
     }
     // zaślepka przekroju: przez wycięcie widać wnętrze bryły (gondoli) – jednolity, jasny przekrój
     if (g.cut.w > 0.0 && (flags & 16u) != 0u && facing) {
-        let cap = vec3<f32>(0.62, 0.30, 0.27);
+        // przekrój w odcieniu materiału z lekko czerwonym nalotem, płasko oświetlony
+        let cap = mix(srgb_to_linear(f.col.rgb), vec3<f32>(0.62, 0.22, 0.2), 0.35) * 0.9 + vec3<f32>(0.03);
         return vec4<f32>(tonemap(cap), 1.0);
     }
     var c = shade(f.world, f.nrm, base, f.col.a, flags, facing);

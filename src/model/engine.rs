@@ -360,6 +360,18 @@ fn fan_ring(f: &Frame, x: f32, r0: f32, r1: f32, c: f32, n: usize, twist: f32) -
         .collect()
 }
 
+/// Pełna bryła obrotowa między obrysem zewnętrznym i wewnętrznym (normalne do wnętrza bryły – zaślepka
+/// przekroju): wewnętrzna ścianka od tyłu do przodu, zewnętrzna od przodu do tyłu.
+fn solid_ring(f: &Frame, outer: &[(f32, f32)], inner: &[(f32, f32)], seg: usize, m_out: Mat, m_in: Mat) -> Piece {
+    let mut prof: Vec<(f32, f32, bool)> = inner.iter().rev().map(|&(x, r)| (x, r, true)).collect();
+    prof.extend(outer.iter().map(|&(x, r)| (x, r, false)));
+    prof.push((inner[inner.len() - 1].0, inner[inner.len() - 1].1, true));
+    let rows: Vec<Vec<Vec3>> = prof.iter().map(|&(x, r, _)| (0..seg).map(|k| f.p(x, r, k as f32 / seg as f32 * std::f32::consts::TAU)).collect()).collect();
+    let mut p = Piece::loft(&rows, false);
+    p.cols = Some(prof.iter().flat_map(|&(_, _, inn)| std::iter::repeat_n(if inn { m_in } else { m_out }, seg)).collect());
+    p
+}
+
 /// Tarcza wirnika pod wieńcem: obręcz, środnik i piasta.
 fn rotor_disk(f: &Frame, x: f32, r_rim: f32, w: f32) -> Piece {
     rev(f, &[(x - w * 0.6, 12.0), (x - w * 0.6, 16.0), (x - w * 0.15, 18.0), (x - w * 0.15, r_rim - 4.0), (x - w * 0.6, r_rim - 2.0), (x - w * 0.6, r_rim), (x + w * 0.6, r_rim), (x + w * 0.6, r_rim - 2.0), (x + w * 0.15, r_rim - 4.0), (x + w * 0.15, 18.0), (x + w * 0.6, 16.0), (x + w * 0.6, 12.0)], 48)
@@ -503,10 +515,15 @@ impl Engine {
         }
 
         // osłona rdzenia (wewnętrzna ścianka kanału obejściowego) i ścianki kanału rdzenia
-        let cowl: Vec<(f32, f32)> = COWL.to_vec();
-        m.add(&rev(&f, &cowl, seg), CASE, node_part(EPart::Bypass, en::CASING, F_SKIN));
-        let core_wall: Vec<(f32, f32)> = CORE_OUT.iter().map(|&(x, r)| (x, r + 1.0)).collect();
-        m.add(&rev(&f, &core_wall, seg), DUCT, node_part(EPart::Hpc, en::CASING, F_SKIN));
+        // osłona rdzenia razem ze ścianką kanału rdzenia – jedna pełna bryła (w przekroju widać jej grubość)
+        let xs = lin(196.0, 765.0, 60);
+        let cowl: Vec<(f32, f32)> = xs.iter().map(|&x| (x, lerp_table(COWL, x))).collect();
+        let cowl_in: Vec<(f32, f32)> = cowl.iter().map(|&(x, r)| (x, r - 1.6)).collect();
+        m.add(&solid_ring(&f, &cowl, &cowl_in, seg, CASE, DARK), CASE, node_part(EPart::Bypass, en::CASING, F_SKIN | F_SOLID));
+        // obudowa rdzenia (cienka ścianka kanału gorącego) – między nią a osłoną jest przedział rdzenia
+        let core_o: Vec<(f32, f32)> = xs.iter().map(|&x| (x, (lerp_table(CORE_OUT, x) + 2.8).min(lerp_table(COWL, x) - 2.0))).collect();
+        let core_i: Vec<(f32, f32)> = xs.iter().map(|&x| (x, lerp_table(CORE_OUT, x) + 1.0)).collect();
+        m.add(&solid_ring(&f, &core_o, &core_i, seg, STEEL, DUCT), DUCT, node_part(EPart::Hpc, en::CASING, F_SKIN | F_SOLID));
         m.add(&rev(&f, CORE_IN, 48), DARK, node_part(EPart::Shafts, en::SHAFT_HP, 0));
         labels.push((EPart::Nozzle, f.p(800.0, 70.0, th_l)));
 
@@ -552,15 +569,81 @@ impl Engine {
             m.add(&rev(&f, &[(x - 3.0, r - 2.5), (x - 3.0, r), (x + 3.0, r), (x + 3.0, r - 2.5)], 48), Mat::metal(0x9c6b43, 0.5), node_part(EPart::Hpc, en::CASING, F_SKIN));
         }
 
-        // komora spalania: płomieniówka, wtryskiwacze, świece
-        m.add(&rev(&f, &[(452.0, 46.0), (458.0, 38.0), (530.0, 40.0), (538.0, 50.0), (530.0, 62.0), (458.0, 62.0)], 64), COMBUSTOR, node_part(EPart::Comb, en::COMB, 0));
+        // komora spalania: kierownice wylotowe sprężarki, płomieniówka (dwie ścianki i ściana czołowa)
+        // z otworami pierwotnymi i rozcieńczającymi, szczeliny chłodzące, zawirowywacze, wtryskiwacze, świece
+        let cp = node_part(EPart::Comb, en::COMB, 0);
+        let cs = node_part(EPart::Comb, en::COMB, F_SKIN | F_SOLID);
+        m.add_all(&blade_ring(&f, 447.0, 40.0, 49.5, 5.0, 90, -0.4, 0.0), STATOR, cp);
+        let heat = |x: f32| {
+            // przebarwienie od temperatury: z przodu złoto-brązowe, z tyłu sine
+            let k = ((x - 460.0) / 75.0).clamp(0.0, 1.0);
+            let c = |a: f32, b: f32| (a + (b - a) * k) as u32;
+            Mat::metal((c(138.0, 93.0) << 16) | (c(100.0, 90.0) << 8) | c(68.0, 110.0), 0.5)
+        };
+        let wall = |r0: f32, r1: f32, out: bool| -> Piece {
+            let xs = lin(462.0, 534.0, 18);
+            let base = |x: f32| r0 + (r1 - r0) * (x - 462.0) / 72.0;
+            let o: Vec<(f32, f32)> = xs.iter().map(|&x| (x, base(x) + if out { 1.4 } else { 0.0 })).collect();
+            let i: Vec<(f32, f32)> = xs.iter().map(|&x| (x, base(x) - if out { 0.0 } else { 1.4 })).collect();
+            let mut p = solid_ring(&f, &o, &i, 72, COMBUSTOR, COMBUSTOR);
+            let prof_x: Vec<f32> = i.iter().rev().map(|q| q.0).chain(o.iter().map(|q| q.0)).chain(std::iter::once(i[i.len() - 1].0)).collect();
+            p.cols = Some(prof_x.iter().flat_map(|&x| std::iter::repeat_n(heat(x), 72)).collect());
+            p
+        };
+        m.add(&wall(60.0, 57.0, true), COMBUSTOR, cs);
+        m.add(&wall(37.0, 39.0, false), COMBUSTOR, cs);
+        // ściana czołowa (kopuła) i osłony dzielące strumień
+        m.add(&solid_ring(&f, &[(456.0, 48.0), (459.0, 58.0), (462.0, 61.4)], &[(456.0, 48.0), (459.0, 38.0), (462.0, 35.6)], 72, heat(460.0), heat(460.0)), COMBUSTOR, cs);
+        m.add(&rev(&f, &[(450.0, 63.0), (456.0, 62.0), (460.0, 61.6)], 72), STEEL, cp);
+        m.add(&rev(&f, &[(450.0, 34.0), (456.0, 35.0), (460.0, 35.4)], 72), STEEL, cp);
+        let dark = Mat::new(0x14161a, 0.2);
         for k in 0..18 {
             let a = k as f32 / 18.0 * std::f32::consts::TAU;
-            m.add(&Piece::tube(f.p(452.0, 50.0, a), f.p(452.0, 88.0, a), f.r(1.6), 6), STEEL, node_part(EPart::Comb, en::COMB, 0));
+            let ah = a + std::f32::consts::PI / 18.0;
+            // zawirowywacz: pierścień wokół końcówki wtryskiwacza
+            let c0 = f.p(455.0, 48.0, a);
+            let radial = Vec3::new(0.0, a.cos(), a.sin());
+            let tang = Vec3::new(0.0, -a.sin(), a.cos());
+            let ring: Vec<Vec3> = (0..=12).map(|i| {
+                let t = i as f32 / 12.0 * std::f32::consts::TAU;
+                c0 + (radial * t.cos() + tang * t.sin()) * f.r(4.5)
+            }).collect();
+            for w in ring.windows(2) {
+                m.add(&Piece::tube(w[0], w[1], f.r(0.9), 5), STEEL, cp);
+            }
+            // wtryskiwacz: nóżka od obudowy i końcówka w zawirowywaczu
+            m.add(&Piece::tube(f.p(448.0, 92.0, a), f.p(448.0, 52.0, a), f.r(1.8), 8), STEEL, cp);
+            m.add(&Piece::tube(f.p(448.0, 50.0, a), f.p(456.0, 48.0, a), f.r(1.6), 8), STEEL, cp);
+            m.add(&Piece::cylinder(f.p(448.0, 94.0, a), radial, f.r(4.0), f.r(3.0), 12), STEEL, cp);
+            // otwory: pierwotne (mniejsze) i rozcieńczające (większe) na obu ściankach
+            for (x, rr, shifted) in [(484.0f32, 2.6f32, false), (508.0, 4.2, true)] {
+                let aa = if shifted { ah } else { a };
+                let rad = Vec3::new(0.0, aa.cos(), aa.sin());
+                let tg = Vec3::new(0.0, -aa.sin(), aa.cos());
+                for (r_wall, sign) in [(60.0 - 3.0 * (x - 462.0) / 72.0 + 1.4, 1.0f32), (37.0 + 2.0 * (x - 462.0) / 72.0 - 1.4, -1.0)] {
+                    let c = f.p(x, r_wall, aa) + rad * sign * f.r(0.15);
+                    let mut pos = vec![c];
+                    for i in 0..14 {
+                        let t = i as f32 / 14.0 * std::f32::consts::TAU;
+                        pos.push(c + (Vec3::X * t.cos() + tg * t.sin()) * f.r(rr));
+                    }
+                    let idx: Vec<u32> = (0..14u32).flat_map(|i| [0, 1 + i, 1 + (i + 1) % 14]).collect();
+                    m.add(&Piece { pos, idx, cols: None }, dark, cp);
+                }
+            }
         }
+        // szczeliny warstwy chłodzącej na ściance zewnętrznej
+        for x in [470.0f32, 496.0, 522.0] {
+            let r = 60.0 - 3.0 * (x - 462.0) / 72.0 + 1.55;
+            m.add(&rev(&f, &[(x - 0.8, r), (x + 0.8, r)], 72), dark, cp);
+        }
+        // świece zapłonowe
         for a in [0.5f32, 2.6] {
-            m.add(&Piece::tube(f.p(480.0, 62.0, a), f.p(480.0, 92.0, a), f.r(1.4), 6), COPPER, node_part(EPart::Comb, en::COMB, 0));
+            m.add(&Piece::tube(f.p(476.0, 61.5, a), f.p(476.0, 96.0, a), f.r(1.5), 8), COPPER, cp);
+            m.add(&Piece::cylinder(f.p(476.0, 98.0, a), Vec3::new(0.0, a.cos(), a.sin()), f.r(3.2), f.r(5.0), 10), Mat::new(0xe8e2d4, 0.5), cp);
         }
+        // kierownice turbiny WP na wylocie komory
+        m.add_all(&blade_ring(&f, 541.0, 31.0, 55.0, 6.0, 48, -0.6, 0.0), TBC, cp);
         labels.push((EPart::Comb, f.p(495.0, 58.0, th_l)));
 
         // turbiny
