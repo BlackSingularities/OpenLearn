@@ -24,6 +24,10 @@ pub fn show(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
 
 /// Obracanie, przybliżanie i przesuwanie kamery, wskazywanie i klikanie części.
 fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
+    // zrzuty do dokumentacji: okno nie reaguje na mysz (pojawia się pod kursorem)
+    if std::env::var_os("OPENLEARN_SHOT").is_some() {
+        return;
+    }
     let resp = ui.interact(view, egui::Id::new("scena"), Sense::click_and_drag());
     let (scroll, delta, primary, secondary, middle) = ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.delta(), i.pointer.primary_down(), i.pointer.secondary_down(), i.pointer.middle_down()));
     if resp.dragged() {
@@ -47,10 +51,15 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
             if resp.clicked() {
                 app.eng.selected = Some(part);
             }
-        } else if resp.clicked() {
+            return;
+        }
+        if resp.clicked() {
             app.eng.selected = None;
         }
-        return;
+        // strona główna modułu: reszta samolotu prowadzi do innych modułów
+        if !(app.module_home() && app.plane_visible()) {
+            return;
+        }
     }
     if app.module_home() && !resp.dragged() {
         if let Some(pos) = resp.hover_pos() {
@@ -79,11 +88,19 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
 }
 
 fn overlays(app: &mut App, ui: &mut egui::Ui) {
+    let p = ui.painter().clone();
     if app.engine_mode().is_some() {
         super::engine_ui::draw(app, ui);
+        // złota zasada: na stronie głównej modułu odnośniki do innych modułów i numery zakładek
+        if app.module_home() && app.plane_visible() {
+            links(app, ui, &p);
+        }
+        if app.module_home() {
+            numbers(app, ui, &p);
+        }
+        caption(app, &p);
         return;
     }
-    let p = ui.painter().clone();
     if app.tab().refuel {
         super::refuel::draw(app, ui);
     }
@@ -107,35 +124,55 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     if app.module_home() {
-        // podpisy-odnośniki części (inne moduły)
-        let labels = app.topic().labels.clone();
-        for (part, at) in labels {
-            let target = app.topic().module_of(part);
-            // tylko odnośniki do innych, istniejących modułów
-            if target.is_none() || target == app.loc.module {
-                continue;
-            }
-            let Some(s) = app.project(at) else { continue };
-            if !app.scene.rect.contains(s) {
-                continue;
-            }
-            let text = part.name();
-            let g = p.layout_no_wrap(text.to_string(), FontId::proportional(13.0), theme::PAPER);
-            let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(18.0, 10.0));
-            let resp = ui.interact(r, egui::Id::new(("podpis", part.key())), Sense::click());
-            let hot = resp.hovered() || app.hover == Some(part);
-            p.rect_filled(r, r.height() / 2.0, if hot { theme::BRASS_DIM } else { Color32::from_rgba_premultiplied(16, 18, 22, 200) });
-            p.rect_stroke(r, r.height() / 2.0, Stroke::new(1.0_f32, if hot { theme::BRASS } else { Color32::from_white_alpha(30) }), egui::StrokeKind::Inside);
-            p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
-            if let Some(m) = target {
-                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                    app.open_module(m);
-                }
+        links(app, ui, &p);
+        numbers(app, ui, &p);
+    }
+    caption(app, &p);
+    // podpowiedź sterowania kamerą
+    let r = app.scene.rect;
+    p.text(
+        r.left_bottom() + egui::vec2(16.0, -14.0),
+        egui::Align2::LEFT_BOTTOM,
+        format!("{}  obrót · prawy przycisk – przesuwanie · kółko – zbliżenie · ← → zakładki · F1 pomoc", icon::MOUSE),
+        FontId::proportional(12.0),
+        Color32::from_white_alpha(130),
+    );
+}
+
+/// Podpisy-odnośniki części samolotu do innych modułów (widok całości i strona główna modułu).
+fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) {
+    // podpisy-odnośniki części (inne moduły)
+    let labels = app.topic().labels.clone();
+    for (part, at) in labels {
+        let target = app.topic().module_of(part);
+        // tylko odnośniki do innych, istniejących modułów
+        if target.is_none() || target == app.loc.module {
+            continue;
+        }
+        let Some(s) = app.project(at) else { continue };
+        if !app.scene.rect.contains(s) {
+            continue;
+        }
+        let text = part.name();
+        let g = p.layout_no_wrap(text.to_string(), FontId::proportional(13.0), theme::PAPER);
+        let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(18.0, 10.0));
+        let resp = ui.interact(r, egui::Id::new(("podpis", part.key())), Sense::click());
+        let hot = resp.hovered() || app.hover == Some(part);
+        p.rect_filled(r, r.height() / 2.0, if hot { theme::BRASS_DIM } else { Color32::from_rgba_premultiplied(16, 18, 22, 200) });
+        p.rect_stroke(r, r.height() / 2.0, Stroke::new(1.0_f32, if hot { theme::BRASS } else { Color32::from_white_alpha(30) }), egui::StrokeKind::Inside);
+        p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
+        if let Some(m) = target {
+            if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                app.open_module(m);
             }
         }
     }
+}
+
+/// Numery zakładek modułu na modelu – każdy przy części, o której jest zakładka (strona główna modułu).
+fn numbers(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) {
     // numery zakładek modułu na modelu (strona główna modułu)
-    if let (Some(m), true) = (app.loc.module, app.module_home()) {
+    if let Some(m) = app.loc.module {
         let spots: Vec<(usize, glam::Vec3, &'static str)> = app.topic().modules[m].tabs.iter().enumerate().filter_map(|(i, t)| Some((i, t.spot?, t.title))).collect();
         for (i, at, title) in spots {
             let Some(s) = app.project(at) else { continue };
@@ -155,6 +192,10 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
             }
         }
     }
+}
+
+/// Dymek scenariusza.
+fn caption(app: &App, p: &egui::Painter) {
     // dymek scenariusza
     if let Some(c) = app.caption {
         let r = app.scene.rect;
@@ -164,15 +205,6 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
         p.rect_stroke(b, 14.0, Stroke::new(1.0_f32, theme::BRASS.gamma_multiply(0.6)), egui::StrokeKind::Inside);
         p.galley(b.center() - g.size() / 2.0, g, theme::PAPER);
     }
-    // podpowiedź sterowania kamerą
-    let r = app.scene.rect;
-    p.text(
-        r.left_bottom() + egui::vec2(16.0, -14.0),
-        egui::Align2::LEFT_BOTTOM,
-        format!("{}  obrót · prawy przycisk – przesuwanie · kółko – zbliżenie · ← → zakładki · F1 pomoc", icon::MOUSE),
-        FontId::proportional(12.0),
-        Color32::from_white_alpha(130),
-    );
 }
 
 fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {

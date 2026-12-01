@@ -99,7 +99,7 @@ pub fn stream_r(cfg: &EngineCfg, hot: bool, x: f32) -> f32 {
 
 impl EngScene {
     pub fn new() -> Self {
-        let engine = Engine::build(EngineCfg::default());
+        let engine = Engine::build(Self::plane_cfg());
         let picker = Picker::new(&engine.mesh);
         let mut particles = Vec::new();
         for i in 0..260 {
@@ -112,7 +112,8 @@ impl EngScene {
 
     /// Konfiguracja silnika wynikająca z zakładki i parametrów.
     pub fn cfg_for(mode: EMode, s: &SceneState) -> EngineCfg {
-        let mut c = EngineCfg { fan_d: 3.0, ..Default::default() };
+        // silnik wisi na pylonie prawdziwego skrzydła samolotu – bez własnego wycinka skrzydła
+        let mut c = Self::plane_cfg();
         match mode {
             EMode::View3d => c.fan_d = s.e(EP::Diam),
             EMode::Compressor => {
@@ -148,6 +149,44 @@ impl EngScene {
             _ => {}
         }
         c
+    }
+
+    /// Silnik samolotu: Trent XWB-97 na pylonie skrzydła A350-1000.
+    pub fn plane_cfg() -> EngineCfg {
+        EngineCfg { fan_d: 3.0, wing: false, ..Default::default() }
+    }
+
+    /// Czy silnik zakładki może wisieć na samolocie (to silnik A350, nierozłożony). Inne układy,
+    /// średnice i rozkład pokazujemy osobno.
+    pub fn on_plane(&self) -> bool {
+        let c = &self.engine.cfg;
+        c.layout == Layout::Tf3 && c.bpr.is_none() && (c.fan_d - 3.0).abs() < 0.01 && c.spread_part == 0 && self.pose.explode < 0.02
+    }
+
+    /// Poza zakładkami silnika: silnik samolotu kręci się z ciągiem samolotu (`fan_angle` – kąt wentylatora).
+    pub fn idle_on_plane(&mut self, thrust: f32, fan_angle: f32, dt: f32) {
+        if self.mode.is_some() {
+            self.mode = None;
+            self.selected = None;
+            self.gauges = None;
+        }
+        let cfg = Self::plane_cfg();
+        if self.engine.cfg != cfg {
+            self.engine = Engine::build(cfg);
+            self.picker = Picker::new(&self.engine.mesh);
+            self.dirty = true;
+        }
+        let tau = std::f32::consts::TAU;
+        self.n1 = thrust;
+        self.n2 = 0.55 + 0.45 * thrust;
+        self.pose.a_fan = fan_angle;
+        self.pose.a_n1 = fan_angle;
+        self.pose.a_n2 = (self.pose.a_n2 + self.n2 * 9.0 * tau * dt * thrust.min(1.0).max(0.0).sqrt()) % tau;
+        self.pose.a_ip = (self.pose.a_ip + self.n2 * 7.0 * tau * dt * thrust.min(1.0).max(0.0).sqrt()) % tau;
+        self.pose.explode += (0.0 - self.pose.explode) * (dt * 3.0).min(1.0);
+        self.pose.sleeve = 0.0;
+        self.pose.rev = 0.0;
+        self.nodes = engine::pose(&self.engine, &self.pose);
     }
 
     pub fn reset_run(&mut self) {

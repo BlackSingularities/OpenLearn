@@ -129,7 +129,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
                 let k = (pt.x - 380.0) / 30.0;
                 world = f.p(380.0 - k * 60.0, r + k * 90.0, pt.th);
             }
-            let Some(s) = app.project(world) else { continue };
+            let Some(s) = app.project_e(world) else { continue };
             let (pp, tt, vv) = cyc.at(pt.x);
             let col = match (mode, q) {
                 (EMode::Stations, 0) => heat((pp / cyc.st[3].p.max(1.0)).powf(0.6)),
@@ -147,11 +147,11 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
     if mode == EMode::AirPath && t.on(EP::Follow) {
         let hot = t.e(EP::Stream).round() as i32 != 2;
         let pos = |x: f32| f.p(x, stream_r(&cfg, hot, x), 0.8);
-        let pts: Vec<Pos2> = app.eng.trail.iter().filter_map(|&x| app.project(pos(x))).collect();
+        let pts: Vec<Pos2> = app.eng.trail.iter().filter_map(|&x| app.project_e(pos(x))).collect();
         if pts.len() > 1 {
             p.add(Shape::line(pts, Stroke::new(3.0_f32, Color32::from_rgba_unmultiplied(255, 240, 160, 150))));
         }
-        if let Some(s) = app.project(pos(app.eng.parcel)) {
+        if let Some(s) = app.project_e(pos(app.eng.parcel)) {
             p.circle_filled(s, 11.0, Color32::from_rgba_unmultiplied(255, 240, 170, 60));
             p.circle_filled(s, 6.0, Color32::from_rgb(255, 245, 190));
         }
@@ -163,14 +163,14 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         let rr = 120.0;
         let quad: Vec<Pos2> = [(rr, 0.0f32), (rr, std::f32::consts::FRAC_PI_2), (rr, std::f32::consts::PI), (rr, -std::f32::consts::FRAC_PI_2)]
             .iter()
-            .filter_map(|&(r, a)| app.project(f.p(x, r, a)))
+            .filter_map(|&(r, a)| app.project_e(f.p(x, r, a)))
             .collect();
         if quad.len() == 4 {
             p.add(Shape::convex_polygon(quad, Color32::from_rgba_unmultiplied(244, 114, 182, 50), Stroke::new(1.5_f32, Color32::from_rgb(244, 114, 182))));
         }
         if t.on(EP::Stations) {
             for st in app.eng.cycle.st.iter().skip(1) {
-                if let Some(s) = app.project(f.p(st.x, 205.0, 0.75)) {
+                if let Some(s) = app.project_e(f.p(st.x, 205.0, 0.75)) {
                     p.circle_filled(s, 11.0, Color32::from_rgba_premultiplied(16, 18, 22, 220));
                     p.circle_stroke(s, 11.0, Stroke::new(1.5_f32, Color32::from_rgb(244, 114, 182)));
                     bold(&p, s, Align2::CENTER_CENTER, st.num, 11.0, theme::PAPER);
@@ -190,7 +190,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         for i in 0..14 {
             let a = 0.1 + i as f32 * 0.1;
             let flick = 0.8 + 0.2 * (time * 23.0 + i as f32 * 1.7).sin();
-            if let Some(s) = app.project(f.p(485.0, 50.0, a)) {
+            if let Some(s) = app.project_e(f.p(485.0, 50.0, a)) {
                 let rad = 7.0 * flame * flick;
                 p.circle_filled(s, rad * 2.2, Color32::from_rgba_unmultiplied(255, 120, 30, 40));
                 p.circle_filled(s, rad, Color32::from_rgba_unmultiplied(255, 200, 90, 160));
@@ -202,7 +202,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         let open = t.e(EP::Nozzle);
         for i in 0..22 {
             let x = 1090.0 + i as f32 * 14.0;
-            if let Some(s) = app.project(f.p(x, 0.0, 0.0)) {
+            if let Some(s) = app.project_e(f.p(x, 0.0, 0.0)) {
                 let w = (34.0 - i as f32 * 1.2).max(6.0) * f.k * 100.0 * 0.4 * (0.7 + 0.5 * open);
                 let flick = 0.85 + 0.15 * (time * 31.0 + i as f32).sin();
                 p.circle_filled(s, w * flick * 2.0, Color32::from_rgba_unmultiplied(255, 140, 40, 26));
@@ -221,7 +221,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             for i in 0..30 {
                 let a = (i as f32 * 0.37).fract() * std::f32::consts::TAU;
                 let x = 300.0 + (i as f32 * 0.61).fract() * 300.0;
-                if let Some(s) = app.project(f.p(x, 115.0 + 10.0 * (time * 7.0 + i as f32).sin(), a)) {
+                if let Some(s) = app.project_e(f.p(x, 115.0 + 10.0 * (time * 7.0 + i as f32).sin(), a)) {
                     let rr = 9.0 + 5.0 * (time * 13.0 + i as f32).sin();
                     p.circle_filled(s, rr * 1.8, Color32::from_rgba_unmultiplied(255, 80, 20, 40));
                     p.circle_filled(s, rr, Color32::from_rgba_unmultiplied(255, 170, 40, 120));
@@ -230,7 +230,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         }
         if kind == "surge" && g.ecam.is_some() && ((time * 1.3).fract() < 0.15) {
             for (x, r) in [(60.0f32, 60.0f32), (900.0, 30.0)] {
-                if let Some(s) = app.project(f.p(x, r, 0.8)) {
+                if let Some(s) = app.project_e(f.p(x, r, 0.8)) {
                     p.circle_filled(s, 40.0, Color32::from_rgba_unmultiplied(255, 160, 40, 90));
                 }
             }
@@ -238,7 +238,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         if kind == "ash" && g.ecam.is_some() {
             for i in 0..40 {
                 let a = (i as f32 * 0.29 + time * 0.3).fract() * std::f32::consts::TAU;
-                if let Some(s) = app.project(f.p(70.0, 150.0 + 25.0 * (i as f32).sin(), a)) {
+                if let Some(s) = app.project_e(f.p(70.0, 150.0 + 25.0 * (i as f32).sin(), a)) {
                     p.circle_filled(s, 2.0, Color32::from_rgb(140, 200, 255));
                 }
             }
@@ -249,7 +249,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
     let bot = std::f32::consts::PI - 0.25;
     let dots = |pts: &[(f32, f32, f32)], color: Color32, rate: f32| {
         let path: Vec<Vec3> = pts.iter().map(|&(x, r, a)| f.p(x, r, a)).collect();
-        let screen: Vec<Pos2> = path.iter().filter_map(|q| app.project(*q)).collect();
+        let screen: Vec<Pos2> = path.iter().filter_map(|q| app.project_e(*q)).collect();
         if screen.len() != path.len() || rate <= 0.0 {
             return;
         }
@@ -289,7 +289,9 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
     }
 
     // ---- podpisy części
-    let show_labels = t.on(EP::Labels) || matches!(mode, EMode::Accessories | EMode::Shafts | EMode::Afterburner);
+    // złota zasada: na stronie głównej modułu (zakładka 0) podpisy wszystkich zespołów, w innych zakładkach –
+    // gdy są potrzebne (przełącznik „Podpisy” albo zakładki, w których podpisy są treścią)
+    let show_labels = app.module_home() || t.on(EP::Labels) || matches!(mode, EMode::Accessories | EMode::Shafts | EMode::Afterburner);
     if show_labels {
         // w zakładce osprzętu – podpisy pojedynczych urządzeń, gdzie indziej – zespołów
         let labels = if mode == EMode::Accessories { app.eng.engine.sub_labels.clone() } else { app.eng.engine.labels.clone() };
@@ -300,7 +302,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             // podpis jedzie razem ze swoją częścią przy rozkładzie silnika
             let nd = crate::model::engine::label_node(id) as usize;
             let at = app.eng.nodes.get(nd).map(|m| m.transform_point3(at)).unwrap_or(at);
-            let Some(s) = app.project(at) else { continue };
+            let Some(s) = app.project_e(at) else { continue };
             if !app.scene.rect.contains(s) {
                 continue;
             }
@@ -329,7 +331,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
     }
     if mode == EMode::Shafts && t.on(EP::Bearings) {
         for (x, kind) in [(165.0f32, "kulkowe"), (205.0, "wałeczkowe"), (280.0, "kulkowe"), (548.0, "wałeczkowe"), (705.0, "wałeczkowe")] {
-            if let Some(s) = app.project(f.p(x, 30.0, 1.45)) {
+            if let Some(s) = app.project_e(f.p(x, 30.0, 1.45)) {
                 txt(&p, s + vec2(0.0, 14.0), Align2::CENTER_TOP, format!("łożysko {kind}"), 11.0, Color32::from_rgb(208, 138, 74));
             }
         }
@@ -340,7 +342,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         let view = t.e(EP::View).round() as i32;
         let c = &app.eng.cycle;
         let kn = c.thrust / 1000.0;
-        if let (Some(a), Some(b)) = (app.project(f.p(40.0, 0.0, 0.0)), app.project(f.p(40.0 - kn * 0.9, 0.0, 0.0))) {
+        if let (Some(a), Some(b)) = (app.project_e(f.p(40.0, 0.0, 0.0)), app.project_e(f.p(40.0 - kn * 0.9, 0.0, 0.0))) {
             arrow(&p, a, b, Color32::from_rgb(74, 222, 128), 5.0);
             bold(&p, b + vec2(0.0, -14.0), Align2::CENTER_BOTTOM, format!("ciąg {kn:.0} kN"), 13.0, Color32::from_rgb(74, 222, 128));
         }
@@ -348,7 +350,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             // siły na częściach: + do przodu, − do tyłu (umowne proporcje typowego turbowentylatora)
             for (x, r, share, name) in [(158.0f32, 120.0f32, 0.75f32, "wentylator"), (360.0, 80.0, 1.1, "sprężarka"), (495.0, 60.0, 0.45, "komora"), (620.0, 60.0, -0.85, "turbiny"), (800.0, 50.0, -0.25, "dysza i stożek"), (300.0, 150.0, -0.2, "gondola")] {
                 let len = share * kn * 0.5;
-                if let (Some(a), Some(b)) = (app.project(f.p(x, r, 0.8)), app.project(f.p(x - len, r, 0.8))) {
+                if let (Some(a), Some(b)) = (app.project_e(f.p(x, r, 0.8)), app.project_e(f.p(x - len, r, 0.8))) {
                     let col = if share > 0.0 { Color32::from_rgb(74, 222, 128) } else { Color32::from_rgb(248, 113, 113) };
                     arrow(&p, a, b, col, 3.0);
                     txt(&p, a + vec2(0.0, 12.0), Align2::CENTER_TOP, name, 11.0, theme::PAPER_2);
@@ -357,7 +359,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         }
         if view == 2 {
             let (x0, x1, rr) = (20.0, 950.0, 230.0);
-            let corners: Vec<Pos2> = [(x0, rr), (x1, rr), (x1, -rr), (x0, -rr)].iter().filter_map(|&(x, r)| app.project(Vec3::new(f.x(x), f.r(r), 0.0))).collect();
+            let corners: Vec<Pos2> = [(x0, rr), (x1, rr), (x1, -rr), (x0, -rr)].iter().filter_map(|&(x, r)| app.project_e(Vec3::new(f.x(x), f.r(r), 0.0))).collect();
             if corners.len() == 4 {
                 let mut c4 = corners.clone();
                 c4.push(corners[0]);

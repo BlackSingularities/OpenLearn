@@ -7,7 +7,7 @@
 
 use glam::{Mat4, Quat, Vec3};
 
-use crate::geom::{ear_clip, lerp_table, lin, refine, smooth, Mat, MeshBuilder, Piece};
+use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece};
 
 pub const GROUND: f32 = -6.13;
 /// Wstawki kadłuba wersji -1000 względem -900 (przed i za skrzydłem).
@@ -467,13 +467,14 @@ fn surf_piece(sf: Surf, r0: f32, r1: f32, sa: f32, sb: f32, r_step: f32) -> Piec
 
 /// Skala modelu silnika (jednostki tablic → m): wentylator 3,0 m.
 pub const ENG_K: f32 = (3.0 / 1.98) * 0.595;
-const NAC_OUT: [(f32, f32); 11] = [(64.0, 176.0), (78.0, 183.0), (100.0, 189.0), (150.0, 193.0), (220.0, 194.0), (300.0, 190.0), (380.0, 181.0), (450.0, 168.0), (520.0, 152.0), (570.0, 140.0), (600.0, 131.0)];
-const NAC_IN: [(f32, f32); 10] = [(64.0, 150.0), (82.0, 151.0), (110.0, 157.0), (140.0, 166.0), (175.0, 168.0), (230.0, 161.0), (320.0, 153.0), (420.0, 143.0), (520.0, 135.0), (600.0, 129.0)];
-const COWL: [(f32, f32); 10] = [(196.0, 80.0), (210.0, 88.0), (270.0, 102.0), (430.0, 103.0), (545.0, 99.0), (600.0, 95.0), (650.0, 90.0), (700.0, 82.0), (740.0, 72.0), (765.0, 64.0)];
-const PLUG: [(f32, f32); 8] = [(690.0, 40.0), (740.0, 44.0), (765.0, 46.0), (800.0, 44.0), (840.0, 37.0), (880.0, 26.0), (915.0, 12.0), (945.0, 0.0)];
-/// Jednostki tablic → jednostki modelu silnika (setne części i przesunięcie osi).
-fn ax(x: f32) -> f32 {
-    x / 100.0 - 4.4
+
+/// Położenie szczegółowego silnika (układ sceny silnika, `model::engine`) w samolocie: lewy (`left`)
+/// albo prawy – lustrzane odbicie względem płaszczyzny symetrii.
+pub fn engine_mount(left: bool) -> Mat4 {
+    let eo = engine_origin();
+    // środek układu silnika leży 40 j. tablicowych za środkiem starego układu gondoli (X_MID = 480 wobec 440)
+    let t = Mat4::from_translation(Vec3::new(eo.x + 0.4 * ENG_K, eo.y, if left { eo.z } else { -eo.z }));
+    if left { t } else { t * Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0)) }
 }
 
 /// Oś lewego silnika w samolocie (pylon sięga do spodu skrzydła 2,4 j. nad osią).
@@ -497,12 +498,7 @@ const DARK: Mat = Mat::metal(0x3d434b, 0.45);
 const STEEL: Mat = Mat::metal(0xa4adb7, 0.7);
 const CHROME: Mat = Mat::metal(0xe6ebf0, 0.86);
 const TYRE: Mat = Mat::new(0x1b1e22, 0.12);
-const TITAN: Mat = Mat::metal(0x7f8790, 0.6);
-const CORE: Mat = Mat::metal(0x9aa1a9, 0.5);
 const NOZZLE: Mat = Mat::metal(0x5e646b, 0.4);
-const DUCT: Mat = Mat::new(0x4b525a, 0.3);
-const COMBUSTOR: Mat = Mat::metal(0xb5653d, 0.45);
-const TURBINE: Mat = Mat::metal(0xc2a24e, 0.55);
 
 /* ------------------------------------------------------------------ budowa */
 
@@ -681,112 +677,7 @@ impl Plane {
             }
         }
 
-        // ---- silniki
-        let eo = engine_origin();
-        for (side, fan_node) in [(1.0f32, node::FAN[0]), (-1.0, node::FAN[1])] {
-            let o = Vec3::new(eo.x, eo.y, eo.z * side);
-            let tr = |q: Vec3| o + q * ENG_K;
-            // gondola: kanał wewnętrzny → krawędź wlotu → poszycie zewnętrzne (jeden ciągły obrys)
-            let mut prof_pts: Vec<(f32, f32, bool)> = NAC_IN.iter().rev().map(|&(x, r)| (x, r, true)).collect();
-            for k in 1..12 {
-                let a = std::f32::consts::FRAC_PI_2 + k as f32 / 12.0 * pi; // od dołu łuku przez przód do góry
-                let a = a - pi; // −π/2 … +π/2 przez przód (x mniejsze)
-                prof_pts.push((64.0 - 13.0 * a.cos(), 163.0 + 13.0 * a.sin(), false));
-            }
-            prof_pts.extend(NAC_OUT.iter().map(|&(x, r)| (x, r, false)));
-            let seg = 64;
-            let rows: Vec<Vec<Vec3>> = prof_pts
-                .iter()
-                .map(|&(x, r, _)| (0..seg).map(|k| {
-                    let a = k as f32 / seg as f32 * tau;
-                    tr(Vec3::new(ax(x), r / 100.0 * a.cos(), r / 100.0 * a.sin()))
-                }).collect())
-                .collect();
-            let mut nac = Piece::loft(&rows, false);
-            nac.cols = Some(prof_pts.iter().flat_map(|&(_, _, inner)| std::iter::repeat_n(if inner { DUCT } else { PAINT }, seg)).collect());
-            m.add(&nac, PAINT, p(Part::Engine) | crate::geom::F_SKIN);
-            // osłona rdzenia i stożek wylotowy
-            let rev = |tab: &[(f32, f32)]| -> Piece {
-                let pr: Vec<(f32, f32)> = tab.iter().map(|&(x, r)| (ax(x), r / 100.0)).collect();
-                Piece::revolve(&pr, 48, Vec3::ZERO).transformed(tr)
-            };
-            m.add(&rev(&COWL), CORE, p(Part::Engine) | crate::geom::F_SKIN);
-            // wnętrze rdzenia (widać je w przekroju): ścianka kanału, sprężarka, komora spalania, turbiny, wał
-            let rot = p(Part::Engine) | (fan_node << 16);
-            let inner: Vec<(f32, f32)> = COWL.iter().map(|&(x, r)| (x, r - 6.0)).collect();
-            m.add(&rev(&inner), DUCT, p(Part::Engine) | crate::geom::F_SKIN);
-            m.add(&Piece::tube(tr(Vec3::new(ax(120.0), 0.0, 0.0)), tr(Vec3::new(ax(880.0), 0.0, 0.0)), 0.1 * ENG_K, 16), STEEL, rot);
-            // sprężarka: wieńce wirników (tytan) i kierownic (stal), coraz mniejsze ku tyłowi
-            for i in 0..14 {
-                let x = 215.0 + i as f32 * 17.0;
-                let k = i as f32 / 13.0;
-                let (hub, tip) = (50.0 - 8.0 * k, 92.0 - 38.0 * k);
-                let (mat, part) = if i % 2 == 0 { (TITAN, rot) } else { (STEEL, p(Part::Engine)) };
-                m.add(&rev(&[(x, hub), (x - 2.0, tip), (x + 6.0, tip), (x + 8.0, hub)]), mat, part);
-            }
-            // bęben wirnika sprężarki
-            m.add(&rev(&[(205.0, 0.0), (210.0, 50.0), (450.0, 42.0), (455.0, 0.0)]), DARK, rot);
-            // komora spalania: pierścień z czerwonawej stopu niklu
-            m.add(&rev(&[(455.0, 46.0), (462.0, 40.0), (520.0, 42.0), (528.0, 52.0), (520.0, 66.0), (462.0, 68.0)]), COMBUSTOR, p(Part::Engine));
-            // turbiny: wysokiego, pośredniego i niskiego ciśnienia (coraz większe)
-            for i in 0..9 {
-                let x = 535.0 + i as f32 * 20.0;
-                let k = i as f32 / 8.0;
-                let (hub, tip) = (44.0 + 6.0 * k, 64.0 + 20.0 * k);
-                let (mat, part) = if i % 2 == 0 { (TURBINE, rot) } else { (NOZZLE, p(Part::Engine)) };
-                m.add(&rev(&[(x, hub), (x - 2.0, tip), (x + 7.0, tip), (x + 9.0, hub)]), mat, part);
-            }
-            m.add(&rev(&[(530.0, 0.0), (535.0, 44.0), (705.0, 50.0), (710.0, 0.0)]), DARK, rot);
-            m.add(&rev(&PLUG), NOZZLE, p(Part::Engine));
-            // wentylator: kołpak, tarcza i 22 skręcone łopaty
-            let fan_part = p(Part::Engine) | (fan_node << 16);
-            m.add(&rev(&[(92.0, 0.0), (105.0, 16.0), (122.0, 30.0), (142.0, 40.0), (162.0, 44.0), (175.0, 46.0)]), STEEL, fan_part);
-            m.add(&rev(&[(168.0, 46.0), (172.0, 150.0), (176.0, 150.0), (180.0, 46.0)]), DARK, fan_part);
-            for b in 0..22 {
-                let a0 = b as f32 / 22.0 * tau;
-                let rs = lin(0.44, 1.63, 8);
-                let rows: Vec<Vec<Vec3>> = rs
-                    .iter()
-                    .map(|&r| {
-                        let twist = 0.95 - 0.55 * (r - 0.44) / 1.2;
-                        let half = 0.14 / r.max(0.5);
-                        let (xa, xb) = (ax(152.0), ax(170.0));
-                        let p0 = Vec3::new(xa, r * (a0 - half * twist).cos(), r * (a0 - half * twist).sin());
-                        let p1 = Vec3::new(xb, r * (a0 + half * twist).cos(), r * (a0 + half * twist).sin());
-                        vec![tr(p0), tr(p1)]
-                    })
-                    .collect();
-                // cienka łopata: dwie ściany jednej wstęgi (oświetlenie obustronne w shaderze)
-                let mut pos = Vec::new();
-                let mut idx = Vec::new();
-                for (i, row) in rows.iter().enumerate() {
-                    pos.extend_from_slice(row);
-                    if i + 1 < rows.len() {
-                        let v = (i * 2) as u32;
-                        idx.extend_from_slice(&[v, v + 1, v + 2, v + 1, v + 3, v + 2]);
-                    }
-                }
-                m.add(&Piece { pos, idx, cols: None }, TITAN, fan_part);
-            }
-            // pylon: od grzbietu gondoli do spodu skrzydła
-            let xs = refine(&[150.0, 700.0, 790.0], 30.0);
-            let rows: Vec<Vec<Vec3>> = xs
-                .iter()
-                .map(|&x| {
-                    let bot = if x <= 600.0 { lerp_table(&NAC_OUT, x) / 100.0 - 0.08 } else { lerp_table(&COWL, x.min(765.0)) / 100.0 + 0.3 };
-                    let top = 2.75;
-                    let wf = smooth(150.0, 260.0, x) * (1.0 - 0.6 * smooth(700.0, 790.0, x));
-                    let hw = 0.04 + 0.16 * wf;
-                    let yc = (top + bot) / 2.0;
-                    let hh = (top - bot) / 2.0;
-                    (0..20).map(|k| {
-                        let a = k as f32 / 20.0 * tau;
-                        tr(Vec3::new(ax(x), yc + hh * se(a.cos(), 6.0), hw * se(a.sin(), 6.0)))
-                    }).collect()
-                })
-                .collect();
-            m.add(&Piece::loft(&rows, true), PAINT, p(Part::Engine));
-        }
+        // ---- silniki: szczegółowy model Trenta XWB (model/engine.rs) rysowany osobno w miejscu `engine_mount`
 
         // ---- podwozie (wypuszczone; chowanie – obrót węzłów)
         let main_pivot = [Vec3::new(1.3, -2.0, 5.0), Vec3::new(1.3, -2.0, -5.0)];
@@ -897,7 +788,7 @@ impl Plane {
             spoil_out: two(&|mr| hinge_up(w, flap_out.0, flap_out.1, 0.64, mr)),
             elev: two(&|mr| hinge(Surf::Htp, elev.0, elev.1, 0.72, mr)),
             rudder,
-            engine: eo,
+            engine: engine_origin(),
             main_pivot,
             nose_pivot,
             lamps,

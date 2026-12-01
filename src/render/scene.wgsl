@@ -17,10 +17,18 @@ struct Globals {
     cut: vec4<f32>,
     // rentgen (x), część z ciągłą poświatą (y)
     misc: vec4<f32>,
+    // lampa od strony kamery (x)
+    p2: vec4<f32>,
+};
+
+// węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
+struct NodeBlock {
+    m: array<mat4x4<f32>, 32>,
+    extra: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
-@group(0) @binding(1) var<uniform> nodes: array<mat4x4<f32>, 32>;
+@group(0) @binding(1) var<uniform> nb: NodeBlock;
 @group(0) @binding(2) var shadow_map: texture_depth_2d;
 @group(0) @binding(3) var shadow_cmp: sampler_comparison;
 
@@ -45,7 +53,7 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 
 @vertex
 fn vs_mesh(v: VIn) -> VOut {
-    let m = nodes[(v.part >> 16u) & 31u];
+    let m = nb.m[(v.part >> 16u) & 31u];
     let w = m * vec4<f32>(v.pos, 1.0);
     var o: VOut;
     o.clip = g.view_proj * w;
@@ -59,7 +67,7 @@ fn vs_mesh(v: VIn) -> VOut {
 @vertex
 fn vs_shadow(v: VIn) -> @builtin(position) vec4<f32> {
     // bez przekroju w cieniu – i tak niewiele zmienia, a przekrój działa z każdej strony
-    let m = nodes[(v.part >> 16u) & 31u];
+    let m = nb.m[(v.part >> 16u) & 31u];
     return g.light_vp * (m * vec4<f32>(v.pos, 1.0));
 }
 
@@ -182,8 +190,10 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base: vec3<f32>, gloss: f32, flags: u3
     let refl = select(0.55, 1.0, metal);
     c += fres * env * gloss * refl * mix(1.0, 0.15, night);
     // światło konturowe od tyłu i lampa od strony kamery w studiu (wnętrze przekroju nie ginie w cieniu)
+    if (g.p2.x > 0.5) {
+        c += diff_col * select(0.3, 0.5, g.misc.z > 0.5) * pow(max(dot(n, v), 0.0), 1.5);
+    }
     if (g.misc.z > 0.5) {
-        c += diff_col * 0.5 * pow(max(dot(n, v), 0.0), 1.5);
         let rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * max(dot(n, normalize(vec3<f32>(0.5, 0.4, -0.75))), 0.0);
         c += vec3<f32>(0.45, 0.52, 0.65) * rim;
     }
@@ -191,11 +201,14 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base: vec3<f32>, gloss: f32, flags: u3
 }
 
 @fragment
-fn fs_mesh(f: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4<f32> {
+fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f32> {
+    // odbicie lustrzane odwraca kolejność wierzchołków – strona przednia też się odwraca
+    let facing = select(facing0, !facing0, nb.extra.x > 0.5);
     let flags = (f.part >> 8u) & 255u;
-    let part = f.part & 255u;
+    let part = select(0u, (f.part & 255u) + u32(nb.extra.y), (f.part & 255u) != 0u);
+    let cut_on = g.cut.w > 0.0 && nb.extra.z > 0.5;
     // przekrój: ćwiartka poszycia lewego silnika (góra, strona zewnętrzna) znika
-    if (g.cut.w > 0.0 && (flags & 8u) != 0u) {
+    if (cut_on && (flags & 8u) != 0u) {
         let d = f.world - g.cut.xyz;
         // ćwiartka (góra, strona kamery) albo – przy osprzęcie – cała dolna połowa
         let lower_half = g.misc.w < 0.0 && d.y < 0.0;
@@ -216,14 +229,14 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4<f3
         return vec4<f32>(tonemap(base * (2.5 + 4.0 * g.p0.w)), 1.0);
     }
     // zaślepka przekroju: przez wycięcie widać wnętrze bryły (gondoli) – jednolity, jasny przekrój
-    if (g.cut.w > 0.0 && (flags & 16u) != 0u && facing) {
+    if (cut_on && (flags & 16u) != 0u && facing) {
         // przekrój w odcieniu materiału z lekko czerwonym nalotem, płasko oświetlony
         let cap = mix(srgb_to_linear(f.col.rgb), vec3<f32>(0.62, 0.22, 0.2), 0.35) * 0.9 + vec3<f32>(0.03);
         return vec4<f32>(tonemap(cap), 1.0);
     }
     var c = shade(f.world, f.nrm, base, f.col.a, flags, facing);
     // wnętrze przekroju doświetlone (inaczej ginie w cieniu gondoli i skrzydła)
-    if (g.cut.w > 0.0 && (part == 3u || g.cut.w > 8.0) && length((f.world - g.cut.xyz).yz) < 1.9 && f.world.z > g.cut.z - 0.1) {
+    if (cut_on && length((f.world - g.cut.xyz).yz) < 1.9 && f.world.z > g.cut.z - 0.1) {
         c += base * 0.55;
     }
     // wyróżnienie części: chłodna poświata na krawędziach i lekkie rozjaśnienie

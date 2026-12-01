@@ -19,6 +19,13 @@ const RTYPE: &[(&str, f32)] = &[("kaskadowy (przesuwna osłona)", 0.0), ("drzwio
 const SCEN: &[(&str, f32)] = &[("prawidłowy rozruch", 0.0), ("gorący start", 1.0), ("zawis (hung start)", 2.0), ("mokry start (brak zapłonu)", 3.0)];
 const FAIL: &[(&str, f32)] = &[("pompaż sprężarki", 0.0), ("zderzenie z ptakiem", 1.0), ("urwanie łopaty wentylatora", 2.0), ("zgaśnięcie płomienia w ulewie", 3.0), ("pożar silnika", 4.0), ("utrata oleju (łożysko)", 5.0), ("pył wulkaniczny", 6.0), ("urwanie łopatki turbiny", 7.0)];
 
+/// Numer zakładki przy części silnika: x – jednostki tablicowe wzdłuż osi, y i z – promień w setkach
+/// jednostek tablicowych (jak w dawnej wersji); wynik w układzie samolotu (lewy silnik).
+fn espot(x: f32, y: f32, z: f32) -> [f32; 3] {
+    let k = crate::model::engine::EngineCfg::default().k();
+    crate::model::a350::engine_mount(true).transform_point3(glam::Vec3::new((x - crate::model::engine::X_MID) * k, y * 100.0 * k, z * 100.0 * k)).to_array()
+}
+
 fn slider(k: EP, label: &'static str, min: f32, max: f32, unit: &'static str, scale: f32) -> Ctl {
     Ctl::Slider { field: e(k), label, min, max, unit, scale }
 }
@@ -55,7 +62,7 @@ Wirniki Trenta XWB są osadzone na **trzech wałach**, które kręcą się z ró
             .e(EP::Throttle, 0.4)
             .e(EP::Flow, 0.0)
             .ctl(Ctl::Run { field: e(EP::Explode), label: "Rozłóż silnik", label_on: "Złóż silnik" })
-            .spot([-7.0, -1.2, 10.6]),
+            .spot(espot(420.0, 2.25, 0.3)),
             Tab::new(
                 "Paliwo: od cysterny do silnika",
                 view([-40.0, 8.0, -44.0], [-6.0, -3.5, -12.0]),
@@ -93,7 +100,7 @@ Zmień **średnicę wentylatora** – od 1,5 m (silnik Boeinga 737) przez 3,0 m 
             .ctl(toggle(EP::Labels, "Podpisy"))
             .ctl(toggle(EP::Xray, "Rentgen (przezroczyste obudowy)"))
             .ctl(toggle(EP::Rotate, "Obracaj model"))
-            .spot([-8.5, -1.6, 10.6]),
+            .spot(espot(240.0, 1.95, 0.4)),
             Tab::new(
                 "Skąd się bierze ciąg",
                 view([-2.0, 2.5, 14.7], [-0.6, 0.0, 0.0]),
@@ -113,7 +120,7 @@ Przełącz **widok**. „Siły na częściach” pokazuje, że ciąg to suma nac
             .ctl(slider(EP::V0, "Prędkość lotu v₀", 0.0, 260.0, "m/s", 1.0))
             .ctl(slider(EP::Alt, "Wysokość lotu", 0.0, 12000.0, "m", 1.0))
             .ctl(choice(EP::View, "Widok", VIEW))
-            .spot([-9.0, -1.6, 10.6]),
+            .spot(espot(900.0, 0.75, 0.7)),
             Tab::new(
                 "Droga powietrza",
                 view([-0.1, 2.4, 10.5], [0.2, 0.2, 0.0]),
@@ -134,7 +141,7 @@ Naprawdę cała podróż przez środek silnika trwa ułamek sekundy. Suwakiem mo
             .ctl(toggle(EP::Trail, "Ślad za porcją"))
             .ctl(slider(EP::Pace, "Tempo porcji", 0.25, 2.0, "×", 1.0))
             .ctl(slider(EP::Throttle, "Dźwignia ciągu", 0.0, 1.0, "%", 100.0))
-            .spot([-6.5, -2.8, 12.0]),
+            .spot(espot(120.0, 1.15, 0.85)),
             Tab::new(
                 "Ciśnienie, temperatura, prędkość",
                 view([0.4, 2.8, 10.8], [0.4, 0.0, 0.0]),
@@ -153,7 +160,7 @@ Zmień **stan pracy**: w przelocie na 11 km ciśnienia są ok. trzy razy niższe
             .ctl(choice(EP::Regime, "Stan pracy", REGIME))
             .ctl(slider(EP::X, "Położenie w silniku", 0.0, 900.0, "", 1.0))
             .ctl(toggle(EP::Stations, "Numery stacji"))
-            .spot([-5.5, -2.6, 12.2]),
+            .spot(espot(450.0, 0.85, 0.85)),
             Tab::new(
                 "Sprężarka osiowa",
                 view([-0.1, 2.0, 5.3], [-0.9, 0.1, 0.0]),
@@ -174,7 +181,7 @@ Na obudowie widać też miedziane **kolektory**, którymi silnik oddaje część
             .ctl(slider(EP::N2, "Obroty N2", 0.5, 1.04, "%", 100.0))
             .ctl(toggle(EP::Vsv, "Geometria zmienna (VSV i VBV)"))
             .ctl(toggle(EP::CExplode, "Rozłóż sprężarkę na stopnie"))
-            .spot([-6.2, -2.2, 12.0]),
+            .spot(espot(390.0, 0.5, 0.95)),
             Tab::new(
                 "Komora spalania",
                 view([1.0, 1.8, 4.7], [0.1, 0.2, 0.0]),
@@ -191,7 +198,7 @@ Zwiększ **przepływ paliwa**: płomienie rosną, rośnie temperatura gazów prz
             .ctl(slider(EP::Fuel, "Przepływ paliwa", 0.0, 1.0, "%", 100.0))
             .ctl(choice(EP::Air, "Powietrze", AIR))
             .ctl(toggle(EP::CExplode, "Rozłóż komorę"))
-            .spot([-4.6, -2.2, 12.0]),
+            .spot(espot(515.0, 0.55, 0.95)),
             Tab::new(
                 "Turbina i wały (N1, N2)",
                 view([0.5, 2.3, 9.6], [0.2, 0.0, 0.0]),
@@ -209,7 +216,7 @@ Wały obracają się w **łożyskach**. Łożyska kulkowe przejmują siłę wzd�
             .ctl(choice(EP::Cfg, "Układ", CFG))
             .ctl(slider(EP::Throttle, "Dźwignia ciągu", 0.0, 1.0, "%", 100.0))
             .ctl(toggle(EP::Bearings, "Podpisy łożysk"))
-            .spot([-3.6, -2.4, 12.2]),
+            .spot(espot(610.0, 0.45, 0.95)),
             Tab::new(
                 "Bypass – po co wielki wentylator",
                 view([0.6, 4.0, 14.9], [0.0, 0.0, 0.0]),
@@ -226,7 +233,7 @@ Zobacz, jak zmienia się budowa. Bez wentylatora to silnik **turboodrzutowy**, j
             .e(EP::Labels, 0.0)
             .ctl(slider(EP::Bpr, "Stosunek obejścia BPR", 0.0, 13.0, "", 1.0))
             .ctl(slider(EP::V0, "Prędkość lotu", 80.0, 300.0, "m/s", 1.0))
-            .spot([-8.0, -0.6, 11.4]),
+            .spot(espot(320.0, 1.35, 0.6)),
             Tab::new(
                 "Odwracacz ciągu (rewers)",
                 view([-2.2, 3.8, 11.8], [0.6, 0.4, 0.0]),
@@ -240,7 +247,7 @@ Odwracacz da się włączyć tylko na ziemi (czujniki w podwoziu muszą wyczuć 
             .e(EP::Labels, 0.0)
             .ctl(choice(EP::RType, "Typ", RTYPE))
             .ctl(slider(EP::Deploy, "Wysunięcie", 0.0, 1.0, "%", 100.0))
-            .spot([-2.6, -0.8, 12.0]),
+            .spot(espot(660.0, 1.55, 0.45)),
             Tab::new(
                 "Dopalacz",
                 view([3.2, 3.7, 14.7], [1.6, 0.0, 0.0]),
@@ -255,7 +262,7 @@ Zysk: ok. 50% więcej ciągu. Koszt: kilka razy większe zużycie paliwa – dla
             .engine(EMode::Afterburner)
             .ctl(toggle(EP::Ab, "Dopalacz"))
             .ctl(slider(EP::Nozzle, "Otwarcie dyszy", 0.0, 1.0, "%", 100.0))
-            .spot([-1.0, -2.0, 12.0]),
+            .spot(espot(800.0, 0.35, 0.85)),
             Tab::new(
                 "Rozruch silnika",
                 view([1.1, 1.9, 12.1], [-0.4, -0.6, 0.0]),
@@ -272,10 +279,10 @@ Wypróbuj też nieudane rozruchy – po wyborze scenariusza rozruch zaczyna się
             .ctl(run("Rozpocznij"))
             .ctl(choice(EP::Scenario, "Scenariusz", SCEN))
             .ctl(slider(EP::Speed, "Tempo", 0.5, 4.0, "×", 1.0))
-            .spot([-4.0, -1.4, 10.6]),
+            .spot(espot(300.0, -1.35, 0.8)),
             Tab::new(
                 "Osprzęt silnika",
-                view([-0.4, -7.6, 4.2], [-1.7, -1.5, 0.0]),
+                view([-0.5, -2.2, 6.5], [-1.7, -1.2, 0.0]),
                 "Pod osłoną, na dole obudowy wentylatora, jest **osprzęt** (dolna połowa osłony jest tu wycięta) – urządzenia, których silnik potrzebuje do pracy, i te, którymi zasila samolot. Napędza je sam silnik: koło zębate na wale w środku silnika kręci **wałek**, a ten – **skrzynkę napędów** z rzędem kół zębatych.
 
 Na skrzynce wiszą: **rozrusznik**, **generator** prądu dla samolotu, **pompa hydrauliczna** (dla sterów, podwozia i hamulców), mała prądnica zasilająca komputer silnika, pompa oleju i **pompa paliwa z regulatorem**. Obok są części bez własnego napędu: zbiornik i filtr oleju, filtr paliwa i **wymiennik ciepła**, w którym zimne paliwo chłodzi gorący olej. Na obudowie wentylatora siedzi **komputer silnika** (FADEC).
@@ -286,7 +293,7 @@ Wyłącz silnik – oba obiegi stają, bo pompy napędza ten sam wał.",
             )
             .engine(EMode::Accessories)
             .ctl(toggle(EP::EngRun, "Silnik pracuje (bieg jałowy)"))
-            .spot([-5.0, -4.6, 11.6]),
+            .spot(espot(440.0, -1.3, 0.95)),
             Tab::new(
                 "Awarie w locie",
                 view([1.2, 3.2, 12.4], [0.0, -0.2, 0.0]),
@@ -303,7 +310,7 @@ Zwróć uwagę na **wiatrakowanie**: wyłączony silnik dalej się obraca, kręc
             .ctl(run("Rozpocznij"))
             .ctl(choice(EP::Failure, "Awaria", FAIL))
             .ctl(slider(EP::Speed, "Tempo", 0.5, 3.0, "×", 1.0))
-            .spot([-2.0, -2.8, 12.0]),
+            .spot(espot(200.0, -0.95, 1.15)),
         ],
     }
 }

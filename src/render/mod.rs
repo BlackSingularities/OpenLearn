@@ -31,13 +31,41 @@ struct Globals {
     p1: [f32; 4],
     cut: [f32; 4],
     misc: [f32; 4],
+    p2: [f32; 4],
+}
+
+/// Blok węzłów jednego modelu w klatce: macierze i ustawienia (odbicie lustrzane, przesunięcie numerów części, przekrój).
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+struct NodeBlock {
+    m: [[f32; 16]; MAX_NODES],
+    extra: [f32; 4],
+}
+
+/// Odstęp kolejnych bloków węzłów w buforze (wyrównanie przesunięć dynamicznych).
+const BLOCK_STRIDE: u64 = 2304;
+/// Ile modeli można narysować w jednej klatce.
+pub const MAX_DRAWS: usize = 6;
+
+/// Jeden model w klatce: siatka z gniazda `mesh` w położeniu węzłów `nodes`.
+#[derive(Clone)]
+pub struct Draw {
+    pub mesh: usize,
+    pub nodes: Vec<Mat4>,
+    /// Odbicie lustrzane (prawy silnik) – odwraca stronę przednią trójkątów.
+    pub mirror: bool,
+    /// Dodawane do numerów części tej siatki (rozróżnienie części samolotu i silnika).
+    pub part_base: u32,
+    /// Przekrój (ćwiartka albo dolna połowa) dotyczy tej siatki.
+    pub cut: bool,
 }
 
 /// Wszystko, co zmienia się z klatki na klatkę.
 pub struct Frame {
     pub view_proj: Mat4,
     pub eye: Vec3,
-    pub nodes: Vec<Mat4>,
+    /// Modele w klatce.
+    pub draws: Vec<Draw>,
     pub time: f32,
     pub hover: u32,
     pub focus: u32,
@@ -49,8 +77,8 @@ pub struct Frame {
     pub cut: Option<(Vec3, f32)>,
     /// Rentgen: poszycie (gondola, osłony) prawie przezroczyste.
     pub xray: bool,
-    /// Która siatka (0 – samolot, 1 – silnik).
-    pub mesh: usize,
+    /// Lampa od strony kamery (wnętrze przekroju nie ginie w cieniu).
+    pub fill: bool,
     /// Wycinana ćwiartka od dołu (osprzęt pod silnikiem).
     pub cut_lower: bool,
     /// Tło i oświetlenie studyjne (scena silnika).
@@ -112,7 +140,7 @@ impl Renderer {
         let device = &rs.device;
         let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor { label: Some("scena"), source: wgpu::ShaderSource::Wgsl(include_str!("scene.wgsl").into()) });
         let globals = device.create_buffer(&wgpu::BufferDescriptor { label: Some("globals"), size: std::mem::size_of::<Globals>() as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
-        let nodes = device.create_buffer(&wgpu::BufferDescriptor { label: Some("węzły"), size: (MAX_NODES * 64) as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let nodes = device.create_buffer(&wgpu::BufferDescriptor { label: Some("węzły"), size: BLOCK_STRIDE * MAX_DRAWS as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
 
         let shadow_tex = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("mapa cieni"),
@@ -147,7 +175,7 @@ impl Renderer {
             label: Some("scena"),
             entries: &[
                 wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: NonZeroU64::new(std::mem::size_of::<Globals>() as u64) }, count: None },
-                wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::VERTEX, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: false, min_binding_size: None }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: NonZeroU64::new(std::mem::size_of::<NodeBlock>() as u64) }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison), count: None },
             ],
@@ -158,7 +186,7 @@ impl Renderer {
                 layout: &layout,
                 entries: &[
                     wgpu::BindGroupEntry { binding: 0, resource: globals.as_entire_binding() },
-                    wgpu::BindGroupEntry { binding: 1, resource: nodes.as_entire_binding() },
+                    wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &nodes, offset: 0, size: NonZeroU64::new(std::mem::size_of::<NodeBlock>() as u64) }) },
                     wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(view) },
                     wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&cmp) },
                 ],
@@ -288,17 +316,18 @@ impl Renderer {
             p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a350::GROUND, 900.0],
             cut: f.cut.map(|(c, l)| [c.x, c.y, c.z, l]).unwrap_or([0.0; 4]),
             misc: [if f.xray { 1.0 } else { 0.0 }, f.glow as f32, if f.studio { 1.0 } else { 0.0 }, if f.cut_lower { -1.0 } else { 1.0 }],
+            p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, 0.0, 0.0, 0.0],
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
-        let mut nodes = [[0f32; 16]; MAX_NODES];
-        for (i, m) in f.nodes.iter().take(MAX_NODES).enumerate() {
-            nodes[i] = m.to_cols_array();
+        let draws: Vec<&Draw> = f.draws.iter().filter(|d| d.mesh < self.meshes.len()).take(MAX_DRAWS).collect();
+        for (k, d) in draws.iter().enumerate() {
+            let mut b = NodeBlock { m: [Mat4::IDENTITY.to_cols_array(); MAX_NODES], extra: [if d.mirror { 1.0 } else { 0.0 }, d.part_base as f32, if d.cut { 1.0 } else { 0.0 }, 0.0] };
+            for (i, m) in d.nodes.iter().take(MAX_NODES).enumerate() {
+                b.m[i] = m.to_cols_array();
+            }
+            queue.write_buffer(&self.nodes, k as u64 * BLOCK_STRIDE, bytemuck::bytes_of(&b));
         }
-        for n in nodes.iter_mut().skip(f.nodes.len()) {
-            *n = Mat4::IDENTITY.to_cols_array();
-        }
-        queue.write_buffer(&self.nodes, 0, bytemuck::cast_slice(&nodes));
 
         let t = self.target.as_ref().expect("cel renderowania");
         let mut enc = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("klatka") });
@@ -316,11 +345,13 @@ impl Renderer {
             });
             if f.shadows > 0.0 {
                 pass.set_pipeline(&self.shadow_pipe);
-                pass.set_bind_group(0, &self.shadow_bind, &[]);
-                let m = &self.meshes[f.mesh.min(self.meshes.len() - 1)];
-                pass.set_vertex_buffer(0, m.vbuf.slice(..));
-                pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..m.opaque, 0, 0..1);
+                for (k, d) in draws.iter().enumerate() {
+                    pass.set_bind_group(0, &self.shadow_bind, &[(k as u64 * BLOCK_STRIDE) as u32]);
+                    let m = &self.meshes[d.mesh];
+                    pass.set_vertex_buffer(0, m.vbuf.slice(..));
+                    pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..m.opaque, 0, 0..1);
+                }
             }
         }
         {
@@ -340,21 +371,31 @@ impl Renderer {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-            pass.set_bind_group(0, &self.bind, &[]);
+            pass.set_bind_group(0, &self.bind, &[0]);
             pass.set_pipeline(&self.sky_pipe);
             pass.draw(0..3, 0..1);
             if f.ground {
                 pass.set_pipeline(&self.ground_pipe);
                 pass.draw(0..6, 0..1);
             }
-            let m = &self.meshes[f.mesh.min(self.meshes.len() - 1)];
-            pass.set_vertex_buffer(0, m.vbuf.slice(..));
-            pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
             pass.set_pipeline(&self.mesh_pipe);
-            pass.draw_indexed(0..m.opaque, 0, 0..1);
-            if m.glass > 0 {
-                pass.set_pipeline(&self.glass_pipe);
-                pass.draw_indexed(m.opaque..m.opaque + m.glass, 0, 0..1);
+            for (k, d) in draws.iter().enumerate() {
+                pass.set_bind_group(0, &self.bind, &[(k as u64 * BLOCK_STRIDE) as u32]);
+                let m = &self.meshes[d.mesh];
+                pass.set_vertex_buffer(0, m.vbuf.slice(..));
+                pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..m.opaque, 0, 0..1);
+            }
+            // szyby na końcu (przezroczyste, bez zapisu głębi)
+            pass.set_pipeline(&self.glass_pipe);
+            for (k, d) in draws.iter().enumerate() {
+                let m = &self.meshes[d.mesh];
+                if m.glass > 0 {
+                    pass.set_bind_group(0, &self.bind, &[(k as u64 * BLOCK_STRIDE) as u32]);
+                    pass.set_vertex_buffer(0, m.vbuf.slice(..));
+                    pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(m.opaque..m.opaque + m.glass, 0, 0..1);
+                }
             }
         }
         queue.submit(Some(enc.finish()));

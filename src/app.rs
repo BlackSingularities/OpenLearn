@@ -76,6 +76,9 @@ pub struct App {
 
 const STORE_KEY: &str = "miejsce";
 
+/// Przesunięcie numerów części silnika (siatka silnika) względem części samolotu – w shaderze i podświetlaniu.
+pub const ENG_BASE: u32 = 100;
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
         ui::theme::apply(&cc.egui_ctx);
@@ -127,6 +130,28 @@ impl App {
         if self.screen == Screen::Lesson { self.tab().engine } else { None }
     }
 
+    /// Czy widać samolot. Zawsze – poza zakładkami silnika, w których silnik trzeba pokazać osobno
+    /// (inny układ albo średnica, rozkład na części).
+    pub fn plane_visible(&self) -> bool {
+        self.engine_mode().is_none() || self.eng.on_plane()
+    }
+
+    /// Lewy silnik: układ sceny silnika → świat (razem z położeniem samolotu w locie).
+    pub fn eng_mount(&self) -> glam::Mat4 {
+        self.scene.nodes[node::STATIC as usize] * crate::model::a350::engine_mount(true)
+    }
+
+    /// Węzły silnika w świecie (lewy albo prawy, lustrzany).
+    pub fn eng_nodes(&self, left: bool) -> Vec<glam::Mat4> {
+        let m = self.scene.nodes[node::STATIC as usize] * crate::model::a350::engine_mount(left);
+        self.eng.nodes.iter().map(|n| m * *n).collect()
+    }
+
+    /// Numer części do podświetlenia w shaderze (silnik leży w osobnej siatce – podświetla się jego gondola).
+    pub fn gpu_part(p: Part) -> u32 {
+        if p == Part::Engine { ENG_BASE + crate::model::engine::EPart::Bypass.id() } else { p.id() }
+    }
+
     /// Strona główna modułu albo widok całości – tylko tu samolot jest klikalny (złota zasada).
     pub fn module_home(&self) -> bool {
         self.screen == Screen::Lesson && (self.loc.module.is_none() || self.loc.tab == 0)
@@ -138,7 +163,14 @@ impl App {
         self.loc = loc;
         let tab = self.tab();
         let (view, scene, auto) = (tab.view, tab.scene, tab.auto);
-        self.scene.cam.fly_to(Shot { eye: view.eye, target: view.target }, view.inside);
+        // ujęcia zakładek silnika są zapisane względem silnika – silnik wisi na lewym skrzydle samolotu
+        let (eye, target) = if tab.engine.is_some() {
+            let m = crate::model::a350::engine_mount(true);
+            (m.transform_point3(view.eye), m.transform_point3(view.target))
+        } else {
+            (view.eye, view.target)
+        };
+        self.scene.cam.fly_to(Shot { eye, target }, view.inside);
         self.target = scene;
         self.running = auto.map(|a| Running { anim: a, start: self.time, looping: true });
         self.caption = None;
@@ -280,6 +312,8 @@ impl App {
             if target.on(crate::lesson::EP::Rotate) {
                 self.scene.cam.orbit(dt * 25.0, 0.0);
             }
+        } else {
+            self.eng.idle_on_plane(self.live.plane.thrust, self.fan_angle, dt);
         }
         self.scene.cam.update(dt);
     }
@@ -295,26 +329,39 @@ impl App {
         self.scene.aspect = rect.width() / rect.height();
         self.scene.rect = rect;
         let emode = self.engine_mode();
-        if emode.is_some() && self.eng.dirty {
+        if self.eng.dirty {
             if let Some(r) = self.scene.renderer.as_mut() {
                 r.set_mesh(rs, 1, &self.eng.engine.mesh.verts, &self.eng.engine.mesh.idx);
                 self.eng.dirty = false;
             }
         }
-        let focus = if self.screen == Screen::Lesson { self.tab().focus.map(|p| p.id()).unwrap_or(0) } else { 0 };
+        let lesson = self.screen == Screen::Lesson;
+        let plane = self.plane_visible();
+        let focus = if lesson { self.tab().focus.map(Self::gpu_part).unwrap_or(0) } else { 0 };
+        let cutaway = lesson && self.tab().cutaway;
+        let mut draws = Vec::new();
+        if plane {
+            draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false });
+        }
+        // silniki: ten sam szczegółowy model na obu skrzydłach (lewy – z przekrojem, prawy – lustrzany)
+        draws.push(crate::render::Draw { mesh: 1, nodes: self.eng_nodes(true), mirror: false, part_base: ENG_BASE, cut: true });
+        if plane {
+            draws.push(crate::render::Draw { mesh: 1, nodes: self.eng_nodes(false), mirror: true, part_base: ENG_BASE, cut: false });
+        }
+        let axis = self.eng_mount().transform_point3(Vec3::ZERO);
         let mut f = Frame {
             view_proj: self.scene.cam.view_proj(self.scene.aspect),
             eye: self.scene.cam.eye(),
-            nodes: self.scene.nodes.clone(),
+            draws,
             time: self.time as f32,
-            hover: self.hover.map(|p| p.id()).unwrap_or(0),
+            hover: self.hover.map(Self::gpu_part).unwrap_or(0),
             focus,
             night: self.night,
             ground: self.live.plane.air < 0.5,
             shadows: if self.live.plane.air > 0.5 { 0.0 } else if self.scene.cam.inside { 0.4 } else { 1.0 },
-            cut: (self.screen == Screen::Lesson && self.tab().cutaway).then_some((self.scene.plane.engine + glam::Vec3::X * 0.5, 6.0)),
+            cut: cutaway.then_some((axis, 20.0)),
             xray: false,
-            mesh: 0,
+            fill: cutaway,
             glow: 0,
             studio: false,
             cut_lower: false,
@@ -322,18 +369,20 @@ impl App {
         if let Some(mode) = emode {
             use crate::lesson::EP;
             let t = &self.target;
-            f.mesh = 1;
-            f.nodes = self.eng.nodes.clone();
-            f.hover = self.eng.hover.unwrap_or(0);
-            f.focus = self.eng.selected.unwrap_or(0);
-            f.cut = t.on(EP::Cut).then_some((glam::Vec3::ZERO, 20.0));
+            f.hover = self.eng.hover.map(|p| p + ENG_BASE).unwrap_or(0);
+            f.focus = self.eng.selected.map(|p| p + ENG_BASE).unwrap_or(0);
+            f.cut = (t.on(EP::Cut) || mode == crate::lesson::EMode::Accessories).then_some((axis, 20.0));
             f.xray = t.on(EP::Xray);
-            f.ground = false;
-            f.studio = true;
+            f.fill = true;
             f.cut_lower = mode == crate::lesson::EMode::Accessories;
-            f.shadows = 0.55;
+            // silnik pokazany osobno (inny układ, rozkład) – w studiu; na samolocie – na płycie lotniska
+            if !plane {
+                f.ground = false;
+                f.studio = true;
+                f.shadows = 0.55;
+            }
             f.glow = match mode {
-                crate::lesson::EMode::AirPath if t.on(EP::Follow) => crate::engine_scene::EngScene::zone(self.eng.parcel).0.id(),
+                crate::lesson::EMode::AirPath if t.on(EP::Follow) => crate::engine_scene::EngScene::zone(self.eng.parcel).0.id() + ENG_BASE,
                 _ => 0,
             };
         }
@@ -354,22 +403,39 @@ impl App {
         Some(egui::pos2(r.left() + (n.x * 0.5 + 0.5) * r.width(), r.top() + (0.5 - n.y * 0.5) * r.height()))
     }
 
-    /// Część silnika pod kursorem (scena silnika).
-    pub fn pick_engine(&self, pos: egui::Pos2) -> Option<u32> {
+    /// Punkt w układzie sceny silnika (lewy silnik) → punkt ekranu.
+    pub fn project_e(&self, p: Vec3) -> Option<egui::Pos2> {
+        self.project(self.eng_mount().transform_point3(p))
+    }
+
+    fn ray_at(&self, pos: egui::Pos2) -> (Vec3, Vec3) {
         let r = self.scene.rect;
         let ndc = [((pos.x - r.left()) / r.width()) * 2.0 - 1.0, 1.0 - ((pos.y - r.top()) / r.height()) * 2.0];
-        let (o, d) = self.scene.cam.ray(self.scene.aspect, ndc);
-        let (part, _) = self.eng.picker.pick(o, d, &self.eng.nodes)?;
+        self.scene.cam.ray(self.scene.aspect, ndc)
+    }
+
+    /// Część lewego silnika pod kursorem (zakładki silnika) – gdy nic nie zasłania jej od strony kamery.
+    pub fn pick_engine(&self, pos: egui::Pos2) -> Option<u32> {
+        let (o, d) = self.ray_at(pos);
+        let (part, t) = self.eng.picker.pick(o, d, &self.eng_nodes(true))?;
+        if self.plane_visible() && self.scene.picker.pick(o, d, &self.scene.nodes).is_some_and(|(_, tp)| tp < t) {
+            return None;
+        }
         crate::model::engine::info(part).map(|_| part)
     }
 
-    /// Część pod kursorem.
+    /// Część samolotu pod kursorem (silniki to osobne siatki – trafienie w nie to „silnik”).
     pub fn pick(&self, pos: egui::Pos2) -> Option<Part> {
-        let r = self.scene.rect;
-        let ndc = [((pos.x - r.left()) / r.width()) * 2.0 - 1.0, 1.0 - ((pos.y - r.top()) / r.height()) * 2.0];
-        let (o, d) = self.scene.cam.ray(self.scene.aspect, ndc);
-        let (part, _) = self.scene.picker.pick(o, d, &self.scene.nodes)?;
-        Part::from_id(part)
+        let (o, d) = self.ray_at(pos);
+        let mut best = self.scene.picker.pick(o, d, &self.scene.nodes);
+        for left in [true, false] {
+            if let Some((_, t)) = self.eng.picker.pick(o, d, &self.eng_nodes(left)) {
+                if best.is_none_or(|(_, b)| t < b) {
+                    best = Some((Part::Engine.id(), t));
+                }
+            }
+        }
+        Part::from_id(best?.0)
     }
 }
 
@@ -422,6 +488,7 @@ impl App {
         }
         let at_frame = std::env::var("OPENLEARN_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(240u64);
         if frame == at_frame {
+            log::info!("kamera: oko {:?}, cel {:?}, silnik {:?}", self.scene.cam.eye(), self.scene.cam.target(), self.eng_mount().transform_point3(Vec3::ZERO));
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
         }
         let shot = ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Screenshot { image, .. } = e { Some(image.clone()) } else { None }));
