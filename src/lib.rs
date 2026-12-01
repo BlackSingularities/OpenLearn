@@ -1,0 +1,63 @@
+//! Open Learn – modele 3D prawdziwych rzeczy rozbierane na części krok po kroku.
+//! Natywny program (Rust, wgpu, egui): własny renderer, modele budowane z równań i lekcje jako dane.
+
+pub mod anim;
+pub mod app;
+pub mod camera;
+pub mod geom;
+pub mod lesson;
+pub mod model;
+pub mod render;
+pub mod topics;
+pub mod ui;
+
+pub fn run() -> eframe::Result<()> {
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,wgpu_core=warn,wgpu_hal=warn,naga=warn")).init();
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default();
+    let options = eframe::NativeOptions {
+        viewport: eframe::egui::ViewportBuilder::default()
+            .with_title("Open Learn")
+            .with_app_id("openlearn")
+            .with_inner_size([1480.0, 920.0])
+            .with_min_inner_size([1100.0, 680.0])
+            .with_icon(icon),
+        renderer: eframe::Renderer::Wgpu,
+        persist_window: true,
+        wgpu_options: wgpu_config(),
+        ..Default::default()
+    };
+    eframe::run_native("Open Learn", options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
+}
+
+/// Grafika: najpierw DirectX 12, potem Vulkan; karta oddzielna przed zintegrowaną.
+fn wgpu_config() -> eframe::egui_wgpu::WgpuConfiguration {
+    use eframe::egui_wgpu::{self, WgpuSetup, WgpuSetupCreateNew};
+    let mut setup = WgpuSetupCreateNew::default();
+    setup.native_adapter_selector = Some(std::sync::Arc::new(|adapters: &[wgpu::Adapter], surface: Option<&wgpu::Surface<'_>>| {
+        let score = |a: &wgpu::Adapter| {
+            let info = a.get_info();
+            let kind = match info.device_type {
+                wgpu::DeviceType::DiscreteGpu => 3,
+                wgpu::DeviceType::IntegratedGpu => 2,
+                wgpu::DeviceType::VirtualGpu => 1,
+                _ => 0,
+            };
+            let backend = match info.backend {
+                wgpu::Backend::Dx12 => 2,
+                wgpu::Backend::Vulkan => 1,
+                _ => 0,
+            };
+            (kind, backend)
+        };
+        let best = adapters
+            .iter()
+            .filter(|a| surface.is_none_or(|s| a.is_surface_supported(s)))
+            .max_by_key(|a| score(a))
+            .cloned()
+            .ok_or_else(|| "brak karty graficznej zgodnej z oknem".to_string())?;
+        let info = best.get_info();
+        log::info!("GPU: {} ({:?})", info.name, info.backend);
+        Ok(best)
+    }));
+    egui_wgpu::WgpuConfiguration { wgpu_setup: WgpuSetup::CreateNew(setup), ..Default::default() }
+}

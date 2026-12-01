@@ -1,0 +1,154 @@
+//! Kamera orbitująca wokół celu z płynnymi przelotami między ujęciami zakładek.
+
+use glam::{Mat4, Vec3};
+
+#[derive(Clone, Copy, Debug)]
+pub struct Shot {
+    pub eye: Vec3,
+    pub target: Vec3,
+}
+
+/// Ujęcie we współrzędnych sferycznych wokół celu (przelot nie przechodzi przez model).
+#[derive(Clone, Copy, Debug)]
+struct Orbit {
+    target: Vec3,
+    yaw: f32,
+    pitch: f32,
+    dist: f32,
+}
+
+impl Orbit {
+    fn from_shot(s: Shot) -> Self {
+        let d = s.eye - s.target;
+        let dist = d.length().max(0.05);
+        Self { target: s.target, yaw: d.z.atan2(d.x), pitch: (d.y / dist).clamp(-1.0, 1.0).asin(), dist }
+    }
+    fn eye(&self) -> Vec3 {
+        self.target + Vec3::new(self.pitch.cos() * self.yaw.cos(), self.pitch.sin(), self.pitch.cos() * self.yaw.sin()) * self.dist
+    }
+}
+
+pub struct Camera {
+    cur: Orbit,
+    from: Orbit,
+    to: Orbit,
+    /// Postęp przelotu 0–1 (1 – na miejscu).
+    t: f32,
+    pub fov: f32,
+    /// Kamera we wnętrzu (bliższa płaszczyzna, wolniejszy zoom).
+    pub inside: bool,
+}
+
+impl Camera {
+    pub fn new(s: Shot) -> Self {
+        let o = Orbit::from_shot(s);
+        Self { cur: o, from: o, to: o, t: 1.0, fov: 38f32.to_radians(), inside: false }
+    }
+
+    /// Przelot do nowego ujęcia (czas zależy od odległości).
+    pub fn fly_to(&mut self, s: Shot, inside: bool) {
+        self.from = self.cur;
+        let mut to = Orbit::from_shot(s);
+        // najkrótsza droga dookoła
+        let tau = std::f32::consts::TAU;
+        while to.yaw - self.from.yaw > std::f32::consts::PI {
+            to.yaw -= tau;
+        }
+        while to.yaw - self.from.yaw < -std::f32::consts::PI {
+            to.yaw += tau;
+        }
+        self.to = to;
+        self.t = 0.0;
+        self.inside = inside;
+    }
+
+    /// Ujęcie od razu, bez przelotu.
+    pub fn set(&mut self, s: Shot) {
+        self.cur = Orbit::from_shot(s);
+        self.to = self.cur;
+        self.t = 1.0;
+        self.inside = false;
+    }
+
+    pub fn flying(&self) -> bool {
+        self.t < 1.0
+    }
+
+    /// Krok animacji; zwraca `true`, gdy obraz się zmienił.
+    pub fn update(&mut self, dt: f32) -> bool {
+        if self.t >= 1.0 {
+            return false;
+        }
+        let span = (self.from.target - self.to.target).length() + (self.from.dist - self.to.dist).abs();
+        let dur = (0.9 + span / 90.0).min(2.2);
+        self.t = (self.t + dt / dur).min(1.0);
+        let k = { let x = self.t; x * x * x * (x * (x * 6.0 - 15.0) + 10.0) };
+        let (a, b) = (self.from, self.to);
+        // dystans po skali logarytmicznej, a w połowie przelotu lekkie odsunięcie – widać, dokąd lecimy
+        let lift = (k * std::f32::consts::PI).sin() * ((a.target - b.target).length() * 0.25).min(30.0);
+        self.cur = Orbit {
+            target: a.target.lerp(b.target, k),
+            yaw: a.yaw + (b.yaw - a.yaw) * k,
+            pitch: a.pitch + (b.pitch - a.pitch) * k,
+            dist: (a.dist.ln() + (b.dist.ln() - a.dist.ln()) * k).exp() + lift,
+        };
+        true
+    }
+
+    pub fn orbit(&mut self, dx: f32, dy: f32) {
+        self.t = 1.0;
+        let k = if self.inside { 0.0035 } else { 0.006 };
+        self.cur.yaw += dx * k;
+        self.cur.pitch = (self.cur.pitch + dy * k).clamp(-1.45, 1.45);
+        self.clamp_ground();
+    }
+
+    pub fn zoom(&mut self, steps: f32) {
+        self.t = 1.0;
+        let min = if self.inside { 0.15 } else { 1.5 };
+        self.cur.dist = (self.cur.dist * (1.0 - steps * 0.12).clamp(0.5, 1.6)).clamp(min, 400.0);
+        self.clamp_ground();
+    }
+
+    pub fn pan(&mut self, dx: f32, dy: f32, aspect_h: f32) {
+        self.t = 1.0;
+        let eye = self.cur.eye();
+        let fwd = (self.cur.target - eye).normalize();
+        let right = fwd.cross(Vec3::Y).normalize_or_zero();
+        let up = right.cross(fwd);
+        let k = self.cur.dist * (self.fov / 2.0).tan() * 2.4 / aspect_h.max(1.0);
+        self.cur.target += (-right * dx + up * dy) * k;
+    }
+
+    pub fn eye(&self) -> Vec3 {
+        self.cur.eye()
+    }
+
+    /// Kamera nie schodzi pod płytę lotniska.
+    fn clamp_ground(&mut self) {
+        let floor = crate::model::a350::GROUND + 0.4;
+        let min = ((floor - self.cur.target.y) / self.cur.dist).clamp(-1.0, 1.0).asin();
+        self.cur.pitch = self.cur.pitch.max(min);
+    }
+
+    pub fn target(&self) -> Vec3 {
+        self.cur.target
+    }
+
+    /// Macierz widok×rzut z odwróconą głębią (bliżej = 1).
+    pub fn view_proj(&self, aspect: f32) -> Mat4 {
+        let near = if self.inside { 0.03 } else { (self.cur.dist * 0.01).clamp(0.05, 1.0) };
+        // wąski widok (panel boczny zabiera miejsce): poziomy kąt widzenia nie mniejszy niż 56°
+        let fov = self.fov.max(2.0 * ((28f32.to_radians()).tan() / aspect.max(0.2)).atan());
+        let proj = Mat4::perspective_infinite_reverse_rh(fov, aspect, near);
+        proj * Mat4::look_at_rh(self.cur.eye(), self.cur.target, Vec3::Y)
+    }
+
+    /// Promień z kamery przez punkt ekranu (współrzędne znormalizowane −1…1).
+    pub fn ray(&self, aspect: f32, ndc: [f32; 2]) -> (Vec3, Vec3) {
+        let inv = self.view_proj(aspect).inverse();
+        let a = inv.project_point3(Vec3::new(ndc[0], ndc[1], 1.0));
+        let b = inv.project_point3(Vec3::new(ndc[0], ndc[1], 0.01));
+        (a, (b - a).normalize())
+    }
+}

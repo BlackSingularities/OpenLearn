@@ -1,0 +1,261 @@
+//! Lekcje: model (temat) → moduły (podzespoły) → zakładki. Treść to zwykłe dane w Ruście; tekst
+//! zakładki używa lekkiego zapisu: akapity rozdziela pusty wiersz, `**pogrubienie**`, `[[moduł]]` –
+//! przycisk przejścia do modułu.
+
+use glam::Vec3;
+
+use crate::model::a350::{Part, PlaneState};
+
+/// Wielkość sterowana suwakiem albo przełącznikiem.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Flaps,
+    Spoilers,
+    Roll,
+    Pitch,
+    Yaw,
+    GearUp,
+    Thrust,
+    Nav,
+    Beacon,
+    Strobe,
+    Landing,
+    Taxi,
+    Night,
+}
+
+/// Stan sceny zakładki: samolot, pora dnia.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SceneState {
+    pub plane: PlaneState,
+    pub night: bool,
+}
+
+impl Field {
+    pub fn get(self, s: &SceneState) -> f32 {
+        let b = |v: bool| if v { 1.0 } else { 0.0 };
+        let p = &s.plane;
+        match self {
+            Field::Flaps => p.flaps,
+            Field::Spoilers => p.spoilers,
+            Field::Roll => p.roll,
+            Field::Pitch => p.pitch,
+            Field::Yaw => p.yaw,
+            Field::GearUp => p.gear_up,
+            Field::Thrust => p.thrust,
+            Field::Nav => b(p.nav),
+            Field::Beacon => b(p.beacon),
+            Field::Strobe => b(p.strobe),
+            Field::Landing => b(p.landing),
+            Field::Taxi => b(p.taxi),
+            Field::Night => b(s.night),
+        }
+    }
+    pub fn set(self, s: &mut SceneState, v: f32) {
+        let p = &mut s.plane;
+        let on = v > 0.5;
+        match self {
+            Field::Flaps => p.flaps = v,
+            Field::Spoilers => p.spoilers = v,
+            Field::Roll => p.roll = v,
+            Field::Pitch => p.pitch = v,
+            Field::Yaw => p.yaw = v,
+            Field::GearUp => p.gear_up = v,
+            Field::Thrust => p.thrust = v,
+            Field::Nav => p.nav = on,
+            Field::Beacon => p.beacon = on,
+            Field::Strobe => p.strobe = on,
+            Field::Landing => p.landing = on,
+            Field::Taxi => p.taxi = on,
+            Field::Night => s.night = on,
+        }
+    }
+}
+
+/// Kontrolka zakładki.
+#[derive(Clone, Debug)]
+pub enum Ctl {
+    /// Suwak: pole, podpis, zakres, jednostka wyświetlana i mnożnik (np. 0–1 → 0–35°).
+    Slider { field: Field, label: &'static str, min: f32, max: f32, unit: &'static str, scale: f32 },
+    /// Lista położeń (np. klapy 0, 1, 2, 3, FULL).
+    Steps { field: Field, label: &'static str, options: &'static [(&'static str, f32)] },
+    Toggle { field: Field, label: &'static str },
+    /// Przycisk uruchamiający scenariusz.
+    Play { label: &'static str, anim: Anim },
+}
+
+/// Scenariusze – zaplanowane w czasie zmiany stanu z opisami w dymku.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Anim {
+    /// Wszystkie stery po kolei (strona główna usterzenia).
+    ControlsCycle,
+    /// Klapy i sloty od schowanych do pełnych i z powrotem.
+    FlapsCycle,
+    /// Przyziemienie: spojlery w górę, ciąg wsteczny.
+    Touchdown,
+    /// Chowanie i wypuszczanie podwozia.
+    GearCycle,
+    /// Rozruch silników.
+    EngineStart,
+    /// Światła od postoju do startu.
+    LightsSequence,
+}
+
+/// Ujęcie kamery zakładki.
+#[derive(Clone, Copy, Debug)]
+pub struct View {
+    pub eye: Vec3,
+    pub target: Vec3,
+    pub inside: bool,
+}
+
+pub const fn view(eye: [f32; 3], target: [f32; 3]) -> View {
+    View { eye: Vec3::from_array(eye), target: Vec3::from_array(target), inside: false }
+}
+
+pub struct Tab {
+    pub title: &'static str,
+    pub text: &'static str,
+    pub view: View,
+    /// Część wyróżniona poświatą.
+    pub focus: Option<Part>,
+    pub scene: SceneState,
+    pub controls: Vec<Ctl>,
+    /// Scenariusz włączany od razu po wejściu (pętla).
+    pub auto: Option<Anim>,
+    /// Miejsce numeru zakładki na modelu.
+    pub spot: Option<Vec3>,
+}
+
+impl Tab {
+    pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false }, controls: Vec::new(), auto: None, spot: None }
+    }
+    pub fn focus(mut self, p: Part) -> Self {
+        self.focus = Some(p);
+        self
+    }
+    pub fn plane(mut self, f: impl FnOnce(&mut PlaneState)) -> Self {
+        f(&mut self.scene.plane);
+        self
+    }
+    pub fn night(mut self) -> Self {
+        self.scene.night = true;
+        self
+    }
+    pub fn ctl(mut self, c: Ctl) -> Self {
+        self.controls.push(c);
+        self
+    }
+    pub fn auto(mut self, a: Anim) -> Self {
+        self.auto = Some(a);
+        self
+    }
+    pub fn spot(mut self, p: [f32; 3]) -> Self {
+        self.spot = Some(Vec3::from_array(p));
+        self
+    }
+    pub fn inside(mut self) -> Self {
+        self.view.inside = true;
+        self
+    }
+}
+
+pub struct Module {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub summary: &'static str,
+    pub icon: &'static str,
+    pub part: Option<Part>,
+    pub tabs: Vec<Tab>,
+}
+
+pub struct Topic {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub summary: &'static str,
+    pub accent: [u8; 3],
+    /// Spacer dookoła modelu.
+    pub tour: Vec<Tab>,
+    pub modules: Vec<Module>,
+    /// Punkty podpisów części na widoku ogólnym.
+    pub labels: Vec<(Part, Vec3)>,
+}
+
+impl Topic {
+    pub fn module(&self, id: &str) -> Option<usize> {
+        self.modules.iter().position(|m| m.id == id)
+    }
+    pub fn module_of(&self, part: Part) -> Option<usize> {
+        self.modules.iter().position(|m| m.part == Some(part))
+    }
+    pub fn tabs(&self, module: Option<usize>) -> &[Tab] {
+        match module {
+            Some(i) => &self.modules[i].tabs,
+            None => &self.tour,
+        }
+    }
+    pub fn tab_count(&self) -> usize {
+        self.tour.len() + self.modules.iter().map(|m| m.tabs.len()).sum::<usize>()
+    }
+}
+
+/* ------------------------------------------------------------------ tekst */
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Span {
+    pub text: String,
+    pub bold: bool,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Block {
+    Para(Vec<Span>),
+    /// Punkt wyliczenia (wiersz zaczynający się od „- ”).
+    Bullet(Vec<Span>),
+    Link(String),
+}
+
+/// Rozbiór tekstu zakładki na bloki.
+pub fn parse(text: &str) -> Vec<Block> {
+    let mut out = Vec::new();
+    let spans = |s: &str| -> Vec<Span> {
+        s.split("**").enumerate().filter(|(_, x)| !x.is_empty()).map(|(i, x)| Span { text: x.to_string(), bold: i % 2 == 1 }).collect()
+    };
+    for para in text.split("\n\n") {
+        let lines: Vec<&str> = para.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        if !lines.is_empty() && lines.iter().all(|l| l.starts_with("- ")) {
+            out.extend(lines.iter().map(|l| Block::Bullet(spans(&l[2..]))));
+            continue;
+        }
+        let para = para.split_whitespace().collect::<Vec<_>>().join(" ");
+        if para.is_empty() {
+            continue;
+        }
+        if let Some(id) = para.strip_prefix("[[").and_then(|r| r.strip_suffix("]]")) {
+            out.push(Block::Link(id.to_string()));
+            continue;
+        }
+        out.push(Block::Para(spans(&para)));
+    }
+    out
+}
+
+/// Tekst bez znaczników (wyszukiwarka).
+pub fn plain(text: &str) -> String {
+    text.replace("**", "").replace("[[", "").replace("]]", "")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn markup() {
+        let b = parse("To **Airbus** A350.\n\n[[skrzydlo]]");
+        assert_eq!(b.len(), 2);
+        let Block::Para(p) = &b[0] else { panic!() };
+        assert_eq!(p[1], Span { text: "Airbus".into(), bold: true });
+        assert_eq!(b[1], Block::Link("skrzydlo".into()));
+    }
+}

@@ -1,0 +1,235 @@
+// Scena: siatki modelu (węzły ruchome, cienie, połysk, podświetlenie części), płyta lotniska i niebo.
+
+struct Globals {
+    view_proj: mat4x4<f32>,
+    inv_view_proj: mat4x4<f32>,
+    light_vp: mat4x4<f32>,
+    eye: vec4<f32>,
+    // kierunek DO słońca (xyz), natężenie (w)
+    sun: vec4<f32>,
+    sky_top: vec4<f32>,
+    sky_hor: vec4<f32>,
+    // czas, część pod kursorem, część wyróżniona w zakładce, noc 0–1
+    p0: vec4<f32>,
+    // siła cieni, widać ziemię (0/1), wysokość ziemi, mgła (m)
+    p1: vec4<f32>,
+};
+
+@group(0) @binding(0) var<uniform> g: Globals;
+@group(0) @binding(1) var<uniform> nodes: array<mat4x4<f32>, 32>;
+@group(0) @binding(2) var shadow_map: texture_depth_2d;
+@group(0) @binding(3) var shadow_cmp: sampler_comparison;
+
+struct VIn {
+    @location(0) pos: vec3<f32>,
+    @location(1) nrm: vec3<f32>,
+    @location(2) col: vec4<f32>,
+    @location(3) part: u32,
+};
+
+struct VOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) world: vec3<f32>,
+    @location(1) nrm: vec3<f32>,
+    @location(2) col: vec4<f32>,
+    @location(3) @interpolate(flat) part: u32,
+};
+
+fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
+    return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
+}
+
+@vertex
+fn vs_mesh(v: VIn) -> VOut {
+    let m = nodes[(v.part >> 16u) & 31u];
+    let w = m * vec4<f32>(v.pos, 1.0);
+    var o: VOut;
+    o.clip = g.view_proj * w;
+    o.world = w.xyz;
+    o.nrm = (m * vec4<f32>(v.nrm, 0.0)).xyz;
+    o.col = v.col;
+    o.part = v.part;
+    return o;
+}
+
+@vertex
+fn vs_shadow(v: VIn) -> @builtin(position) vec4<f32> {
+    let m = nodes[(v.part >> 16u) & 31u];
+    return g.light_vp * (m * vec4<f32>(v.pos, 1.0));
+}
+
+/// Cień rzucany (PCF 5×5) – 1 w pełnym słońcu, 0 w cieniu.
+fn shadow(world: vec3<f32>, n: vec3<f32>) -> f32 {
+    let lp = g.light_vp * vec4<f32>(world + n * 0.04, 1.0);
+    let uv = vec2<f32>(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || lp.z > 1.0) {
+        return 1.0;
+    }
+    let texel = 1.0 / vec2<f32>(textureDimensions(shadow_map));
+    var s = 0.0;
+    for (var y = -2; y <= 2; y++) {
+        for (var x = -2; x <= 2; x++) {
+            s += textureSampleCompareLevel(shadow_map, shadow_cmp, uv + vec2<f32>(f32(x), f32(y)) * texel * 1.2, lp.z - 0.0008);
+        }
+    }
+    return s / 25.0;
+}
+
+fn sky(dir: vec3<f32>) -> vec3<f32> {
+    let h = clamp(dir.y, -0.2, 1.0);
+    var c = mix(g.sky_hor.rgb, g.sky_top.rgb, pow(max(h, 0.0), 0.55));
+    if (h < 0.0) {
+        c = mix(g.sky_hor.rgb, g.sky_hor.rgb * 0.55, clamp(-h * 5.0, 0.0, 1.0));
+    }
+    let sd = max(dot(dir, normalize(g.sun.xyz)), 0.0);
+    c += vec3<f32>(1.0, 0.92, 0.78) * (pow(sd, 900.0) * 6.0 + pow(sd, 12.0) * 0.12) * g.sun.w * (1.0 - g.p0.w);
+    return c;
+}
+
+/// Tone mapping (ACES, przybliżenie Narkowicza).
+fn tonemap(c: vec3<f32>) -> vec3<f32> {
+    let a = c * 0.9;
+    return clamp((a * (2.51 * a + 0.03)) / (a * (2.43 * a + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
+}
+
+fn shade(world: vec3<f32>, n0: vec3<f32>, base: vec3<f32>, gloss: f32, flags: u32, facing: bool) -> vec3<f32> {
+    var n = normalize(n0);
+    let v = normalize(g.eye.xyz - world);
+    if (!facing) {
+        n = -n;
+    }
+    let l = normalize(g.sun.xyz);
+    let metal = (flags & 1u) != 0u;
+    let sh = mix(1.0, shadow(world, n), g.p1.x);
+    let ndl = max(dot(n, l), 0.0);
+    // otoczenie: niebo z góry, odbita ziemia z dołu
+    let hemi = mix(vec3<f32>(0.32, 0.30, 0.28), g.sky_top.rgb * 0.9 + vec3<f32>(0.1), n.y * 0.5 + 0.5);
+    let night = g.p0.w;
+    let amb = hemi * mix(0.55, 0.2, night) + vec3<f32>(0.03, 0.04, 0.07) * night;
+    let diff_col = select(base, base * 0.35, metal);
+    var c = diff_col * (amb + vec3<f32>(1.0, 0.96, 0.9) * ndl * sh * g.sun.w * (1.0 - night * 0.92));
+    // połysk: rozbłysk słońca i odbicie nieba (Fresnel)
+    let hv = normalize(l + v);
+    let spec_pow = exp2(2.0 + gloss * 9.0);
+    let f0 = select(vec3<f32>(0.04), base, metal);
+    let fres = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - max(dot(n, v), 0.0), 5.0);
+    let spec = pow(max(dot(n, hv), 0.0), spec_pow) * (spec_pow + 8.0) / 50.0;
+    c += fres * spec * sh * g.sun.w * gloss * (1.0 - night);
+    let r = reflect(-v, n);
+    c += fres * sky(r) * gloss * 0.55 * mix(1.0, 0.15, night);
+    return c;
+}
+
+@fragment
+fn fs_mesh(f: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4<f32> {
+    let flags = (f.part >> 8u) & 255u;
+    let part = f.part & 255u;
+    let base = srgb_to_linear(f.col.rgb);
+    if ((flags & 2u) != 0u) {
+        // światło: jasny rdzeń (w nocy prześwietlony do bieli)
+        return vec4<f32>(tonemap(base * (2.5 + 4.0 * g.p0.w)), 1.0);
+    }
+    var c = shade(f.world, f.nrm, base, f.col.a, flags, facing);
+    // wyróżnienie części: chłodna poświata na krawędziach i lekkie rozjaśnienie
+    let hover = u32(g.p0.y) == part && part != 0u;
+    let focus = u32(g.p0.z) == part && part != 0u;
+    if (hover || focus) {
+        let v = normalize(g.eye.xyz - f.world);
+        var n = normalize(f.nrm);
+        if (!facing) { n = -n; }
+        let rim = pow(1.0 - abs(dot(n, v)), 2.0);
+        let pulse = select(0.75 + 0.25 * sin(g.p0.x * 3.0), 1.0, hover);
+        let glow = vec3<f32>(0.49, 0.83, 0.99);
+        c = mix(c, c * 0.8 + glow * 0.2, select(0.12, 0.3, hover) * pulse) + glow * rim * select(0.45, 0.9, hover) * pulse;
+    }
+    var alpha = 1.0;
+    if ((flags & 4u) != 0u) {
+        alpha = 0.5;
+    }
+    // mgła powietrzna z odległością
+    let d = length(g.eye.xyz - f.world);
+    let fog = 1.0 - exp(-d / g.p1.w);
+    c = mix(c, g.sky_hor.rgb, fog * 0.8);
+    return vec4<f32>(tonemap(c), alpha);
+}
+
+/* ---------------- płyta lotniska ---------------- */
+
+struct GOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) world: vec3<f32>,
+};
+
+@vertex
+fn vs_ground(@builtin(vertex_index) i: u32) -> GOut {
+    let q = array<vec2<f32>, 6>(vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0));
+    let p = vec3<f32>(q[i].x * 3000.0, g.p1.z, q[i].y * 3000.0);
+    var o: GOut;
+    o.clip = g.view_proj * vec4<f32>(p, 1.0);
+    o.world = p;
+    return o;
+}
+
+fn hash2(p: vec2<f32>) -> f32 {
+    return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453);
+}
+
+@fragment
+fn fs_ground(f: GOut) -> @location(0) vec4<f32> {
+    let p = f.world.xz;
+    // płyty betonu 7,5 × 7,5 m z lekko różnym odcieniem i fugami
+    let cell = floor(p / 7.5);
+    let local = fract(p / 7.5);
+    let tone = 0.95 + 0.05 * hash2(cell);
+    let d = length(g.eye.xyz - f.world);
+    let fw = clamp(d * 0.0009, 0.002, 0.06);
+    let joint = 1.0 - 0.1 * (1.0 - smoothstep(60.0, 220.0, d)) * (1.0 - smoothstep(0.0, fw * 2.0, min(min(local.x, 1.0 - local.x), min(local.y, 1.0 - local.y))));
+    var base = srgb_to_linear(vec3<f32>(0.63, 0.64, 0.64)) * tone * joint;
+    // żółta linia prowadząca pod osią samolotu i czerwona linia stanowiska
+    let line_w = 0.075;
+    let yellow = 1.0 - smoothstep(line_w, line_w + fw * 3.0, abs(p.y));
+    base = mix(base, srgb_to_linear(vec3<f32>(0.95, 0.74, 0.12)), yellow * step(p.x, 120.0));
+    let stop = (1.0 - smoothstep(0.1, 0.1 + fw * 3.0, abs(p.x + 36.5))) * step(abs(p.y), 3.0);
+    base = mix(base, srgb_to_linear(vec3<f32>(0.85, 0.18, 0.15)), stop);
+    let n = vec3<f32>(0.0, 1.0, 0.0);
+    let sh = mix(1.0, shadow(f.world, n), g.p1.x);
+    let night = g.p0.w;
+    let l = normalize(g.sun.xyz);
+    var c = base * (vec3<f32>(0.5, 0.53, 0.58) * mix(0.75, 0.1, night) + vec3<f32>(1.0, 0.96, 0.9) * max(l.y, 0.0) * sh * g.sun.w * (1.0 - night * 0.93));
+    let fog = 1.0 - exp(-d / (g.p1.w * 0.6));
+    let dir = normalize(f.world - g.eye.xyz);
+    c = mix(c, sky(dir), clamp(fog, 0.0, 1.0));
+    return vec4<f32>(tonemap(c), 1.0);
+}
+
+/* ---------------- niebo ---------------- */
+
+struct SOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) ndc: vec2<f32>,
+};
+
+@vertex
+fn vs_sky(@builtin(vertex_index) i: u32) -> SOut {
+    let p = vec2<f32>(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0);
+    var o: SOut;
+    o.clip = vec4<f32>(p, 0.0, 1.0);
+    o.ndc = p;
+    return o;
+}
+
+@fragment
+fn fs_sky(f: SOut) -> @location(0) vec4<f32> {
+    let a = g.inv_view_proj * vec4<f32>(f.ndc, 1.0, 1.0);
+    let b = g.inv_view_proj * vec4<f32>(f.ndc, 0.5, 1.0);
+    let dir = normalize(a.xyz / a.w - b.xyz / b.w);
+    var c = sky(-dir);
+    // gwiazdy nocą
+    if (g.p0.w > 0.01 && dir.y < 0.0) {
+        let s = -dir;
+        let q = floor(s.xz / max(s.y, 0.05) * 160.0);
+        let star = step(0.9988, hash2(q)) * smoothstep(0.0, 0.3, s.y);
+        c += vec3<f32>(star * g.p0.w * 1.5);
+    }
+    return vec4<f32>(tonemap(c), 1.0);
+}

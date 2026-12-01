@@ -1,0 +1,302 @@
+//! Stan programu: gdzie jesteśmy (strona główna, model, moduł, zakładka), scena 3D i jej animacja.
+
+use eframe::egui;
+use glam::Vec3;
+
+use crate::camera::{Camera, Shot};
+use crate::lesson::{Anim, SceneState, Topic};
+use crate::model::a350::{node, Part, Plane, PlaneState};
+use crate::model::Picker;
+use crate::render::{Frame, Renderer};
+use crate::ui;
+
+/// Miejsce w lekcji.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Loc {
+    pub topic: usize,
+    /// `None` – spacer dookoła całego modelu.
+    pub module: Option<usize>,
+    pub tab: usize,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Screen {
+    Home,
+    Lesson,
+}
+
+/// Uruchomiony scenariusz zakładki.
+pub struct Running {
+    pub anim: Anim,
+    pub start: f64,
+    pub looping: bool,
+}
+
+pub struct Scene3d {
+    pub renderer: Option<Renderer>,
+    pub plane: Plane,
+    pub picker: Picker,
+    pub cam: Camera,
+    pub nodes: Vec<glam::Mat4>,
+    pub aspect: f32,
+    pub rect: egui::Rect,
+}
+
+pub struct App {
+    pub topics: Vec<Topic>,
+    pub screen: Screen,
+    pub loc: Loc,
+    pub scene: Scene3d,
+    /// Stan ustawiony kontrolkami (cel), stan widoczny (dochodzi do celu płynnie).
+    pub target: SceneState,
+    pub live: SceneState,
+    pub night: f32,
+    pub running: Option<Running>,
+    pub caption: Option<&'static str>,
+    pub hover: Option<Part>,
+    pub palette: Option<ui::palette::Palette>,
+    pub time: f64,
+    pub fan_angle: f32,
+    pub help: bool,
+}
+
+const STORE_KEY: &str = "miejsce";
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        ui::theme::apply(&cc.egui_ctx);
+        let topics = crate::topics::all();
+        let plane = Plane::build();
+        let picker = Picker::new(&plane.mesh);
+        let renderer = cc.wgpu_render_state.as_ref().map(|rs| Renderer::new(rs, &plane.mesh.verts, &plane.mesh.idx));
+        let saved: Option<Loc> = cc.storage.and_then(|s| eframe::get_value(s, STORE_KEY));
+        let loc = saved.filter(|l| l.topic < topics.len() && topics[l.topic].tabs(l.module).len() > l.tab && l.module.is_none_or(|m| m < topics[l.topic].modules.len())).unwrap_or(Loc { topic: 0, module: None, tab: 0 });
+        let first = &topics[0].tour[0];
+        let cam = Camera::new(Shot { eye: first.view.eye * 1.25, target: first.view.target });
+        let state = SceneState { plane: PlaneState::default(), night: false };
+        Self {
+            topics,
+            screen: Screen::Home,
+            loc,
+            scene: Scene3d { renderer, plane, picker, cam, nodes: vec![glam::Mat4::IDENTITY; node::COUNT], aspect: 1.6, rect: egui::Rect::NOTHING },
+            target: state,
+            live: state,
+            night: 0.0,
+            running: None,
+            caption: None,
+            hover: None,
+            palette: None,
+            time: 0.0,
+            fan_angle: 0.0,
+            help: false,
+        }
+    }
+
+    pub fn topic(&self) -> &Topic {
+        &self.topics[self.loc.topic]
+    }
+
+    pub fn tab(&self) -> &crate::lesson::Tab {
+        &self.topic().tabs(self.loc.module)[self.loc.tab]
+    }
+
+    /// Strona główna modułu albo widok całości – tylko tu samolot jest klikalny (złota zasada).
+    pub fn module_home(&self) -> bool {
+        self.screen == Screen::Lesson && (self.loc.module.is_none() || self.loc.tab == 0)
+    }
+
+    /// Przejście do miejsca w lekcji: kamera przelatuje, stan sceny wraca do ustawień zakładki.
+    pub fn go(&mut self, loc: Loc) {
+        self.screen = Screen::Lesson;
+        self.loc = loc;
+        let tab = self.tab();
+        let (view, scene, auto) = (tab.view, tab.scene, tab.auto);
+        self.scene.cam.fly_to(Shot { eye: view.eye, target: view.target }, view.inside);
+        self.target = scene;
+        self.running = auto.map(|a| Running { anim: a, start: self.time, looping: true });
+        self.caption = None;
+    }
+
+    pub fn open_topic(&mut self, topic: usize) {
+        self.go(Loc { topic, module: None, tab: 0 });
+    }
+
+    pub fn open_module(&mut self, module: usize) {
+        self.go(Loc { topic: self.loc.topic, module: Some(module), tab: 0 });
+    }
+
+    pub fn step(&mut self, d: i32) {
+        let n = self.topic().tabs(self.loc.module).len() as i32;
+        let t = (self.loc.tab as i32 + d).clamp(0, n - 1) as usize;
+        if t != self.loc.tab {
+            self.go(Loc { tab: t, ..self.loc });
+        }
+    }
+
+    pub fn home(&mut self) {
+        self.screen = Screen::Home;
+        self.running = None;
+        self.caption = None;
+        self.target = SceneState { plane: PlaneState::default(), night: false };
+    }
+
+    /// Wstecz: zakładka → strona główna modułu → cały model → strona główna programu.
+    pub fn back(&mut self) {
+        if self.palette.is_some() {
+            self.palette = None;
+        } else if self.help {
+            self.help = false;
+        } else if self.screen == Screen::Home {
+        } else if self.loc.module.is_some() && self.loc.tab > 0 {
+            self.go(Loc { tab: 0, ..self.loc });
+        } else if self.loc.module.is_some() {
+            self.go(Loc { module: None, tab: 0, ..self.loc });
+        } else {
+            self.home();
+        }
+    }
+
+    pub fn play(&mut self, anim: Anim) {
+        self.running = Some(Running { anim, start: self.time, looping: false });
+    }
+
+    /// Animacja: scenariusz, dojście stanu do celu, obrót wentylatorów.
+    fn tick(&mut self, dt: f32) {
+        self.time += dt as f64;
+        let mut goal = self.target;
+        if let Some(r) = &self.running {
+            let mut t = (self.time - r.start) as f32;
+            if r.looping {
+                t %= r.anim.duration();
+            }
+            let beat = r.anim.at(t, &self.target);
+            goal = beat.state;
+            self.caption = beat.caption;
+            if beat.done && !r.looping {
+                // po scenariuszu zostaje stan końcowy zakładki
+                self.running = None;
+                self.caption = None;
+            }
+        }
+        if self.screen == Screen::Home {
+            goal = SceneState { plane: PlaneState { thrust: 0.0, ..Default::default() }, night: false };
+        }
+        self.live.plane.approach(&goal.plane, dt);
+        self.live.night = goal.night;
+        let nt = if goal.night { 1.0 } else { 0.0 };
+        self.night += (nt - self.night) * (dt * 2.5).min(1.0);
+        // wentylator: bieg jałowy ok. 1/5 obrotu na sekundę na ekranie, pełny ciąg – szybko
+        let rps = self.live.plane.thrust * 9.0;
+        self.fan_angle = (self.fan_angle + rps * dt * std::f32::consts::TAU) % std::f32::consts::TAU;
+        self.scene.nodes = self.scene.plane.pose(&self.live.plane, self.time as f32, self.fan_angle).to_vec();
+        self.scene.cam.update(dt);
+    }
+
+    /// Rysuje scenę 3D w prostokącie `rect`.
+    pub fn draw_scene(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, rect: egui::Rect) {
+        let Some(rs) = frame.wgpu_render_state() else { return };
+        let ppp = ui.ctx().pixels_per_point();
+        let size = [(rect.width() * ppp).round() as u32, (rect.height() * ppp).round() as u32];
+        if size[0] < 2 || size[1] < 2 {
+            return;
+        }
+        self.scene.aspect = rect.width() / rect.height();
+        self.scene.rect = rect;
+        let focus = if self.screen == Screen::Lesson { self.tab().focus.map(|p| p.id()).unwrap_or(0) } else { 0 };
+        let f = Frame {
+            view_proj: self.scene.cam.view_proj(self.scene.aspect),
+            eye: self.scene.cam.eye(),
+            nodes: self.scene.nodes.clone(),
+            time: self.time as f32,
+            hover: self.hover.map(|p| p.id()).unwrap_or(0),
+            focus,
+            night: self.night,
+            ground: true,
+            shadows: if self.scene.cam.inside { 0.4 } else { 1.0 },
+        };
+        if let Some(r) = self.scene.renderer.as_mut() {
+            let id = r.render(rs, size, &f);
+            ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+        }
+    }
+
+    /// Punkt świata → punkt ekranu (None – za kamerą).
+    pub fn project(&self, p: Vec3) -> Option<egui::Pos2> {
+        let c = self.scene.cam.view_proj(self.scene.aspect) * p.extend(1.0);
+        if c.w <= 0.01 {
+            return None;
+        }
+        let n = c.truncate() / c.w;
+        let r = self.scene.rect;
+        Some(egui::pos2(r.left() + (n.x * 0.5 + 0.5) * r.width(), r.top() + (0.5 - n.y * 0.5) * r.height()))
+    }
+
+    /// Część pod kursorem.
+    pub fn pick(&self, pos: egui::Pos2) -> Option<Part> {
+        let r = self.scene.rect;
+        let ndc = [((pos.x - r.left()) / r.width()) * 2.0 - 1.0, 1.0 - ((pos.y - r.top()) / r.height()) * 2.0];
+        let (o, d) = self.scene.cam.ray(self.scene.aspect, ndc);
+        let (part, _) = self.scene.picker.pick(o, d, &self.scene.nodes)?;
+        Part::from_id(part)
+    }
+}
+
+impl App {
+    /// Zrzuty do dokumentacji: `OPENLEARN_SHOT=plik.png` i opcjonalnie `OPENLEARN_AT=moduł:zakładka`
+    /// (`-` – widok całości, `home` – strona główna). Program ustawia widok, czeka i kończy pracę.
+    fn auto_shot(&mut self, ctx: &egui::Context) {
+        let Ok(path) = std::env::var("OPENLEARN_SHOT") else { return };
+        let frame = ctx.cumulative_frame_nr();
+        if frame == 2 {
+            let at = std::env::var("OPENLEARN_AT").unwrap_or_else(|_| "-:0".into());
+            if at != "home" {
+                let (m, t) = at.split_once(':').unwrap_or((at.as_str(), "0"));
+                let module = self.topic().module(m);
+                let tab = t.parse().unwrap_or(0);
+                self.go(Loc { topic: 0, module, tab });
+                if let Some(s) = std::env::var("OPENLEARN_PLAY").ok().and_then(|v| v.parse::<f64>().ok()) {
+                    if let Some(c) = self.tab().controls.iter().find_map(|c| if let crate::lesson::Ctl::Play { anim, .. } = c { Some(*anim) } else { None }) {
+                        self.play(c);
+                        if let Some(r) = self.running.as_mut() {
+                            r.start -= s;
+                        }
+                    }
+                }
+            }
+        }
+        if frame == 240 {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+        }
+        let shot = ctx.input(|i| i.events.iter().find_map(|e| if let egui::Event::Screenshot { image, .. } = e { Some(image.clone()) } else { None }));
+        if let Some(img) = shot {
+            let [w, h] = img.size;
+            let bytes: Vec<u8> = img.pixels.iter().flat_map(|c| c.to_array()).collect();
+            if let Some(buf) = image::RgbaImage::from_raw(w as u32, h as u32, bytes) {
+                if let Err(e) = buf.save(&path) {
+                    log::error!("zrzut: {e}");
+                }
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        let dt = ctx.input(|i| i.stable_dt).min(0.1);
+        self.tick(dt);
+        ui::keys(self, ctx);
+        match self.screen {
+            Screen::Home => ui::home::show(self, ctx, frame),
+            Screen::Lesson => ui::player::show(self, ctx, frame),
+        }
+        ui::palette::show(self, ctx);
+        self.auto_shot(ctx);
+        // scena żyje: animacje, przeloty kamery, obracający się model na stronie głównej
+        ctx.request_repaint();
+    }
+
+    fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        eframe::set_value(storage, STORE_KEY, &self.loc);
+    }
+}

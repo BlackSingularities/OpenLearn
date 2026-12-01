@@ -1,0 +1,449 @@
+//! Odtwarzacz lekcji: scena 3D na całe okno, górny pasek i panel boczny ze szkła (jak w Grani),
+//! podpisy części i numery zakładek na modelu, dymek scenariusza.
+
+use eframe::egui::{self, Color32, FontId, RichText, Sense, Stroke};
+
+use super::theme::{self, icon, SIDEBAR_W, TOP_BAR_H};
+use crate::app::{App, Loc};
+use crate::lesson::{self, Block, Ctl};
+
+pub fn show(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
+    let screen = ctx.content_rect();
+    let view = egui::Rect::from_min_max(screen.min, egui::pos2(screen.right() - SIDEBAR_W, screen.bottom()));
+    egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
+        app.draw_scene(ui, frame, view);
+        scene_input(app, ui, view);
+        overlays(app, ui);
+    });
+    top_bar(app, ctx, screen);
+    sidebar(app, ctx, screen);
+    if app.help {
+        help(app, ctx);
+    }
+}
+
+/// Obracanie, przybliżanie i przesuwanie kamery, wskazywanie i klikanie części.
+fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
+    let resp = ui.interact(view, egui::Id::new("scena"), Sense::click_and_drag());
+    let (scroll, delta, primary, secondary, middle) = ui.input(|i| (i.smooth_scroll_delta.y, i.pointer.delta(), i.pointer.primary_down(), i.pointer.secondary_down(), i.pointer.middle_down()));
+    if resp.dragged() {
+        if primary {
+            app.scene.cam.orbit(delta.x, delta.y);
+        } else if secondary || middle {
+            app.scene.cam.pan(delta.x, delta.y, view.height());
+        }
+    }
+    if resp.hovered() && scroll.abs() > 0.0 {
+        app.scene.cam.zoom(scroll / 60.0);
+    }
+    // wskazywanie części tylko tam, gdzie wolno kliknąć (widok całości i strona główna modułu)
+    app.hover = None;
+    if app.module_home() && !resp.dragged() {
+        if let Some(pos) = resp.hover_pos() {
+            app.hover = app.pick(pos);
+        }
+    }
+    if let Some(part) = app.hover {
+        let target = app.topic().module_of(part);
+        let current = app.loc.module.is_some() && target == app.loc.module;
+        let name = part.name();
+        let tip = match target {
+            Some(_) if current => format!("{name} – ten moduł"),
+            Some(m) => format!("{name} – kliknij, żeby otworzyć moduł „{}”", app.topic().modules[m].title),
+            None => format!("{name} – moduł w przygotowaniu"),
+        };
+        if !current && target.is_some() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        resp.clone().on_hover_text_at_pointer(tip);
+        if resp.clicked() && !current {
+            if let Some(m) = target {
+                app.open_module(m);
+            }
+        }
+    }
+}
+
+fn overlays(app: &mut App, ui: &mut egui::Ui) {
+    let p = ui.painter().clone();
+    // poświata świateł (silniejsza nocą)
+    let night = app.night;
+    for (pos, rgb, nd) in app.scene.plane.lamps.clone() {
+        let lit = app.scene.nodes[nd as usize].determinant().abs() > 1e-9;
+        if !lit {
+            continue;
+        }
+        let Some(s) = app.project(pos) else { continue };
+        let dist = (app.scene.cam.eye() - pos).length().max(1.0);
+        let r = (180.0 / dist).clamp(3.0, 40.0) * (0.5 + night * 1.2);
+        for k in 0..5 {
+            let f = 1.0 - k as f32 / 5.0;
+            let a = (0.06 + 0.12 * night) * (1.0 - f * 0.6);
+            p.circle_filled(s, r * f * 2.2, Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], (a * 255.0) as u8));
+        }
+    }
+    if app.module_home() {
+        // podpisy-odnośniki części (inne moduły)
+        let labels = app.topic().labels.clone();
+        for (part, at) in labels {
+            let target = app.topic().module_of(part);
+            // tylko odnośniki do innych, istniejących modułów
+            if target.is_none() || target == app.loc.module {
+                continue;
+            }
+            let Some(s) = app.project(at) else { continue };
+            if !app.scene.rect.contains(s) {
+                continue;
+            }
+            let text = part.name();
+            let g = p.layout_no_wrap(text.to_string(), FontId::proportional(13.0), theme::PAPER);
+            let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(18.0, 10.0));
+            let resp = ui.interact(r, egui::Id::new(("podpis", part.key())), Sense::click());
+            let hot = resp.hovered() || app.hover == Some(part);
+            p.rect_filled(r, r.height() / 2.0, if hot { theme::BRASS_DIM } else { Color32::from_rgba_premultiplied(16, 18, 22, 200) });
+            p.rect_stroke(r, r.height() / 2.0, Stroke::new(1.0_f32, if hot { theme::BRASS } else { Color32::from_white_alpha(30) }), egui::StrokeKind::Inside);
+            p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
+            if let Some(m) = target {
+                if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                    app.open_module(m);
+                }
+            }
+        }
+    }
+    // numery zakładek modułu na modelu (strona główna modułu)
+    if let (Some(m), true) = (app.loc.module, app.module_home()) {
+        let spots: Vec<(usize, glam::Vec3, &'static str)> = app.topic().modules[m].tabs.iter().enumerate().filter_map(|(i, t)| Some((i, t.spot?, t.title))).collect();
+        for (i, at, title) in spots {
+            let Some(s) = app.project(at) else { continue };
+            if !app.scene.rect.contains(s) {
+                continue;
+            }
+            let r = egui::Rect::from_center_size(s, egui::vec2(28.0, 28.0));
+            let resp = ui.interact(r, egui::Id::new(("numer", i)), Sense::click());
+            let on = app.loc.tab == i;
+            let hot = resp.hovered();
+            let pulse = 1.0 + 0.08 * ((app.time as f32 * 2.5 + i as f32).sin());
+            p.circle_filled(s, 14.0 * if on { 1.0 } else { pulse }, if on || hot { theme::BRASS } else { Color32::from_rgba_premultiplied(16, 18, 22, 225) });
+            p.circle_stroke(s, 14.0, Stroke::new(1.5_f32, theme::BRASS));
+            p.text(s, egui::Align2::CENTER_CENTER, i.to_string(), FontId::new(13.5, theme::bold()), if on || hot { theme::ON_ACCENT } else { theme::PAPER });
+            if resp.on_hover_text(title).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+                app.go(Loc { tab: i, ..app.loc });
+            }
+        }
+    }
+    // dymek scenariusza
+    if let Some(c) = app.caption {
+        let r = app.scene.rect;
+        let g = p.layout(c.to_string(), FontId::new(15.0, theme::bold()), theme::PAPER, (r.width() - 120.0).min(620.0));
+        let b = egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 70.0), g.size() + egui::vec2(36.0, 22.0));
+        p.rect_filled(b, 14.0, theme::GLASS_FILL);
+        p.rect_stroke(b, 14.0, Stroke::new(1.0_f32, theme::BRASS.gamma_multiply(0.6)), egui::StrokeKind::Inside);
+        p.galley(b.center() - g.size() / 2.0, g, theme::PAPER);
+    }
+    // podpowiedź sterowania kamerą
+    let r = app.scene.rect;
+    p.text(
+        r.left_bottom() + egui::vec2(16.0, -14.0),
+        egui::Align2::LEFT_BOTTOM,
+        format!("{}  obrót · prawy przycisk – przesuwanie · kółko – zbliżenie · ← → zakładki · F1 pomoc", icon::MOUSE),
+        FontId::proportional(12.0),
+        Color32::from_white_alpha(130),
+    );
+}
+
+fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
+    egui::Area::new(egui::Id::new("gorny-pasek")).fixed_pos(screen.min).order(egui::Order::Middle).show(ctx, |ui| {
+        let bar = egui::Rect::from_min_size(screen.min, egui::vec2(screen.width(), TOP_BAR_H));
+        ui.painter().rect_filled(bar, 0.0, theme::GLASS_FILL);
+        ui.painter().line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0_f32, theme::GLASS_EDGE));
+        ui.allocate_rect(bar, Sense::hover());
+        let inner = bar.shrink2(egui::vec2(12.0, 7.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(egui::Align::Center)), |ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            if theme::icon_button(ui, icon::HOUSE, false, "Strona główna").clicked() {
+                app.home();
+            }
+            ui.add(egui::Image::new(&theme::logo(ctx)).fit_to_exact_size(egui::vec2(24.0, 24.0)));
+            ui.label(RichText::new("Open Learn").family(theme::bold()).size(15.0));
+            ui.label(RichText::new(icon::CARET_RIGHT).color(theme::PAPER_3));
+            let topic_title = app.topic().title;
+            if crumb(ui, topic_title, app.loc.module.is_none()).clicked() {
+                app.go(Loc { module: None, tab: 0, ..app.loc });
+            }
+            if let Some(m) = app.loc.module {
+                ui.label(RichText::new(icon::CARET_RIGHT).color(theme::PAPER_3));
+                let mt = app.topic().modules[m].title;
+                if crumb(ui, mt, true).clicked() {
+                    app.go(Loc { tab: 0, ..app.loc });
+                }
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if theme::icon_button(ui, icon::CORNERS_OUT, false, "Pełny ekran (F11)").clicked() {
+                    let full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
+                }
+                if theme::icon_button(ui, icon::QUESTION, app.help, "Pomoc (F1)").clicked() {
+                    app.help = !app.help;
+                }
+                // pole wyszukiwania otwiera paletę
+                let (r, resp) = ui.allocate_exact_size(egui::vec2(300.0f32.min(ui.available_width() - 20.0), 36.0), Sense::click());
+                let p = ui.painter();
+                p.rect_filled(r, 10.0, if resp.hovered() { Color32::from_white_alpha(22) } else { Color32::from_white_alpha(12) });
+                p.text(r.left_center() + egui::vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, format!("{}   Szukaj w lekcjach…", icon::MAGNIFYING_GLASS), FontId::proportional(14.0), theme::PAPER_3);
+                p.text(r.right_center() - egui::vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, "Ctrl+K", FontId::proportional(12.0), theme::PAPER_3);
+                if resp.clicked() {
+                    app.palette = Some(Default::default());
+                }
+            });
+        });
+    });
+}
+
+fn crumb(ui: &mut egui::Ui, text: &str, strong: bool) -> egui::Response {
+    let t = RichText::new(text).size(14.5).color(if strong { theme::PAPER } else { theme::PAPER_2 });
+    ui.add(egui::Button::new(if strong { t.family(theme::bold()) } else { t }).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(egui::vec2(0.0, 32.0)))
+}
+
+fn sidebar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
+    let pos = egui::pos2(screen.right() - SIDEBAR_W, screen.top() + TOP_BAR_H);
+    let h = screen.height() - TOP_BAR_H;
+    egui::Area::new(egui::Id::new("panel")).fixed_pos(pos).order(egui::Order::Middle).show(ctx, |ui| {
+        let rect = egui::Rect::from_min_size(pos, egui::vec2(SIDEBAR_W, h));
+        ui.painter().rect_filled(rect, 0.0, theme::GLASS_FILL);
+        ui.painter().line_segment([rect.left_top(), rect.left_bottom()], Stroke::new(1.0_f32, theme::GLASS_EDGE));
+        let inner = rect.shrink2(egui::vec2(20.0, 16.0));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
+            ui.set_width(inner.width());
+            ui.set_height(inner.height());
+            header(app, ui);
+            ui.add_space(8.0);
+            tab_strip(app, ui);
+            ui.add_space(10.0);
+            let footer_h = 52.0;
+            egui::ScrollArea::vertical().id_salt(("tresc", app.loc.module, app.loc.tab)).auto_shrink([false, false]).max_height(ui.available_height() - footer_h).show(ui, |ui| {
+                ui.set_width(inner.width() - 12.0);
+                body(app, ui);
+            });
+            footer(app, ui);
+        });
+    });
+}
+
+fn header(app: &mut App, ui: &mut egui::Ui) {
+    let topic = app.topic();
+    let (glyph, title, sub) = match app.loc.module {
+        Some(m) => (topic.modules[m].icon, topic.modules[m].title, topic.modules[m].summary),
+        None => (icon::AIRPLANE_TILT, topic.title, "Spacer dookoła modelu"),
+    };
+    let has_module = app.loc.module.is_some();
+    ui.horizontal(|ui| {
+        ui.label(RichText::new(glyph).size(22.0).color(theme::rgb(topic.accent)));
+        ui.vertical(|ui| {
+            ui.label(RichText::new(title).size(18.0).family(theme::bold()));
+            ui.label(RichText::new(sub).size(12.5).color(theme::PAPER_3));
+        });
+    });
+    if has_module {
+        ui.add_space(4.0);
+        if ui.add(egui::Button::new(RichText::new(format!("{}  Cały samolot", icon::ARROW_LEFT)).size(13.0).color(theme::PAPER_2)).fill(Color32::from_white_alpha(8))).clicked() {
+            app.go(Loc { module: None, tab: 0, ..app.loc });
+        }
+    }
+}
+
+/// Numery zakładek (w module od „0” – strony głównej modułu).
+fn tab_strip(app: &mut App, ui: &mut egui::Ui) {
+    let n = app.topic().tabs(app.loc.module).len();
+    let base = if app.loc.module.is_some() { 0 } else { 1 };
+    ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
+        for i in 0..n {
+            let title = app.topic().tabs(app.loc.module)[i].title;
+            let on = i == app.loc.tab;
+            let (r, resp) = ui.allocate_exact_size(egui::vec2(34.0, 30.0), Sense::click());
+            let p = ui.painter();
+            p.rect_filled(r, 9.0, if on { theme::BRASS } else if resp.hovered() { Color32::from_white_alpha(22) } else { Color32::from_white_alpha(9) });
+            p.text(r.center(), egui::Align2::CENTER_CENTER, (i + base).to_string(), FontId::new(13.5, theme::bold()), if on { theme::ON_ACCENT } else { theme::PAPER_2 });
+            if resp.on_hover_text(title).clicked() {
+                app.go(Loc { tab: i, ..app.loc });
+            }
+        }
+    });
+}
+
+fn body(app: &mut App, ui: &mut egui::Ui) {
+    let accent = theme::rgb(app.topic().accent);
+    let (title, text, controls) = {
+        let t = app.tab();
+        (t.title, t.text, t.controls.clone())
+    };
+    ui.label(RichText::new(title).size(24.0).family(theme::bold()));
+    ui.add_space(6.0);
+    let w = ui.available_width();
+    for b in lesson::parse(text) {
+        match b {
+            Block::Para(sp) => {
+                ui.add(egui::Label::new(job(&sp, w, None)).wrap());
+                ui.add_space(8.0);
+            }
+            Block::Bullet(sp) => {
+                ui.horizontal_top(|ui| {
+                    ui.add_space(4.0);
+                    ui.label(RichText::new("•").size(15.0).color(accent));
+                    ui.add(egui::Label::new(job(&sp, w - 24.0, None)).wrap());
+                });
+            }
+            Block::Link(id) => {
+                if let Some(m) = app.topic().module(&id) {
+                    let mt = app.topic().modules[m].title;
+                    let mi = app.topic().modules[m].icon;
+                    ui.add_space(2.0);
+                    let label = format!("{mi}  Otwórz moduł: {}  {}", mt.to_lowercase(), icon::ARROW_RIGHT);
+                    if ui.add(theme::primary(&label)).clicked() {
+                        app.open_module(m);
+                    }
+                    ui.add_space(8.0);
+                }
+            }
+        }
+    }
+    if !controls.is_empty() {
+        ui.add_space(6.0);
+        ui.label(theme::kicker("Sterowanie"));
+        ui.add_space(2.0);
+        egui::Frame::new().fill(Color32::from_white_alpha(6)).corner_radius(12).inner_margin(12).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            for c in &controls {
+                control(app, ui, c);
+            }
+        });
+    }
+    if app.loc.module.is_none() {
+        ui.add_space(14.0);
+        ui.label(theme::kicker("Podzespoły – kliknij albo wybierz z listy"));
+        for i in 0..app.topic().modules.len() {
+            let (ic, t, s) = {
+                let m = &app.topic().modules[i];
+                (m.icon, m.title, m.summary)
+            };
+            if theme::row(ui, ic, t, Some(s), false).clicked() {
+                app.open_module(i);
+            }
+        }
+    }
+}
+
+/// Akapit z pogrubieniami.
+fn job(spans: &[lesson::Span], width: f32, color: Option<Color32>) -> egui::text::LayoutJob {
+    let mut j = egui::text::LayoutJob::default();
+    j.wrap.max_width = width;
+    for s in spans {
+        let font = if s.bold { FontId::new(15.0, theme::bold()) } else { FontId::proportional(15.0) };
+        let c = color.unwrap_or(if s.bold { theme::PAPER } else { theme::PAPER_2 });
+        j.append(&s.text, 0.0, egui::TextFormat { font_id: font, color: c, line_height: Some(23.0), ..Default::default() });
+    }
+    j
+}
+
+fn control(app: &mut App, ui: &mut egui::Ui, c: &Ctl) {
+    match c {
+        Ctl::Slider { field, label, min, max, unit, scale } => {
+            let mut v = field.get(&app.target);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(*label).size(13.5).color(theme::PAPER_2));
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(RichText::new(format!("{:.0} {unit}", v * scale)).size(13.5).family(theme::bold()));
+                });
+            });
+            ui.spacing_mut().slider_width = ui.available_width() - 8.0;
+            if ui.add(egui::Slider::new(&mut v, *min..=*max).show_value(false)).changed() {
+                app.running = None;
+                app.caption = None;
+                field.set(&mut app.target, v);
+            }
+            ui.add_space(6.0);
+        }
+        Ctl::Steps { field, label, options } => {
+            let v = field.get(&app.target);
+            ui.label(RichText::new(*label).size(13.5).color(theme::PAPER_2));
+            let names: Vec<&str> = options.iter().map(|o| o.0).collect();
+            let sel = options.iter().position(|o| (o.1 - v).abs() < 0.01);
+            if let Some(i) = theme::segments(ui, &names, sel) {
+                app.running = None;
+                app.caption = None;
+                field.set(&mut app.target, options[i].1);
+            }
+            ui.add_space(6.0);
+        }
+        Ctl::Toggle { field, label } => {
+            let mut on = field.get(&app.target) > 0.5;
+            if theme::switch(ui, &mut on, label).changed() {
+                app.running = None;
+                app.caption = None;
+                field.set(&mut app.target, if on { 1.0 } else { 0.0 });
+            }
+        }
+        Ctl::Play { label, anim } => {
+            let busy = app.running.as_ref().is_some_and(|r| r.anim == *anim && !r.looping);
+            let text = if busy { format!("{}  Zatrzymaj", icon::STOP) } else { format!("{}  {label}", icon::PLAY) };
+            if ui.add_sized([ui.available_width(), 36.0], theme::primary(&text)).clicked() {
+                if busy {
+                    app.running = None;
+                    app.caption = None;
+                } else {
+                    app.play(*anim);
+                }
+            }
+            ui.add_space(4.0);
+        }
+    }
+}
+
+fn footer(app: &mut App, ui: &mut egui::Ui) {
+    let tabs = app.topic().tabs(app.loc.module);
+    let n = tabs.len();
+    let i = app.loc.tab;
+    let prev = (i > 0).then(|| tabs[i - 1].title);
+    let next = (i + 1 < n).then(|| tabs[i + 1].title);
+    ui.add_space(6.0);
+    ui.columns(2, |c| {
+        if let Some(t) = prev {
+            if c[0].add_sized([c[0].available_width(), 40.0], egui::Button::new(RichText::new(format!("{}  {t}", icon::ARROW_LEFT)).size(13.0)).truncate()).clicked() {
+                app.step(-1);
+            }
+        }
+        if let Some(t) = next {
+            if c[1].add_sized([c[1].available_width(), 40.0], egui::Button::new(RichText::new(format!("{t}  {}", icon::ARROW_RIGHT)).size(13.0).color(theme::ON_ACCENT)).fill(theme::BRASS).truncate()).clicked() {
+                app.step(1);
+            }
+        }
+    });
+}
+
+fn help(app: &mut App, ctx: &egui::Context) {
+    let mut open = true;
+    egui::Window::new("Pomoc").open(&mut open).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+        ui.set_width(360.0);
+        let rows = [
+            ("Lewy przycisk + przeciągnij", "obrót kamery"),
+            ("Prawy przycisk + przeciągnij", "przesuwanie"),
+            ("Kółko myszy", "zbliżenie i oddalenie"),
+            ("Kliknięcie części", "moduł podzespołu (widok całości i zakładka 0)"),
+            ("← →", "poprzednia i następna zakładka"),
+            ("Esc", "wstecz"),
+            ("Home", "cały model"),
+            ("Ctrl+K", "szukaj w lekcjach"),
+            ("F11", "pełny ekran"),
+        ];
+        egui::Grid::new("skroty").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+            for (k, v) in rows {
+                ui.label(RichText::new(k).family(theme::bold()).size(13.5));
+                ui.label(RichText::new(v).size(13.5).color(theme::PAPER_2));
+                ui.end_row();
+            }
+        });
+    });
+    if !open {
+        app.help = false;
+    }
+}

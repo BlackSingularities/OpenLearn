@@ -1,5 +1,7 @@
-node_modules
-dist
+/target
+web/node_modules
+web/dist
 *.tsbuildinfo
 .claude/
 .env*
+/release

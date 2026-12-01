@@ -1,0 +1,47 @@
+[package]
+name = "openlearn"
+version = "2.0.0"
+edition = "2021"
+rust-version = "1.88"
+description = "Open Learn – modele 3D prawdziwych rzeczy rozbierane na części krok po kroku"
+authors = ["BlackSingularities"]
+build = "build.rs"
+
+[lib]
+name = "openlearn"
+path = "src/lib.rs"
+
+[[bin]]
+name = "OpenLearn"
+path = "src/main.rs"
+
+[dependencies]
+eframe = { version = "0.33", default-features = false, features = ["wgpu", "default_fonts", "persistence"] }
+wgpu = "27"
+bytemuck = { version = "1", features = ["derive"] }
+glam = { version = "0.30", features = ["bytemuck"] }
+serde = { version = "1", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+egui-phosphor = "0.11"
+log = "0.4"
+env_logger = { version = "0.11", default-features = false, features = ["humantime"] }
+
+
+[build-dependencies]
+winresource = "0.1"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[dev-dependencies]
+naga = { version = "27", features = ["wgsl-in"] }

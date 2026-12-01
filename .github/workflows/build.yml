@@ -1,0 +1,141 @@
+# Open Learn – kompilacja programu (Rust) dla Windows, instalator NSIS i wydanie na GitHub Releases.
+#
+#  • push na main z nową wersją w Cargo.toml (brak tagu v<wersja>) → testy, build, instalator, tag i wydanie
+#  • push na main bez podbicia wersji, inne gałęzie, pull request → kontrolna kompilacja i testy
+#  • workflow_dispatch → to samo co push
+#
+# Wydanie zawiera `OpenLearn-Setup-<wersja>.exe` i `latest.yml` (suma SHA-512 instalatora).
+# Opis wydania: build/release-notes/<wersja>.md.
+# Podpis Authenticode (opcjonalny) – sekrety WIN_CSC_LINK (certyfikat .pfx w base64) i WIN_CSC_KEY_PASSWORD.
+name: Build
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.v.outputs.tag }}
+      version: ${{ steps.v.outputs.version }}
+      new: ${{ steps.v.outputs.new }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        name: Wersja i czy ma już wydanie
+        run: |
+          version=$(grep -m1 '^version = ' Cargo.toml | sed -E 's/version = "(.*)"/\1/')
+          tag="v$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "Wersja $tag ma już wydanie."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+            echo "Nowa wersja $tag – bez wydania."
+          fi
+
+  windows:
+    needs: version
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Testy
+        run: cargo test --locked
+      - name: Kompilacja
+        run: cargo build --release --locked
+      - name: Certyfikat
+        if: env.CSC_LINK != ''
+        shell: pwsh
+        run: |
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\cert.pfx", [Convert]::FromBase64String($env:CSC_LINK))
+          $st = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\*\x64\signtool.exe" | Sort-Object FullName -Descending | Select-Object -First 1
+          "SIGNTOOL=$($st.FullName)" >> $env:GITHUB_ENV
+      - name: Podpis programu
+        if: env.CSC_LINK != ''
+        shell: pwsh
+        run: '& $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\cert.pfx" /p "$env:CSC_KEY_PASSWORD" /fd sha256 /tr http://timestamp.digicert.com /td sha256 target\release\OpenLearn.exe'
+      - name: NSIS
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            if (Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe") { "${env:ProgramFiles(x86)}\NSIS" >> $env:GITHUB_PATH }
+            else { choco install nsis -y --no-progress; "${env:ProgramFiles(x86)}\NSIS" >> $env:GITHUB_PATH }
+          }
+      - name: Instalator
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force release | Out-Null
+          makensis /V3 "/DVERSION=$env:VERSION" "/DEXE=..\target\release\OpenLearn.exe" "/DOUT=..\release\OpenLearn-Setup-$env:VERSION.exe" build\openlearn.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Podpis instalatora
+        if: env.CSC_LINK != ''
+        shell: pwsh
+        run: '& $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\cert.pfx" /p "$env:CSC_KEY_PASSWORD" /fd sha256 /tr http://timestamp.digicert.com /td sha256 "release\OpenLearn-Setup-$env:VERSION.exe"'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: release/OpenLearn-Setup-*.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && needs.version.outputs.new == 'true'
+    needs: [version, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+          path: dist-release
+      - name: latest.yml (suma SHA-512 instalatora)
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          exe="OpenLearn-Setup-$v.exe"
+          sha=$(openssl dgst -sha512 -binary "dist-release/$exe" | base64 -w0)
+          {
+            echo "version: $v"
+            echo "files:"
+            echo "  - url: $exe"
+            echo "    sha512: $sha"
+            echo "    size: $(stat -c %s "dist-release/$exe")"
+            echo "path: $exe"
+            echo "sha512: $sha"
+            echo "releaseDate: '$(date -u +%Y-%m-%dT%H:%M:%S.000Z)'"
+          } > dist-release/latest.yml
+          cat dist-release/latest.yml
+      - name: Opis wydania
+        run: |
+          v="${{ needs.version.outputs.version }}"
+          f="build/release-notes/$v.md"
+          if [ -f "$f" ]; then cp "$f" notes.md
+          else printf 'Instalator Windows `OpenLearn-Setup-%s.exe`.\n' "$v" > notes.md
+          fi
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.version.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: Open Learn ${{ needs.version.outputs.tag }}
+          make_latest: true
+          body_path: notes.md
+          files: dist-release/*
+          fail_on_unmatched_files: true
