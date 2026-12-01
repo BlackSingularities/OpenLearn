@@ -4,6 +4,7 @@
 pub mod anim;
 pub mod app;
 pub mod camera;
+pub mod elec;
 pub mod engine_scene;
 pub mod geom;
 pub mod lesson;

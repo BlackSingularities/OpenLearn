@@ -14,7 +14,7 @@ pub fn topic() -> Topic {
         summary: "Airbus A350-1000 w 3D: kadłub, skrzydła z ruchomą mechanizacją, silniki, usterzenie, podwozie i światła – każdy podzespół otwiera się po kliknięciu.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![fuselage(), wing(), engine(), tail(), gear(), doors(), lights(), apu(), super::radar_tabs::radar()],
+        modules: vec![fuselage(), wing(), engine(), tail(), gear(), doors(), lights(), apu(), super::radar_tabs::radar(), super::elec_tabs::elec()],
         labels: vec![
             (Part::Fuselage, glam::Vec3::new(-12.0, 3.2, 0.0)),
             (Part::Wing, glam::Vec3::new(9.0, 0.6, 22.0)),

@@ -22,6 +22,7 @@ fn page_for(app: &App, module: &str, title: &str) -> Option<ecam::Page> {
         "apu" => Some(P::Apu),
         "kadlub" if title.contains("ciśnieniem") => Some(P::Cruise),
         "silnik" if app.tab().refuel => Some(P::Fuel),
+        "elektryka" => Some(P::Elec),
         _ => None,
     }
 }
@@ -87,7 +88,10 @@ fn sd(app: &App, page: ecam::Page) -> ecam::SdPage {
             ecam::SdPage::Fuel(ecam::Fuel { l: t[0] * 1000.0, c: t[1] * 1000.0, r: t[2] * 1000.0, fu: (0.0, 0.0), block: None, pumps: true, temps: (15.0, 15.0), all_ff: 0.0 })
         }
         ecam::Page::Eng => ecam::SdPage::Eng([ecam::EngData::default(); 2]),
-        ecam::Page::Elec => ecam::SdPage::Elec(ecam::Elec { gen: [air; 4], gen_fault: [false; 4], apu: !air, ext: false, rat: false, bat: true, ac1: true, ac2: true, ac_ess: true, dc1: true, dc2: true, dc_ess: true, shed: false }),
+        ecam::Page::Elec => match super::elec_ui::elec_state(app) {
+            Some((_, s)) => ecam::SdPage::Elec(ecam::Elec { gen: [s.g1, s.g1, s.g2, s.g2], gen_fault: [s.g1f, s.g1f && s.g2f, s.g2f, s.g1f && s.g2f], apu: s.apu, ext: s.ext, rat: s.rat, bat: s.bat, ac1: s.ac1, ac2: s.ac2, ac_ess: s.ac_ess, dc1: s.dc1, dc2: s.dc2, dc_ess: s.dc_ess, shed: s.shed }),
+            None => ecam::SdPage::Elec(ecam::Elec { gen: [air; 4], gen_fault: [false; 4], apu: !air, ext: false, rat: false, bat: true, ac1: true, ac2: true, ac_ess: true, dc1: true, dc2: true, dc_ess: true, shed: false }),
+        },
     }
 }
 

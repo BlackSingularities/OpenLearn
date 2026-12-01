@@ -92,7 +92,9 @@ pub mod node {
     pub const SPOIL_OUT: [u32; 2] = [11, 12];
     pub const ELEV: [u32; 2] = [13, 14];
     pub const RUDDER: u32 = 15;
-    pub const FAN: [u32; 2] = [16, 17];
+    /// Wózek zasilania z płyty (GPU) i turbina awaryjna RAT (dawniej wentylatory uproszczonych silników).
+    pub const GPU: u32 = 16;
+    pub const RAT: u32 = 17;
     pub const MAIN_GEAR: [u32; 2] = [18, 19];
     pub const NOSE_GEAR: u32 = 20;
     pub const NAV: [u32; 3] = [21, 22, 23];
@@ -149,11 +151,16 @@ pub struct PlaneState {
     /// Antena radaru: kąt przemiatania (°, w prawo +) i pochylenie (°, w górę +).
     pub ant_az: f32,
     pub ant_tilt: f32,
+    /// Wózek GPU: 0 – nie ma go, 0–1 – podjazd, 1 – stoi i kabel w gnieździe.
+    pub gpu: f32,
+    /// RAT: wysunięcie 0–1 i kąt śmigła (rad).
+    pub rat: f32,
+    pub rat_spin: f32,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0 }
     }
 }
 
@@ -177,6 +184,9 @@ impl PlaneState {
         self.radome = to.radome;
         self.ant_az = to.ant_az;
         self.ant_tilt = to.ant_tilt;
+        self.gpu = to.gpu;
+        self.rat = to.rat;
+        self.rat_spin = to.rat_spin;
         self.nav = to.nav;
         self.beacon = to.beacon;
         self.strobe = to.strobe;
@@ -472,6 +482,12 @@ pub fn radar_face(az: f32, tilt: f32) -> Vec3 {
 pub fn radar_rot(az: f32, tilt: f32) -> Mat4 {
     let pv = radar_pivot();
     Mat4::from_translation(pv) * Mat4::from_rotation_y(-az.to_radians()) * Mat4::from_rotation_z(-tilt.to_radians()) * Mat4::from_translation(-pv)
+}
+
+/// Spód owiewki centropłata w miejscu (x, z).
+pub fn belly_y(x: f32, z: f32) -> f32 {
+    let (yc, h, w) = fair_sec(x);
+    yc - h * (1.0 - (z.abs() / w).powf(FUS_N)).max(0.0).powf(1.0 / FUS_N)
 }
 
 /// Złącze tankowania pod prawym skrzydłem.
@@ -813,6 +829,49 @@ impl Plane {
         }
         lamp(&mut m, Vec3::new(-31.35, GROUND + 1.7, 0.0), 0.1, 0xfff4dc, node::TAXI);
 
+        // ---- wózek zasilania z płyty (GPU) przy nosie i turbina awaryjna RAT pod owiewką centropłata
+        {
+            let gp = node::GPU << 16;
+            let c = crate::elec::gpu_pos();
+            let body = Mat::new(0xe2e5e9, 0.45);
+            let dark = Mat::new(0x2a2f35, 0.4);
+            m.add_all(&Piece::cuboid(c + Vec3::new(0.0, 0.45, 0.0), Vec3::new(1.5, 0.12, 0.75)), dark, gp);
+            m.add_all(&Piece::cuboid(c + Vec3::new(-0.2, 1.1, 0.0), Vec3::new(1.15, 0.55, 0.7)), body, gp);
+            for k in 0..6 {
+                let x = c.x - 1.1 + k as f32 * 0.3;
+                m.add_all(&Piece::cuboid(Vec3::new(x, c.y + 1.15, c.z - 0.71), Vec3::new(0.06, 0.35, 0.01)), dark, gp);
+            }
+            m.add_all(&Piece::cuboid(c + Vec3::new(1.1, 1.0, 0.0), Vec3::new(0.25, 0.4, 0.55)), Mat::new(0xf1c40f, 0.45), gp);
+            m.add(&Piece::tube(c + Vec3::new(1.5, 0.45, 0.0), c + Vec3::new(2.6, 0.35, 0.0), 0.04, 8), dark, gp);
+            for (dx, dz) in [(-1.0f32, -0.75f32), (-1.0, 0.75), (1.0, -0.75), (1.0, 0.75)] {
+                m.add(&Piece::cylinder(c + Vec3::new(dx, 0.3, dz), Vec3::Z, 0.3, 0.2, 18), TYRE, gp);
+            }
+            // bęben z kablem i kabel do gniazda pod nosem
+            m.add(&Piece::cylinder(c + Vec3::new(1.1, 1.55, 0.0), Vec3::Z, 0.22, 0.5, 18), dark, gp);
+            let sock = crate::elec::ext_socket();
+            let a = c + Vec3::new(1.2, 1.4, 0.3);
+            let mid = (a + sock) * 0.5 + Vec3::new(0.0, -1.2, 0.0);
+            let pts: Vec<Vec3> = (0..=12).map(|k| {
+                let u = k as f32 / 12.0;
+                a * (1.0 - u) * (1.0 - u) + mid * 2.0 * u * (1.0 - u) + sock * u * u
+            }).collect();
+            for w in pts.windows(2) {
+                m.add(&Piece::tube(w[0], w[1], 0.045, 8), Mat::new(0x111316, 0.2), gp);
+            }
+            // RAT (geometria w położeniu wysuniętym – ramię w dół, śmigło przodem)
+            let rp = node::RAT << 16;
+            let h = crate::elec::rat_hinge();
+            let tip = h + Vec3::new(0.0, -crate::elec::RAT_L, 0.0);
+            m.add(&Piece::tube(h, tip, 0.07, 12), STEEL, rp);
+            m.add(&Piece::cylinder(tip + Vec3::new(0.05, 0.0, 0.0), Vec3::X, 0.13, 0.5, 18), Mat::new(0xd9dde2, 0.5), rp);
+            m.add(&Piece::sphere(tip + Vec3::new(-0.24, 0.0, 0.0), 0.1, 10), Mat::new(0xd9dde2, 0.5), rp);
+            for sgn in [1.0f32, -1.0] {
+                m.add_all(&Piece::cuboid(tip + Vec3::new(-0.27, sgn * 0.36, 0.0), Vec3::new(0.015, 0.32, 0.05)), Mat::new(0x30353c, 0.4), rp);
+            }
+            // klapa schowka RAT w owiewce
+            m.add_all(&Piece::cuboid(Vec3::new(crate::elec::RAT_X + 0.75, h.y - 0.04, crate::elec::RAT_Z), Vec3::new(0.8, 0.02, 0.2)), BELLY, p(Part::Fuselage));
+        }
+
         // ---- cysterna paliwowa pod prawym skrzydłem (widoczna tylko przy tankowaniu)
         {
             let tp = node::TRUCK << 16;
@@ -874,7 +933,7 @@ impl Plane {
     }
 
     /// Macierze węzłów dla stanu samolotu (`time` – sekundy, do obrotu wentylatora i mrugania świateł).
-    pub fn pose(&self, st: &PlaneState, time: f32, fan_angle: f32) -> [Mat4; node::COUNT] {
+    pub fn pose(&self, st: &PlaneState, time: f32, _fan_angle: f32) -> [Mat4; node::COUNT] {
         let mut out = [Mat4::IDENTITY; node::COUNT];
         let d = |deg: f32| deg.to_radians();
         // cały samolot w locie obraca się wokół środka ciężkości
@@ -896,9 +955,6 @@ impl Plane {
             out[node::SPOIL_IN[i] as usize] = self.spoil_in[i].rot(d(-50.0) * sp);
             out[node::SPOIL_OUT[i] as usize] = self.spoil_out[i].rot(d(-50.0) * sp);
             out[node::ELEV[i] as usize] = self.elev[i].rot(d(-25.0) * st.pitch);
-            // wentylator kręci się wokół osi silnika
-            let o = Vec3::new(self.engine.x, self.engine.y, self.engine.z * mz);
-            out[node::FAN[i] as usize] = Mat4::from_translation(o) * Mat4::from_rotation_x(fan_angle) * Mat4::from_translation(-o);
             // podwozie główne chowa się do środka, ku osi samolotu
             let pv = self.main_pivot[i];
             let a = d(88.0) * smooth(0.0, 1.0, st.gear_up) * mz;
@@ -909,6 +965,9 @@ impl Plane {
         let hg = radome_hinge();
         out[node::RADOME as usize] = Mat4::from_translation(hg) * Mat4::from_rotation_z(-95f32.to_radians() * smooth(0.0, 1.0, st.radome)) * Mat4::from_translation(-hg);
         out[node::ANTENNA as usize] = radar_rot(st.ant_az, st.ant_tilt);
+        out[node::GPU as usize] = if st.gpu <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-14.0 * (1.0 - smooth(0.0, 1.0, st.gpu)), 0.0, 0.0)) };
+        let rh = crate::elec::rat_hinge();
+        out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
         let nose = d(-100.0) * smooth(0.0, 1.0, st.gear_up);
         out[node::NOSE_GEAR as usize] = Mat4::from_translation(self.nose_pivot) * Mat4::from_rotation_z(nose) * Mat4::from_translation(-self.nose_pivot);

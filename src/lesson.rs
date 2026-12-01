@@ -244,11 +244,13 @@ pub struct Tab {
     pub refuel: bool,
     /// Zakładka modułu radaru pogodowego.
     pub radar: Option<crate::radar::RMode>,
+    /// Zakładka modułu elektryki.
+    pub elec: Option<crate::elec::EMode>,
 }
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, eng: eng_defaults() }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false, engine: None, refuel: false, radar: None }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, eng: eng_defaults() }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false, engine: None, refuel: false, radar: None, elec: None }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);
@@ -280,6 +282,10 @@ impl Tab {
     }
     pub fn radar(mut self, m: crate::radar::RMode) -> Self {
         self.radar = Some(m);
+        self
+    }
+    pub fn elec(mut self, m: crate::elec::EMode) -> Self {
+        self.elec = Some(m);
         self
     }
     pub fn refuel(mut self) -> Self {
