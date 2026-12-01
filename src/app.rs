@@ -25,6 +25,13 @@ pub enum Screen {
     Lesson,
 }
 
+/// Scenariusz do powtórzenia.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Replay {
+    Anim(Anim),
+    Run,
+}
+
 /// Uruchomiony scenariusz zakładki.
 pub struct Running {
     pub anim: Anim,
@@ -63,6 +70,8 @@ pub struct App {
     pub eng: crate::engine_scene::EngScene,
     /// Czas scenariusza tankowania (s).
     pub refuel_t: f32,
+    /// Zakończony scenariusz, który można powtórzyć przyciskiem w górnym pasku.
+    pub replay: Option<Replay>,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -101,6 +110,7 @@ impl App {
             update,
             eng: crate::engine_scene::EngScene::new(),
             refuel_t: 0.0,
+            replay: None,
         }
     }
 
@@ -132,6 +142,37 @@ impl App {
         self.target = scene;
         self.running = auto.map(|a| Running { anim: a, start: self.time, looping: true });
         self.caption = None;
+        self.replay = None;
+        self.refuel_t = 0.0;
+        // scenariusze ruszają same (bez przycisku „Rozpocznij”); po końcu – „Jeszcze raz” w górnym pasku
+        let (play, run) = {
+            let t = self.tab();
+            let play = t.controls.iter().find_map(|c| if let crate::lesson::Ctl::Play { anim, .. } = c { Some(*anim) } else { None });
+            let run = t.controls.iter().any(|c| matches!(c, crate::lesson::Ctl::Run { field: crate::lesson::Field::E(crate::lesson::EP::Run), .. }));
+            (play, run)
+        };
+        if self.running.is_none() {
+            if let Some(a) = play {
+                self.running = Some(Running { anim: a, start: self.time, looping: false });
+            }
+        }
+        if run {
+            self.target.eng[crate::lesson::EP::Run as usize] = 1.0;
+            self.eng.reset_run();
+        }
+    }
+
+    /// Powtórzenie zakończonego scenariusza.
+    pub fn do_replay(&mut self) {
+        match self.replay.take() {
+            Some(Replay::Anim(a)) => self.play(a),
+            Some(Replay::Run) => {
+                self.eng.reset_run();
+                self.refuel_t = 0.0;
+                self.target.eng[crate::lesson::EP::Run as usize] = 1.0;
+            }
+            None => {}
+        }
     }
 
     pub fn open_topic(&mut self, topic: usize) {
@@ -190,7 +231,8 @@ impl App {
             goal = beat.state;
             self.caption = beat.caption;
             if beat.done && !r.looping {
-                // po scenariuszu zostaje stan końcowy zakładki
+                // po scenariuszu zostaje stan końcowy zakładki; można go powtórzyć z górnego paska
+                self.replay = Some(Replay::Anim(r.anim));
                 self.running = None;
                 self.caption = None;
             }
@@ -208,6 +250,9 @@ impl App {
             let t = self.refuel_t;
             goal.plane.truck = if self.target.on(crate::lesson::EP::Run) { (t / 7.0).clamp(0.01, 1.0) } else { 0.0 };
             goal.plane.hose = t > 10.0;
+            if t > 52.0 && self.replay.is_none() {
+                self.replay = Some(Replay::Run);
+            }
         }
         // w locie samolot obraca się zgodnie ze sterami
         if goal.plane.air > 0.5 {
@@ -226,6 +271,12 @@ impl App {
         if let Some(mode) = self.engine_mode() {
             let target = self.target;
             self.eng.update(mode, &target, dt);
+            match self.eng.gauges.as_ref().map(|g| g.done) {
+                Some(true) if self.replay.is_none() => self.replay = Some(Replay::Run),
+                // nowy scenariusz wystartował (np. zmiana na liście) – przycisk znika
+                Some(false) if self.replay == Some(Replay::Run) => self.replay = None,
+                _ => {}
+            }
             if target.on(crate::lesson::EP::Rotate) {
                 self.scene.cam.orbit(dt * 25.0, 0.0);
             }

@@ -61,7 +61,7 @@ Wirniki są osadzone na kilku **wałach**, które kręcą się z różną prędk
                 view([-40.0, 8.0, -44.0], [-6.0, -3.5, -12.0]),
                 "Silnik pracuje, dopóki dostaje paliwo. A350-1000 zabiera go do **125 ton**, czyli ok. 159 000 litrów – tyle, ile zmieściłoby się w kilku cysternach drogowych. Samoloty odrzutowe spalają **naftę lotniczą** (oznaczenie Jet A-1). Z rafinerii trafia ona do magazynu paliw na lotnisku, a stamtąd do samolotu – cysterną albo rurociągiem ukrytym pod płytą postojową.
 
-Naciśnij **„Rozpocznij”**. Pod prawe skrzydło podjeżdża **cysterna**. Mechanik najpierw łączy ją z samolotem przewodem uziemiającym (żeby iskra elektryczności statycznej nie zapaliła oparów), potem podnosi platformę i przykręca wąż do złącza tankowania pod skrzydłem.
+Scenariusz rusza sam. Pod prawe skrzydło podjeżdża **cysterna**. Mechanik najpierw łączy ją z samolotem przewodem uziemiającym (żeby iskra elektryczności statycznej nie zapaliła oparów), potem podnosi platformę i przykręca wąż do złącza tankowania pod skrzydłem.
 
 Paliwo płynie pod ciśnieniem rurą wzdłuż skrzydła i wypełnia zbiorniki – najpierw te **w skrzydłach**, potem **środkowy** pod kadłubem. Ramka pokazuje, jak strona **FUEL** na ekranie w kokpicie, ile paliwa jest w każdym z nich.
 
@@ -261,11 +261,11 @@ Zysk: ok. 50% więcej ciągu. Koszt: kilka razy większe zużycie paliwa – dla
                 view([1.1, 1.9, 12.1], [-0.4, -0.6, 0.0]),
                 "Silnika odrzutowego nie da się po prostu „odpalić”. Najpierw trzeba rozkręcić jego środek, żeby sprężarka tłoczyła dość powietrza do spalania. Robi to **rozrusznik** – mała turbinka napędzana sprężonym powietrzem z APU (pomocniczego silnika w ogonie) albo z drugiego, już pracującego silnika.
 
-Naciśnij **„Rozpocznij”** i patrz na model oraz na ekran silników w ramce. Najpierw rusza środek silnika (wał **N2**), potem wentylator. Przy ok. 20–25% obrotów iskrzą świece, w komorze pojawia się płomień i gwałtownie rośnie **temperatura spalin (EGT)**. Przy ok. 50% silnik przyspiesza już sam, a rozrusznik się wyłącza.
+Rozruch rusza sam – patrz na model oraz na ekran silników w ramce. Najpierw rusza środek silnika (wał **N2**), potem wentylator. Przy ok. 20–25% obrotów iskrzą świece, w komorze pojawia się płomień i gwałtownie rośnie **temperatura spalin (EGT)**. Przy ok. 50% silnik przyspiesza już sam, a rozrusznik się wyłącza.
 
 W wyciętej ćwiartce widać drogę powietrza rozruchowego (niebieskie kropki) z pylonu do rozrusznika pod obudową wentylatora; rozrusznik przez skrzynkę napędów i wałek kręci środkiem silnika. **Paliwo** (pomarańczowe kropki) płynie z pylonu przez regulator do wtryskiwaczy – ale dopiero wtedy, gdy regulator je wpuści. Tempo kropek odpowiada przepływowi paliwa (FF) na ekranie.
 
-Wypróbuj też nieudane rozruchy. **Gorący start**: temperatura spalin przekracza dozwoloną granicę. **Zawis**: silnik się zapala, ale obroty utykają na ok. 40%. **Mokry start**: paliwo płynie, ale się nie zapala. W każdym przypadku komputer silnika odcina paliwo, a rozrusznik dalej kręci silnikiem „na sucho”, żeby go schłodzić i wydmuchać resztki paliwa. Wartości na wskaźnikach są przykładowe.",
+Wypróbuj też nieudane rozruchy – po wyborze scenariusza rozruch zaczyna się od nowa. **Gorący start**: temperatura spalin przekracza dozwoloną granicę. **Zawis**: silnik się zapala, ale obroty utykają na ok. 40%. **Mokry start**: paliwo płynie, ale się nie zapala. W każdym przypadku komputer silnika odcina paliwo, a rozrusznik dalej kręci silnikiem „na sucho”, żeby go schłodzić i wydmuchać resztki paliwa. Wartości na wskaźnikach są przykładowe.",
             )
             .engine(EMode::Start)
             .e(EP::Labels, 0.0)
@@ -292,7 +292,7 @@ Wyłącz silnik – oba obiegi stają, bo pompy napędza ten sam wał.",
                 view([1.2, 3.2, 12.4], [0.0, -0.2, 0.0]),
                 "Dzisiejsze silniki są bardzo niezawodne – wyłączenie w locie zdarza się raz na setki tysięcy godzin pracy. Mimo to każdy samolot dwusilnikowy musi bezpiecznie dolecieć na jednym silniku, a piloci regularnie ćwiczą awarie w symulatorach.
 
-Wybierz awarię i naciśnij **„Rozpocznij”**. Załoga reaguje według listy czynności wyświetlonej na ekranie **ECAM** – w ramce widać komunikat i kolejne kroki. Obserwuj model, wskaźniki (także **ciśnienie i temperaturę oleju** oraz **drgania**) i komunikaty, które widzą piloci.
+Wybierz awarię – jej przebieg rusza sam, a **„Jeszcze raz”** w górnym pasku go powtarza. Załoga reaguje według listy czynności wyświetlonej na ekranie **ECAM** – w ramce widać komunikat i kolejne kroki. Obserwuj model, wskaźniki (także **ciśnienie i temperaturę oleju** oraz **drgania**) i komunikaty, które widzą piloci.
 
 Każda awaria daje inne objawy: pompaż – huki i skoki temperatury, wyciek oleju – spadające ciśnienie oleju, uszkodzony wirnik – drgania, pożar – dzwonek i czerwony komunikat, pył wulkaniczny – rosnąca temperatura spalin i iskry przed wlotem.
 

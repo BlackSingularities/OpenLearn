@@ -40,6 +40,8 @@ pub struct EngScene {
     pub n1: f32,
     pub n2: f32,
     mode: Option<EMode>,
+    /// Wybrany scenariusz (zmiana – start od nowa).
+    last_choice: (f32, f32),
 }
 
 impl Default for EngScene {
@@ -101,7 +103,7 @@ impl EngScene {
             let h = (i as f32 * 0.618_034).fract();
             particles.push(Particle { hot, x: 60.0 + h * 840.0, th: 0.12 + (i as f32 * 0.371).fract() * 1.3, r: (i as f32 * 0.7713).fract() - 0.5 });
         }
-        Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, mode: None }
+        Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, mode: None, last_choice: (0.0, 0.0) }
     }
 
     /// Konfiguracja silnika wynikająca z zakładki i parametrów.
@@ -156,6 +158,11 @@ impl EngScene {
             self.dirty = true;
         }
         // scenariusze uruchamiane przyciskiem
+        let choice = (s.e(EP::Scenario), s.e(EP::Failure));
+        if choice != self.last_choice {
+            self.last_choice = choice;
+            self.reset_run();
+        }
         let run = s.on(EP::Run);
         if run && !self.run_prev {
             self.reset_run();

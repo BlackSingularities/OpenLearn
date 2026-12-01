@@ -384,7 +384,7 @@ Drzwi są szersze od zwykłych drzwi w domu (ok. **1 m**) i ważą ponad 100 kg,
                 view([-23.0, 0.4, 13.0], [-30.0, -0.2, 3.2]),
                 "Drzwi samolotu to tzw. **drzwi korkowe**: są odrobinę większe od otworu i od środka opierają się o framugę. Żeby je otworzyć, trzeba je najpierw **unieść i lekko wciągnąć do środka** – wtedy wychodzą z zaczepów. Dopiero potem wysuwają się na zewnątrz i obracają do przodu, wzdłuż kadłuba.
 
-Uruchom otwieranie albo przesuwaj suwakiem i obserwuj kolejne etapy.",
+Otwieranie rusza samo – obserwuj kolejne etapy. Suwakiem możesz ustawić drzwi w dowolnym położeniu, a przycisk **„Jeszcze raz”** w górnym pasku powtarza całość.",
             )
             .focus(Part::Doors)
             .ctl(Ctl::Play { label: "Otwórz i zamknij drzwi", anim: Anim::DoorCycle })
@@ -478,7 +478,7 @@ Przejdź po zakładkach albo przełączaj światła sam.",
             Tab::new(
                 "Kiedy które światła",
                 view([-40.0, 14.0, 50.0], [0.0, -1.0, 0.0]),
-                "Załoga włącza światła w ustalonej kolejności, zawsze tak samo – na lotnisku od razu widać, co samolot zaraz zrobi. Uruchom sekwencję od postoju do startu.",
+                "Załoga włącza światła w ustalonej kolejności, zawsze tak samo – na lotnisku od razu widać, co samolot zaraz zrobi. Sekwencja od postoju do startu rusza sama, a **„Jeszcze raz”** w górnym pasku ją powtarza.",
             )
             .focus(Part::Lights)
             .night()

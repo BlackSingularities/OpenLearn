@@ -210,6 +210,9 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
                     app.help = !app.help;
                 }
                 super::update_badge(app, ui);
+                if app.replay.is_some() && ui.add(theme::primary(&format!("{}  Jeszcze raz", icon::ARROW_COUNTER_CLOCKWISE))).clicked() {
+                    app.do_replay();
+                }
                 // pole wyszukiwania otwiera paletę
                 let (r, resp) = ui.allocate_exact_size(egui::vec2(300.0f32.min(ui.available_width() - 20.0), 36.0), Sense::click());
                 let p = ui.painter();
@@ -332,6 +335,8 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             }
         }
     }
+    // przyciski startu nie są pokazywane (scenariusze ruszają same)
+    let controls: Vec<Ctl> = controls.into_iter().filter(|c| !matches!(c, Ctl::Play { .. } | Ctl::Run { field: crate::lesson::Field::E(crate::lesson::EP::Run), .. })).collect();
     if !controls.is_empty() {
         ui.add_space(6.0);
         ui.label(theme::kicker("Sterowanie"));
@@ -432,24 +437,12 @@ fn control(app: &mut App, ui: &mut egui::Ui, c: &Ctl) {
             });
             ui.add_space(6.0);
         }
+        Ctl::Run { field: crate::lesson::Field::E(crate::lesson::EP::Run), .. } | Ctl::Play { .. } => {}
         Ctl::Run { field, label, label_on } => {
             let on = field.get(&app.target) > 0.5;
             let text = if on { format!("{}  {label_on}", icon::STOP) } else { format!("{}  {label}", icon::PLAY) };
             if ui.add_sized([ui.available_width(), 36.0], theme::primary(&text)).clicked() {
                 field.set(&mut app.target, if on { 0.0 } else { 1.0 });
-            }
-            ui.add_space(4.0);
-        }
-        Ctl::Play { label, anim } => {
-            let busy = app.running.as_ref().is_some_and(|r| r.anim == *anim && !r.looping);
-            let text = if busy { format!("{}  Zatrzymaj", icon::STOP) } else { format!("{}  {label}", icon::PLAY) };
-            if ui.add_sized([ui.available_width(), 36.0], theme::primary(&text)).clicked() {
-                if busy {
-                    app.running = None;
-                    app.caption = None;
-                } else {
-                    app.play(*anim);
-                }
             }
             ui.add_space(4.0);
         }
