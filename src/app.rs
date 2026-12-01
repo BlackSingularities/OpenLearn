@@ -421,7 +421,14 @@ impl App {
             goal.plane.pitch = ps.pitch_s;
             goal.plane.yaw = ps.yaw_s;
             goal.plane.snap = true;
-            goal.plane.pivot = if m.slice() { crate::wl::section().pivot } else { glam::Vec3::new(0.0, -1.0, 0.0) };
+            goal.plane.pivot = ps.pivot.unwrap_or(glam::Vec3::new(0.0, -1.0, 0.0));
+            goal.plane.stroke = ps.stroke;
+            goal.plane.stroke_nose = ps.stroke_nose;
+            goal.plane.steer = ps.steer;
+            goal.plane.slide = ps.slide;
+            if let Some(th) = ps.thrust {
+                goal.plane.thrust = th;
+            }
             goal.plane.spoilers = ps.spoil;
             goal.plane.flaps = ps.flaps;
             goal.plane.air = if ps.ground { 0.0 } else { 1.0 };

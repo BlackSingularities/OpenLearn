@@ -536,6 +536,22 @@ Pod nosem stoi **podwozie przednie** z dwoma kołami. Można nim skręcać, gdy 
             .focus(Part::Gear)
             .spot([1.3, -3.4, 6.0]),
             Tab::new(
+                "Amortyzator",
+                view([10.5, -4.9, 13.5], [1.3, -4.3, 4.75]),
+                "W każdej goleni jest **amortyzator**: cylinder wypełniony sprężonym azotem i olejem. Gdy goleń przyjmuje ciężar, błyszczące **tłoczysko** wsuwa się w cylinder, gaz się ściska i odpycha coraz mocniej – działa jak sprężyna.
+
+Olej przeciska się przy tym przez małe otwory i stawia opór – zamienia energię uderzenia w ciepło. Dzięki temu samolot po przyziemieniu nie podskakuje, tylko łagodnie siada. **Nożyce** z przodu goleni pozwalają tłoczysku wsuwać się i wysuwać, ale nie obracać.
+
+Animacja pokazuje przyziemienie: koła zbliżają się do pasa z wysuniętymi amortyzatorami, dotykają go, tłoczyska wsuwają się głęboko, a po kilku gasnących wahaniach goleń przyjmuje ciężar samolotu. Potem pilot opuszcza nos, aż przednie koło dotknie pasa. Na ekranie lotu w rogu widać pochylenie i wysokość nad pasem.
+
+Po wyłączeniu animacji suwak zmienia obciążenie: 0% – koła ledwo dotykają pasa (np. tuż przed oderwaniem), 100% – postój, 200% – twarde lądowanie.",
+            )
+            .focus(Part::Gear)
+            .tl(TlMode::Shock)
+            .ctl(Ctl::Toggle { field: Field::E(EP::GLand), label: "Lądowanie (animacja)" })
+            .ctl(Ctl::Slider { field: Field::E(EP::GLoad), label: "Obciążenie goleni", min: 0.0, max: 200.0, unit: "%", scale: 1.0 })
+            .spot([1.9, -3.5, 5.45]),
+            Tab::new(
                 "Chowanie i wypuszczanie",
                 view([20.0, -3.2, 30.0], [-6.0, -3.6, 1.5]),
                 "Zaraz po starcie pilot chowa podwozie – wystające koła i nogi stawiałyby ogromny opór. Golenie główne składają się **do środka**, pod kadłub, a przednia – **do przodu**. Wnęki zamykają się klapami.
@@ -555,6 +571,36 @@ Hamulce są w każdym kole głównym: pakiet tarcz z węgla, który przy hamowan
             )
             .focus(Part::Gear)
             .spot([1.3, -4.6, 4.0]),
+            Tab::new(
+                "Hamulce i autobrake",
+                view([-12.0, -3.6, 25.0], [-1.5, -5.0, 3.0]),
+                "Hamują tylko koła **główne** – wszystkie dwanaście. W każdym jest zestaw tarcz z **kompozytu węglowego**: lekkiego i odpornego na bardzo wysoką temperaturę. Hamowanie zamienia energię pędzącego samolotu w ciepło – tarcze nagrzewają się do kilkuset stopni i potem długo stygną.
+
+Przed lądowaniem pilot wybiera siłę **automatycznego hamowania** (autobrake): po przyziemieniu samolot sam hamuje równo, z wybraną siłą. A350 potrafi też hamować tak, żeby zatrzymać się akurat przy wybranym zjeździe z pasa (system BTV). Osobny układ pilnuje, żeby żadne koło się nie zablokowało – jak ABS w samochodzie.
+
+Animacja zaczyna się w chwili przyziemienia. Hamulce ruszają razem ze spojlerami, ok. sekundę później, a hamowanie narasta płynnie. Patrz na ekran kół (WHEEL): temperatury hamulców rosną, a tarcze w kołach zaczynają się żarzyć.",
+            )
+            .focus(Part::Gear)
+            .tl(TlMode::Brakes)
+            .ctl(Ctl::Choice { field: Field::E(EP::GAb), label: "Autobrake", options: crate::gl::AB_OPTS })
+            .spot([-0.2, -5.2, 5.95]),
+            Tab::new(
+                "Sterowanie na ziemi",
+                view([-76.0, 168.0, -58.0], [-4.0, -6.0, 6.0]),
+                "Na ziemi samolot skręca **przednim kołem**. Pilot obraca małą kierownicą z boku fotela (tiller) – przednie koło skręca nawet o ok. 70°. Przy większej prędkości, np. na pasie startowym, wystarczają pedały, które skręcają koło tylko o kilka stopni.
+
+W A350-1000 w ciasnych zakrętach skręcają też **tylne osie podwozia głównego** – w przeciwną stronę. Opony mniej się wtedy ścierają, a koła nie szorują bokiem po nawierzchni.
+
+Samolot nie umie jechać do tyłu. Zawracając, obraca się wokół punktu leżącego na przedłużeniu nieskręcających osi podwozia głównego – nawet przy pełnym skręcie przednie koło zatacza łuk o promieniu ok. 33 m. Dlatego pilot najpierw podjeżdża pod przeciwną krawędź pasa, a dopiero potem skręca kierownicę do oporu.
+
+Ustaw suwakiem skręt koła (w lewo albo w prawo) i wybierz pas – od razu zobaczysz, czy samolot się zmieści, a animacja pokaże cały zawrót. Przerywane linie to przewidywany tor kół i końcówek skrzydeł, a pomarańczowe – wymagany przepisami zapas 4,5 m od krawędzi. Jeśli któreś koło zjedzie na trawę, samolot staje, a miejsce zaznacza czerwone kółko. A350-1000 potrzebuje do zawrócenia ok. 60 m nawierzchni – na pasie szerokości 45 m musi użyć **zatoczki do zawracania** na końcu pasa.",
+            )
+            .focus(Part::Gear)
+            .tl(TlMode::Steer)
+            .ctl(Ctl::Slider { field: Field::E(EP::GTiller), label: "Skręt koła przedniego (tiller): ← prawo · lewo →", min: -70.0, max: 70.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Choice { field: Field::E(EP::GLvl), label: "Pas", options: crate::gl::LVL_OPTS })
+            .ctl(Ctl::Toggle { field: Field::E(EP::GHint), label: "Przewidywany tor" })
+            .spot([-31.8, -4.4, 0.8]),
         ],
     }
 }

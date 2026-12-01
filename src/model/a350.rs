@@ -127,7 +127,10 @@ pub mod node {
     pub const CK_SPD: u32 = 46;
     /// Maski tlenowe nad fotelami (dekompresja).
     pub const MASKS: u32 = 47;
-    pub const COUNT: usize = 48;
+    /// Tłoczyska amortyzatorów z wózkami i kołami (główne lewe, prawe, przednie – ze skrętem).
+    pub const MAIN_LOW: [u32; 2] = [48, 49];
+    pub const NOSE_LOW: u32 = 50;
+    pub const COUNT: usize = 51;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -186,11 +189,17 @@ pub struct PlaneState {
     pub snap: bool,
     /// Oś obrotu samolotu w locie (środek ciężkości albo środek cięciwy plastra skrzydła).
     pub pivot: Vec3,
+    /// Ugięcie amortyzatorów względem postoju (m; dodatnie – tłoczysko wsuwa się głębiej), skręt koła
+    /// przedniego (rad, w lewo +) i przesunięcie samolotu po płycie (x, z).
+    pub stroke: f32,
+    pub stroke_nose: f32,
+    pub steer: f32,
+    pub slide: (f32, f32),
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0) }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0) }
     }
 }
 
@@ -222,6 +231,10 @@ impl PlaneState {
         self.masks = to.masks;
         self.snap = to.snap;
         self.pivot = to.pivot;
+        self.stroke = to.stroke;
+        self.stroke_nose = to.stroke_nose;
+        self.steer += (to.steer - self.steer) * (4.0 * dt).min(1.0);
+        self.slide = to.slide;
         self.lift += (to.lift - self.lift) * (6.0 * dt).min(1.0);
         self.nav = to.nav;
         self.beacon = to.beacon;
@@ -891,16 +904,20 @@ impl Plane {
             let top = Vec3::new(1.3, -2.0, 5.0 * side);
             let knee = Vec3::new(1.3, -4.4, zc);
             m.add(&Piece::tube(top, knee, 0.2, 16), STEEL, gp);
-            m.add(&Piece::tube(knee + Vec3::Y * 0.2, Vec3::new(1.3, axle_y + 0.12, zc), 0.13, 16), CHROME, gp);
+            let gl = p(Part::Gear) | (node::MAIN_LOW[i] << 16);
+            m.add(&Piece::tube(knee + Vec3::Y * 0.2, Vec3::new(1.3, axle_y + 0.12, zc), 0.13, 16), CHROME, gl);
+            // nożyce: dwa ramiona z przodu goleni (górne na cylindrze, dolne na tłoczysku)
+            m.add(&Piece::tube(knee + Vec3::new(-0.05, 0.1, 0.0), knee + Vec3::new(-0.32, -0.32, 0.0), 0.045, 8), STEEL, gp);
+            m.add(&Piece::tube(knee + Vec3::new(-0.32, -0.32, 0.0), Vec3::new(1.25, axle_y + 0.45, zc), 0.045, 8), STEEL, gl);
             // zastrzał boczny
             m.add(&Piece::tube(Vec3::new(1.3, -2.1, 3.0 * side), Vec3::new(1.3, -3.6, 4.85 * side), 0.07, 10), STEEL, gp);
             // wózek 3 × 2 koła
-            m.add(&Piece::tube(Vec3::new(1.3 - 1.25, axle_y, zc), Vec3::new(1.3 + 1.25, axle_y, zc), 0.12, 12), STEEL, gp);
+            m.add(&Piece::tube(Vec3::new(1.3 - 1.25, axle_y, zc), Vec3::new(1.3 + 1.25, axle_y, zc), 0.12, 12), STEEL, gl);
             for dx in [-1.0f32, 0.0, 1.0] {
                 let c = Vec3::new(1.3 + dx, axle_y, zc);
-                m.add(&Piece::tube(c - Vec3::Z * 0.75, c + Vec3::Z * 0.75, 0.08, 10), STEEL, gp);
+                m.add(&Piece::tube(c - Vec3::Z * 0.75, c + Vec3::Z * 0.75, 0.08, 10), STEEL, gl);
                 for dz in [-0.6f32, 0.6] {
-                    wheel(&mut m, c + Vec3::Z * dz, 0.69, 0.5, gp);
+                    wheel(&mut m, c + Vec3::Z * dz, 0.69, 0.5, gl);
                 }
             }
         }
@@ -909,10 +926,11 @@ impl Plane {
             let gp = p(Part::Gear) | (node::NOSE_GEAR << 16);
             let axle = Vec3::new(-31.4, GROUND + 0.53, 0.0);
             m.add(&Piece::tube(nose_pivot, axle + Vec3::Y * 0.9, 0.13, 14), STEEL, gp);
-            m.add(&Piece::tube(axle + Vec3::Y * 0.95, axle + Vec3::Y * 0.1, 0.09, 12), CHROME, gp);
-            m.add(&Piece::tube(axle - Vec3::Z * 0.45, axle + Vec3::Z * 0.45, 0.06, 10), STEEL, gp);
+            let gl = p(Part::Gear) | (node::NOSE_LOW << 16);
+            m.add(&Piece::tube(axle + Vec3::Y * 0.95, axle + Vec3::Y * 0.1, 0.09, 12), CHROME, gl);
+            m.add(&Piece::tube(axle - Vec3::Z * 0.45, axle + Vec3::Z * 0.45, 0.06, 10), STEEL, gl);
             for dz in [-0.32f32, 0.32] {
-                wheel(&mut m, axle + Vec3::Z * dz, 0.53, 0.36, gp);
+                wheel(&mut m, axle + Vec3::Z * dz, 0.53, 0.36, gl);
             }
         }
 
@@ -1090,7 +1108,7 @@ impl Plane {
         let d = |deg: f32| deg.to_radians();
         // cały samolot w locie obraca się wokół środka ciężkości
         let cg = st.pivot;
-        let world = Mat4::from_translation(cg + Vec3::Y * st.lift) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
+        let world = Mat4::from_translation(cg + Vec3::new(st.slide.0, st.lift, st.slide.1)) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
         // sloty: wysunięcie do przodu i w dół; klapy Fowlera: odjazd do tyłu i obrót w dół
         for i in 0..2 {
             let mz = if i == 0 { 1.0 } else { -1.0 };
@@ -1111,6 +1129,8 @@ impl Plane {
             let pv = self.main_pivot[i];
             let a = d(88.0) * smooth(0.0, 1.0, st.gear_up) * mz;
             out[node::MAIN_GEAR[i] as usize] = Mat4::from_translation(pv) * Mat4::from_rotation_x(a) * Mat4::from_translation(-pv);
+            // tłoczysko wsuwa się w cylinder (wzdłuż osi goleni, w przybliżeniu pionowo)
+            out[node::MAIN_LOW[i] as usize] = out[node::MAIN_GEAR[i] as usize] * Mat4::from_translation(Vec3::Y * st.stroke * (1.0 - st.gear_up));
         }
         out[node::RUDDER as usize] = self.rudder.rot(d(30.0) * st.yaw);
         out[node::DOOR as usize] = door_pose(st.door);
@@ -1143,6 +1163,9 @@ impl Plane {
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
         let nose = d(-100.0) * smooth(0.0, 1.0, st.gear_up);
         out[node::NOSE_GEAR as usize] = Mat4::from_translation(self.nose_pivot) * Mat4::from_rotation_z(nose) * Mat4::from_translation(-self.nose_pivot);
+        // koło przednie: tłoczysko z kołami skręca wokół osi goleni i wsuwa się przy obciążeniu
+        let np = Vec3::new(-31.4, 0.0, 0.0);
+        out[node::NOSE_LOW as usize] = out[node::NOSE_GEAR as usize] * Mat4::from_translation(Vec3::Y * st.stroke_nose * (1.0 - st.gear_up)) * Mat4::from_translation(np) * Mat4::from_rotation_y(st.steer * (1.0 - st.gear_up)) * Mat4::from_translation(-np);
         // światła: wyłączone = zerowa skala (znikają), błyski stroboskopów i obrotowego beaconu
         let off = Mat4::from_scale(Vec3::ZERO);
         let blink = |on: bool, period: f32, width: f32, phase: f32| on && ((time + phase) % period) < width;

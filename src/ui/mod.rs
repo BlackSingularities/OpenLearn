@@ -5,6 +5,7 @@ pub mod cockpit;
 pub mod elec_ui;
 pub mod engine_ui;
 pub mod flow;
+pub mod gl_ui;
 pub mod fus_ui;
 pub mod home;
 pub mod palette;

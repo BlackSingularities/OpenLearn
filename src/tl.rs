@@ -24,6 +24,10 @@ pub enum TlMode {
     Flow,
     Pressure,
     Stall,
+    /// Podwozie: amortyzator, hamulce i autobrake, sterowanie na ziemi.
+    Shock,
+    Brakes,
+    Steer,
 }
 
 impl TlMode {
@@ -110,6 +114,14 @@ pub struct Pose {
     pub spoil: f32,
     pub flaps: f32,
     pub ground: bool,
+    /// Podwozie: ugięcie amortyzatorów (m), skręt koła przedniego (rad), przesunięcie po płycie (x, z),
+    /// oś obrotu samolotu (domyślnie środek ciężkości).
+    pub stroke: f32,
+    pub stroke_nose: f32,
+    pub steer: f32,
+    pub slide: (f32, f32),
+    pub pivot: Option<glam::Vec3>,
+    pub thrust: Option<f32>,
 }
 
 /// Stan wszystkich małych symulacji (zerowany przy zmianie zakładki).
@@ -159,6 +171,11 @@ pub struct Sim {
     pub view_key: i32,
     /// Opływ plastra skrzydła: cząstki i linie czasu.
     pub flow: crate::wl::Flow,
+    /// Podwozie: dobieg z hamowaniem, kąt zawracania (rad), postój po zawróceniu, klucz ustawień.
+    pub roll: crate::gl::Roll,
+    pub th: f32,
+    pub wait: f32,
+    key: i32,
 }
 
 /// Parametry zakładki z suwaków.
@@ -184,6 +201,12 @@ pub struct Params {
     pub time_lines: bool,
     pub pressure: bool,
     pub labels: bool,
+    pub load: f32,
+    pub land: bool,
+    pub ab: usize,
+    pub tiller: f32,
+    pub lvl: usize,
+    pub hint: bool,
 }
 
 impl Params {
@@ -210,6 +233,12 @@ impl Params {
             time_lines: s.on(EP::WView),
             pressure: s.on(EP::WPress),
             labels: s.on(EP::WLabels),
+            load: s.e(EP::GLoad) / 100.0,
+            land: s.on(EP::GLand),
+            ab: (s.e(EP::GAb).round() as usize).min(3),
+            tiller: s.e(EP::GTiller),
+            lvl: (s.e(EP::GLvl).round() as usize).min(2),
+            hint: s.on(EP::GHint),
         }
     }
     /// Wznios efektywny: geometryczny + efekt położenia skrzydła.
@@ -288,7 +317,80 @@ impl Sim {
                 let a = pr.alpha;
                 let lines = mode == TlMode::Flow && pr.time_lines;
                 self.flow.step(a.to_radians(), lines, dt);
-                self.pose = Pose { pitch: a, ..Default::default() };
+                self.pose = Pose { pitch: a, pivot: Some(crate::wl::section().pivot), ..Default::default() };
+            }
+            TlMode::Shock => {
+                use crate::gl;
+                let (h, l, pitch) = if pr.land {
+                    let (h, l, pitch, _) = gl::landing(self.t % gl::LAND_CYCLE);
+                    (h, l, pitch)
+                } else {
+                    (0.0, pr.load, 0.0)
+                };
+                if self.hist.len() > 300 {
+                    self.hist.remove(0);
+                }
+                self.hist.push(l);
+                let (s, _) = gl::shock(l);
+                let rel = s - gl::STROKE_STATIC;
+                let nose_on = pitch < 0.2;
+                self.pose = Pose {
+                    ground: true,
+                    lift: h - rel,
+                    pitch,
+                    stroke: rel,
+                    stroke_nose: if nose_on { rel * 0.6 } else { -gl::STROKE_STATIC * 0.6 },
+                    pivot: Some(glam::Vec3::new(gl::MLG_X, crate::model::a350::GROUND, 0.0)),
+                    spoil: if pr.land && self.t % gl::LAND_CYCLE > 3.0 { 1.0 } else { 0.0 },
+                    flaps: 1.0,
+                    thrust: Some(0.15),
+                    ..Default::default()
+                };
+            }
+            TlMode::Brakes => {
+                let key = pr.ab as i32;
+                if self.roll.v == 0.0 && self.roll.t == 0.0 || key != self.key {
+                    self.key = key;
+                    self.roll.reset();
+                }
+                self.roll.step(crate::gl::AUTOBRAKE[pr.ab].1, dt);
+                if self.hist.len() > 400 {
+                    self.hist.remove(0);
+                }
+                self.hist.push(self.roll.v);
+                let r = self.roll;
+                self.pose = Pose { ground: true, spoil: if r.t > 1.0 && r.v > 8.0 { 1.0 } else { 0.0 }, flaps: 1.0, thrust: Some(0.1), ..Default::default() };
+            }
+            TlMode::Steer => {
+                use crate::gl;
+                let key = (pr.tiller.round() as i32) * 10 + pr.lvl as i32;
+                if key != self.key {
+                    self.key = key;
+                    self.th = 0.0;
+                    self.wait = 0.0;
+                }
+                let sign = if pr.tiller >= 0.0 { 1.0 } else { -1.0 };
+                let mut slide = (0.0, 0.0);
+                let mut yaw = 0.0;
+                if let Some(u) = gl::u_turn(pr.tiller) {
+                    let limit = gl::first_off(&u, gl::LEVELS[pr.lvl].1 + gl::LEVELS[pr.lvl].2).map(|o| o.0).unwrap_or(std::f32::consts::PI);
+                    if self.th < limit {
+                        self.th = (self.th + dt * gl::TURN_V * gl::TURN_K / u.r.nose).min(limit);
+                    } else {
+                        self.wait += dt;
+                        if self.wait > 2.5 {
+                            self.th = 0.0;
+                            self.wait = 0.0;
+                        }
+                    }
+                    // obrót wokół środka zakrętu: przesunięcie osi obrotu modelu (środek ciężkości)
+                    yaw = self.th * sign;
+                    let c = glam::Vec3::new(gl::TURN_X, 0.0, u.r.rc * sign);
+                    let cg = glam::Vec3::new(0.0, 0.0, 0.0);
+                    let p = c + glam::Quat::from_rotation_y(yaw) * (cg - c) - cg;
+                    slide = (p.x, p.z);
+                }
+                self.pose = Pose { ground: true, yaw: yaw.to_degrees(), steer: pr.tiller.to_radians(), slide, thrust: Some(0.2), ..Default::default() };
             }
             TlMode::Spoiler => {
                 self.pose = match pr.use_ {
