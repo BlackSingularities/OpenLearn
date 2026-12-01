@@ -218,12 +218,17 @@ W locie służą jako **hamulce aerodynamiczne** (szybsze schodzenie bez przyspi
             .spot([10.0, 0.6, 9.0]),
             Tab::new(
                 "Lotki i przechylanie",
-                view([30.0, 14.0, 52.0], [14.0, -0.5, 22.0]),
+                view([74.0, 10.0, 22.0], [2.0, -1.0, 0.0]),
                 "**Lotki** to wąskie klapki przy końcach skrzydeł. Pracują na zmianę: gdy lewa idzie w dół, prawa idzie w górę. Skrzydło z lotką opuszczoną dostaje więcej siły nośnej i unosi się, drugie opada – samolot się **przechyla**.
 
 Przechylenie to sposób na zakręt: siła nośna pochyla się razem ze skrzydłami i ciągnie samolot w bok, po łuku. Na A350 lotkom pomagają spojlery na skrzydle, które ma opaść.",
             )
             .focus(Part::Wing)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+                p.roll = 0.6;
+            })
             .ctl(Ctl::Slider { field: Field::Roll, label: "Drążek w bok (przechylenie w prawo +)", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
             .spot([13.0, 0.6, 25.5]),
             Tab::new(
@@ -315,16 +320,24 @@ fn tail() -> Module {
 Animacja pokazuje wszystkie po kolei. W A350 pilot nie porusza nimi linkami: ruch bocznego drążka trafia do komputerów, a te sterują siłownikami (to tzw. **fly-by-wire**, czyli sterowanie „po kablu”).",
             )
             .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+            })
             .auto(Anim::ControlsCycle)
             .spot([30.0, 6.0, 0.0]),
             Tab::new(
                 "Trzy osie i trzy stery",
                 view([64.0, 26.0, 52.0], [2.0, 0.0, 0.0]),
-                "Wychyl każdy ster suwakiem i obserwuj, która część samolotu się porusza.
+                "Samolot jest w locie. Wychyl każdy ster suwakiem: najpierw rusza się sam ster, a chwilę później obraca się cały samolot.
 
 **Przechylenie** – lotki pracują przeciwnie na obu skrzydłach. **Pochylenie** – ster wysokości unosi albo opuszcza ogon, więc nos idzie w drugą stronę. **Odchylenie** – ster kierunku spycha ogon w bok, a nos obraca się w przeciwną stronę.",
             )
             .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+            })
             .ctl(Ctl::Slider { field: Field::Roll, label: "Przechylenie (lotki)", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
             .ctl(Ctl::Slider { field: Field::Pitch, label: "Pochylenie (ster wysokości)", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
             .ctl(Ctl::Slider { field: Field::Yaw, label: "Odchylenie (ster kierunku)", min: -1.0, max: 1.0, unit: "°", scale: 30.0 })
@@ -337,6 +350,10 @@ Animacja pokazuje wszystkie po kolei. W A350 pilot nie porusza nimi linkami: ruc
 Cały statecznik może się powoli przestawiać (tzw. trymowanie), żeby utrzymać równowagę, gdy zmienia się rozkład masy – np. ubywa paliwa. **Ster wysokości** na jego tylnej krawędzi służy do szybkich zmian.",
             )
             .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+            })
             .ctl(Ctl::Slider { field: Field::Pitch, label: "Ster wysokości (nos w górę +)", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
             .spot([32.0, 1.6, 5.0]),
             Tab::new(
@@ -347,6 +364,10 @@ Cały statecznik może się powoli przestawiać (tzw. trymowanie), żeby utrzyma
 **Ster kierunku** jest najważniejszy, gdy jeden silnik przestanie działać – drugi, pracujący, ciągnie samolot w bok, a ster kierunku to równoważy. Dlatego statecznik dwusilnikowego samolotu jest tak duży.",
             )
             .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+            })
             .ctl(Ctl::Slider { field: Field::Yaw, label: "Ster kierunku (nos w lewo +)", min: -1.0, max: 1.0, unit: "°", scale: 30.0 })
             .spot([30.0, 9.0, 0.0]),
         ],

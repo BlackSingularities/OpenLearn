@@ -187,6 +187,12 @@ impl App {
         if self.screen == Screen::Home {
             goal = SceneState { plane: PlaneState { thrust: 0.0, ..Default::default() }, night: false };
         }
+        // w locie samolot obraca się zgodnie ze sterami
+        if goal.plane.air > 0.5 {
+            goal.plane.bank = goal.plane.roll * 30f32.to_radians();
+            goal.plane.att_pitch = goal.plane.pitch * 8f32.to_radians();
+            goal.plane.att_yaw = goal.plane.yaw * 10f32.to_radians();
+        }
         self.live.plane.approach(&goal.plane, dt);
         self.live.night = goal.night;
         let nt = if goal.night { 1.0 } else { 0.0 };
@@ -217,8 +223,8 @@ impl App {
             hover: self.hover.map(|p| p.id()).unwrap_or(0),
             focus,
             night: self.night,
-            ground: true,
-            shadows: if self.scene.cam.inside { 0.4 } else { 1.0 },
+            ground: self.live.plane.air < 0.5,
+            shadows: if self.live.plane.air > 0.5 { 0.0 } else if self.scene.cam.inside { 0.4 } else { 1.0 },
             cut: (self.screen == Screen::Lesson && self.tab().cutaway).then_some(self.scene.plane.engine),
         };
         if let Some(r) = self.scene.renderer.as_mut() {

@@ -125,11 +125,17 @@ pub struct PlaneState {
     pub strobe: bool,
     pub landing: bool,
     pub taxi: bool,
+    /// Lot: 0 – na ziemi, 1 – w powietrzu (bez płyty lotniska, samolot obraca się zgodnie ze sterami).
+    pub air: f32,
+    /// Położenie samolotu w locie (rad): przechylenie (w prawo +), pochylenie (nos w górę +), odchylenie (nos w lewo +).
+    pub bank: f32,
+    pub att_pitch: f32,
+    pub att_yaw: f32,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0 }
     }
 }
 
@@ -152,6 +158,16 @@ impl PlaneState {
         self.strobe = to.strobe;
         self.landing = to.landing;
         self.taxi = to.taxi;
+        // przejście ziemia ↔ lot: podwozie od razu w położeniu właściwym dla nowej fazy
+        if (to.air > 0.5) != (self.air > 0.5) {
+            self.gear_up = to.gear_up;
+        }
+        self.air = to.air;
+        // samolot reaguje na stery z bezwładnością: najpierw wychylenie steru, potem obrót całości
+        let follow = |a: &mut f32, b: f32, k: f32| *a += (b - *a) * (k * dt).min(1.0);
+        follow(&mut self.bank, to.bank, 1.2);
+        follow(&mut self.att_pitch, to.att_pitch, 1.2);
+        follow(&mut self.att_yaw, to.att_yaw, 1.2);
     }
 }
 
@@ -861,6 +877,9 @@ impl Plane {
     pub fn pose(&self, st: &PlaneState, time: f32, fan_angle: f32) -> [Mat4; node::COUNT] {
         let mut out = [Mat4::IDENTITY; node::COUNT];
         let d = |deg: f32| deg.to_radians();
+        // cały samolot w locie obraca się wokół środka ciężkości
+        let cg = Vec3::new(0.0, -1.0, 0.0);
+        let world = Mat4::from_translation(cg) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
         // sloty: wysunięcie do przodu i w dół; klapy Fowlera: odjazd do tyłu i obrót w dół
         for i in 0..2 {
             let mz = if i == 0 { 1.0 } else { -1.0 };
@@ -903,6 +922,11 @@ impl Plane {
         for (n, on) in lit {
             if !on {
                 out[n as usize] = off;
+            }
+        }
+        if world != Mat4::IDENTITY {
+            for m in out.iter_mut() {
+                *m = world * *m;
             }
         }
         out

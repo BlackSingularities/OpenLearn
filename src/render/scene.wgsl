@@ -78,11 +78,48 @@ fn shadow(world: vec3<f32>, n: vec3<f32>) -> f32 {
     return s / 25.0;
 }
 
+/// Hash całkowitoliczbowy (stabilny także daleko od początku układu).
+fn ihash(i: vec2<f32>) -> f32 {
+    let q = bitcast<vec2<u32>>(vec2<i32>(i));
+    var n = (q.x * 1597334673u) ^ (q.y * 3812015801u);
+    n = (n ^ (n >> 16u)) * 2246822519u;
+    n = n ^ (n >> 13u);
+    return f32(n) / 4294967295.0;
+}
+
+fn vnoise(p: vec2<f32>) -> f32 {
+    let i = floor(p);
+    let f = fract(p);
+    let u = f * f * (3.0 - 2.0 * f);
+    let a = ihash(i);
+    let b = ihash(i + vec2<f32>(1.0, 0.0));
+    let c = ihash(i + vec2<f32>(0.0, 1.0));
+    let d = ihash(i + vec2<f32>(1.0, 1.0));
+    return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);
+}
+
 fn sky(dir: vec3<f32>) -> vec3<f32> {
     let h = clamp(dir.y, -0.2, 1.0);
     var c = mix(g.sky_hor.rgb, g.sky_top.rgb, pow(max(h, 0.0), 0.55));
     if (h < 0.0) {
         c = mix(g.sky_hor.rgb, g.sky_hor.rgb * 0.55, clamp(-h * 5.0, 0.0, 1.0));
+        if (g.p1.y < 0.5 && dir.y < -0.002) {
+            // w locie: warstwa chmur kilka kilometrów pod samolotem, przesuwająca się z wiatrem
+            let p = dir.xz / -dir.y * 1.6 + vec2<f32>(g.p0.x * 0.04, 0.0);
+            var n = 0.0;
+            var amp = 0.5;
+            var q = p;
+            for (var i = 0; i < 5; i++) {
+                n += vnoise(q) * amp;
+                q = q * 2.03 + vec2<f32>(17.0, 9.0);
+                amp *= 0.5;
+            }
+            let cover = smoothstep(0.38, 0.62, n);
+            let land = vec3<f32>(0.20, 0.27, 0.30);
+            let cloud = vec3<f32>(0.92, 0.94, 0.97) * (0.75 + 0.25 * n) * (1.0 - g.p0.w * 0.9);
+            let below = mix(land * (1.0 - g.p0.w * 0.9), cloud, cover);
+            c = mix(below, g.sky_hor.rgb, exp(dir.y * 18.0));
+        }
     }
     let sd = max(dot(dir, normalize(g.sun.xyz)), 0.0);
     c += vec3<f32>(1.0, 0.92, 0.78) * (pow(sd, 900.0) * 6.0 + pow(sd, 12.0) * 0.12) * g.sun.w * (1.0 - g.p0.w);
