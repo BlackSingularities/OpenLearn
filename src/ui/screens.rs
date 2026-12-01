@@ -20,7 +20,6 @@ fn page_for(app: &App, module: &str, title: &str) -> Option<ecam::Page> {
         "podwozie" => Some(P::Wheel),
         "drzwi" => Some(P::Door),
         "apu" => Some(P::Apu),
-        "kadlub" if title.contains("ciśnieniem") => Some(P::Cruise),
         "silnik" if app.tab().refuel => Some(P::Fuel),
         "elektryka" => Some(P::Elec),
         _ => None,

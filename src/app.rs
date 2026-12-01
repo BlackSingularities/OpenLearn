@@ -332,6 +332,9 @@ impl App {
                     goal.plane.rat_spin = st.rat_spin;
                     goal.plane.thrust = st.n1 / 100.0;
                 }
+                crate::story::Story::Fus(fm) => {
+                    goal.plane.masks = if fm == crate::fus::FusMode::Decomp { crate::fus::decomp(t).masks } else { 0.0 };
+                }
                 crate::story::Story::Rec(rm) => {
                     let st = crate::rec::state(rm, t);
                     goal.plane.rec = [st.bench, st.lid, st.explode, st.ulb, st.turn, if rm == crate::rec::RecMode::Tests { 1.0 } else { 0.0 }];
@@ -481,6 +484,11 @@ impl App {
             xray: false,
             fill: cutaway || self.scene.cam.inside,
             inside: self.scene.cam.inside,
+            half: if lesson && emode.is_none() { self.tab().half } else { 0.0 },
+            cargo: match if lesson { self.tab().story } else { None } {
+                Some(crate::story::Story::Fus(crate::fus::FusMode::Cargo)) => crate::fus::cargo_fill(if self.target.on(crate::lesson::EP::Run) { self.story_t } else { -1.0 }),
+                _ => (100.0, -100.0),
+            },
             glow: 0,
             studio: false,
             cut_lower: false,

@@ -19,6 +19,7 @@ pub const fn st(title: &'static str, color: [u8; 3], dur: f32, text: &'static st
 pub enum Story {
     Elec(crate::elec::EMode),
     Rec(crate::rec::RecMode),
+    Fus(crate::fus::FusMode),
 }
 
 impl Story {
@@ -26,12 +27,14 @@ impl Story {
         match self {
             Story::Elec(m) => crate::elec::stages(m),
             Story::Rec(m) => crate::rec::stages(m),
+            Story::Fus(m) => crate::fus::stages(m),
         }
     }
     pub fn views(self) -> Vec<(Vec3, Vec3)> {
         match self {
             Story::Elec(m) => crate::elec::views(m),
             Story::Rec(m) => crate::rec::views(m),
+            Story::Fus(m) => crate::fus::views(m),
         }
     }
     /// Strona główna modułu – bez przebiegu.

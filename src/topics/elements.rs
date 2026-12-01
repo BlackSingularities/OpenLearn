@@ -10,20 +10,6 @@ fn el(name: &'static str, desc: &'static str, at: Vec3) -> Element {
     Element { name, desc, at }
 }
 
-pub fn fuselage() -> Vec<Element> {
-    vec![
-        el("kokpit", "Stanowisko dwóch pilotów: sześć dużych ekranów i boczne drążki zamiast wolantów.", fus_pt(-33.2, 0.55, 0.05)),
-        el("owiewka radaru", "Dziób z tworzywa przepuszczającego fale radiowe – w środku antena radaru pogodowego.", fus_pt(-36.2, 1.3, 0.05)),
-        el("kabina pasażerska", "Dwa przejścia i 9–10 foteli w rzędzie. Ciśnienie w kabinie jak na wysokości ok. 1800 m.", fus_pt(-8.0, 0.75, 0.05)),
-        el("okna", "Duże okna – kompozytowy kadłub dobrze znosi większe otwory.", fus_pt(-14.0, 1.5, 0.05)),
-        el("ładownia przednia", "Pod podłogą kabiny: kontenery z bagażem i towarami.", fus_pt(-18.0, 2.3, 0.05)),
-        el("ładownia tylna", "Druga ładownia za skrzydłem, z osobnym lukiem.", fus_pt(13.0, 2.3, 0.05)),
-        el("owiewka centropłata", "Opływowa osłona pod środkiem kadłuba – kryje skrzynię skrzydła i wnęki podwozia.", fus_pt(-1.0, 2.75, 0.4)),
-        el("poszycie z kompozytu", "Ponad połowa konstrukcji to kompozyt węglowy – lżejszy od aluminium i odporny na korozję.", fus_pt(20.0, 0.35, 0.05)),
-        el("stożek ogonowy", "Zwężający się koniec kadłuba – w środku APU.", fus_pt(34.6, 0.9, 0.05)),
-    ]
-}
-
 pub fn wing() -> Vec<Element> {
     vec![
         el("sloty", "Ruchome krawędzie natarcia. Wysunięte pozwalają lecieć wolno bez utraty siły nośnej.", m::wing_pt(18.0, 0.02, true)),

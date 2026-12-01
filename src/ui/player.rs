@@ -113,6 +113,7 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     match app.tab().story {
         Some(crate::story::Story::Elec(_)) => super::elec_ui::draw(app, ui),
         Some(crate::story::Story::Rec(_)) => super::rec_ui::draw(app, ui),
+        Some(crate::story::Story::Fus(_)) => super::fus_ui::draw(app, ui),
         None => {}
     }
     if app.tab().ck.is_some() {

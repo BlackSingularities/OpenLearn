@@ -17,13 +17,15 @@ struct Globals {
     cut: vec4<f32>,
     // rentgen (x), część z ciągłą poświatą (y)
     misc: vec4<f32>,
-    // lampa od strony kamery (x)
+    // lampa od strony kamery (x), kamera w środku (y), przekrój połową (z)
     p2: vec4<f32>,
+    // załadunek: kontenery do x (ładownia przednia) i od x (tylna)
+    p3: vec4<f32>,
 };
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
 struct NodeBlock {
-    m: array<mat4x4<f32>, 48>,
+    m: array<mat4x4<f32>, 64>,
     extra: vec4<f32>,
 };
 
@@ -209,6 +211,14 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     let cut_on = g.cut.w > 0.0 && nb.extra.z > 0.5;
     // widoczne tylko z zewnątrz (maska szyb): z kokpitu przez nią widać
     if ((flags & 32u) != 0u && g.p2.y > 0.5) {
+        discard;
+    }
+    // przekrój samolotu płaszczyzną symetrii
+    if (g.p2.z != 0.0 && f.world.z * g.p2.z < -0.01) {
+        discard;
+    }
+    // kontenery w ładowniach: widoczne tylko te już załadowane
+    if ((flags & 64u) != 0u && ((f.world.x < -5.0 && f.world.x > g.p3.x) || (f.world.x > -5.0 && f.world.x < g.p3.y))) {
         discard;
     }
     // przekrój: ćwiartka poszycia lewego silnika (góra, strona zewnętrzna) znika

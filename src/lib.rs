@@ -7,6 +7,7 @@ pub mod camera;
 pub mod ck;
 pub mod elec;
 pub mod engine_scene;
+pub mod fus;
 pub mod geom;
 pub mod lesson;
 pub mod model;

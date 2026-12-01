@@ -250,11 +250,13 @@ pub struct Tab {
     pub story: Option<crate::story::Story>,
     /// Zakładka modułu kokpitu.
     pub ck: Option<crate::ck::CkMode>,
+    /// Przekrój samolotu płaszczyzną symetrii (1 – zdjęta prawa połowa, −1 – lewa, 0 – brak).
+    pub half: f32,
 }
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, eng: eng_defaults() }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false, engine: None, refuel: false, radar: None, story: None, ck: None }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, eng: eng_defaults() }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false, engine: None, refuel: false, radar: None, story: None, ck: None, half: 0.0 }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);

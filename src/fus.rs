@@ -1,0 +1,220 @@
+//! Kadłub od środka: przebiegi zakładek modułu „Kadłub i kabina” – droga powietrza klimatyzacji, dekompresja,
+//! woda i toalety, załadunek ładowni i pożar w ładowni (etapy, ujęcia kamery, przewody z kierunkiem).
+
+use glam::Vec3;
+
+use crate::model::a350;
+use crate::story::{st, Stage};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FusMode {
+    Press,
+    Decomp,
+    Water,
+    Cargo,
+    Fire,
+}
+
+pub fn stages(m: FusMode) -> &'static [Stage] {
+    match m {
+        FusMode::Press => {
+            const S: &[Stage] = &[
+                st("Upust z silnika", [255, 90, 31], 7.0, "Powietrze do kabiny pochodzi ze sprężarki silnika. Pierścieniowe kanały zbierają je z jednego z dwóch miejsc: zwykle ze środka sprężarki (ok. 300 °C), a gdy silnik pracuje słabo i ciśnienie jest tam za niskie – z jej końca (do ok. 500 °C). W pylonie gorące powietrze przechodzi przez chłodnicę owiewaną zimnym powietrzem z wentylatora i ochładza się do ok. 200 °C. Dalej rura biegnie wzdłuż przedniej krawędzi skrzydła do kadłuba."),
+                st("Pakiety klimatyzacji", [226, 232, 240], 7.0, "Pod kadłubem, w osłonie między skrzydłami, pracują dwa urządzenia klimatyzacyjne – tzw. pakiety. Gorące powietrze oddaje ciepło w chłodnicach, przez które płynie powietrze z zewnątrz. Potem rozpręża się w małej turbinie, a rozprężający się gaz mocno się ochładza – tak samo jak spray, który robi się zimny, gdy się go używa. Z pakietu wychodzi osuszone powietrze o temperaturze kilku stopni."),
+                st("Mieszalnik i recyrkulacja", [167, 139, 250], 7.0, "Pod podłogą stoi mieszalnik. Zimne, świeże powietrze z pakietów miesza się tu mniej więcej pół na pół z powietrzem z kabiny, które przeszło przez filtry HEPA – takie jak w szpitalach, zatrzymujące m.in. bakterie i wirusy. Dzięki temu pakiety mogą brać z silników mniej powietrza, a samolot spala mniej paliwa."),
+                st("Nawiew i temperatura w strefach", [34, 211, 238], 7.0, "Z mieszalnika powietrze płynie rurami w bokach kadłuba w górę, do głównego kanału nad sufitem. Kabina jest podzielona na strefy i w każdej można ustawić inną temperaturę. Pakiety dają powietrze dla najchłodniejszej strefy, a do pozostałych zawory dodają odrobinę gorącego powietrza prosto z silnika."),
+                st("Kabina", [224, 242, 254], 7.0, "Nawiewy nad schowkami wdmuchują powietrze, które opada wzdłuż ścian, płynie obok pasażerów i uchodzi kratkami przy podłodze. Powietrze płynie w poprzek kabiny, a nie wzdłuż niej, więc mniej przenosi się między rzędami. Całe powietrze w kabinie wymienia się co 2–3 minuty."),
+                st("Zawór wylotowy i ciśnienie", [148, 163, 184], 7.0, "Spod podłogi część powietrza wraca do mieszalnika, a reszta płynie do zaworu wylotowego w spodzie kadłuba za skrzydłem. Automat przymyka go albo otwiera. Do kabiny przez cały czas wpływa mniej więcej tyle samo powietrza, więc im bardziej zawór jest przymknięty, tym wyższe ciśnienie w środku. W przelocie na wysokości ok. 12 km w kabinie jest ciśnienie jak na ok. 1800 m."),
+            ];
+            S
+        }
+        FusMode::Decomp => {
+            const S: &[Stage] = &[
+                st("Przelot na 12,5 km", [34, 197, 94], 5.0, "Samolot leci wysoko, a w kabinie ciśnienie jest jak na wysokości ok. 1800 m. Wszystko jest normalnie."),
+                st("Dekompresja", [239, 68, 68], 3.0, "Kabina nagle traci szczelność. Powietrze ucieka w ułamku sekundy, gwałtownie się ochładza, a para wodna zamienia się w mgłę. Robi się zimno, w uszach trzaska."),
+                st("Maski tlenowe", [250, 204, 21], 3.0, "Gdy ciśnienie w kabinie spada do takiego, jak na ok. 4 km, z paneli nad fotelami same wypadają maski tlenowe. Pociągnięcie maski uruchamia generator tlenu na ok. 12–15 minut. Najpierw maska dla siebie, potem dla dziecka."),
+                st("Zniżanie awaryjne", [245, 158, 11], 32.0, "Piloci zakładają maski i od razu sprowadzają samolot na ok. 3 km, gdzie da się normalnie oddychać. Tutaj trwa to kilkadziesiąt sekund, w rzeczywistości ok. 4–5 minut."),
+                st("Bezpieczna wysokość", [56, 189, 248], 8.0, "Samolot leci na ok. 3 km. Można oddychać bez masek, a załoga kieruje się na najbliższe lotnisko."),
+            ];
+            S
+        }
+        FusMode::Water => {
+            const S: &[Stage] = &[
+                st("Napełnianie na ziemi", [96, 165, 250], 8.0, "Przed lotem pod przód samolotu podjeżdża cysterna z wodą pitną i podłącza wąż do panelu w spodzie kadłuba. Woda płynie do dwóch zbiorników pod podłogą (razem ok. 1100 litrów). Na krótkie loty nalewa się mniej – każdy litr to dodatkowy ciężar, a więc więcej spalonego paliwa."),
+                st("Zbiorniki pod ciśnieniem", [165, 180, 252], 8.0, "W samolocie nie ma pompy do wody. Nad wodą w zbiornikach jest sprężone powietrze i to ono wypycha wodę do rur – tak jak w syfonie do wody gazowanej. Rury są owinięte izolacją, a miejscami podgrzewane, żeby woda nie zamarzła."),
+                st("Do kuchni i umywalek", [56, 189, 248], 8.0, "Główna rura biegnie pod podłogą wzdłuż całej kabiny. Przy każdych drzwiach odchodzą od niej rurki w górę – do kuchni (kawa, herbata, piekarniki) i do umywalek w toaletach."),
+                st("Podgrzewacz i szara woda", [245, 158, 11], 8.0, "Pod każdą umywalką mały podgrzewacz daje ciepłą wodę. Zużyta woda z umywalek i zlewów (tzw. szara woda) nie wraca do zbiornika – spływa rurą do masztu pod kadłubem. Maszt jest podgrzewany, więc woda nie zamarza, tylko rozpyla się w powietrzu z dala od samolotu."),
+                st("Toaleta podciśnieniowa", [161, 98, 7], 8.0, "Po naciśnięciu przycisku na chwilę otwiera się zawór pod muszlą. Zbiornik ścieków jest połączony z powietrzem na zewnątrz, gdzie w locie ciśnienie jest kilka razy niższe niż w kabinie. Ta różnica zasysa zawartość z prędkością ponad 100 km/h. Spłukanie zużywa tylko ok. 0,2 litra wody."),
+                st("Zbiorniki ścieków i obsługa", [120, 113, 108], 8.0, "Ścieki trafiają do zbiorników z tyłu samolotu. Na ziemi i nisko, gdy różnica ciśnień jest za mała, pracuje dodatkowa pompa, która wytwarza podciśnienie. Po locie zbiorniki opróżnia na ziemi specjalny pojazd przez zawór z tyłu kadłuba – nigdy w powietrzu."),
+            ];
+            S
+        }
+        FusMode::Cargo => {
+            const S: &[Stage] = &[
+                st("Drzwi ładowni", [56, 189, 248], 5.0, "Drzwi ładowni w prawym boku kadłuba otwierają się do góry. Przy każdych stoi podnośnik: przedni pomost trzyma wysokość progu drzwi, a tylna platforma zjeżdża na dół po kontener."),
+                st("Kontenery LD3", [167, 139, 250], 5.0, "Bagaż i ładunek jadą w kontenerach LD3, które z jednej strony są ścięte, żeby pasowały do zaokrąglonego kadłuba. Przywozi je mały ciągnik z wózkami."),
+                st("Ładownia przednia", [245, 158, 11], 12.0, "Kontener zsuwa się z wózka na platformę, platforma unosi go do progu, a kontener wjeżdża przez drzwi i jedzie po rolkach w podłodze na swoje miejsce, gdzie blokują go zaczepy. Ładownię zapełnia się od jej końca."),
+                st("Ładownia tylna", [34, 197, 94], 10.0, "Tak samo zapełnia się tylną ładownię, za wnęką podwozia. Każdy kontener ma swoje miejsce w planie załadunku."),
+                st("Środek ciężkości", [239, 68, 68], 7.0, "Od tego, jak ciężar rozłoży się między przodem a tyłem, zależy środek ciężkości samolotu – gdyby był za daleko z przodu albo z tyłu, samolotem trudno byłoby sterować. Za tylną ładownią jest jeszcze schowek na bagaż bez kontenerów."),
+            ];
+            S
+        }
+        FusMode::Fire => {
+            const S: &[Stage] = &[
+                st("Zarzewie", [249, 115, 22], 8.0, "W jednym z kontenerów w przedniej ładowni zaczyna się tlić bagaż – np. uszkodzona bateria w walizce. Ładownia jest zamknięta i nikt jej nie widzi, a w samolocie przy pożarze liczą się minuty. Dlatego ładownie mają własną, samoczynną ochronę."),
+                st("Wykrycie dymu", [239, 68, 68], 8.0, "W suficie ładowni są czujniki dymu – wentylatory przepuszczają przez nie próbki powietrza. Gdy dwa niezależne czujniki wyczują dym, w kokpicie zapala się czerwona lampka alarmu, rozlega się dzwonek, a ekran ECAM pokazuje komunikat o dymie w ładowni i listę czynności."),
+                st("Odcięcie wentylacji", [148, 163, 184], 8.0, "Zawory odcinają wentylację ładowni, a wentylator i ogrzewanie się wyłączają. Ładownia staje się szczelna: ogień nie dostaje świeżego tlenu, a dym nie przedostaje się do kabiny. Ściany ładowni są ognioodporne i wytrzymują płomień."),
+                st("Wyładowanie gaśnicze", [226, 232, 240], 8.0, "Pilot naciska przycisk i pierwsza butla w ułamku sekundy wyrzuca gaz gaśniczy przez dysze w suficie. Gaz wypełnia całą ładownię i przerywa spalanie. W takim stężeniu nie szkodzi ludziom i nie zostawia osadu."),
+                st("Utrzymanie stężenia", [165, 180, 252], 8.0, "Gaz powoli ucieka z ładowni, a tlący się bagaż mógłby znowu się zapalić. Dlatego druga butla dopuszcza gaz małym strumieniem przez wiele godzin. Od tego zapasu zależy, jak daleko od lotniska samolot może latać, np. nad oceanem."),
+                st("Lądowanie na najbliższym lotnisku", [34, 197, 94], 8.0, "Gaz tłumi pożar, ale go całkiem nie gasi. Dlatego załoga od razu leci na najbliższe odpowiednie lotnisko. Po lądowaniu ładownię otwiera dopiero straż pożarna z kamerą termowizyjną – świeże powietrze mogłoby na nowo rozpalić ogień."),
+            ];
+            S
+        }
+    }
+}
+
+pub fn views(m: FusMode) -> Vec<(Vec3, Vec3)> {
+    let v = |a: [f32; 3], b: [f32; 3]| (Vec3::from_array(a), Vec3::from_array(b));
+    let e = a350::engine_origin();
+    match m {
+        FusMode::Press => vec![
+            (e + Vec3::new(2.0, 3.0, -12.0), e + Vec3::new(0.0, 0.5, -3.0)),
+            v([-12.0, -6.5, -9.0], [-6.2, -3.6, 0.8]),
+            v([-14.0, -2.0, -7.5], [-8.5, -2.4, 0.6]),
+            v([-15.0, 15.0, -24.0], [-6.0, -1.2, 3.0]),
+            v([-4.0, 3.0, -12.0], [-6.0, 0.0, 1.5]),
+            v([10.0, -4.0, -12.0], [16.0, -2.4, 0.5]),
+        ],
+        FusMode::Decomp => vec![],
+        FusMode::Water => vec![
+            v([-20.5, -6.8, -6.5], [-24.4, -2.7, -0.3]),
+            v([-21.0, -1.0, -5.2], [-25.0, -2.0, 0.1]),
+            v([-12.0, 3.2, -13.5], [-6.0, -0.6, 1.0]),
+            v([-13.2, 0.6, -5.2], [-17.8, -0.9, 1.2]),
+            v([6.5, 1.6, -8.5], [10.5, -1.0, 1.0]),
+            v([24.0, -5.2, -6.5], [20.0, -2.0, 0.3]),
+        ],
+        FusMode::Cargo => vec![v([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]), v([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]), v([-12.0, 0.0, 16.0], [-16.0, -2.4, 0.0]), v([12.0, 0.0, 16.0], [8.0, -2.4, 0.0]), v([-6.0, 6.0, 48.0], [-4.0, -2.4, 0.0])],
+        FusMode::Fire => vec![
+            v([-14.2, -1.4, -4.6], [-17.0, -2.0, 0.6]),
+            v([-14.5, -0.9, -4.4], [-17.0, -1.75, 0.0]),
+            v([-17.5, -0.2, -6.0], [-17.0, -1.8, 1.0]),
+            v([-5.5, -0.6, -6.5], [-12.0, -1.9, 0.8]),
+            v([-14.5, -0.8, -5.5], [-17.0, -2.0, 0.5]),
+            v([-32.0, 8.0, -30.0], [-8.0, -1.0, 0.0]),
+        ],
+    }
+}
+
+/// Przewody etapu: (etap, punkty, kolor).
+pub fn flows(m: FusMode) -> Vec<(usize, Vec<Vec3>, [u8; 3])> {
+    let e = a350::engine_origin();
+    let v = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+    let mut out = Vec::new();
+    match m {
+        FusMode::Press => {
+            out.push((0, vec![e + v(0.3, 0.6, 0.0), e + v(0.6, 1.4, 0.0), e + v(0.6, 2.2, 0.0), v(-4.6, -1.35, 6.0), v(-5.2, -1.6, 3.0), v(-6.4, -3.2, 1.4)], [255, 90, 31]));
+            out.push((1, vec![v(-7.6, -4.6, 1.6), v(-6.8, -3.7, 1.4), v(-5.0, -3.6, 1.3), v(-3.4, -4.3, 1.6)], [226, 232, 240]));
+            out.push((2, vec![v(-6.2, -3.3, 1.2), v(-8.0, -2.9, 0.8), v(-9.2, -2.5, 0.3)], [56, 189, 248]));
+            out.push((2, vec![v(-12.0, -1.0, 2.3), v(-11.2, -1.7, 1.6), v(-9.6, -2.3, 0.6)], [167, 139, 250]));
+            out.push((3, vec![v(-9.2, -2.5, 0.3), v(-9.0, -1.6, 2.4), v(-9.0, 1.2, 2.5), v(-9.0, 2.18, 0.3)], [34, 211, 238]));
+            out.push((3, vec![v(-27.0, 2.18, 0.3), v(22.0, 2.18, 0.3)], [34, 211, 238]));
+            for k in 0..10 {
+                let x = -22.0 + k as f32 * 4.6;
+                out.push((4, vec![v(x, 1.7, 2.2), v(x, 0.6, 2.45), v(x, -0.7, 2.4), v(x, -1.0, 2.2)], [224, 242, 254]));
+            }
+            out.push((5, vec![v(-2.0, -1.4, 2.2), v(8.0, -1.5, 2.0), v(15.0, -2.4, 1.0), v(18.7, -3.0, -0.6)], [148, 163, 184]));
+        }
+        FusMode::Water => {
+            out.push((0, vec![v(-24.4, -3.75, -0.3), v(-24.6, -3.0, -0.2), v(-25.3, -2.6, 0.0)], [96, 165, 250]));
+            out.push((1, vec![v(-25.9, -1.8, -0.55), v(-24.7, -1.8, -0.55), v(-24.7, -1.8, 0.55), v(-25.9, -1.8, 0.55)], [165, 180, 252]));
+            out.push((2, vec![v(-24.6, -1.6, 0.8), v(20.0, -1.6, 0.8)], [56, 189, 248]));
+            for d in a350::PAX_DOORS {
+                out.push((2, vec![v(d - 1.1, -1.6, 0.8), v(d - 1.1, -0.2, 1.2)], [56, 189, 248]));
+            }
+            out.push((3, vec![v(-17.5, -0.4, 1.2), v(-18.5, -1.5, 0.8), v(-19.5 - 3.5, -3.6, 0.6), v(-23.0, -4.3, 0.6)], [245, 158, 11]));
+            out.push((4, vec![v(6.3, -0.2, 1.1), v(6.3, -1.5, 0.6), v(15.0, -1.8, 0.4), v(19.6, -2.0, 0.4)], [161, 98, 7]));
+            out.push((5, vec![v(20.0, -2.4, 0.0), v(21.0, -3.2, 0.0), v(21.0, -3.7, 0.0)], [120, 113, 108]));
+        }
+        FusMode::Fire => {
+            out.push((2, vec![v(-12.0, -1.3, 1.2), v(-17.0, -1.3, 1.2), v(-21.0, -1.3, 1.2)], [148, 163, 184]));
+            out.push((3, vec![v(-10.6, -2.6, 0.8), v(-11.2, -1.35, 0.8), v(-21.0, -1.35, 0.0)], [226, 232, 240]));
+            out.push((4, vec![v(-10.6, -2.6, -0.8), v(-11.2, -1.4, -0.4), v(-21.0, -1.4, -0.4)], [165, 180, 252]));
+        }
+        FusMode::Decomp | FusMode::Cargo => {}
+    }
+    out
+}
+
+fn smooth(x: f32) -> f32 {
+    let u = x.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// Dekompresja w chwili `t`: wysokość lotu i kabiny (ft), ΔP (psi), mgła 0–1, maski 0–1, V/S kabiny.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Decomp {
+    pub alt: f32,
+    pub cab: f32,
+    pub dp: f32,
+    pub fog: f32,
+    pub masks: f32,
+    pub cab_vs: f32,
+}
+
+fn p_isa(h: f32) -> f32 {
+    14.696 * (1.0 - 6.8756e-6 * h).max(0.0).powf(5.2559)
+}
+
+pub fn decomp(t: f32) -> Decomp {
+    let (crz, cab_max, rup, tau, low) = (41000.0f32, 6000.0f32, 5.0f32, 0.8f32, 10000.0f32);
+    let des0 = rup + 6.0;
+    let des1 = des0 + 32.0;
+    let alt = if t < des0 { crz } else { low + (crz - low) * (1.0 - smooth((t - des0) / (des1 - des0))) };
+    let u = t - rup;
+    let cab = if u < 0.0 { cab_max } else { cab_max + (alt - cab_max) * (1.0 - (-u / tau).exp()) };
+    let dp = (p_isa(cab) - p_isa(alt)).clamp(0.0, 8.6);
+    let fog = if u < 0.0 { 0.0 } else { smooth(u / 0.3) * (1.0 - smooth((u - 1.5) / 5.0)) };
+    let d_mask = rup + tau * (1.0 / (1.0 - (14000.0 - cab_max) / (crz - cab_max))).ln() + 0.3;
+    let masks = if t < d_mask { 0.0 } else { ((t - d_mask) / 0.7).clamp(0.0, 1.0) };
+    let vs = if u < 0.0 { 0.0 } else if u < 4.0 * tau { (alt - cab_max) / tau * (-u / tau).exp() * 60.0 } else if t > des0 && t < des1 { -6000.0 } else { 0.0 };
+    Decomp { alt, cab, dp, fog, masks, cab_vs: vs.clamp(-9999.0, 9999.0) }
+}
+
+/// Czas użytecznej świadomości bez tlenu (s) na wysokości kabiny (ft).
+pub fn tuc(cab: f32) -> Option<f32> {
+    let tab = [(15000.0f32, 1800.0f32), (18000.0, 1500.0), (22000.0, 420.0), (25000.0, 240.0), (28000.0, 150.0), (30000.0, 90.0), (35000.0, 45.0), (40000.0, 18.0), (43000.0, 12.0)];
+    if cab < tab[0].0 {
+        return None;
+    }
+    for i in 1..tab.len() {
+        if cab <= tab[i].0 {
+            let (a, ta) = tab[i - 1];
+            let (b, tb) = tab[i];
+            return Some(ta + (tb - ta) * (cab - a) / (b - a));
+        }
+    }
+    Some(12.0)
+}
+
+/// Załadunek: granice widocznych kontenerów (ładownia przednia do x, tylna od x) w chwili `t`.
+pub fn cargo_fill(t: f32) -> (f32, f32) {
+    let s: f32 = stages(FusMode::Cargo).iter().take(2).map(|s| s.dur).sum();
+    let fwd_t = (t - s) / 12.0;
+    let aft_t = (t - s - 12.0) / 10.0;
+    let fwd = if t < 0.0 { -100.0 } else { -21.3 + 11.4 * fwd_t.clamp(0.0, 1.0) };
+    let aft = if t < 0.0 { 100.0 } else { 13.8 - 10.0 * aft_t.clamp(0.0, 1.0) };
+    (fwd, aft)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn decompression_drops_masks() {
+        let d = decomp(10.0);
+        assert!(d.masks > 0.9 && d.cab > 14000.0);
+        assert!(decomp(2.0).masks == 0.0);
+    }
+}

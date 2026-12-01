@@ -4,6 +4,7 @@ pub mod airliner;
 pub mod ck_tabs;
 pub mod elec_tabs;
 pub mod elements;
+pub mod fus_tabs;
 pub mod radar_tabs;
 pub mod rec_tabs;
 pub mod engine_tabs;

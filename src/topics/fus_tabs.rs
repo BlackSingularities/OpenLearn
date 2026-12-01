@@ -1,0 +1,175 @@
+//! Moduł „Kadłub i kabina”: przekrój samolotu (prawa połowa zdjęta) – kokpit, kabina, ładownie, konstrukcja,
+//! ciśnienie i klimatyzacja, dekompresja, woda, załadunek i ochrona przed pożarem.
+
+use glam::Vec3;
+
+use crate::fus::FusMode;
+use crate::lesson::{view, Ctl, Element, Field, Module, Tab, EP};
+use crate::model::a350::{Part, FUS_DY, PAX_DOORS};
+use crate::story::Story;
+use crate::ui::theme::icon;
+
+fn run() -> Ctl {
+    Ctl::Run { field: Field::E(EP::Run), label: "Rozpocznij", label_on: "Zatrzymaj" }
+}
+
+/// Zakładka w przekroju (zdjęta prawa połowa samolotu).
+fn sec(t: Tab) -> Tab {
+    let mut t = t.focus(Part::Fuselage);
+    // dekompresję oglądamy z fotela w zamkniętej kabinie – bez przekroju
+    t.half = if t.view.inside { 0.0 } else { 1.0 };
+    t
+}
+
+fn story(mut t: Tab, m: FusMode) -> Tab {
+    t.story = Some(Story::Fus(m));
+    t.ctl(run())
+}
+
+fn flight(t: Tab) -> Tab {
+    t.plane(|p| {
+        p.air = 1.0;
+        p.gear_up = 1.0;
+        p.thrust = 0.6;
+    })
+}
+
+fn elements() -> Vec<Element> {
+    let el = |name, desc, at: [f32; 3]| Element { name, desc, at: Vec3::from_array(at) };
+    let pa = 3.49;
+    vec![
+        el("radar pogodowy", "Pod opływową osłoną obraca się płyta anteny. Przeszukuje przestrzeń przed samolotem i pokazuje opady na ekranie nawigacyjnym w kokpicie.", [-36.0, -0.35 + FUS_DY, 0.3]),
+        el("gródź przednia", "Płaska, usztywniona ściana, od której z przodu zaczyna się szczelna część kadłuba. Przed nią, pod osłoną radaru, jest zwykłe ciśnienie zewnętrzne.", [-35.4, 0.4 + FUS_DY, 0.3]),
+        el("przedział awioniki", "Pod podłogą, tuż za wnęką podwozia przedniego, stoją regały z komputerami samolotu: do sterowania, nawigacji, łączności i prowadzenia lotu. Każdy komputer to skrzynka, którą wsuwa się na półkę i wymienia w kilka minut.", [-28.75, -2.8 + FUS_DY, 0.3]),
+        el("odpoczynek pilotów", "Mały przedział z dwiema kojami nad kabiną, tuż za kokpitem – piloci odpoczywają na zmianę w długich lotach.", [-28.8, 2.75 + FUS_DY, 0.3]),
+        el("klasa biznes", "Fotele w układzie 1-2-1, ustawione skośnie jak jodełka – z każdego można wyjść prosto do przejścia. Fotel rozkłada się w płaskie łóżko. Rzędy są co ok. 2 m.", [-23.0, 0.9, 0.3]),
+        el("klasa ekonomiczna 3-3-3", "Dziewięć foteli w rzędzie (3-3-3), rzędy co ok. 81 cm. Nad fotelami są schowki na bagaż podręczny: po bokach i pośrodku.", [0.5, 0.75, 0.3]),
+        el("kuchnie i toalety", "Przy drzwiach są kuchnie – z wózkami, piekarnikami i chłodziarkami – oraz toalety podciśnieniowe.", [PAX_DOORS[2] - 1.0, -1.08 + 2.3, 0.3]),
+        el("odpoczynek personelu", "Nad tylną częścią kabiny są koje dla personelu pokładowego. Na lotach trwających kilkanaście godzin pracuje się na zmiany.", [12.8 + pa, 2.65 + FUS_DY, 0.3]),
+        el("kanał klimatyzacji i wiązki kabli", "Nad sufitem biegnie główny kanał klimatyzacji. Co kilka metrów odchodzą od niego odgałęzienia do nawiewów nad schowkami. Po bokach, w korytkach, biegną wiązki kabli – z lewej i prawej osobno, żeby jedno uszkodzenie nie przecięło obu kopii instalacji.", [-6.0, 2.85 + FUS_DY, 0.3]),
+        el("podłoga i belki podłogi", "Płyty podłogi leżą na poprzecznych belkach, podpartych od spodu słupkami. W podłodze są szyny do mocowania foteli – linia lotnicza może zmienić układ kabiny.", [-12.5, -1.08 - 0.35, 0.3]),
+        el("ładownia przednia", "Kontenery z bagażem wjeżdżają przez drzwi w prawym boku i jadą po rolkach w podłodze. Ładownia jest szczelna i ogrzewana. Ma czujniki dymu i instalację gaśniczą.", [-17.0, -2.3, 0.3]),
+        el("woda pitna", "Zbiorniki wody do kuchni i umywalek. Przed lotem napełnia się je z cysterny przez zawór w spodzie kadłuba.", [-25.3, -1.55, 0.3]),
+        el("centropłat (zbiornik centralny)", "Środkowa część skrzydła – mocna skrzynia, która przechodzi przez kadłub pod podłogą kabiny i łączy oba skrzydła. W środku mieści centralny zbiornik paliwa.", [-4.6, -0.55, 0.3]),
+        el("wnęka podwozia i belka kilowa", "Za tylnym dźwigarem centropłatu chowają się oba podwozia główne. Wnęka to wielki otwór w spodzie, więc obciążenia kadłuba przejmuje belka kilowa w osi kadłuba.", [2.4, -3.6, 0.3]),
+        el("ładownia tylna", "Druga ładownia na kontenery, za wnęką podwozia, z własnymi drzwiami w prawym boku.", [7.0, -2.3, 0.3]),
+        el("bagaż luzem · zbiorniki ścieków", "Za tylną ładownią jest miejsce na bagaż bez kontenerów, a obok stoją zbiorniki ścieków z toalet.", [11.6 + pa, -1.15 + FUS_DY, 0.3]),
+        el("gródź ciśnieniowa", "Kopuła, która z tyłu zamyka szczelną część kadłuba. Jest wypukła jak dno puszki z napojem – taki kształt najlepiej znosi ciśnienie.", [20.8 + pa, 0.55 + FUS_DY, 0.3]),
+        el("gródź ogniowa APU", "Tytanowa ściana oddziela przedział APU od reszty ogona, żeby ewentualny pożar nie przeszedł dalej.", [33.2, 1.15 + FUS_DY, 0.3]),
+    ]
+}
+
+pub fn fuselage() -> Module {
+    Module {
+        id: "kadlub",
+        title: "Kadłub i kabina",
+        summary: "Przekrój samolotu: kokpit, kabina, ładownie, konstrukcja, ciśnienie i klimatyzacja, dekompresja, woda, załadunek i ochrona przed pożarem",
+        icon: icon::AIRPLANE_IN_FLIGHT,
+        part: Some(Part::Fuselage),
+        elements: elements(),
+        tabs: vec![
+            sec(Tab::new(
+                "Kadłub od środka",
+                view([-4.0, 7.0, -78.0], [-2.0, -0.5, 0.0]),
+                "Samolot jest przecięty wzdłuż na pół – prawą połowę zdjęliśmy, żeby zajrzeć do środka. Kadłub A350-1000 to rura o długości prawie **74 m** i średnicy ok. **6 m**. **Podłoga** dzieli ją na dwa piętra: na górze jest kabina pasażerska, a na dole ładownie, instalacje i schowane podwozie.
+
+W nosie, pod opływową osłoną, kryje się **radar pogodowy**. Za nim stoi **gródź przednia** – szczelna ściana, od której zaczyna się część kadłuba trzymająca ciśnienie. Dalej jest **kokpit**, a pod nim pomieszczenie z komputerami samolotu (tzw. **przedział awioniki**). Nad kabiną, tuż za kokpitem, piloci mają małą sypialnię na odpoczynek w długich lotach.
+
+W kabinie jest **klasa biznes** – po cztery fotele w rzędzie, rozkładane w łóżka – i **klasa ekonomiczna**, po dziewięć foteli w rzędzie (3-3-3). Przy drzwiach są kuchnie i toalety.
+
+Pod podłogą są dwie **ładownie** na bagaż. Między nimi przechodzi **centropłat** – środkowa część skrzydła, która łączy oba skrzydła i jest zarazem zbiornikiem paliwa – a za nim **wnęka podwozia**. Z tyłu kabinę zamyka kopulasta **gródź tylna**. Za nią, w zwężającym się ogonie, nie ma już ciśnienia – stoją tam mechanizm poruszający statecznikiem i **APU**.
+
+Kliknij podpis w przekroju, żeby przeczytać, co to jest. Numery prowadzą do kolejnych zakładek o kadłubie.",
+            ))
+            .spot([-12.0, 2.6, 0.5]),
+            sec(Tab::new(
+                "Konstrukcja kadłuba",
+                view([-16.0, 6.0, -24.0], [-8.0, 0.0, 0.8]),
+                "Szkielet kadłuba tworzą dwa rodzaje usztywnień. **Wręgi** to poprzeczne pierścienie co ok. 60 cm – trzymają okrągły kształt rury (w przekroju – zielononiebieskie). **Podłużnice** to długie listwy biegnące wzdłuż – nie pozwalają cienkiemu poszyciu się pofałdować, gdy kadłub ugina się w locie (złote).
+
+Każdy otwór w kadłubie osłabia go, więc trzeba go wzmocnić. Wokół drzwi są mocne **ramy**: grubsze wręgi po bokach i belki nad i pod otworem. W pasie okien zamiast podłużnic biegną wzmocnione **ramy okien**. Na wręgach leżą **belki podłogi**, podparte od spodu słupkami.
+
+Tam, gdzie chowa się podwozie, kadłub ma od spodu wielki otwór. Obciążenia przenosi tam mocna belka biegnąca wzdłuż dołu kadłuba – **belka kilowa** (jak kil łodzi). Część kadłuba trzymającą ciśnienie zamykają z przodu i z tyłu dwie **grodzie**, a przez środek przechodzą **dźwigary centropłatu** – główne belki skrzydła.
+
+W A350 poszycie kadłuba składa się z wielkich płyt z **kompozytu węglowego** – na każdy odcinek kadłuba przypadają cztery: góra, dwa boki i spód. Kompozyt nie rdzewieje i lepiej znosi tysiące „nadmuchań” kadłuba w kolejnych lotach. Dzięki temu w kabinie może być wyższe ciśnienie i bardziej wilgotne powietrze niż w starszych samolotach.",
+            ))
+            .spot([-8.0, 1.5, 2.6]),
+            flight(story(
+                sec(Tab::new(
+                    "Ciśnienie i klimatyzacja",
+                    view([-15.0, 15.0, -24.0], [-6.0, -1.2, 3.0]),
+                    "Na wysokości 12 km powietrze jest bardzo rzadkie – ma pięć razy mniejsze ciśnienie niż przy ziemi – i mroźne: ok. −56 °C. Dlatego kabina jest **szczelna**, a do środka przez cały lot trzeba wtłaczać świeże powietrze: ogrzane albo schłodzone, oczyszczone i pod ciśnieniem.
+
+Przebieg pokazuje krok po kroku całą drogę powietrza. Zaczyna się w silniku: część sprężonego tam, gorącego powietrza zostaje odebrana (to tzw. **upust**). Potem przechodzi przez **pakiety klimatyzacji** pod kadłubem, które je chłodzą i osuszają. W **mieszalniku** łączy się z oczyszczonym powietrzem z kabiny, przez **nawiewy** trafia do kabiny, a na końcu uchodzi na zewnątrz przez **zawór wylotowy**.
+
+Ciśnienie w kabinie nie bierze się z „pompowania do pełna”. Do kabiny wpływa stale mniej więcej tyle samo powietrza, a **zawór wylotowy** decyduje, ile go wypuścić: im bardziej przymknięty, tym wyższe ciśnienie w środku. W przelocie A350 utrzymuje w kabinie ciśnienie jak na wysokości ok. 1800 m. Na każdy metr kwadratowy ścian kabiny powietrze w środku naciska wtedy siłą ok. 6 ton.",
+                )),
+                FusMode::Press,
+            ))
+            .spot([-6.6, -3.6, 1.6]),
+            flight(story(
+                sec(Tab::new(
+                    "Dekompresja",
+                    {
+                        let mut v = view([-6.05, 0.2, -1.95], [-10.5, 0.15, -1.1]);
+                        v.inside = true;
+                        v
+                    },
+                    "Siedzisz w fotelu nad skrzydłem. Samolot leci na wysokości 12,5 km, a w kabinie ciśnienie jest jak na ok. 1800 m. Po kilku sekundach kabina nagle traci szczelność – to **dekompresja**. Przyczyną może być np. uszkodzona uszczelka drzwi albo pęknięcie poszycia. W nowoczesnych samolotach zdarza się to bardzo rzadko.
+
+Powietrze ucieka z kabiny w ułamku sekundy. Gwałtownie się przy tym ochładza, a para wodna zamienia się w **mgłę**, która po chwili znika. Gdy ciśnienie w kabinie spadnie do takiego, jak na wysokości ok. 4 km, z paneli nad fotelami same wypadają **maski tlenowe**. Pociągnięcie maski uruchamia mały **generator tlenu**, który daje tlen przez ok. 12–15 minut.
+
+Najważniejsza zasada: **najpierw maska dla siebie, potem dla dziecka**. Bez tlenu na tej wysokości człowiek ma tylko kilkanaście sekund, zanim straci zdolność rozsądnego działania.
+
+Piloci zakładają maski i od razu sprowadzają samolot na ok. 3 km – to **zniżanie awaryjne**. Ramka pokazuje wysokość lotu, ciśnienie w kabinie i to, ile sekund zostaje bez tlenu.",
+                )),
+                FusMode::Decomp,
+            ))
+            .spot([-6.0, 0.6, -1.8]),
+            flight(story(
+                sec(Tab::new(
+                    "Woda i toalety",
+                    view([-6.0, 12.0, -27.0], [-3.0, -1.2, 1.0]),
+                    "Na pokładzie jest ok. **1100 litrów wody** w dwóch zbiornikach pod podłogą, z przodu samolotu. Nie ma tu pompy: nad wodą jest **sprężone powietrze**, które wypycha ją rurami do kuchni i umywalek. Zużyta woda z umywalek nie wraca do zbiornika – spływa do ogrzewanego **masztu** pod kadłubem i rozpyla się w powietrzu za samolotem.
+
+Toalety działają **podciśnieniowo**. Po naciśnięciu przycisku na chwilę otwiera się zawór pod muszlą, a różnica ciśnień między kabiną a rzadkim powietrzem na zewnątrz zasysa zawartość do zbiorników z tyłu samolotu. Spłukanie zużywa tylko ok. 0,2 litra wody.
+
+Krok po kroku zobaczysz drogę wody: od napełnienia na ziemi, przez kran i spłukanie, do opróżnienia zbiorników po locie.",
+                )),
+                FusMode::Water,
+            ))
+            .spot([-25.3, -1.2, 0.8]),
+            story(
+                {
+                    let mut t = Tab::new(
+                        "Ładownie i załadunek",
+                        view([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]),
+                        "Pod podłogą kabiny są dwie ładownie: **przednia** przed skrzydłem i **tylna** za podwoziem. Bagaż i ładunek jadą w specjalnych **kontenerach** (LD3), które z jednej strony są ścięte, żeby pasowały do zaokrąglonego kadłuba. Tym razem widać prawą połowę samolotu, bo to w prawym boku są **drzwi ładowni**.
+
+Kontenery przywozi mały ciągnik z **wózkami**. Kontener zsuwa się z wózka na platformę podnośnika, platforma unosi go do progu, a kontener wjeżdża przez drzwi i jedzie po **rolkach** w podłodze na swoje miejsce, gdzie blokują go zaczepy.
+
+Kolejność nie jest przypadkowa: ładownię zapełnia się od jej końca, a każdy kontener ma swoje miejsce w **planie załadunku**. Od tego, jak ciężar rozłoży się między przodem a tyłem, zależy **środek ciężkości** samolotu.",
+                    )
+                    .focus(Part::Fuselage);
+                    t.half = -1.0;
+                    t
+                },
+                FusMode::Cargo,
+            )
+            .spot([-17.0, -2.0, -2.6]),
+            flight(story(
+                sec(Tab::new(
+                    "Pożar w ładowni",
+                    view([-26.0, 6.0, -18.0], [-12.0, -1.8, 0.5]),
+                    "Ładownie są pod podłogą, zamknięte i niewidoczne dla załogi, a w samolocie nie da się „zjechać na pobocze”. Dlatego mają własną ochronę: **czujniki dymu**, szczelne i **ognioodporne ściany**, zawory, które **odcinają dopływ powietrza**, i **instalację gaśniczą** z butlami środka gaśniczego.
+
+W jednym z kontenerów zaczyna się tlić bagaż. Czujniki wykrywają dym i w kokpicie rozlega się alarm. Piloci odcinają wentylację ładowni, a potem wyzwalają pierwszą butlę: w ułamku sekundy wypełnia ona ładownię gazem gaśniczym. Druga butla wypuszcza gaz powoli, przez wiele godzin, żeby pożar nie wrócił.
+
+Taka instalacja **dusi** pożar, ale go całkiem nie gasi. Dlatego samolot musi wylądować na najbliższym odpowiednim lotnisku, a ładownię otwiera dopiero straż pożarna.",
+                )),
+                FusMode::Fire,
+            ))
+            .spot([-13.5, -1.5, 0.8]),
+        ],
+    }
+}

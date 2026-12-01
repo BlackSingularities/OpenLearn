@@ -14,7 +14,7 @@ pub fn topic() -> Topic {
         summary: "Airbus A350-1000 w 3D: kadłub, skrzydła z ruchomą mechanizacją, silniki, usterzenie, podwozie i światła – każdy podzespół otwiera się po kliknięciu.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![fuselage(), wing(), engine(), tail(), gear(), doors(), lights(), apu(), super::radar_tabs::radar(), super::elec_tabs::elec(), super::rec_tabs::recorders(), super::ck_tabs::cockpit()],
+        modules: vec![super::fus_tabs::fuselage(), wing(), engine(), tail(), gear(), doors(), lights(), apu(), super::radar_tabs::radar(), super::elec_tabs::elec(), super::rec_tabs::recorders(), super::ck_tabs::cockpit()],
         labels: vec![
             (Part::Fuselage, glam::Vec3::new(-12.0, 3.2, 0.0)),
             (Part::Wing, glam::Vec3::new(9.0, 0.6, 22.0)),
@@ -103,57 +103,6 @@ Po starcie wszystkie nogi chowają się do kadłuba, żeby nie stawiały oporu.
         )
         .focus(Part::Gear),
     ]
-}
-
-fn fuselage() -> Module {
-    Module {
-        id: "kadlub",
-        title: "Kadłub i kabina",
-        summary: "Rura pod ciśnieniem: przekrój, okna, drzwi i materiały",
-        icon: icon::AIRPLANE_IN_FLIGHT,
-        part: Some(Part::Fuselage),
-        elements: super::elements::fuselage(),
-        tabs: vec![
-            Tab::new(
-                "Kadłub od zewnątrz",
-                view([-34.0, 10.0, 38.0], [-6.0, -0.5, 0.0]),
-                "Kadłub A350-1000 ma **74 m** długości i niecałe **6 m** szerokości. Od przodu: owiewka radaru, kokpit, potem długa część o stałym przekroju z kabiną pasażerów i na końcu zwężający się stożek ogonowy.
-
-Pod kadłubem, między skrzydłami, widać wybrzuszenie – to **owiewka centropłata**. Zakrywa miejsce, w którym skrzydła łączą się z kadłubem, i wnęki, do których chowa się podwozie.
-
-Najedź na samolot i kliknij inną część, żeby przejść do jej modułu.",
-            )
-            .focus(Part::Fuselage)
-            .spot([-14.0, 3.0, 0.0]),
-            Tab::new(
-                "Rura pod ciśnieniem",
-                view([-48.0, 2.0, 6.0], [-30.0, -0.4, 0.0]),
-                "Na wysokości przelotowej, ok. **12 km**, powietrze jest tak rzadkie, że człowiek straciłby przytomność w ciągu kilkudziesięciu sekund. Dlatego do kabiny cały czas wtłaczane jest powietrze i trzymane pod ciśnieniem takim jak na górze wysokiej ok. **1800 m** – oddycha się jak w górach, ale swobodnie.
-
-Różnica ciśnień pcha ściany kadłuba na zewnątrz: na każdy metr kwadratowy poszycia działa siła ok. **6 ton**. Przekrój bliski koła rozkłada ją równo – tak samo jak w butli czy w balonie. Kanciasty kadłub wybrzuszałby się w rogach.",
-            )
-            .focus(Part::Fuselage)
-            .spot([-30.0, 2.8, 0.0]),
-            Tab::new(
-                "Okna i drzwi",
-                view([-24.0, 0.4, 14.0], [-16.4, -0.2, 2.9]),
-                "Okna w kabinie są **zaokrąglone**. W ostrym rogu naprężenia skupiałyby się w jednym punkcie i tam po tysiącach lotów mogłoby zacząć się pęknięcie. A350 ma wyjątkowo duże okna, bo kompozyt dobrze znosi obciążenie wokół otworów.
-
-Każda burta ma **cztery pary drzwi**. Otwierają się najpierw do środka, a potem na zewnątrz – w locie ciśnienie dociska je do framugi jak korek, więc nie da się ich otworzyć. W każdych drzwiach jest złożona **zjeżdżalnia awaryjna**, która napełnia się w kilka sekund.",
-            )
-            .focus(Part::Doors)
-            .spot([-16.4, 1.4, 3.0]),
-            Tab::new(
-                "Kompozyt zamiast aluminium",
-                view([-6.0, 22.0, 30.0], [-4.0, 0.0, 0.0]),
-                "Poszycie kadłuba A350 nie jest z blachy aluminiowej, tylko z **kompozytu węglowego**: cienkie włókna węgla ułożone warstwami w różnych kierunkach i zatopione w żywicy. Taki materiał jest bardzo wytrzymały na rozciąganie, lżejszy od aluminium i nie koroduje.
-
-Dzięki temu kabina może mieć wyższą wilgotność powietrza (mniej wysycha śluzówka w nosie i oczy) i nieco wyższe ciśnienie niż w starszych samolotach – po długim locie pasażerowie są mniej zmęczeni.",
-            )
-            .focus(Part::Fuselage)
-            .spot([-4.0, 3.2, 0.0]),
-        ],
-    }
 }
 
 fn wing() -> Module {

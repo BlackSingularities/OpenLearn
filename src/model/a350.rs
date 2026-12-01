@@ -125,7 +125,9 @@ pub mod node {
     pub const CK_THR: [u32; 2] = [43, 44];
     pub const CK_FLAP: u32 = 45;
     pub const CK_SPD: u32 = 46;
-    pub const COUNT: usize = 47;
+    /// Maski tlenowe nad fotelami (dekompresja).
+    pub const MASKS: u32 = 47;
+    pub const COUNT: usize = 48;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -176,11 +178,13 @@ pub struct PlaneState {
     pub rec: [f32; 6],
     /// Ruchome części kokpitu.
     pub ck: crate::model::cockpit::CkPose,
+    /// Maski tlenowe: 0 – schowane, 1 – wypadły.
+    pub masks: f32,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 } }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0 }
     }
 }
 
@@ -209,6 +213,7 @@ impl PlaneState {
         self.rat_spin = to.rat_spin;
         self.rec = to.rec;
         self.ck = to.ck;
+        self.masks = to.masks;
         self.nav = to.nav;
         self.beacon = to.beacon;
         self.strobe = to.strobe;
@@ -697,8 +702,9 @@ impl Plane {
                 }
             }
         }
-        // wnętrze kokpitu
+        // wnętrze kokpitu i kadłuba
         crate::model::cockpit::build(&mut m);
+        crate::model::cabin::build(&mut m);
         // szyby kokpitu: wielokąt rozpięty na poszyciu (podzielony, żeby szedł za krzywizną)
         for pane in &panes {
             for side in [1.0f32, -1.0] {
@@ -1102,6 +1108,7 @@ impl Plane {
         out[node::REC_ULB as usize] = show(rc[0] * f32::from(build), turn * rise * Mat4::from_translation(Vec3::new(-0.06 * rc[3], 0.0, 0.0)));
         out[node::REC_TEST as usize] = show(rc[5], Mat4::IDENTITY);
         crate::model::cockpit::pose(&mut out, &st.ck);
+        out[node::MASKS as usize] = if st.masks <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(0.0, -0.55 * smooth(0.0, 1.0, st.masks), 0.0)) };
         let rh = crate::elec::rat_hinge();
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };

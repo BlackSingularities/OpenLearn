@@ -15,7 +15,7 @@ const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SAMPLES: u32 = 4;
 const SHADOW_SIZE: u32 = 4096;
-pub const MAX_NODES: usize = 48;
+pub const MAX_NODES: usize = 64;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -32,6 +32,7 @@ struct Globals {
     cut: [f32; 4],
     misc: [f32; 4],
     p2: [f32; 4],
+    p3: [f32; 4],
 }
 
 /// Blok węzłów jednego modelu w klatce: macierze i ustawienia (odbicie lustrzane, przesunięcie numerów części, przekrój).
@@ -43,7 +44,7 @@ struct NodeBlock {
 }
 
 /// Odstęp kolejnych bloków węzłów w buforze (wyrównanie przesunięć dynamicznych).
-const BLOCK_STRIDE: u64 = 3328;
+const BLOCK_STRIDE: u64 = 4352;
 /// Ile modeli można narysować w jednej klatce.
 pub const MAX_DRAWS: usize = 6;
 
@@ -81,6 +82,10 @@ pub struct Frame {
     pub fill: bool,
     /// Kamera w środku samolotu (kokpit) – maska szyb widoczna tylko z zewnątrz znika.
     pub inside: bool,
+    /// Przekrój całego samolotu płaszczyzną symetrii: 1 – zdjęta prawa połowa (z < 0), −1 – lewa, 0 – brak.
+    pub half: f32,
+    /// Załadunek: kontenery widoczne w ładowni przedniej do x i w tylnej od x.
+    pub cargo: (f32, f32),
     /// Wycinana ćwiartka od dołu (osprzęt pod silnikiem).
     pub cut_lower: bool,
     /// Tło i oświetlenie studyjne (scena silnika).
@@ -318,7 +323,8 @@ impl Renderer {
             p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a350::GROUND, 900.0],
             cut: f.cut.map(|(c, l)| [c.x, c.y, c.z, l]).unwrap_or([0.0; 4]),
             misc: [if f.xray { 1.0 } else { 0.0 }, f.glow as f32, if f.studio { 1.0 } else { 0.0 }, if f.cut_lower { -1.0 } else { 1.0 }],
-            p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, if f.inside { 1.0 } else { 0.0 }, 0.0, 0.0],
+            p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, if f.inside { 1.0 } else { 0.0 }, f.half, 0.0],
+            p3: [f.cargo.0, f.cargo.1, 0.0, 0.0],
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

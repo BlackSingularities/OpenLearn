@@ -24,6 +24,8 @@ pub const F_SKIN: u32 = 8 << 8;
 pub const F_SOLID: u32 = 16 << 8;
 /// Widoczne tylko z zewnątrz samolotu (np. czarna maska szyb – z kokpitu przez nią widać).
 pub const F_ONESIDE: u32 = 32 << 8;
+/// Kontener w ładowni (odsłaniany przy załadunku).
+pub const F_CARGO: u32 = 64 << 8;
 
 /// Materiał: kolor sRGB, połysk 0–1 i flagi.
 #[derive(Clone, Copy, Debug)]
