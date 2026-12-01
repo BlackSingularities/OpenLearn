@@ -65,7 +65,7 @@ Wnętrze skrzydła to szczelna skrzynia, a zarazem **zbiornik paliwa**. Na kraw�
         Tab::new(
             "Silniki",
             view([-30.0, 1.0, 30.0], [-6.0, -3.0, 10.0]),
-            "Pod skrzydłami wiszą dwa silniki **Rolls-Royce Trent XWB**. To silniki turbowentylatorowe: z przodu ogromny wentylator o średnicy **3 m**, a w środku mały, bardzo gorący silnik odrzutowy, który ten wentylator napędza.
+            "Pod skrzydłami wiszą dwa silniki **Rolls-Royce Trent XWB-97** – wersja zbudowana specjalnie dla A350-1000. To silniki turbowentylatorowe: z przodu ogromny wentylator o średnicy **3 m**, a w środku mały, bardzo gorący silnik odrzutowy, który ten wentylator napędza.
 
 Każdy silnik daje ciąg ok. **430 kN** – mniej więcej tyle, ile ważyłoby 44 tony postawione na wadze. Większość tego ciągu robi wentylator, przepychając do tyłu ogromną ilość powietrza.
 

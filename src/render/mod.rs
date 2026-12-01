@@ -51,6 +51,8 @@ pub struct Frame {
     pub xray: bool,
     /// Która siatka (0 – samolot, 1 – silnik).
     pub mesh: usize,
+    /// Wycinana ćwiartka od dołu (osprzęt pod silnikiem).
+    pub cut_lower: bool,
     /// Tło i oświetlenie studyjne (scena silnika).
     pub studio: bool,
     /// Wyróżniona część poświatą ciągłą (np. część, w której jest porcja powietrza).
@@ -285,7 +287,7 @@ impl Renderer {
             p0: [f.time, f.hover as f32, f.focus as f32, night],
             p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a350::GROUND, 900.0],
             cut: f.cut.map(|(c, l)| [c.x, c.y, c.z, l]).unwrap_or([0.0; 4]),
-            misc: [if f.xray { 1.0 } else { 0.0 }, f.glow as f32, if f.studio { 1.0 } else { 0.0 }, 0.0],
+            misc: [if f.xray { 1.0 } else { 0.0 }, f.glow as f32, if f.studio { 1.0 } else { 0.0 }, if f.cut_lower { -1.0 } else { 1.0 }],
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

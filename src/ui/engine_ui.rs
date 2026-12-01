@@ -291,22 +291,39 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
     // ---- podpisy części
     let show_labels = t.on(EP::Labels) || matches!(mode, EMode::Accessories | EMode::Shafts | EMode::Afterburner);
     if show_labels {
-        let labels = app.eng.engine.labels.clone();
-        for (part, at) in labels {
+        // w zakładce osprzętu – podpisy pojedynczych urządzeń, gdzie indziej – zespołów
+        let labels = if mode == EMode::Accessories { app.eng.engine.sub_labels.clone() } else { app.eng.engine.labels.clone() };
+        // najpierw miejsca wszystkich podpisów, potem rozsunięcie tych, które na siebie nachodzą
+        let mut items: Vec<(u32, Pos2, Rect, std::sync::Arc<egui::Galley>, [u8; 3])> = Vec::new();
+        for (id, at) in labels {
+            let Some((name, _, col)) = crate::model::engine::info(id) else { continue };
+            // podpis jedzie razem ze swoją częścią przy rozkładzie silnika
+            let nd = crate::model::engine::label_node(id) as usize;
+            let at = app.eng.nodes.get(nd).map(|m| m.transform_point3(at)).unwrap_or(at);
             let Some(s) = app.project(at) else { continue };
             if !app.scene.rect.contains(s) {
                 continue;
             }
-            let g = p.layout_no_wrap(part.name().to_string(), FontId::proportional(12.5), theme::PAPER);
+            let g = p.layout_no_wrap(name.to_string(), FontId::proportional(12.5), theme::PAPER);
             let r = Rect::from_center_size(s, g.size() + vec2(16.0, 8.0));
-            let resp = ui.interact(r, egui::Id::new(("silnik-podpis", part.id())), egui::Sense::click());
-            let on = app.eng.selected == Some(part) || resp.hovered();
-            let [cr, cg, cb] = part.color();
-            p.rect_filled(r, r.height() / 2.0, if on { Color32::from_rgb(cr, cg, cb).gamma_multiply(0.45) } else { Color32::from_rgba_premultiplied(16, 18, 22, 210) });
-            p.rect_stroke(r, r.height() / 2.0, Stroke::new(1.0_f32, Color32::from_rgb(cr, cg, cb)), egui::StrokeKind::Inside);
+            items.push((id, s, r, g, col));
+        }
+        spread_labels(&mut items.iter_mut().map(|it| &mut it.2).collect::<Vec<_>>());
+        for (id, s, r, g, [cr, cg, cb]) in items {
+            let col = Color32::from_rgb(cr, cg, cb);
+            if !r.expand(2.0).contains(s) {
+                // podpis odsunięty – kreska do miejsca na części
+                let end = r.center() + (s - r.center()).clamp(-r.size() / 2.0, r.size() / 2.0);
+                p.line_segment([s, end], Stroke::new(1.0_f32, col.gamma_multiply(0.7)));
+                p.circle_filled(s, 2.5, col);
+            }
+            let resp = ui.interact(r, egui::Id::new(("silnik-podpis", id)), egui::Sense::click());
+            let on = app.eng.selected == Some(id) || resp.hovered();
+            p.rect_filled(r, r.height() / 2.0, if on { col.gamma_multiply(0.45) } else { Color32::from_rgba_premultiplied(16, 18, 22, 210) });
+            p.rect_stroke(r, r.height() / 2.0, Stroke::new(1.0_f32, col), egui::StrokeKind::Inside);
             p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                app.eng.selected = Some(part);
+                app.eng.selected = Some(id);
             }
         }
     }
@@ -374,15 +391,19 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
     match mode {
         EMode::View3d => {
             let d = t.e(EP::Diam);
-            let blades = if d < 2.0 { 36 } else if d < 2.6 { 24 } else { 18 };
-            let mass = 2.4 * (d / 1.98).powf(2.3);
-            let thrust = 120.0 * (d / 1.98).powf(2.0) * (0.25 + 0.75 * t.e(EP::Throttle));
-            let r = panel(app, p, 300.0, 150.0, "Silnik w liczbach");
+            let xwb = (d - 3.0).abs() < 0.03;
+            let blades = if d < 2.0 { 36 } else if d < 2.6 { 24 } else { 22 };
+            let mass = 7.55 * (d / 3.0).powf(2.3);
+            let to = 431.0 * (d / 3.0).powf(2.0);
+            let thrust = to * c.thrust / sim::cycle(1.0, 0.0, 0.0, 9.3).thrust.max(1.0);
+            let r = panel(app, p, 330.0, 190.0, if xwb { "Rolls-Royce Trent XWB-97" } else { "Silnik w liczbach (wariant)" });
             line(p, r, 0, "średnica wentylatora", format!("{d:.2} m"));
-            line(p, r, 1, "łopaty wentylatora", format!("{blades} ({})", if d < 2.0 { "tytan" } else { "kompozyt" }));
+            line(p, r, 1, "łopaty wentylatora", format!("{blades} ({})", if d < 2.0 { "tytan" } else { "kompozyt / tytan" }));
             line(p, r, 2, "masa silnika (ok.)", format!("{mass:.1} t"));
-            line(p, r, 3, "ciąg przy tej dźwigni", format!("{thrust:.0} kN"));
-            line(p, r, 4, "obroty N1 / N2", format!("{:.0}% / {:.0}%", app.eng.n1 * 100.0, app.eng.n2 * 100.0));
+            line(p, r, 3, "ciąg startowy", format!("{to:.0} kN"));
+            line(p, r, 4, "ciąg przy tej dźwigni", format!("{thrust:.0} kN"));
+            line(p, r, 5, "wały / spręż / obejście", "3 · ok. 50 : 1 · ok. 9 : 1".to_string());
+            line(p, r, 6, "obroty N1 / N3", format!("{:.0}% / {:.0}%", app.eng.n1 * 100.0, app.eng.n2 * 100.0));
         }
         EMode::Thrust => {
             let r = panel(app, p, 320.0, 190.0, "F = ṁ · (vⱼ − v₀)");
@@ -632,4 +653,41 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         }
     }
     let _ = Layout::Tf2;
+}
+
+/// Rozsuwa nachodzące na siebie prostokąty podpisów (w pionie, z lekkim odsunięciem w poziomie).
+fn spread_labels(rs: &mut [&mut Rect]) {
+    const GAP: f32 = 3.0;
+    for _ in 0..40 {
+        let mut moved = false;
+        for i in 0..rs.len() {
+            for j in (i + 1)..rs.len() {
+                let (a, b) = (*rs[i], *rs[j]);
+                let a2 = a.expand(GAP / 2.0);
+                let b2 = b.expand(GAP / 2.0);
+                if !a2.intersects(b2) {
+                    continue;
+                }
+                let ox = a2.max.x.min(b2.max.x) - a2.min.x.max(b2.min.x);
+                let oy = a2.max.y.min(b2.max.y) - a2.min.y.max(b2.min.y);
+                if ox <= 0.0 || oy <= 0.0 {
+                    continue;
+                }
+                // przesuwamy wzdłuż krótszego nachodzenia, po połowie na każdy
+                let d = if oy <= ox {
+                    let s = if a.center().y <= b.center().y { -1.0 } else { 1.0 };
+                    vec2(0.0, s * (oy / 2.0 + 0.5))
+                } else {
+                    let s = if a.center().x <= b.center().x { -1.0 } else { 1.0 };
+                    vec2(s * (ox / 2.0 + 0.5), 0.0)
+                };
+                *rs[i] = a.translate(d);
+                *rs[j] = b.translate(-d);
+                moved = true;
+            }
+        }
+        if !moved {
+            break;
+        }
+    }
 }

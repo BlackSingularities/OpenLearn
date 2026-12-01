@@ -317,18 +317,20 @@ impl App {
             mesh: 0,
             glow: 0,
             studio: false,
+            cut_lower: false,
         };
         if let Some(mode) = emode {
             use crate::lesson::EP;
             let t = &self.target;
             f.mesh = 1;
             f.nodes = self.eng.nodes.clone();
-            f.hover = self.eng.hover.map(|p| p.id()).unwrap_or(0);
-            f.focus = self.eng.selected.map(|p| p.id()).unwrap_or(0);
+            f.hover = self.eng.hover.unwrap_or(0);
+            f.focus = self.eng.selected.unwrap_or(0);
             f.cut = t.on(EP::Cut).then_some((glam::Vec3::ZERO, 20.0));
             f.xray = t.on(EP::Xray);
             f.ground = false;
             f.studio = true;
+            f.cut_lower = mode == crate::lesson::EMode::Accessories;
             f.shadows = 0.55;
             f.glow = match mode {
                 crate::lesson::EMode::AirPath if t.on(EP::Follow) => crate::engine_scene::EngScene::zone(self.eng.parcel).0.id(),
@@ -353,12 +355,12 @@ impl App {
     }
 
     /// Część silnika pod kursorem (scena silnika).
-    pub fn pick_engine(&self, pos: egui::Pos2) -> Option<crate::model::engine::EPart> {
+    pub fn pick_engine(&self, pos: egui::Pos2) -> Option<u32> {
         let r = self.scene.rect;
         let ndc = [((pos.x - r.left()) / r.width()) * 2.0 - 1.0, 1.0 - ((pos.y - r.top()) / r.height()) * 2.0];
         let (o, d) = self.scene.cam.ray(self.scene.aspect, ndc);
         let (part, _) = self.eng.picker.pick(o, d, &self.eng.nodes)?;
-        crate::model::engine::EPart::from_id(part)
+        crate::model::engine::info(part).map(|_| part)
     }
 
     /// Część pod kursorem.

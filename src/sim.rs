@@ -63,7 +63,7 @@ pub fn cycle(throttle: f32, v0: f32, h: f32, bpr: f32) -> Cycle {
     let t2 = ta * (1.0 + 0.2 * m0 * m0);
     let p2 = pa * (1.0 + 0.2 * m0 * m0).powf(3.5);
     let fpr = 1.0 + 0.5 * n1.powf(2.0);
-    let opr = 1.0 + 41.0 * ((n - 0.62) / 0.4).clamp(0.0, 1.0).powf(1.25).max(0.03) + 2.0 * n1;
+    let opr = 1.0 + 46.0 * ((n - 0.62) / 0.4).clamp(0.0, 1.0).powf(1.25).max(0.03) + 2.0 * n1;
     let comp = |pr: f32, t: f32| t * (1.0 + (pr.powf(0.2857) - 1.0) / 0.88);
     let t13 = comp(fpr, t2);
     let p13 = p2 * fpr;
@@ -156,7 +156,7 @@ pub fn spools(layout: &str, throttle: f32) -> Vec<(&'static str, f32, u8)> {
     let k = 0.25 + 0.75 * throttle;
     match layout {
         "jet1" => vec![("wał sprężarki i turbiny", 12500.0 * k, 2)],
-        "tf3" => vec![("N1 – wentylator", 2700.0 * k, 0), ("N2 – sprężarka pośrednia", 8000.0 * k, 1), ("N3 – sprężarka WP", 12500.0 * k, 2)],
+        "tf3" => vec![("N1 – wentylator i turbina NP", 2700.0 * k, 0), ("N2 – sprężarka i turbina pośrednia", 8000.0 * k, 1), ("N3 – sprężarka i turbina WP", 12600.0 * k, 2)],
         "gtf" => vec![("wentylator (przez przekładnię)", 3200.0 * k, 0), ("N1 – sprężarka i turbina NP", 10000.0 * k, 1), ("N2 – sprężarka WP", 22000.0 * k, 2)],
         _ => vec![("N1 – wentylator i sprężarka NP", 3600.0 * k, 0), ("N2 – sprężarka i turbina WP", 13000.0 * k, 2)],
     }
@@ -426,7 +426,7 @@ mod tests {
     fn takeoff_thrust_is_realistic() {
         let c = cycle(1.0, 0.0, 0.0, 9.3);
         assert!(c.thrust > 300e3 && c.thrust < 560e3, "ciąg {}", c.thrust);
-        assert!(c.opr > 30.0 && c.opr < 55.0, "spręż {}", c.opr);
+        assert!(c.opr > 40.0 && c.opr < 60.0, "spręż {}", c.opr);
         let cr = cycle(0.85, 250.0, 11000.0, 9.3);
         assert!(cr.thrust < c.thrust * 0.4, "przelot {}", cr.thrust);
         assert!(c.thrust_bypass > c.thrust * 0.6);

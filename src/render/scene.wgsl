@@ -197,7 +197,9 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing: bool) -> @location(0) vec4<f3
     // przekrój: ćwiartka poszycia lewego silnika (góra, strona zewnętrzna) znika
     if (g.cut.w > 0.0 && (flags & 8u) != 0u) {
         let d = f.world - g.cut.xyz;
-        if (d.y > 0.0 && d.z > 0.0 && abs(d.x) < g.cut.w) {
+        // ćwiartka (góra, strona kamery) albo – przy osprzęcie – cała dolna połowa
+        let lower_half = g.misc.w < 0.0 && d.y < 0.0;
+        if ((lower_half || (g.misc.w > 0.0 && d.y > 0.0 && d.z > 0.0)) && abs(d.x) < g.cut.w) {
             discard;
         }
     }

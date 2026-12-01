@@ -43,13 +43,13 @@ pub fn engine() -> Module {
             Tab::new(
                 "Turbowentylator na skrzydle",
                 view([1.1, 3.9, 14.0], [0.2, 0.3, 0.0]),
-                "Silnik „ożył”: jego osłona jest przecięta, a w środku kręcą się wirniki. To silnik **turbowentylatorowy** – taki, jaki ma niemal każdy współczesny samolot pasażerski. Obróć model, zajrzyj do środka przez wycięcie i **kliknij dowolną część** albo jej podpis, żeby przeczytać, do czego służy.
+                "Silnik „ożył”: jego osłona jest przecięta, a w środku kręcą się wirniki. To **Rolls-Royce Trent XWB-97** – silnik Airbusa A350-1000. Jest turbowentylatorowy, jak niemal każdy współczesny silnik pasażerski: wentylator ma **3,0 m** średnicy i **22 łopaty**, silnik waży ok. **7,5 t** i daje przy starcie ok. **431 kN** ciągu (97 000 funtów – stąd „97” w nazwie). Obróć model, zajrzyj do środka przez wycięcie i **kliknij dowolną część** albo jej podpis, żeby przeczytać, do czego służy.
 
 Z przodu wielki **wentylator** zasysa ogromną ilość powietrza. Większość tego powietrza omija środek silnika i od razu wylatuje z tyłu – to ono daje większą część siły ciągu. Tylko niewielka część wpada do **rdzenia**: tam jest ściskana w **sprężarce**, ogrzewana spalaniem paliwa w **komorze spalania**, a potem obraca **turbinę**, która napędza wentylator i sprężarkę.
 
 Silnik wisi na **pylonie**, który przenosi jego ciężar i siłę ciągu na skrzydło. Naciśnij **„Rozłóż silnik”**: osłona uniesie się, a części silnika rozsuną się wzdłuż osi jak na rysunku technicznym.
 
-Wirniki są osadzone na kilku **wałach**, które kręcą się z różną prędkością. W kokpicie ich obroty nazywa się N1 (wentylator) i N2 (sprężarka i turbina w środku silnika). **Jasna łopatka** na każdym wirniku pozwala zobaczyć, że wewnętrzny wał kręci się szybciej niż wentylator.",
+Wirniki Trenta XWB są osadzone na **trzech wałach**, które kręcą się z różną prędkością. W kokpicie ich obroty nazywa się N1 (wentylator), N2 (sprężarka pośrednia) i N3 (sprężarka wysokiego ciśnienia). **Jasna łopatka** na każdym wirniku pozwala zobaczyć, że wewnętrzny wał kręci się szybciej niż wentylator.",
             )
             .engine(EMode::View3d)
             .e(EP::Throttle, 0.4)
@@ -78,9 +78,9 @@ Potem zobaczysz drogę paliwa do silnika. **Pompy** na dnie zbiornika tłoczą j
 
 Przesuń suwak **„Rozłożenie silnika”**. Osłona się uniesie, a główne zespoły rozsuną się wzdłuż osi, jak na rysunku technicznym. Każdy zespół też można kliknąć.
 
-Wirniki silnika siedzą na dwóch niezależnych **wałach**, które kręcą się z różną prędkością. Wał N1 obraca wielki wentylator z przodu, a wał N2 – sprężarkę i turbinę w środku silnika. Jasna łopatka na każdym wirniku pozwala zobaczyć, że N2 kręci się dużo szybciej.
+Wirniki Trenta XWB siedzą na trzech niezależnych **wałach**, które kręcą się z różną prędkością. Wał N1 obraca wielki wentylator z przodu (napędza go sześciostopniowa turbina NP), N2 – ośmiostopniową sprężarkę pośrednią, a N3 – sześciostopniową sprężarkę wysokiego ciśnienia. Jasna łopatka na każdym wirniku pozwala zobaczyć, że wały w środku kręcą się dużo szybciej.
 
-Zmień **średnicę wentylatora** – od 1,5 m (silnik Boeinga 737) do 3,4 m (największy dziś silnik, z Boeinga 777X). W ramce zobaczysz, jak zmieniają się masa, siła ciągu i liczba łopat: małe wentylatory mają wiele wąskich łopat z tytanu, duże – kilkanaście szerokich z kompozytu. Duży wentylator musi kręcić się wolniej, bo końce jego łopat nie mogą pędzić dużo szybciej niż dźwięk.
+Zmień **średnicę wentylatora** – od 1,5 m (silnik Boeinga 737) przez 3,0 m (Trent XWB) do 3,4 m (największy dziś silnik, z Boeinga 777X). W ramce zobaczysz, jak zmieniają się masa, siła ciągu i liczba łopat: małe wentylatory mają wiele wąskich łopat z tytanu, duże – kilkanaście szerokich z kompozytu. Duży wentylator musi kręcić się wolniej, bo końce jego łopat nie mogą pędzić dużo szybciej niż dźwięk.
 
 **Rentgen** pokazuje wnętrze bez wycinania, a **obracanie** pozwala obejrzeć silnik ze wszystkich stron.",
             )
@@ -140,7 +140,7 @@ Naprawdę cała podróż przez środek silnika trwa ułamek sekundy. Suwakiem mo
                 view([0.4, 2.8, 10.8], [0.4, 0.0, 0.0]),
                 "Przesuwaj **różową płaszczyznę** wzdłuż silnika. Kropki są pokolorowane według wybranej wielkości, a wykres w ramce pokazuje, jak zmienia się ona w kolejnych miejscach.
 
-W sprężarce ciśnienie rośnie ok. **40 razy**, a temperatura – do ok. 600 °C. Samo ściskanie mocno grzeje powietrze, tak jak pompka rowerowa robi się ciepła przy pompowaniu. W komorze spalania ciśnienie prawie się nie zmienia, za to temperatura skacze do ok. **1600 °C** – więcej, niż wytrzymuje wiele metali. Turbiny odbierają gorącym gazom energię, więc za nimi ciśnienie i temperatura spadają. Dysza na końcu zamienia resztę ciśnienia na prędkość wylotu.
+W sprężarkach Trenta XWB ciśnienie rośnie ok. **50 razy**, a temperatura – do ok. 600 °C. Samo ściskanie mocno grzeje powietrze, tak jak pompka rowerowa robi się ciepła przy pompowaniu. W komorze spalania ciśnienie prawie się nie zmienia, za to temperatura skacze do ok. **1600 °C** – więcej, niż wytrzymuje wiele metali. Turbiny odbierają gorącym gazom energię, więc za nimi ciśnienie i temperatura spadają. Dysza na końcu zamienia resztę ciśnienia na prędkość wylotu.
 
 Wybierz **obieg Braytona** – to uproszczony, podręcznikowy model pracy silnika. Cztery etapy tworzą na wykresie zamkniętą pętlę: im większe jej pole, tym więcej pracy silnik wykonuje z każdego kilograma powietrza. Wersja T–s (temperatura–entropia) pokazuje też straty: w prawdziwym silniku nic nie działa idealnie.
 
@@ -161,7 +161,7 @@ Zmień **stan pracy**: w przelocie na 11 km ciśnienia są ok. trzy razy niższe
 
 Zmieniaj **liczbę stopni** – model przebudowuje się na bieżąco. Wirnik popycha powietrze i nadaje mu energię. Kanały między łopatkami się rozszerzają, więc powietrze zwalnia, a jego ciśnienie rośnie. Kierownica prostuje strumień i jeszcze trochę podnosi ciśnienie.
 
-Jeden stopień podnosi ciśnienie tylko 1,2–1,4 razy, ale efekty kolejnych stopni się **mnożą**: dziewięć stopni po 1,3 daje razem ok. 10 razy. Jeśli stopień próbuje ścisnąć powietrze za mocno, przepływ się zrywa i może dojść do **pompażu** – powietrze gwałtownie cofa się do przodu z hukiem, jak przy kichnięciu silnika.
+Jeden stopień podnosi ciśnienie tylko 1,2–1,4 razy, ale efekty kolejnych stopni się **mnożą**: sześć stopni sprężarki WP Trenta XWB po ok. 1,32 daje razem ok. 5 razy, a przed nią jeszcze osiem stopni sprężarki pośredniej i wentylator. Jeśli stopień próbuje ścisnąć powietrze za mocno, przepływ się zrywa i może dojść do **pompażu** – powietrze gwałtownie cofa się do przodu z hukiem, jak przy kichnięciu silnika.
 
 Zmniejsz **obroty N2**. Część kierownic jest przestawna – przy małych obrotach przymykają się, a zawory upustowe wypuszczają nadmiar powietrza. Wyłącz te mechanizmy: przy niskich obrotach łopatki ustawiają się do powietrza pod złym kątem i punkt pracy na wykresie wchodzi w obszar pompażu.
 
@@ -178,7 +178,7 @@ Na obudowie widać też miedziane **kolektory**, którymi silnik oddaje część
             Tab::new(
                 "Komora spalania",
                 view([1.0, 1.8, 4.7], [0.1, 0.2, 0.0]),
-                "Za sprężarką powietrze pędzi tak szybko, że płomień by się w nim nie utrzymał – jak zapałka na wietrze. Dlatego najpierw zwalnia w rozszerzającym się kanale (**dyfuzorze**). Przy każdym z **18 wtryskiwaczy** paliwa są **zawirowywacze**: łopatki, które zakręcają powietrze w wir. Gorące spaliny krążą w tym wirze i przez cały czas zapalają świeżą mieszankę.
+                "Za sprężarką powietrze pędzi tak szybko, że płomień by się w nim nie utrzymał – jak zapałka na wietrze. Dlatego najpierw zwalnia w rozszerzającym się kanale (**dyfuzorze**). Przy każdym z wtryskiwaczy paliwa, rozstawionych dookoła komory, są **zawirowywacze**: łopatki, które zakręcają powietrze w wir. Gorące spaliny krążą w tym wirze i przez cały czas zapalają świeżą mieszankę.
 
 Spalanie odbywa się w pierścieniowej rurze – **płomieniówce**. Tylko ok. ¼ powietrza wchodzi do niej od przodu, przez zawirowywacze, do **strefy pierwotnej**, gdzie płonie paliwo. Reszta opływa płomieniówkę z zewnątrz i wpada do niej przez otwory w ściankach. Mniejsze **otwory pierwotne** domykają wir od tyłu, większe **otwory rozcieńczające** studzą spaliny przed turbiną, a drobne szczeliny tworzą przy ściankach **chłodną warstwę**, która je chroni. Wybierz jedną drogę w polu „Powietrze”, żeby zobaczyć jej udział.
 
@@ -199,7 +199,7 @@ Zwiększ **przepływ paliwa**: płomienie rosną, rośnie temperatura gazów prz
 
 Wentylator jest wielki, więc musi kręcić się wolno – końce jego łopat nie mogą pędzić dużo szybciej niż dźwięk. Mała sprężarka w środku działa dobrze dopiero przy dużych obrotach. Dlatego części silnika połączono w osobne **wały**, które kręcą się z różną prędkością. Na modelu wirniki mają **kolor swojego wału**.
 
-Porównaj różne układy: z jednym, dwoma albo trzema wałami (trzy ma np. silnik A350 – Trent XWB) oraz silnik **z przekładnią**, w którym wentylator kręci się ok. trzy razy wolniej niż napędzająca go turbina – jak przy redukcji biegów.
+Porównaj różne układy: z jednym, dwoma albo trzema wałami (trzy ma właśnie Trent XWB z A350 – to układ domyślny) oraz silnik **z przekładnią**, w którym wentylator kręci się ok. trzy razy wolniej niż napędzająca go turbina – jak przy redukcji biegów.
 
 Wały obracają się w **łożyskach**. Łożyska kulkowe przejmują siłę wzdłuż osi – to przez nie ciąg wentylatora trafia na obudowę silnika. Łożyska wałeczkowe trzymają wał tylko na boki i pozwalają mu się wydłużać, gdy się nagrzeje. Za turbiną widać **tylną ramę**, która podpiera wały.",
             )
@@ -275,8 +275,8 @@ Wypróbuj też nieudane rozruchy – po wyborze scenariusza rozruch zaczyna się
             .spot([-4.0, -1.4, 10.6]),
             Tab::new(
                 "Osprzęt silnika",
-                view([-0.1, -2.2, 9.4], [-1.6, -1.3, 0.4]),
-                "Pod osłoną jest **osprzęt** – urządzenia, których silnik potrzebuje do pracy, i te, którymi zasila samolot. Napędza je sam silnik: koło zębate na wale w środku silnika kręci **wałek**, a ten – **skrzynkę napędów** z rzędem kół zębatych.
+                view([-0.4, -7.6, 4.2], [-1.7, -1.5, 0.0]),
+                "Pod osłoną, na dole obudowy wentylatora, jest **osprzęt** (dolna połowa osłony jest tu wycięta) – urządzenia, których silnik potrzebuje do pracy, i te, którymi zasila samolot. Napędza je sam silnik: koło zębate na wale w środku silnika kręci **wałek**, a ten – **skrzynkę napędów** z rzędem kół zębatych.
 
 Na skrzynce wiszą: **rozrusznik**, **generator** prądu dla samolotu, **pompa hydrauliczna** (dla sterów, podwozia i hamulców), mała prądnica zasilająca komputer silnika, pompa oleju i **pompa paliwa z regulatorem**. Obok są części bez własnego napędu: zbiornik i filtr oleju, filtr paliwa i **wymiennik ciepła**, w którym zimne paliwo chłodzi gorący olej. Na obudowie wentylatora siedzi **komputer silnika** (FADEC).
 

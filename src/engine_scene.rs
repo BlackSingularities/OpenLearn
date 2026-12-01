@@ -24,8 +24,9 @@ pub struct EngScene {
     pub pose: EnginePose,
     /// Siatkę trzeba wysłać na kartę.
     pub dirty: bool,
-    pub selected: Option<EPart>,
-    pub hover: Option<EPart>,
+    /// Wybrana i wskazana część (numer zespołu albo elementu osprzętu).
+    pub selected: Option<u32>,
+    pub hover: Option<u32>,
     /// Czas scenariusza (s) i czy trwa.
     pub run_t: f32,
     run_prev: bool,
@@ -40,6 +41,9 @@ pub struct EngScene {
     pub n1: f32,
     pub n2: f32,
     mode: Option<EMode>,
+    /// Rozkład drugiego stopnia: zespół i postęp 0–1.
+    spread_part: u32,
+    spread_t: f32,
     /// Wybrany scenariusz (zmiana – start od nowa).
     last_choice: (f32, f32),
 }
@@ -103,7 +107,7 @@ impl EngScene {
             let h = (i as f32 * 0.618_034).fract();
             particles.push(Particle { hot, x: 60.0 + h * 840.0, th: 0.12 + (i as f32 * 0.371).fract() * 1.3, r: (i as f32 * 0.7713).fract() - 0.5 });
         }
-        Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, mode: None, last_choice: (0.0, 0.0) }
+        Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, mode: None, last_choice: (0.0, 0.0), spread_part: 0, spread_t: 0.0 }
     }
 
     /// Konfiguracja silnika wynikająca z zakładki i parametrów.
@@ -113,7 +117,14 @@ impl EngScene {
             EMode::View3d => c.fan_d = s.e(EP::Diam),
             EMode::Compressor => {
                 c.hpc_stages = s.e(EP::Stages).round().clamp(1.0, 14.0) as u32;
-                c.hpc_spread = if s.on(EP::CExplode) { 1.0 } else { 0.0 };
+                if s.on(EP::CExplode) {
+                    c.spread_part = EPart::Hpc.id();
+                    c.spread = 1.0;
+                }
+            }
+            EMode::Combustor if s.on(EP::CExplode) => {
+                c.spread_part = EPart::Comb.id();
+                c.spread = 1.0;
             }
             EMode::Shafts => {
                 c.layout = layout_of(s.e(EP::Cfg)).0;
@@ -151,7 +162,24 @@ impl EngScene {
             self.selected = None;
             self.reset_run();
         }
-        let cfg = Self::cfg_for(mode, s);
+        let mut cfg = Self::cfg_for(mode, s);
+        // rozkład drugiego stopnia: po rozłożeniu silnika kliknięty zespół rozsuwa się dalej (skokowo, co ćwierć)
+        let want = match (mode, self.selected.and_then(EPart::from_id)) {
+            (EMode::View3d, Some(p)) if self.pose.explode > 0.6 && matches!(p, EPart::Lpc | EPart::Hpc | EPart::Comb | EPart::Hpt | EPart::Lpt) => Some(p),
+            _ => None,
+        };
+        match want {
+            Some(p) if p.id() == self.spread_part => self.spread_t = (self.spread_t + dt * 1.6).min(1.0),
+            Some(p) => {
+                self.spread_part = p.id();
+                self.spread_t = 0.0;
+            }
+            None => self.spread_t = (self.spread_t - dt * 2.5).max(0.0),
+        }
+        if mode == EMode::View3d && self.spread_t > 0.0 {
+            cfg.spread_part = self.spread_part;
+            cfg.spread = (self.spread_t * 4.0).round() / 4.0;
+        }
         if cfg != self.engine.cfg {
             self.engine = Engine::build(cfg);
             self.picker = Picker::new(&self.engine.mesh);
@@ -213,7 +241,6 @@ impl EngScene {
         self.pose.a_fan = if geared { (self.pose.a_fan + self.n1 * 1.7 * tau * dt) % tau } else { self.pose.a_n1 };
         let explode = match mode {
             EMode::View3d => s.e(EP::Explode),
-            EMode::Combustor if s.on(EP::CExplode) => 0.6,
             _ => 0.0,
         };
         self.pose.explode += (explode - self.pose.explode) * (dt * 3.0).min(1.0);

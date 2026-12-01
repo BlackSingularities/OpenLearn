@@ -77,7 +77,7 @@ impl EP {
 /// Wartości domyślne parametrów silnika.
 pub fn eng_defaults() -> [f32; EP::N] {
     let mut e = [0.0f32; EP::N];
-    for (k, v) in [(EP::Throttle, 0.6), (EP::Diam, 3.0), (EP::Cut, 1.0), (EP::Flow, 1.0), (EP::Labels, 1.0), (EP::Pace, 1.0), (EP::Follow, 1.0), (EP::Trail, 1.0), (EP::X, 440.0), (EP::Stations, 1.0), (EP::Stages, 9.0), (EP::Pis, 1.3), (EP::N2, 0.95), (EP::Vsv, 1.0), (EP::Fuel, 0.7), (EP::Cfg, 1.0), (EP::Bearings, 1.0), (EP::Bpr, 5.0), (EP::Nozzle, 0.3), (EP::Speed, 1.5), (EP::EngRun, 1.0), (EP::V0, 0.0)] {
+    for (k, v) in [(EP::Throttle, 0.6), (EP::Diam, 3.0), (EP::Cut, 1.0), (EP::Flow, 1.0), (EP::Labels, 1.0), (EP::Pace, 1.0), (EP::Follow, 1.0), (EP::Trail, 1.0), (EP::X, 440.0), (EP::Stations, 1.0), (EP::Stages, 6.0), (EP::Pis, 1.32), (EP::N2, 0.95), (EP::Vsv, 1.0), (EP::Fuel, 0.7), (EP::Cfg, 2.0), (EP::Bearings, 1.0), (EP::Bpr, 9.3), (EP::Nozzle, 0.3), (EP::Speed, 1.5), (EP::EngRun, 1.0), (EP::V0, 0.0)] {
         e[k as usize] = v;
     }
     e

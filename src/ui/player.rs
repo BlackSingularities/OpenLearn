@@ -43,7 +43,7 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
         app.eng.hover = if resp.dragged() { None } else { resp.hover_pos().and_then(|pos| app.pick_engine(pos)) };
         if let Some(part) = app.eng.hover {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            resp.clone().on_hover_text_at_pointer(part.name());
+            resp.clone().on_hover_text_at_pointer(crate::model::engine::info(part).map(|i| i.0).unwrap_or(""));
             if resp.clicked() {
                 app.eng.selected = Some(part);
             }
@@ -348,13 +348,12 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             }
         });
     }
-    if let (Some(_), Some(part)) = (app.engine_mode(), app.eng.selected) {
+    if let (Some(_), Some((name, desc, [r, g, b]))) = (app.engine_mode(), app.eng.selected.and_then(crate::model::engine::info)) {
         ui.add_space(10.0);
-        let [r, g, b] = part.color();
         egui::Frame::new().fill(Color32::from_rgb(r, g, b).gamma_multiply(0.12)).stroke(Stroke::new(1.0_f32, Color32::from_rgb(r, g, b))).corner_radius(12).inner_margin(12).show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new(part.name()).size(16.0).family(theme::bold()).color(Color32::from_rgb(r, g, b)));
-            ui.add(egui::Label::new(RichText::new(part.desc()).size(14.0).color(theme::PAPER_2)).wrap());
+            ui.label(RichText::new(name).size(16.0).family(theme::bold()).color(Color32::from_rgb(r, g, b)));
+            ui.add(egui::Label::new(RichText::new(desc).size(14.0).color(theme::PAPER_2)).wrap());
         });
     }
     if app.loc.module.is_none() {
