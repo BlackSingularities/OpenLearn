@@ -407,6 +407,19 @@ impl Surf {
     }
 }
 
+/// Punkt w płaszczyźnie przekroju lewego skrzydła na stacji `r`: u – ułamek cięciwy od krawędzi natarcia,
+/// v – odsunięcie prostopadle do cięciwy w cięciwach (do strug opływu).
+pub fn wing_section_point(r: f32, u: f32, v: f32) -> Vec3 {
+    let st = Surf::Wing.st(r);
+    let off = v * st.c - (u - 0.25) * st.c * st.inc.tan();
+    Vec3::new(st.x + u * st.c, st.y + st.n.y * off, st.z + st.n.z * off)
+}
+
+/// Górna i dolna powierzchnia profilu lewego skrzydła na stacji `r` (w cięciwach).
+pub fn wing_profile(r: f32, s: f32) -> (f32, f32) {
+    prof(s, Surf::Wing.st(r).t, 1.0)
+}
+
 /// Zamknięty wycinek powierzchni nośnej: rozpiętość r0–r1, cięciwa sa–sb (bryła z zaślepionymi bokami).
 fn surf_piece(sf: Surf, r0: f32, r1: f32, sa: f32, sb: f32, r_step: f32) -> Piece {
     let n = (((sb - sa) * 44.0).ceil() as usize).max(4);

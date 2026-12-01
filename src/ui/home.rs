@@ -65,6 +65,7 @@ pub fn show(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
                 }
             });
             ui.add_space(10.0);
+            super::update_badge(app, ui);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("{}  Ctrl+K – szukaj w lekcjach", icon::MAGNIFYING_GLASS)).size(12.5).color(theme::PAPER_3));
                 ui.label(RichText::new(format!("·  wersja {}", env!("CARGO_PKG_VERSION"))).size(12.5).color(theme::PAPER_3));

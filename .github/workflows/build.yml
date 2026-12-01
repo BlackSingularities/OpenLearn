@@ -30,7 +30,7 @@ jobs:
       version: ${{ steps.v.outputs.version }}
       new: ${{ steps.v.outputs.new }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - id: v
         name: Wersja i czy ma już wydanie
         run: |
@@ -55,7 +55,7 @@ jobs:
       CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
       VERSION: ${{ needs.version.outputs.version }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - name: Testy
@@ -90,7 +90,7 @@ jobs:
         if: env.CSC_LINK != ''
         shell: pwsh
         run: '& $env:SIGNTOOL sign /f "$env:RUNNER_TEMP\cert.pfx" /p "$env:CSC_KEY_PASSWORD" /fd sha256 /tr http://timestamp.digicert.com /td sha256 "release\OpenLearn-Setup-$env:VERSION.exe"'
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: windows
           path: release/OpenLearn-Setup-*.exe
@@ -102,8 +102,8 @@ jobs:
     needs: [version, windows]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
         with:
           name: windows
           path: dist-release

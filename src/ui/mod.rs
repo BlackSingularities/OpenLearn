@@ -1,5 +1,6 @@
 //! Interfejs: strona główna, odtwarzacz lekcji, paleta poleceń.
 
+pub mod flow;
 pub mod home;
 pub mod palette;
 pub mod player;
@@ -49,5 +50,38 @@ pub fn keys(app: &mut App, ctx: &egui::Context) {
     if f11 {
         let full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
         ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(!full));
+    }
+}
+
+/// Pigułka „nowa wersja” (pasek górny i strona główna): pobierz → zainstaluj.
+pub fn update_badge(app: &mut App, ui: &mut egui::Ui) {
+    use crate::updater::{self, State};
+    let st = app.update.lock().unwrap().clone();
+    let (text, enabled) = match &st {
+        State::Idle => return,
+        State::Available { version, .. } => (format!("{}  Nowa wersja {version} – pobierz", theme::icon::DOWNLOAD_SIMPLE), true),
+        State::Downloading { done, total, .. } => {
+            let pct = if *total > 0 { *done * 100 / *total } else { 0 };
+            ui.ctx().request_repaint();
+            (format!("{}  Pobieranie… {pct}%", theme::icon::DOWNLOAD_SIMPLE), false)
+        }
+        State::Ready { version, .. } => (format!("{}  Zainstaluj wersję {version}", theme::icon::ARROW_CIRCLE_UP), true),
+        State::Failed(_) => (format!("{}  Aktualizacja nieudana – strona pobierania", theme::icon::WARNING), true),
+    };
+    let resp = ui.add_enabled(enabled, theme::primary(&text));
+    let resp = if let State::Failed(e) = &st { resp.on_hover_text(e.as_str()) } else { resp };
+    if resp.clicked() {
+        match st {
+            State::Available { .. } => updater::download(app.update.clone()),
+            State::Ready { path, .. } => {
+                if updater::install(&path) {
+                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+            State::Failed(_) => {
+                let _ = open::that(updater::PAGE);
+            }
+            _ => {}
+        }
     }
 }

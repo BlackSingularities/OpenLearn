@@ -66,6 +66,9 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
 
 fn overlays(app: &mut App, ui: &mut egui::Ui) {
     let p = ui.painter().clone();
+    if app.tab().flow {
+        super::flow::draw(app, ui);
+    }
     // poświata świateł (silniejsza nocą)
     let night = app.night;
     for (pos, rgb, nd) in app.scene.plane.lamps.clone() {
@@ -185,6 +188,7 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
                 if theme::icon_button(ui, icon::QUESTION, app.help, "Pomoc (F1)").clicked() {
                     app.help = !app.help;
                 }
+                super::update_badge(app, ui);
                 // pole wyszukiwania otwiera paletę
                 let (r, resp) = ui.allocate_exact_size(egui::vec2(300.0f32.min(ui.available_width() - 20.0), 36.0), Sense::click());
                 let p = ui.painter();

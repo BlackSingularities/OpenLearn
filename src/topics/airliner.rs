@@ -179,14 +179,17 @@ Wybierz zakładkę z numerem, żeby zobaczyć każdą z tych części w ruchu.",
             .spot([0.0, 1.0, 8.0]),
             Tab::new(
                 "Skąd się bierze siła nośna",
-                view([-2.0, 2.0, 46.0], [4.0, -1.0, 16.0]),
+                view([10.5, 1.6, 42.0], [9.5, 0.3, 26.0]),
                 "Przekrój skrzydła – **profil** – jest zaokrąglony z przodu, ostry z tyłu i lekko wygięty. Skrzydło ustawione jest pod niewielkim kątem do nadlatującego powietrza, więc kieruje strumień powietrza **w dół**.
 
 Skoro skrzydło pcha powietrze w dół, powietrze pcha skrzydło w górę – to właśnie **siła nośna**. Nad skrzydłem powietrze płynie szybciej i ma niższe ciśnienie, pod nim – wolniej i wyższe. Ta różnica ciśnień na całej powierzchni ok. **460 m²** utrzymuje 300 ton w powietrzu.
 
+Na modelu widać strugi powietrza przy końcu skrzydła: **niebieskie** nad skrzydłem płyną szybciej, **pomarańczowe** pod nim – wolniej. Za skrzydłem cały strumień odchyla się w dół.
+
 Siła nośna rośnie z kwadratem prędkości: dwa razy szybciej – cztery razy więcej siły. Dlatego przy wolnym locie potrzebna jest pomoc klap i slotów.",
             )
             .focus(Part::Wing)
+            .flow()
             .spot([3.0, 0.8, 16.0]),
             Tab::new(
                 "Klapy i sloty",

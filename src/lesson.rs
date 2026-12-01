@@ -125,11 +125,13 @@ pub struct Tab {
     pub auto: Option<Anim>,
     /// Miejsce numeru zakładki na modelu.
     pub spot: Option<Vec3>,
+    /// Strugi powietrza opływające skrzydło.
+    pub flow: bool,
 }
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false }, controls: Vec::new(), auto: None, spot: None }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false }, controls: Vec::new(), auto: None, spot: None, flow: false }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);
@@ -153,6 +155,10 @@ impl Tab {
     }
     pub fn spot(mut self, p: [f32; 3]) -> Self {
         self.spot = Some(Vec3::from_array(p));
+        self
+    }
+    pub fn flow(mut self) -> Self {
+        self.flow = true;
         self
     }
     pub fn inside(mut self) -> Self {

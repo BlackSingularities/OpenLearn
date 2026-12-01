@@ -58,6 +58,7 @@ pub struct App {
     pub time: f64,
     pub fan_angle: f32,
     pub help: bool,
+    pub update: crate::updater::Shared,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -73,6 +74,10 @@ impl App {
         let loc = saved.filter(|l| l.topic < topics.len() && topics[l.topic].tabs(l.module).len() > l.tab && l.module.is_none_or(|m| m < topics[l.topic].modules.len())).unwrap_or(Loc { topic: 0, module: None, tab: 0 });
         let first = &topics[0].tour[0];
         let cam = Camera::new(Shot { eye: first.view.eye * 1.25, target: first.view.target });
+        let update: crate::updater::Shared = std::sync::Arc::new(std::sync::Mutex::new(crate::updater::State::Idle));
+        if std::env::var_os("OPENLEARN_SHOT").is_none() {
+            crate::updater::check(update.clone());
+        }
         let state = SceneState { plane: PlaneState::default(), night: false };
         Self {
             topics,
@@ -89,6 +94,7 @@ impl App {
             time: 0.0,
             fan_angle: 0.0,
             help: false,
+            update,
         }
     }
 
