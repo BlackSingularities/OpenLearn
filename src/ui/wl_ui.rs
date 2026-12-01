@@ -1,7 +1,7 @@
 ﻿//! Nakładka laboratorium skrzydła: strugi powietrza (wiatr, opływ za spojlerami, wiry brzegowe), siły na
 //! samolocie, ekrany kokpitu i ramka z obliczeniami.
 
-use eframe::egui::{pos2, vec2, Color32, Pos2, Rect, Shape, Stroke};
+use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Shape, Stroke};
 use glam::Vec3;
 
 use super::cockpit::{col, ecam, nd, pfd, Dock};
@@ -455,4 +455,328 @@ pub(crate) fn vortex(c: &Ctx, pr: &Params) {
     ));
     i.show(c.app, "Wiry brzegowe i opór indukowany");
     let _ = (pos2, SKY);
+}
+
+/* ======================= plaster skrzydła ======================= */
+
+const BLUE_P: Color32 = Color32::from_rgb(96, 165, 250);
+const RED_P: Color32 = Color32::from_rgb(248, 113, 113);
+
+/// Pełny przekrój na ściance plastra od strony kamery (żeby było widać kształt profilu, a nie puste wnętrze).
+fn slice_cap(c: &Ctx, sec: &wl::Section) {
+    let z = wl::SLAB.1;
+    let mut mesh = egui::Mesh::default();
+    let fill = Color32::from_rgb(170, 179, 189);
+    for (u, l) in sec.up.iter().zip(&sec.lo) {
+        let (Some(a), Some(b)) = (c.pr(Vec3::new(u.x, u.y, z)), c.pr(Vec3::new(l.x, l.y, z))) else { return };
+        mesh.colored_vertex(a, fill);
+        mesh.colored_vertex(b, fill);
+    }
+    let n = sec.up.len() as u32;
+    for i in 0..n - 1 {
+        let (a, b, c2, d) = (2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 3);
+        mesh.add_triangle(a, b, c2);
+        mesh.add_triangle(b, d, c2);
+    }
+    c.p.add(Shape::mesh(mesh));
+    let outline: Vec<Pos2> = sec.up.iter().chain(sec.lo.iter().rev()).filter_map(|q| c.pr(Vec3::new(q.x, q.y, z))).collect();
+    c.p.add(Shape::closed_line(outline, Stroke::new(1.5_f32, Color32::from_rgb(90, 98, 108))));
+}
+
+/// Smugi cząstek opływu (cząstki w układzie profilu, płaszczyzny po obu stronach plastra).
+fn particle_flow(c: &Ctx, m: &wl::Map, flow: &wl::Flow, col: Color32) {
+    for p in &flow.ps {
+        let edge = ((p.x - wl::FX0) / 0.5).min((wl::FX1 + 0.6 - p.x) / 0.8).clamp(0.0, 1.0);
+        let pts: Vec<Pos2> = p.trail.iter().filter_map(|&(x, y)| c.pw(m.scene(x, y, p.z))).collect();
+        if pts.len() > 1 {
+            let n = pts.len();
+            for (k, w) in pts.windows(2).enumerate() {
+                let a = (k + 1) as f32 / n as f32;
+                c.p.line_segment([w[0], w[1]], Stroke::new(1.0 + 1.4 * a, col.gamma_multiply(edge * a)));
+            }
+        }
+    }
+}
+
+/// Pole ciśnienia za plastrem: niebieskie – podciśnienie, czerwone – nadciśnienie.
+fn pressure_field(c: &Ctx, m: &wl::Map, af: &wl::Airfoil, alpha: f32) {
+    let g = af.gamma(alpha);
+    let (gw, gh) = (80usize, 40usize);
+    let (y0, y1) = (-2.0f32, 2.0f32);
+    let z = wl::SLAB.0 - 0.12;
+    let xs = |i: usize| wl::FX0 + i as f32 / gw as f32 * (wl::FX1 - wl::FX0);
+    let ys = |j: usize| y1 - j as f32 / gh as f32 * (y1 - y0);
+    let mut pts = vec![None; (gw + 1) * (gh + 1)];
+    for j in 0..=gh {
+        for i in 0..=gw {
+            pts[j * (gw + 1) + i] = c.pw(m.scene(xs(i), ys(j), z));
+        }
+    }
+    let mut mesh = egui::Mesh::default();
+    for j in 0..gh {
+        for i in 0..gw {
+            let (x, y) = ((xs(i) + xs(i + 1)) / 2.0, (ys(j) + ys(j + 1)) / 2.0);
+            // komórki wewnątrz profilu obliczeniowego, a poza prawdziwym przekrojem: kolor tuż przy powierzchni
+            let sgn = if y > 0.1 { 1.0 } else { -1.0 };
+            let Some((u, v)) = (0..10).find_map(|k| af.world_vel(x, y + sgn * 0.06 * k as f32, alpha, g)) else { continue };
+            let cp = 1.0 - (u * u + v * v);
+            let edge = (i as f32 / 10.0).min((gw - i) as f32 / 10.0).min(j as f32 / 6.0).min((gh - j) as f32 / 6.0).min(1.0);
+            let col = if cp < 0.0 { Color32::from_rgba_unmultiplied(40, 120, 255, ((-cp / 1.6).min(1.0) * 150.0 * edge) as u8) } else { Color32::from_rgba_unmultiplied(255, 90, 60, ((cp / 0.9).min(1.0) * 150.0 * edge) as u8) };
+            let q = [(i, j), (i + 1, j), (i + 1, j + 1), (i, j + 1)].map(|(a, b)| pts[b * (gw + 1) + a]);
+            let [Some(a), Some(b), Some(cc), Some(d)] = q else { continue };
+            let k = mesh.vertices.len() as u32;
+            for p in [a, b, cc, d] {
+                mesh.colored_vertex(p, col);
+            }
+            mesh.add_triangle(k, k + 1, k + 2);
+            mesh.add_triangle(k, k + 2, k + 3);
+        }
+    }
+    c.p.add(Shape::mesh(mesh));
+}
+
+/// Mały wykres krzywych w ramce.
+fn mini_chart(p: &egui::Painter, r: Rect, curves: &[(Vec<(f32, f32)>, Color32, f32)], xr: (f32, f32), yr: (f32, f32), marks: &[(f32, f32, Color32)], shade: Option<(f32, f32)>, xl: &str, yl: &str) {
+    p.rect_filled(r, 6.0, Color32::from_white_alpha(8));
+    let inner = r.shrink2(vec2(6.0, 14.0));
+    let mx = |x: f32| inner.left() + (x - xr.0) / (xr.1 - xr.0) * inner.width();
+    let my = |y: f32| inner.bottom() - (y.clamp(yr.0, yr.1) - yr.0) / (yr.1 - yr.0) * inner.height();
+    if let Some((a, b)) = shade {
+        p.rect_filled(Rect::from_x_y_ranges(mx(a)..=mx(b), inner.y_range()), 0.0, Color32::from_rgba_unmultiplied(248, 113, 113, 26));
+    }
+    p.line_segment([pos2(inner.left(), my(0.0)), pos2(inner.right(), my(0.0))], Stroke::new(1.0_f32, Color32::from_white_alpha(70)));
+    if xr.0 < 0.0 {
+        p.line_segment([pos2(mx(0.0), inner.top()), pos2(mx(0.0), inner.bottom())], Stroke::new(1.0_f32, Color32::from_white_alpha(35)));
+    }
+    for (pts, col, w) in curves {
+        let line: Vec<Pos2> = pts.iter().map(|&(x, y)| pos2(mx(x), my(y))).collect();
+        if line.len() > 1 {
+            p.add(Shape::line(line, Stroke::new(*w, *col)));
+        }
+    }
+    for &(x, y, col) in marks {
+        p.circle_filled(pos2(mx(x), my(y)), 4.0, col);
+    }
+    super::engine_ui::txt(p, r.left_top() + vec2(6.0, 2.0), egui::Align2::LEFT_TOP, yl, 10.5, theme::PAPER_2);
+    super::engine_ui::txt(p, r.right_bottom() + vec2(-6.0, -2.0), egui::Align2::RIGHT_BOTTOM, xl, 10.0, theme::PAPER_3);
+}
+
+fn samples(f: impl Fn(f32) -> f32, a: f32, b: f32) -> Vec<(f32, f32)> {
+    (0..90).map(|k| {
+        let x = a + (b - a) * k as f32 / 89.0;
+        (x, f(x))
+    }).collect()
+}
+
+/// x, y z układu profilu obrócone do układu „świata” (profil zadarty o α).
+fn to_world(x: f32, y: f32, a: f32) -> (f32, f32) {
+    (x * a.cos() + y * a.sin(), -x * a.sin() + y * a.cos())
+}
+
+pub(crate) fn slice(c: &Ctx, pr: &Params, mode: crate::tl::TlMode) {
+    use crate::tl::TlMode as M;
+    let sec = wl::section();
+    let m = wl::Map::new();
+    let af = wl::foil();
+    let a_deg = pr.alpha;
+    let alpha = a_deg.to_radians();
+    let p0 = m.p;
+    let z1 = wl::SLAB.1 + 0.04;
+    if mode == M::Flow && pr.pressure {
+        pressure_field(c, &m, &af, alpha);
+    }
+    slice_cap(c, &sec);
+    let flow = &c.app.tl.flow;
+    match mode {
+        M::Profile => {
+            particle_flow(c, &m, flow, PALE);
+            c.dashed(Vec3::new(p0.x - 2.0, p0.y, z1), Vec3::new(p0.x + 7.5, p0.y, z1), SKY, false);
+            let r = 3.4;
+            if a_deg.abs() > 0.4 {
+                let arc: Vec<Pos2> = (0..24).filter_map(|i| {
+                    let a = -alpha * i as f32 / 23.0;
+                    c.pw(Vec3::new(p0.x + r * a.cos(), p0.y + r * a.sin(), z1))
+                }).collect();
+                c.p.add(Shape::line(arc, Stroke::new(2.5_f32, ORANGE)));
+            }
+            let at = |q: Vec3| Vec3::new(q.x, q.y, z1);
+            let camber: Vec<Pos2> = sec.up.iter().zip(&sec.lo).filter_map(|(u, l)| c.pr(at((*u + *l) / 2.0))).collect();
+            let mut it = 0;
+            for i in 0..sec.up.len() {
+                if sec.up[i].y - sec.lo[i].y > sec.up[it].y - sec.lo[it].y {
+                    it = i;
+                }
+            }
+            let t = (sec.up[it].y - sec.lo[it].y) / sec.c;
+            c.dashed(at(sec.le), at(sec.te), YELLOW, true);
+            c.p.add(Shape::line(camber, Stroke::new(2.0_f32, PURPLE)));
+            if let (Some(a), Some(b)) = (c.pr(at(sec.up[it])), c.pr(at(sec.lo[it]))) {
+                c.p.line_segment([a, b], Stroke::new(2.5_f32, GREEN));
+            }
+            for (q, col) in [(sec.le, SKY), (sec.te, Color32::from_rgb(244, 114, 182))] {
+                if let Some(s) = c.pr(at(q)) {
+                    c.p.circle_filled(s, 5.0, col);
+                }
+            }
+            if pr.labels {
+                c.tag_w(Vec3::new(p0.x + r + 1.6, p0.y - r * alpha.sin() / 2.0, z1), &format!("α = {}°", f(a_deg, 0)), ORANGE);
+                c.tag(at(sec.le) + Vec3::new(-0.4, -1.0, 0.0), "krawędź natarcia", SKY);
+                c.tag(at(sec.te) + Vec3::new(0.6, -0.9, 0.0), "krawędź spływu", Color32::from_rgb(244, 114, 182));
+                c.tag(at((sec.le + sec.te) / 2.0) + Vec3::new(1.5, -1.2, 0.0), &format!("cięciwa c = {} m", f(sec.c, 1)), YELLOW);
+                c.tag(at(sec.up[it]) + Vec3::Y * 1.0, &format!("grubość {}% c", f(t * 100.0, 0)), GREEN);
+                let cm = (sec.up[40] + sec.lo[40]) / 2.0;
+                c.tag(at(cm) + Vec3::new(1.2, 1.6, 0.0), "linia szkieletowa", PURPLE);
+            }
+            let mut i = Info::new(&c.p, 390.0);
+            i.head("Przekrój prawdziwego skrzydła", theme::PAPER);
+            i.line(format!("Cienki plaster lewego skrzydła, {} m od osi kadłuba. Cięciwa ma tu {} m, grubość ok. {}% cięciwy. To profil nadkrytyczny: płaski z wierzchu, z wybrzuszonym spodem przy krawędzi spływu – opóźnia powstawanie fali uderzeniowej przy prędkości bliskiej dźwięku.", f(wl::SLICE_R, 1), f(sec.c, 1), f(t * 100.0, 0)), theme::PAPER_2);
+            i.note("Kąt natarcia α to kąt między cięciwą a napływem powietrza – tu cały samolot unosi nos, a powietrze płynie poziomo.");
+            i.show(c.app, "Budowa profilu");
+        }
+        M::Flow => {
+            if pr.time_lines {
+                for l in &flow.lines {
+                    for w in l.windows(2) {
+                        let (Some(a), Some(b)) = (w[0], w[1]) else { continue };
+                        if (a.0 - b.0).hypot(a.1 - b.1) > 0.6 {
+                            continue;
+                        }
+                        if let (Some(pa), Some(pb)) = (c.pw(m.scene(a.0, a.1, z1)), c.pw(m.scene(b.0, b.1, z1))) {
+                            c.p.line_segment([pa, pb], Stroke::new(2.0_f32, YELLOW));
+                        }
+                    }
+                }
+            } else {
+                particle_flow(c, &m, flow, Color32::from_rgb(226, 240, 255));
+            }
+            let cl = af.cl(alpha);
+            if cl > 0.02 {
+                c.arrow_w(Vec3::new(p0.x - 0.5, p0.y + 1.2, z1), Vec3::Y * cl * 2.6, GREEN, 3.5);
+                c.tag_w(Vec3::new(p0.x + 1.1, p0.y + 1.6 + cl * 2.6, z1), "siła nośna", GREEN);
+            }
+            let mut i = Info::new(&c.p, 380.0);
+            i.head(format!("CL = {} (teoria przepływu potencjalnego)", f(cl, 2)), theme::PAPER);
+            if pr.pressure {
+                i.line("niebieski – ciśnienie niższe od otoczenia, czerwony – wyższe", theme::PAPER_2);
+            }
+            if pr.time_lines {
+                i.note("Linie czasu: punkty wypuszczone razem. Górne docierają do krawędzi spływu wcześniej niż dolne – nie spotykają się ponownie!");
+            }
+            i.show(c.app, "Opływ skrzydła");
+        }
+        M::Pressure => {
+            particle_flow(c, &m, flow, Color32::from_rgb(95, 143, 181));
+            let pts = af.surface_cp(alpha, 160);
+            for i in (3..pts.len() - 3).step_by(5) {
+                let a = to_world(pts[i - 1].0, pts[i - 1].1, alpha);
+                let b = to_world(pts[i + 1].0, pts[i + 1].1, alpha);
+                let q = to_world(pts[i].0, pts[i].1, alpha);
+                let (mut nx, mut ny) = (b.1 - a.1, -(b.0 - a.0));
+                let nl = nx.hypot(ny).max(1e-6);
+                nx /= nl;
+                ny /= nl;
+                let cp = pts[i].2.clamp(-3.0, 1.0);
+                let l = cp.abs() * 0.5;
+                let base = m.scene(q.0, q.1, z1 + 0.02);
+                let v = Vec3::new(nx * l * m.k, ny * l * m.k, 0.0);
+                if cp < 0.0 {
+                    c.arrow_w(base, v, BLUE_P, 2.0);
+                } else {
+                    c.arrow_w(base + v, -v, RED_P, 2.0);
+                }
+            }
+            let cl = af.cl(alpha);
+            let qc = to_world(af.x_le + af.chord * 0.25, 0.0, alpha);
+            if cl > 0.02 {
+                c.arrow_w(m.scene(qc.0, qc.1 + 0.3, z1 + 0.06), Vec3::Y * cl * 2.6, GREEN, 4.0);
+                c.tag_w(m.scene(qc.0 + 0.6, qc.1 + 0.6 + cl * 2.6 / m.k, z1 + 0.06), "wypadkowa siła nośna", GREEN);
+            }
+            let ile = (0..pts.len()).min_by(|&a, &b| pts[a].0.total_cmp(&pts[b].0)).unwrap_or(0);
+            let interp = |arr: &[(f32, f32, f32)], u: f32| {
+                let x = af.x_le + u * af.chord;
+                let best = arr.iter().min_by(|a, b| (a.0 - x).abs().total_cmp(&(b.0 - x).abs())).map(|p| p.2).unwrap_or(0.0);
+                (-best).min(3.0)
+            };
+            let upper: Vec<(f32, f32)> = samples(|u| interp(&pts[..=ile], u), 0.0, 1.0);
+            let lower: Vec<(f32, f32)> = samples(|u| interp(&pts[ile..], u), 0.0, 1.0);
+            let mut i = Info::new(&c.p, 380.0);
+            i.head(format!("CL = {}", f(cl, 2)), theme::PAPER);
+            i.draw(130.0, move |p, r| mini_chart(p, r, &[(upper.clone(), BLUE_P, 2.0), (lower.clone(), RED_P, 2.0)], (0.0, 1.0), (-1.0, 3.0), &[], None, "od krawędzi natarcia → do spływu", "−Cp: niebieska – góra, czerwona – dół"));
+            i.line("Pole między krzywymi = siła nośna. Górna powierzchnia „ciągnie” (podciśnienie) mocniej, niż dolna „pcha”.", theme::PAPER_2);
+            i.show(c.app, "Rozkład ciśnienia");
+        }
+        M::Stall => {
+            let sep = ((a_deg - (wl::ALPHA_CRIT - 4.0)) / 9.0).clamp(0.0, 1.0);
+            let stalled = a_deg > wl::ALPHA_CRIT;
+            let a_calc = alpha.min(wl::ALPHA_CRIT.to_radians());
+            let g = af.gamma(a_calc) * if stalled { 0.75 } else { 1.0 };
+            let te = to_world(af.x_te, 0.0, alpha);
+            let le = to_world(af.x_le, 0.0, alpha);
+            let sx = te.0 + (le.0 - te.0) * sep * 0.85;
+            let sy = te.1 + (le.1 - te.1) * sep * 0.85 + 0.25 * sep + 0.12;
+            let bubble = 0.25 + sep * 1.4;
+            let zs = [z1 + 0.04, wl::SLAB.0 - 0.08, z1 + 0.3, wl::SLAB.0 - 0.35, z1 + 0.6, wl::SLAB.0 - 0.65];
+            let ys = [-1.8f32, -1.3, -0.85, -0.45, -0.1, 0.25, 0.55, 0.85, 1.2, 1.6, 2.0];
+            let paths: Vec<Vec<Vec3>> = ys
+                .iter()
+                .enumerate()
+                .map(|(k, &y0)| {
+                    let (mut x, mut y) = (-3.6f32, y0);
+                    let mut raw = Vec::new();
+                    for _ in 0..500 {
+                        let Some((u, v)) = af.world_vel(x, y, a_calc, g) else { break };
+                        let sp = u.hypot(v).max(1e-3);
+                        x += u / sp * 0.04;
+                        y += v / sp * 0.04;
+                        raw.push((x, y));
+                        if x > 4.4 {
+                            break;
+                        }
+                    }
+                    let top = sy + bubble;
+                    let mut out: Vec<(f32, f32)> = Vec::new();
+                    let mut det = false;
+                    for (x, y) in raw {
+                        if sep > 0.05 && y0 > -0.1 && x > sx && (det || (y < top && y > sy - 0.6)) {
+                            det = true;
+                        }
+                        if det {
+                            let last = out.last().copied().unwrap_or((x, y));
+                            let floor = top - (x - sx) * 0.12;
+                            out.push((x, y.max(last.1 + (floor.max(y) - last.1) * 0.12)));
+                        } else {
+                            out.push((x, y));
+                        }
+                    }
+                    out.iter().step_by(3).map(|&(x, y)| m.scene(x, y, zs[k % 6])).collect()
+                })
+                .collect();
+            streaks(c, &paths, 170, PALE, 7.0, 2.2, 2.0, false);
+            let ne = if sep > 0.05 { (2.0 + sep * 5.0).round() as usize } else { 0 };
+            let t = c.app.time as f32;
+            for k in 0..ne {
+                let u = (k as f32 + (t * 0.5).fract()) / ne.max(1) as f32;
+                let ex = sx + u * (4.2 - sx);
+                let ey = sy + bubble * 0.5 * (u * 3.0).min(1.0) - u * 0.3;
+                let rr = (0.15 + 0.35 * sep * (u * 2.0).min(1.0)) * m.k;
+                let ctr = m.scene(ex, ey, z1 + 0.08);
+                let rot = -t * 4.5 - k as f32 * 0.7;
+                let ring: Vec<Pos2> = (0..22).filter_map(|i| {
+                    let a = i as f32 / 21.0 * std::f32::consts::PI * 1.6 + rot;
+                    c.pw(ctr + Vec3::new(a.cos() * rr, a.sin() * rr, 0.0))
+                }).collect();
+                c.p.add(Shape::line(ring, Stroke::new(2.0_f32, ORANGE.gamma_multiply(0.8))));
+            }
+            if stalled {
+                c.tag_w(Vec3::new(p0.x, p0.y - 6.0, z1), "PRZECIĄGNIĘCIE", C_ROLL);
+            }
+            let (clv, cdv) = (wl::cl_of(a_deg), wl::cd_of(a_deg));
+            let mut i = Info::new(&c.p, 380.0);
+            i.head(format!("α = {}° · CL = {} · CD = {} · doskonałość {}", f(a_deg, 1), f(clv, 2), f(cdv, 3), f(clv / cdv, 0)), if stalled { C_ROLL } else { theme::PAPER });
+            let (cl_c, cd_c) = (samples(wl::cl_of, -6.0, 22.0), samples(|a| wl::cd_of(a) * 5.0, -6.0, 22.0));
+            i.draw(140.0, move |p, r| mini_chart(p, r, &[(cl_c.clone(), GREEN, 2.5), (cd_c.clone(), ORANGE, 1.8)], (-6.0, 22.0), (-0.4, 1.7), &[(a_deg, clv, GREEN), (a_deg, cdv * 5.0, ORANGE)], Some((wl::ALPHA_CRIT, 22.0)), "kąt natarcia α (°)", "CL (zielona) i 5 × CD (pomarańczowa); czerwone tło – za α krytycznym"));
+            i.show(c.app, "Kąt natarcia i przeciągnięcie");
+        }
+        _ => {}
+    }
 }

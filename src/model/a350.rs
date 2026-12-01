@@ -184,11 +184,13 @@ pub struct PlaneState {
     pub lift: f32,
     /// Położenie w locie ustawiane wprost (symulacje usterzenia), bez bezwładności.
     pub snap: bool,
+    /// Oś obrotu samolotu w locie (środek ciężkości albo środek cięciwy plastra skrzydła).
+    pub pivot: Vec3,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0) }
     }
 }
 
@@ -219,6 +221,7 @@ impl PlaneState {
         self.ck = to.ck;
         self.masks = to.masks;
         self.snap = to.snap;
+        self.pivot = to.pivot;
         self.lift += (to.lift - self.lift) * (6.0 * dt).min(1.0);
         self.nav = to.nav;
         self.beacon = to.beacon;
@@ -1086,7 +1089,7 @@ impl Plane {
         let mut out = [Mat4::IDENTITY; node::COUNT];
         let d = |deg: f32| deg.to_radians();
         // cały samolot w locie obraca się wokół środka ciężkości
-        let cg = Vec3::new(0.0, -1.0, 0.0);
+        let cg = st.pivot;
         let world = Mat4::from_translation(cg + Vec3::Y * st.lift) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
         // sloty: wysunięcie do przodu i w dół; klapy Fowlera: odjazd do tyłu i obrót w dół
         for i in 0..2 {

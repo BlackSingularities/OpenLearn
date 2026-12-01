@@ -86,6 +86,8 @@ pub struct Frame {
     pub half: f32,
     /// Załadunek: kontenery widoczne w ładowni przedniej do x i w tylnej od x.
     pub cargo: (f32, f32),
+    /// Plaster: widoczne tylko to, co leży między z0 a z1 (zakładki na przekroju skrzydła).
+    pub slab: Option<(f32, f32)>,
     /// Wycinana ćwiartka od dołu (osprzęt pod silnikiem).
     pub cut_lower: bool,
     /// Tło i oświetlenie studyjne (scena silnika).
@@ -324,7 +326,7 @@ impl Renderer {
             cut: f.cut.map(|(c, l)| [c.x, c.y, c.z, l]).unwrap_or([0.0; 4]),
             misc: [if f.xray { 1.0 } else { 0.0 }, f.glow as f32, if f.studio { 1.0 } else { 0.0 }, if f.cut_lower { -1.0 } else { 1.0 }],
             p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, if f.inside { 1.0 } else { 0.0 }, f.half, 0.0],
-            p3: [f.cargo.0, f.cargo.1, 0.0, 0.0],
+            p3: [f.cargo.0, f.cargo.1, f.slab.map(|s| s.0).unwrap_or(0.0), f.slab.map(|s| s.1).unwrap_or(-1.0)],
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

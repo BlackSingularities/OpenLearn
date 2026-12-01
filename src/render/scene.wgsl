@@ -217,6 +217,10 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     if (g.p2.z != 0.0 && f.world.z * g.p2.z < -0.01) {
         discard;
     }
+    // plaster skrzydła: widać tylko wąski wycinek między z0 a z1
+    if (g.p3.w > g.p3.z && (f.world.z < g.p3.z || f.world.z > g.p3.w)) {
+        discard;
+    }
     // kontenery w ładowniach: widoczne tylko te już załadowane
     if ((flags & 64u) != 0u && ((f.world.x < -5.0 && f.world.x > g.p3.x) || (f.world.x > -5.0 && f.world.x < g.p3.y))) {
         discard;

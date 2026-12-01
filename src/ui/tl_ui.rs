@@ -63,6 +63,12 @@ impl Ctx<'_> {
             self.arrow2(a, b, c, w);
         }
     }
+    /// Strzałka w układzie świata.
+    pub fn arrow_w(&self, from: Vec3, v: Vec3, c: Color32, w: f32) {
+        if let (Some(a), Some(b)) = (self.pw(from), self.pw(from + v)) {
+            self.arrow2(a, b, c, w);
+        }
+    }
     /// Podpis w pigułce.
     pub fn tag_at(&self, s: Pos2, text: &str, c: Color32) {
         let g = self.p.layout_no_wrap(text.to_string(), FontId::new(12.0, theme::bold()), c);
@@ -315,6 +321,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         TlMode::Spoiler => super::wl_ui::spoiler(&c, &pr),
         TlMode::Vortex => super::wl_ui::vortex(&c, &pr),
         TlMode::Turn => super::wl_ui::turn(&c, &pr),
+        TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall => super::wl_ui::slice(&c, &pr, mode),
     }
 }
 

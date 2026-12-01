@@ -421,6 +421,7 @@ impl App {
             goal.plane.pitch = ps.pitch_s;
             goal.plane.yaw = ps.yaw_s;
             goal.plane.snap = true;
+            goal.plane.pivot = if m.slice() { crate::wl::section().pivot } else { glam::Vec3::new(0.0, -1.0, 0.0) };
             goal.plane.spoilers = ps.spoil;
             goal.plane.flaps = ps.flaps;
             goal.plane.air = if ps.ground { 0.0 } else { 1.0 };
@@ -518,6 +519,7 @@ impl App {
                 Some(crate::story::Story::Fus(crate::fus::FusMode::Cargo)) => crate::fus::cargo_fill(if self.target.on(crate::lesson::EP::Run) { self.story_t } else { -1.0 }),
                 _ => (100.0, -100.0),
             },
+            slab: if lesson && emode.is_none() && self.tab().tl.is_some_and(crate::tl::TlMode::slice) { Some(crate::wl::SLAB) } else { None },
             glow: 0,
             studio: false,
             cut_lower: false,

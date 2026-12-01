@@ -109,6 +109,23 @@ Po starcie wszystkie nogi chowają się do kadłuba, żeby nie stawiały oporu.
 const SPOILER_USE: &[(&str, f32)] = &[("hamulce w locie", 0.0), ("po przyziemieniu", 1.0), ("pomoc lotkom", 2.0)];
 const VORTEX_CAM: &[(&str, f32)] = &[("z tyłu", 0.0), ("z boku", 1.0), ("z góry", 2.0), ("końcówka skrzydła", 3.0)];
 
+const FLOW_VIEW: &[(&str, f32)] = &[("smugi (tory cząstek)", 0.0), ("linie czasu", 1.0)];
+
+/// Zakładka na cienkim plastrze lewego skrzydła: kamera z boku, od końca skrzydła, lekko z góry.
+fn slice_tab(title: &'static str, text: &'static str, mode: TlMode, alpha: f32) -> Tab {
+    let p = crate::wl::section().pivot;
+    Tab::new(title, view([p.x + 2.2, p.y + 1.2, p.z + 19.0], [p.x + 1.5, p.y + 0.3, p.z]), text)
+        .focus(Part::Wing)
+        .plane(|p| {
+            p.air = 1.0;
+            p.gear_up = 1.0;
+            p.thrust = 0.5;
+        })
+        .tl(mode)
+        .e(EP::WAlpha, alpha)
+        .spot([p.x, p.y + 1.6, p.z])
+}
+
 fn wing() -> Module {
     Module {
         id: "skrzydlo",
@@ -147,6 +164,45 @@ Siła nośna rośnie z kwadratem prędkości: dwa razy szybciej – cztery razy 
             .focus(Part::Wing)
             .flow()
             .spot([3.0, 0.8, 16.0]),
+            slice_tab(
+                "Budowa profilu",
+                "Samolot „wyciął się” do cienkiego plasterka lewego skrzydła – patrzymy na jego **profil**, czyli przekrój. Przód profilu – **krawędź natarcia** – jest zaokrąglony, a tył – **krawędź spływu** – ostry. Prosty odcinek od przodu do tyłu to **cięciwa**.
+
+Profil jest lekko **wygięty**, jak łuk. Od wygięcia i grubości zależy, jak mocno skrzydło niesie samolot i ile stawia oporu. Skrzydła odrzutowców pasażerskich mają profil spłaszczony z wierzchu, z wybrzuszeniem od spodu przy tylnej krawędzi – dobry do lotu z prędkością bliską prędkości dźwięku.
+
+Najważniejszy kąt w lotnictwie to **kąt natarcia α** – kąt między cięciwą a kierunkiem, z którego napływa powietrze. Przesuń suwak: samolot unosi nos, a powietrze dalej płynie poziomo – kąt natarcia rośnie.",
+                TlMode::Profile,
+                5.0,
+            )
+            .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -5.0, max: 20.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Toggle { field: Field::E(EP::WLabels), label: "Opisy" })
+            ,
+            slice_tab(
+                "Opływ skrzydła",
+                "Wokół plasterka skrzydła płynie powietrze – jego ruch jest tu obliczony z modelu fizycznego. Nad skrzydłem powietrze przyspiesza i jego ciśnienie spada (kolor niebieski), a pod skrzydłem lekko zwalnia i ciśnienie rośnie (czerwony). Ta różnica ciśnień pcha skrzydło w górę.
+
+Wybierz **linie czasu**: drobinki powietrza wypuszczone w tej samej chwili przelatują nad skrzydłem **szybciej** niż pod nim i za skrzydłem już się nie spotykają. Popularne wyjaśnienie, że „górą i dołem powietrze musi dolecieć w tym samym czasie”, jest więc mitem.
+
+Za skrzydłem cały strumień powietrza jest skierowany **w dół**. Skrzydło spycha masę powietrza w dół, więc powietrze pcha skrzydło w górę – jak przy odrzucie. Różnica ciśnień i spychanie powietrza w dół to dwa opisy tego samego zjawiska.",
+                TlMode::Flow,
+                6.0,
+            )
+            .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -6.0, max: 14.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Choice { field: Field::E(EP::WView), label: "Wizualizacja", options: FLOW_VIEW })
+            .ctl(Ctl::Toggle { field: Field::E(EP::WPress), label: "Pole ciśnienia" })
+            ,
+            slice_tab(
+                "Rozkład ciśnienia",
+                "Strzałki pokazują ciśnienie na każdym kawałku powierzchni skrzydła: **niebieskie** „ciągną” na zewnątrz (podciśnienie), **czerwone** naciskają (nadciśnienie).
+
+Najsilniejsze podciśnienie jest na górze skrzydła, tuż za przednią krawędzią – to ono daje większość siły nośnej. Skrzydło jest więc bardziej „zasysane” w górę z wierzchu niż pchane od spodu. Na wykresie w ramce pole między krzywą górną i dolną odpowiada sile nośnej.
+
+Zwiększ kąt natarcia: podciśnienie z przodu rośnie. Za nim powietrze musi „wspinać się pod górkę” – w stronę coraz wyższego ciśnienia przy tylnej krawędzi. Z tego bierze się przeciągnięcie (zobacz dalej).",
+                TlMode::Pressure,
+                6.0,
+            )
+            .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -6.0, max: 14.0, unit: "°", scale: 1.0 })
+            ,
             Tab::new(
                 "Wzór na siłę nośną",
                 view([-14.0, 6.0, 82.0], [2.0, 0.0, 0.0]),
@@ -169,6 +225,18 @@ Dlatego A350-1000 na wysokości 11 km leci ok. 905 km/h, a przy lądowaniu tylko
             .ctl(Ctl::Slider { field: Field::E(EP::WCl), label: "Współczynnik CL", min: 0.1, max: 1.6, unit: "", scale: 1.0 })
             .ctl(Ctl::Slider { field: Field::E(EP::WMass), label: "Masa (% maks.)", min: 50.0, max: 100.0, unit: "%", scale: 1.0 })
             .spot([2.0, 4.0, 3.0]),
+            slice_tab(
+                "Kąt natarcia i przeciągnięcie",
+                "Im większy kąt natarcia, tym większa siła nośna – na początku rośnie równo, stopień po stopniu. Ale powietrze nad skrzydłem musi płynąć „pod górkę”: od niskiego ciśnienia z przodu do wyższego przy tylnej krawędzi.
+
+Przy dużym kącie natarcia cienka warstwa powietrza tuż przy skrzydle traci rozpęd i **odrywa się** od powierzchni – najpierw przy tylnej krawędzi, potem coraz bliżej przodu. Za skrzydłem powstają wiry.
+
+Po przekroczeniu **kąta krytycznego** (ok. 15–16°) siła nośna gwałtownie spada, a opór rośnie – to **przeciągnięcie**. Ważne: zależy ono od kąta natarcia, a nie od prędkości. Samolot może przeciągnąć przy każdej prędkości, jeśli kąt będzie za duży – dlatego komputery w nowoczesnych samolotach na to nie pozwalają.",
+                TlMode::Stall,
+                5.0,
+            )
+            .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -4.0, max: 22.0, unit: "°", scale: 1.0 })
+            ,
             Tab::new(
                 "Klapy i sloty",
                 view([24.0, 3.0, 30.0], [6.0, -1.5, 14.0]),

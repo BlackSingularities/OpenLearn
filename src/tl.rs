@@ -19,6 +19,18 @@ pub enum TlMode {
     Spoiler,
     Vortex,
     Turn,
+    /// Plaster skrzydła: budowa profilu, opływ, rozkład ciśnienia, przeciągnięcie.
+    Profile,
+    Flow,
+    Pressure,
+    Stall,
+}
+
+impl TlMode {
+    /// Zakładka na cienkim plastrze lewego skrzydła.
+    pub fn slice(self) -> bool {
+        matches!(self, TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall)
+    }
 }
 
 pub const G0: f32 = 9.81;
@@ -145,6 +157,8 @@ pub struct Sim {
     lift_s: f32,
     /// Ujęcie kamery zależne od ustawień zakładki (np. doświadczenie, ujęcie wirów).
     pub view_key: i32,
+    /// Opływ plastra skrzydła: cząstki i linie czasu.
+    pub flow: crate::wl::Flow,
 }
 
 /// Parametry zakładki z suwaków.
@@ -166,6 +180,10 @@ pub struct Params {
     pub use_: usize,
     pub winglets: bool,
     pub cam: usize,
+    pub alpha: f32,
+    pub time_lines: bool,
+    pub pressure: bool,
+    pub labels: bool,
 }
 
 impl Params {
@@ -188,6 +206,10 @@ impl Params {
             use_: (s.e(EP::WUse).round() as usize).min(2),
             winglets: s.on(EP::Winglets),
             cam: (s.e(EP::WCam).round() as usize).min(3),
+            alpha: s.e(EP::WAlpha),
+            time_lines: s.on(EP::WView),
+            pressure: s.on(EP::WPress),
+            labels: s.on(EP::WLabels),
         }
     }
     /// Wznios efektywny: geometryczny + efekt położenia skrzydła.
@@ -261,6 +283,12 @@ impl Sim {
             }
             TlMode::Vortex => {
                 self.pose = Pose { flaps: if pr.cl >= 0.9 { 0.75 } else { 0.0 }, ..Default::default() };
+            }
+            TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall => {
+                let a = pr.alpha;
+                let lines = mode == TlMode::Flow && pr.time_lines;
+                self.flow.step(a.to_radians(), lines, dt);
+                self.pose = Pose { pitch: a, ..Default::default() };
             }
             TlMode::Spoiler => {
                 self.pose = match pr.use_ {
