@@ -287,12 +287,22 @@ impl Tab {
     }
 }
 
+/// Element modułu: podpis na stronie głównej modułu (nazwa, opis po kliknięciu, miejsce na modelu).
+#[derive(Clone, Copy, Debug)]
+pub struct Element {
+    pub name: &'static str,
+    pub desc: &'static str,
+    pub at: Vec3,
+}
+
 pub struct Module {
     pub id: &'static str,
     pub title: &'static str,
     pub summary: &'static str,
     pub icon: &'static str,
     pub part: Option<Part>,
+    /// Elementy modułu – podpisy wszystkich części na stronie głównej modułu (zakładka „0”).
+    pub elements: Vec<Element>,
     pub tabs: Vec<Tab>,
 }
 

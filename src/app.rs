@@ -72,6 +72,8 @@ pub struct App {
     pub refuel_t: f32,
     /// Zakończony scenariusz, który można powtórzyć przyciskiem w górnym pasku.
     pub replay: Option<Replay>,
+    /// Kliknięty element modułu (strona główna modułu).
+    pub element: Option<usize>,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -114,6 +116,7 @@ impl App {
             eng: crate::engine_scene::EngScene::new(),
             refuel_t: 0.0,
             replay: None,
+            element: None,
         }
     }
 
@@ -176,6 +179,7 @@ impl App {
         self.caption = None;
         self.replay = None;
         self.refuel_t = 0.0;
+        self.element = None;
         // scenariusze ruszają same (bez przycisku „Rozpocznij”); po końcu – „Jeszcze raz” w górnym pasku
         let (play, run) = {
             let t = self.tab();

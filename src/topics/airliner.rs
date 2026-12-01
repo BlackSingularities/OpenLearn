@@ -112,6 +112,7 @@ fn fuselage() -> Module {
         summary: "Rura pod ciśnieniem: przekrój, okna, drzwi i materiały",
         icon: icon::AIRPLANE_IN_FLIGHT,
         part: Some(Part::Fuselage),
+        elements: super::elements::fuselage(),
         tabs: vec![
             Tab::new(
                 "Kadłub od zewnątrz",
@@ -162,6 +163,7 @@ fn wing() -> Module {
         summary: "Siła nośna, klapy i sloty, spojlery, lotki i winglety",
         icon: icon::WIND,
         part: Some(Part::Wing),
+        elements: super::elements::wing(),
         tabs: vec![
             Tab::new(
                 "Skrzydło od środka",
@@ -256,6 +258,7 @@ fn tail() -> Module {
         summary: "Stateczniki i stery, trzy osie obrotu samolotu",
         icon: icon::ARROWS_OUT_CARDINAL,
         part: Some(Part::Tail),
+        elements: super::elements::tail(),
         tabs: vec![
             Tab::new(
                 "Usterzenie w ruchu",
@@ -328,6 +331,7 @@ fn gear() -> Module {
         summary: "Goleń z amortyzatorem, sześć kół, chowanie i hamulce",
         icon: icon::CIRCLES_THREE,
         part: Some(Part::Gear),
+        elements: super::elements::gear(),
         tabs: vec![
             Tab::new(
                 "Podwozie z bliska",
@@ -369,6 +373,7 @@ fn doors() -> Module {
         summary: "Drzwi typu korek, otwieranie, zjeżdżalnie i ewakuacja w 90 sekund",
         icon: icon::DOOR_OPEN,
         part: Some(Part::Doors),
+        elements: super::elements::doors(),
         tabs: vec![
             Tab::new(
                 "Drzwi pasażerskie",
@@ -425,6 +430,7 @@ fn lights() -> Module {
         summary: "Pozycyjne, migające ostrzegawcze, reflektory – nocą",
         icon: icon::LIGHTBULB,
         part: Some(Part::Lights),
+        elements: super::elements::lights(),
         tabs: vec![
             Tab::new(
                 "Światła samolotu nocą",
@@ -495,6 +501,7 @@ fn apu() -> Module {
         summary: "Mały silnik w ogonie: prąd i powietrze na ziemi",
         icon: icon::LIGHTNING,
         part: Some(Part::Apu),
+        elements: super::elements::apu(),
         tabs: vec![
             Tab::new(
                 "APU w stożku ogonowym",

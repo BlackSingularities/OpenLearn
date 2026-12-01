@@ -93,7 +93,7 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
         super::engine_ui::draw(app, ui);
         // złota zasada: na stronie głównej modułu odnośniki do innych modułów i numery zakładek
         if app.module_home() && app.plane_visible() {
-            links(app, ui, &p);
+            links(app, ui, &p, &[]);
         }
         if app.module_home() {
             numbers(app, ui, &p);
@@ -124,7 +124,8 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     if app.module_home() {
-        links(app, ui, &p);
+        let taken = elements(app, ui, &p);
+        links(app, ui, &p, &taken);
         numbers(app, ui, &p);
     }
     caption(app, &p);
@@ -139,8 +140,44 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     );
 }
 
+/// Podpisy wszystkich elementów modułu (złota zasada: tylko na stronie głównej modułu); kliknięty – opis w panelu.
+fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Rect> {
+    let Some(m) = app.loc.module else { return Vec::new() };
+    let els = app.topic().modules[m].elements.clone();
+    let accent = theme::rgb(app.topic().accent);
+    let mut items: Vec<(usize, egui::Pos2, egui::Rect, std::sync::Arc<egui::Galley>)> = Vec::new();
+    for (i, e) in els.iter().enumerate() {
+        let Some(s) = app.project(e.at) else { continue };
+        if !app.scene.rect.contains(s) {
+            continue;
+        }
+        let g = p.layout_no_wrap(e.name.to_string(), FontId::proportional(12.5), theme::PAPER);
+        let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(16.0, 8.0));
+        items.push((i, s, r, g));
+    }
+    super::engine_ui::spread_labels(&mut items.iter_mut().map(|it| &mut it.2).collect::<Vec<_>>());
+    let taken: Vec<egui::Rect> = items.iter().map(|it| it.2).collect();
+    for (i, s, r, g) in items {
+        if !r.expand(2.0).contains(s) {
+            let end = r.center() + (s - r.center()).clamp(-r.size() / 2.0, r.size() / 2.0);
+            p.line_segment([s, end], Stroke::new(1.0_f32, accent.gamma_multiply(0.7)));
+        }
+        p.circle_filled(s, 2.5, accent);
+        let resp = ui.interact(r, egui::Id::new(("element", i)), Sense::click());
+        let on = app.element == Some(i) || resp.hovered();
+        p.rect_filled(r, r.height() / 2.0, if on { accent.gamma_multiply(0.45) } else { Color32::from_rgba_premultiplied(16, 18, 22, 210) });
+        p.rect_stroke(r, r.height() / 2.0, Stroke::new(1.0_f32, accent), egui::StrokeKind::Inside);
+        p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            app.element = if app.element == Some(i) { None } else { Some(i) };
+        }
+    }
+    taken
+}
+
 /// Podpisy-odnośniki części samolotu do innych modułów (widok całości i strona główna modułu).
-fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) {
+fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rect]) {
+    let mut taken = taken.to_vec();
     // podpisy-odnośniki części (inne moduły)
     let labels = app.topic().labels.clone();
     for (part, at) in labels {
@@ -155,7 +192,15 @@ fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) {
         }
         let text = part.name();
         let g = p.layout_no_wrap(text.to_string(), FontId::proportional(13.0), theme::PAPER);
-        let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(18.0, 10.0));
+        let mut r = egui::Rect::from_center_size(s, g.size() + egui::vec2(18.0, 10.0));
+        // odnośnik nie zasłania podpisów elementów – zsuwa się niżej
+        for _ in 0..6 {
+            if !taken.iter().any(|t| t.expand(2.0).intersects(r)) {
+                break;
+            }
+            r = r.translate(egui::vec2(0.0, r.height() + 4.0));
+        }
+        taken.push(r);
         let resp = ui.interact(r, egui::Id::new(("podpis", part.key())), Sense::click());
         let hot = resp.hovered() || app.hover == Some(part);
         p.rect_filled(r, r.height() / 2.0, if hot { theme::BRASS_DIM } else { Color32::from_rgba_premultiplied(16, 18, 22, 200) });
@@ -387,6 +432,18 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             ui.label(RichText::new(name).size(16.0).family(theme::bold()).color(Color32::from_rgb(r, g, b)));
             ui.add(egui::Label::new(RichText::new(desc).size(14.0).color(theme::PAPER_2)).wrap());
         });
+    }
+    // kliknięty element modułu (strona główna modułu)
+    if let (Some(m), Some(i), true) = (app.loc.module, app.element, app.module_home()) {
+        if let Some(e) = app.topic().modules[m].elements.get(i).copied() {
+            let accent = theme::rgb(app.topic().accent);
+            ui.add_space(10.0);
+            egui::Frame::new().fill(accent.gamma_multiply(0.12)).stroke(Stroke::new(1.0_f32, accent)).corner_radius(12).inner_margin(12).show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.label(RichText::new(e.name).size(16.0).family(theme::bold()).color(accent));
+                ui.add(egui::Label::new(RichText::new(e.desc).size(14.0).color(theme::PAPER_2)).wrap());
+            });
+        }
     }
     if app.loc.module.is_none() {
         ui.add_space(14.0);

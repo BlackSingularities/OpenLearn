@@ -423,6 +423,21 @@ impl Surf {
     }
 }
 
+/// Punkt powierzchni lewego skrzydła: r – odległość od osi (m, za końcem – winglet), s – ułamek cięciwy.
+pub fn wing_pt(r: f32, s: f32, upper: bool) -> Vec3 {
+    Surf::Wing.pt(r, s, upper)
+}
+
+/// Punkt lewego statecznika poziomego (strona górna).
+pub fn htp_pt(r: f32, s: f32) -> Vec3 {
+    Surf::Htp.pt(r, s, true)
+}
+
+/// Punkt statecznika pionowego (lewa strona).
+pub fn vtp_pt(r: f32, s: f32) -> Vec3 {
+    Surf::Vtp.pt(r, s, true)
+}
+
 /// Złącze tankowania pod prawym skrzydłem.
 pub fn refuel_coupler() -> Vec3 {
     Surf::Wing.pt(14.5, 0.25, false) * Vec3::new(1.0, 1.0, -1.0)

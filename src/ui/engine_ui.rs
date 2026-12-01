@@ -658,7 +658,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
 }
 
 /// Rozsuwa nachodzące na siebie prostokąty podpisów (w pionie, z lekkim odsunięciem w poziomie).
-fn spread_labels(rs: &mut [&mut Rect]) {
+pub(crate) fn spread_labels(rs: &mut [&mut Rect]) {
     const GAP: f32 = 3.0;
     for _ in 0..40 {
         let mut moved = false;

@@ -46,6 +46,8 @@ pub fn engine() -> Module {
         summary: "Silnik od środka: skąd bierze się ciąg, sprężarka, spalanie, turbina, odwracacz ciągu, tankowanie i awarie",
         icon: icon::FAN,
         part: Some(Part::Engine),
+        // elementy silnika podpisuje scena silnika (zespoły i osprzęt)
+        elements: Vec::new(),
         tabs: vec![
             Tab::new(
                 "Turbowentylator na skrzydle",
