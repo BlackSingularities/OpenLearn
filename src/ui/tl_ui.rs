@@ -14,37 +14,37 @@ use crate::app::App;
 use crate::model::a350;
 use crate::tl::{self, Params, TlMode};
 
-const C_ROLL: Color32 = Color32::from_rgb(248, 113, 113);
-const C_PITCH: Color32 = Color32::from_rgb(74, 222, 128);
-const C_YAW: Color32 = Color32::from_rgb(56, 189, 248);
-const ORANGE: Color32 = Color32::from_rgb(251, 146, 60);
-const YELLOW: Color32 = Color32::from_rgb(250, 204, 21);
-const PURPLE: Color32 = Color32::from_rgb(192, 132, 252);
-const SKY: Color32 = Color32::from_rgb(125, 211, 252);
-const FUEL: Color32 = Color32::from_rgb(236, 72, 153);
+pub(crate) const C_ROLL: Color32 = Color32::from_rgb(248, 113, 113);
+pub(crate) const C_PITCH: Color32 = Color32::from_rgb(74, 222, 128);
+pub(crate) const C_YAW: Color32 = Color32::from_rgb(56, 189, 248);
+pub(crate) const ORANGE: Color32 = Color32::from_rgb(251, 146, 60);
+pub(crate) const YELLOW: Color32 = Color32::from_rgb(250, 204, 21);
+pub(crate) const PURPLE: Color32 = Color32::from_rgb(192, 132, 252);
+pub(crate) const SKY: Color32 = Color32::from_rgb(125, 211, 252);
+pub(crate) const FUEL: Color32 = Color32::from_rgb(236, 72, 153);
 /// Oś obrotu samolotu w locie (jak w modelu).
-const CG: Vec3 = Vec3::new(0.0, -1.0, 0.0);
+pub(crate) const CG: Vec3 = Vec3::new(0.0, -1.0, 0.0);
 
 /// Liczba z przecinkiem dziesiętnym.
-fn f(v: f32, dec: usize) -> String {
+pub(crate) fn f(v: f32, dec: usize) -> String {
     format!("{v:.dec$}").replace('.', ",").replace('-', "−")
 }
 
 /// Rysowanie w układzie samolotu (`follow` – razem z samolotem w locie) albo świata.
-struct Ctx<'a> {
-    app: &'a App,
-    p: Painter,
-    world: glam::Mat4,
+pub(crate) struct Ctx<'a> {
+    pub app: &'a App,
+    pub p: Painter,
+    pub world: glam::Mat4,
 }
 
 impl Ctx<'_> {
-    fn pr(&self, q: Vec3) -> Option<Pos2> {
+    pub fn pr(&self, q: Vec3) -> Option<Pos2> {
         self.app.project(self.world.transform_point3(q))
     }
-    fn pw(&self, q: Vec3) -> Option<Pos2> {
+    pub fn pw(&self, q: Vec3) -> Option<Pos2> {
         self.app.project(q)
     }
-    fn arrow2(&self, a: Pos2, b: Pos2, c: Color32, w: f32) {
+    pub fn arrow2(&self, a: Pos2, b: Pos2, c: Color32, w: f32) {
         let d = b - a;
         let l = d.length();
         if l < 3.0 {
@@ -58,29 +58,29 @@ impl Ctx<'_> {
         self.p.add(Shape::convex_polygon(vec![b, shaft + n * head * 0.55, shaft - n * head * 0.55], c, Stroke::NONE));
     }
     /// Strzałka w układzie samolotu: początek i wektor (m).
-    fn arrow(&self, from: Vec3, v: Vec3, c: Color32, w: f32) {
+    pub fn arrow(&self, from: Vec3, v: Vec3, c: Color32, w: f32) {
         if let (Some(a), Some(b)) = (self.pr(from), self.pr(from + v)) {
             self.arrow2(a, b, c, w);
         }
     }
     /// Podpis w pigułce.
-    fn tag_at(&self, s: Pos2, text: &str, c: Color32) {
+    pub fn tag_at(&self, s: Pos2, text: &str, c: Color32) {
         let g = self.p.layout_no_wrap(text.to_string(), FontId::new(12.0, theme::bold()), c);
         let r = Rect::from_center_size(s, g.size() + vec2(12.0, 6.0));
         self.p.rect_filled(r, 7.0, Color32::from_rgba_unmultiplied(14, 17, 22, 200));
         self.p.galley(r.min + vec2(6.0, 3.0), g, c);
     }
-    fn tag(&self, q: Vec3, text: &str, c: Color32) {
+    pub fn tag(&self, q: Vec3, text: &str, c: Color32) {
         if let Some(s) = self.pr(q) {
             self.tag_at(s, text, c);
         }
     }
-    fn tag_w(&self, q: Vec3, text: &str, c: Color32) {
+    pub fn tag_w(&self, q: Vec3, text: &str, c: Color32) {
         if let Some(s) = self.pw(q) {
             self.tag_at(s, text, c);
         }
     }
-    fn dashed(&self, a: Vec3, b: Vec3, c: Color32, follow: bool) {
+    pub fn dashed(&self, a: Vec3, b: Vec3, c: Color32, follow: bool) {
         let pa = if follow { self.pr(a) } else { self.pw(a) };
         let pb = if follow { self.pr(b) } else { self.pw(b) };
         if let (Some(a), Some(b)) = (pa, pb) {
@@ -88,7 +88,7 @@ impl Ctx<'_> {
         }
     }
     /// Znak środka ciężkości (koło w ćwiartkach).
-    fn cg_mark(&self, q: Vec3, r: f32) {
+    pub fn cg_mark(&self, q: Vec3, r: f32) {
         let Some(s) = self.pr(q) else { return };
         self.p.circle_filled(s, r, Color32::WHITE);
         let k = 12;
@@ -145,36 +145,36 @@ enum It {
     Draw(f32, Box<dyn Fn(&Painter, Rect)>),
 }
 
-struct Info {
+pub(crate) struct Info {
     w: f32,
     items: Vec<It>,
     p: Painter,
 }
 
 impl Info {
-    fn new(p: &Painter, w: f32) -> Self {
+    pub fn new(p: &Painter, w: f32) -> Self {
         Self { w, items: Vec::new(), p: p.clone() }
     }
-    fn text(&mut self, s: impl ToString, size: f32, c: Color32, strong: bool) {
+    pub fn text(&mut self, s: impl ToString, size: f32, c: Color32, strong: bool) {
         let font = if strong { FontId::new(size, theme::bold()) } else { FontId::proportional(size) };
         let g = self.p.layout(s.to_string(), font, c, self.w - 28.0);
         self.items.push(It::G(g));
         self.items.push(It::Gap(3.0));
     }
-    fn line(&mut self, s: impl ToString, c: Color32) {
+    pub fn line(&mut self, s: impl ToString, c: Color32) {
         self.text(s, 12.5, c, false);
     }
-    fn head(&mut self, s: impl ToString, c: Color32) {
+    pub fn head(&mut self, s: impl ToString, c: Color32) {
         self.text(s, 13.0, c, true);
     }
-    fn note(&mut self, s: impl ToString) {
+    pub fn note(&mut self, s: impl ToString) {
         self.text(s, 11.5, theme::PAPER_3, false);
     }
-    fn draw(&mut self, h: f32, f: impl Fn(&Painter, Rect) + 'static) {
+    pub fn draw(&mut self, h: f32, f: impl Fn(&Painter, Rect) + 'static) {
         self.items.push(It::Draw(h, Box::new(f)));
         self.items.push(It::Gap(5.0));
     }
-    fn show(self, app: &App, title: &str) {
+    pub fn show(self, app: &App, title: &str) {
         let h: f32 = self
             .items
             .iter()
@@ -230,7 +230,7 @@ fn slip_ball(p: &Painter, r: Rect, ball: f32) {
 
 /* ======================= ekrany kokpitu ======================= */
 
-fn pfd_of(app: &App, ias: f32, alt: f32, vs: f32, slip: f32) -> pfd::Pfd {
+pub(crate) fn pfd_of(app: &App, ias: f32, alt: f32, vs: f32, slip: f32) -> pfd::Pfd {
     let p = &app.live.plane;
     let hdg = (84.0 + p.att_yaw.to_degrees()).rem_euclid(360.0);
     pfd::Pfd {
@@ -253,7 +253,7 @@ fn pfd_of(app: &App, ias: f32, alt: f32, vs: f32, slip: f32) -> pfd::Pfd {
     }
 }
 
-fn fctl_page(app: &App, trim: f32) -> ecam::SdPage {
+pub(crate) fn fctl_page(app: &App, trim: f32) -> ecam::SdPage {
     let p = &app.live.plane;
     ecam::SdPage::Fctl(ecam::Fctl {
         sp_l: [(-p.roll).max(0.0) * 25.0; 7],
@@ -269,7 +269,7 @@ fn fctl_page(app: &App, trim: f32) -> ecam::SdPage {
     })
 }
 
-fn ecam_cruise(app: &App, page: ecam::SdPage, memo: Vec<(String, Color32)>) -> ecam::Ecam {
+pub(crate) fn ecam_cruise(app: &App, page: ecam::SdPage, memo: Vec<(String, Color32)>) -> ecam::Ecam {
     ecam::Ecam {
         thr_mode: Some(("CLB", 92.4)),
         n1: (84.6, 84.6),
@@ -288,7 +288,7 @@ fn ecam_cruise(app: &App, page: ecam::SdPage, memo: Vec<(String, Color32)>) -> e
     }
 }
 
-fn dock_flight(app: &App, p: &Painter, pf: pfd::Pfd, trim: Option<f32>) {
+pub(crate) fn dock_flight(app: &App, p: &Painter, pf: pfd::Pfd, trim: Option<f32>) {
     let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
     pf.draw(p, dock.pfd);
     if let Some(trim) = trim {
@@ -311,6 +311,10 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         TlMode::Phugoid => phugoid(&c, &pr),
         TlMode::Lateral => lateral(&c, &pr),
         TlMode::Mass => mass(&c),
+        TlMode::Lift => super::wl_ui::lift(&c, &pr),
+        TlMode::Spoiler => super::wl_ui::spoiler(&c, &pr),
+        TlMode::Vortex => super::wl_ui::vortex(&c, &pr),
+        TlMode::Turn => super::wl_ui::turn(&c, &pr),
     }
 }
 

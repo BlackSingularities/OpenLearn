@@ -106,11 +106,14 @@ Po starcie wszystkie nogi chowają się do kadłuba, żeby nie stawiały oporu.
     ]
 }
 
+const SPOILER_USE: &[(&str, f32)] = &[("hamulce w locie", 0.0), ("po przyziemieniu", 1.0), ("pomoc lotkom", 2.0)];
+const VORTEX_CAM: &[(&str, f32)] = &[("z tyłu", 0.0), ("z boku", 1.0), ("z góry", 2.0), ("końcówka skrzydła", 3.0)];
+
 fn wing() -> Module {
     Module {
         id: "skrzydlo",
         title: "Skrzydło",
-        summary: "Siła nośna, klapy i sloty, spojlery, lotki i winglety",
+        summary: "Siła nośna i jej wzór, klapy i sloty, spojlery, lotki, zakręt, wiry brzegowe i winglety",
         icon: icon::WIND,
         part: Some(Part::Wing),
         elements: super::elements::wing(),
@@ -145,6 +148,28 @@ Siła nośna rośnie z kwadratem prędkości: dwa razy szybciej – cztery razy 
             .flow()
             .spot([3.0, 0.8, 16.0]),
             Tab::new(
+                "Wzór na siłę nośną",
+                view([-14.0, 6.0, 82.0], [2.0, 0.0, 0.0]),
+                "**L = ½ · ρ · v² · S · CL**. Siła nośna (L) rośnie z gęstością powietrza (ρ), z **kwadratem** prędkości (v – dwa razy szybciej to cztery razy więcej siły), z powierzchnią skrzydeł (S – w A350-1000 to 464 m²) i ze współczynnikiem CL. W nim kryje się kształt profilu i kąt natarcia.
+
+W locie poziomym siła nośna równoważy ciężar samolotu (Q). Zmień wysokość: wyżej powietrze jest rzadsze, więc żeby utrzymać się w powietrzu, trzeba lecieć szybciej albo zwiększyć kąt natarcia. Gdy siła nośna jest większa od ciężaru, samolot się wznosi, a gdy mniejsza – opada.
+
+Dlatego A350-1000 na wysokości 11 km leci ok. 905 km/h, a przy lądowaniu tylko ok. 270 km/h: przy ziemi powietrze jest gęstsze, samolot jest lżejszy o spalone paliwo, a wysunięte klapy powiększają skrzydło.",
+            )
+            .focus(Part::Wing)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+                p.thrust = 0.6;
+            })
+            .tl(TlMode::Lift)
+            .e(EP::Vel, 905.0)
+            .ctl(Ctl::Slider { field: Field::E(EP::Vel), label: "Prędkość", min: 200.0, max: 950.0, unit: "km/h", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::WHeight), label: "Wysokość", min: 0.0, max: 13000.0, unit: "m", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::WCl), label: "Współczynnik CL", min: 0.1, max: 1.6, unit: "", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::WMass), label: "Masa (% maks.)", min: 50.0, max: 100.0, unit: "%", scale: 1.0 })
+            .spot([2.0, 4.0, 3.0]),
+            Tab::new(
                 "Klapy i sloty",
                 view([24.0, 3.0, 30.0], [6.0, -1.5, 14.0]),
                 "Przy starcie i lądowaniu samolot leci wolno – ok. **250–300 km/h**. Żeby skrzydło mimo to uniosło samolot, trzeba je powiększyć i mocniej wygiąć.
@@ -160,14 +185,17 @@ Pilot ustawia klapy dźwignią w kilku położeniach: **0, 1, 2, 3 i FULL**. Do 
             .spot([6.0, 0.0, 15.0]),
             Tab::new(
                 "Spojlery",
-                view([40.0, 22.0, 18.0], [4.0, -1.5, 12.0]),
-                "**Spojlery** to płyty na górze skrzydła, przed klapami. Gdy się unoszą, zaburzają opływ – skrzydło traci część siły nośnej, a samolot zyskuje opór.
+                view([40.0, 32.0, 14.0], [3.0, -2.0, 14.0]),
+                "**Spojlery** to płyty na górze skrzydła, tuż przed klapami. Schowane są gładką częścią skrzydła. Podniesione psują przepływ powietrza za sobą: **zmniejszają siłę nośną** i **zwiększają opór** – odwrotnie niż klapy.
 
-W locie służą jako **hamulce aerodynamiczne** (szybsze schodzenie bez przyspieszania) i pomagają lotkom przechylać samolot. Po przyziemieniu wszystkie wyskakują naraz: samolot przestaje „pływać” nad pasem, cały ciężar przechodzi na koła i hamulce działają skutecznie.",
+Mają trzy zadania. W locie działają jak **hamulce**. Po przyziemieniu **„gaszą” siłę nośną**, żeby koła mocno docisnęły pas i hamulce działały skutecznie. A przy przechylaniu **pomagają lotkom** – podnoszą się tylko na skrzydle, które ma opaść.
+
+Przełączaj zastosowania i patrz, które płyty się podnoszą i jak wysoko. Wychylenia są przybliżone.",
             )
             .focus(Part::Wing)
-            .ctl(Ctl::Slider { field: Field::Spoilers, label: "Wychylenie spojlerów", min: 0.0, max: 1.0, unit: "°", scale: 50.0 })
-            .ctl(Ctl::Play { label: "Przyziemienie", anim: Anim::Touchdown })
+            .plane(|p| p.thrust = 0.3)
+            .tl(TlMode::Spoiler)
+            .ctl(Ctl::Choice { field: Field::E(EP::WUse), label: "Zastosowanie", options: SPOILER_USE })
             .spot([10.0, 0.6, 9.0]),
             Tab::new(
                 "Lotki i przechylanie",
@@ -185,13 +213,47 @@ Przechylenie to sposób na zakręt: siła nośna pochyla się razem ze skrzydła
             .ctl(Ctl::Slider { field: Field::Roll, label: "Drążek w bok (przechylenie w prawo +)", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
             .spot([13.0, 0.6, 25.5]),
             Tab::new(
-                "Winglet i wiry",
-                view([72.0, 12.0, 52.0], [22.0, 0.0, 26.0]),
-                "Pod skrzydłem ciśnienie jest wyższe niż nad nim, więc na końcu skrzydła powietrze ucieka dookoła krawędzi – z dołu do góry. Za samolotem powstają dwa potężne **wiry**, które kosztują energię (to tzw. opór indukowany) i są groźne dla samolotów lecących z tyłu.
+                "Siły w zakręcie",
+                view([86.0, 4.0, 0.0], [2.0, -7.0, 0.0]),
+                "Samolot nie skręca sterem kierunku jak łódka – **przechyla się**, jak rowerzysta na zakręcie. Siła nośna jest prostopadła do skrzydeł, więc przechyla się razem z samolotem. Jej **pionowa** część dalej niesie samolot, a **pozioma** ciągnie go w bok i zakrzywia jego tor. Ster kierunku tylko pilnuje, żeby samolot nie „ślizgał się” na bok.
 
-Zagięta w górę końcówka – **winglet** – osłabia ten przepływ wokół krawędzi. Skrzydło działa wtedy, jakby było dłuższe, a samolot spala kilka procent mniej paliwa.",
+Pionowa część musi dalej równoważyć ciężar, więc cała siła nośna musi wzrosnąć: **n = 1 / cos φ** (φ – kąt przechylenia). Przy przechyleniu 30° skrzydła niosą 1,15 ciężaru samolotu, przy 60° – dwa razy więcej. Pasażerowie prawie tego nie zauważają: w dobrze wykonanym zakręcie wszystko jest dociskane prosto do podłogi, tylko mocniej.
+
+W zakręcie rośnie też prędkość przeciągnięcia, a promień zakrętu to r = v² / (g · tg φ): im szybciej, tym szerszy łuk. Samoloty pasażerskie przechylają się zwykle najwyżej o 25°. W A350 komputery same cofają przechylenie do 33°, gdy pilot puści drążek, i nie pozwalają przekroczyć 67°. Na PFD czerwony pas na skali prędkości to prędkość przeciągnięcia w tym zakręcie, a na ND obraca się kurs.",
             )
             .focus(Part::Wing)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+                p.thrust = 0.6;
+            })
+            .tl(TlMode::Turn)
+            .e(EP::Vel, 450.0)
+            .ctl(Ctl::Slider { field: Field::E(EP::WBank), label: "Przechylenie φ", min: 0.0, max: 70.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::Vel), label: "Prędkość", min: 250.0, max: 950.0, unit: "km/h", scale: 1.0 })
+            .spot([2.0, -2.0, 6.0]),
+            Tab::new(
+                "Wiry brzegowe i opór indukowany",
+                view([112.0, 30.0, 82.0], [34.0, -2.0, 0.0]),
+                "Pod skrzydłem ciśnienie jest wyższe niż nad nim. Dlatego pod skrzydłem powietrze ucieka lekko **w stronę końca skrzydła** (różowe smugi), a nad nim – **w stronę kadłuba** (niebieskie). Na samym końcu skrzydła powietrze przelewa się z dołu na górę (żółte) i zaczyna się kręcić.
+
+Za samolotem ten ruch zwija się w dwa wielkie **wiry**, po jednym za każdym skrzydłem. Między nimi powietrze opada w dół (niebieskie smugi), a po ich zewnętrznej stronie – unosi się.
+
+Bo powietrze za skrzydłem opada, siła nośna jest lekko pochylona do tyłu – i część jej hamuje samolot. To tzw. **opór indukowany** – cena za to, że skrzydło niesie samolot. Jest tym większy, im wolniej samolot leci, więc przy podejściu do lądowania to nawet ponad połowa całego oporu. Inżynierowie liczą go wzorem CDi = CL² / (π·e·λ): długie, smukłe skrzydła (duże λ) mają go mniej.
+
+Wiry za dużym samolotem są bardzo silne: opadają ok. 2 m/s, utrzymują się 2–3 minuty i znosi je wiatr. Mniejszy samolot, który w nie wleci, może zostać gwałtownie przechylony – dlatego za ciężkimi samolotami kontrolerzy zachowują odstęp kilku mil morskich (ok. 7–11 km). **Winglety** na końcach skrzydeł osłabiają wir i zmniejszają opór o kilka procent – wyłącz je i porównaj liczby.",
+            )
+            .focus(Part::Wing)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+                p.thrust = 0.5;
+            })
+            .tl(TlMode::Vortex)
+            .e(EP::WCl, 1.2)
+            .ctl(Ctl::Slider { field: Field::E(EP::WCl), label: "Współczynnik CL", min: 0.3, max: 1.6, unit: "", scale: 1.0 })
+            .ctl(Ctl::Toggle { field: Field::E(EP::Winglets), label: "Winglety" })
+            .ctl(Ctl::Choice { field: Field::E(EP::WCam), label: "Ujęcie", options: VORTEX_CAM })
             .spot([31.0, 1.5, 32.0]),
         ],
     }

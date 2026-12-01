@@ -404,12 +404,13 @@ impl App {
         // laboratorium usterzenia: położenie samolotu i stery z małej symulacji zakładki
         if let Some(m) = if self.screen == Screen::Lesson { self.tab().tl } else { None } {
             let pr = crate::tl::Params::of(&self.target);
-            let (first, prev) = (self.tl.mode != Some(m), self.tl.exp);
+            let (first, prev) = (self.tl.mode != Some(m), self.tl.view_key);
             self.tl.step(m, &pr, dt);
-            // wznios oglądamy od tyłu, statecznik pionowy – z góry
-            if m == crate::tl::TlMode::Lateral && !first && prev != self.tl.exp {
-                let (eye, target) = if self.tl.exp == 1 { (glam::Vec3::new(-18.0, 118.0, 30.0), glam::Vec3::new(-18.0, 0.0, -8.0)) } else { (glam::Vec3::new(88.0, 20.0, 12.0), glam::Vec3::new(0.0, 0.0, 7.0)) };
-                self.scene.cam.fly_to(Shot { eye, target }, false);
+            // ujęcie zależne od ustawień (np. wznios od tyłu, statecznik z góry; ujęcia wirów)
+            if !first && prev != self.tl.view_key {
+                if let Some((eye, target)) = crate::tl::view_of(m, self.tl.view_key) {
+                    self.scene.cam.fly_to(Shot { eye, target }, false);
+                }
             }
             let ps = self.tl.pose;
             goal.plane.bank = ps.bank.to_radians();
@@ -420,6 +421,10 @@ impl App {
             goal.plane.pitch = ps.pitch_s;
             goal.plane.yaw = ps.yaw_s;
             goal.plane.snap = true;
+            goal.plane.spoilers = ps.spoil;
+            goal.plane.flaps = ps.flaps;
+            goal.plane.air = if ps.ground { 0.0 } else { 1.0 };
+            goal.plane.gear_up = if ps.ground || ps.flaps > 0.5 { 0.0 } else { 1.0 };
         }
         // radar pogodowy: antena, owiewka, a w zakładkach lotu – położenie samolotu z symulacji
         let rmode = if self.screen == Screen::Lesson { self.tab().radar } else { None };

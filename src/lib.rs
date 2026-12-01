@@ -17,6 +17,7 @@ pub mod render;
 pub mod sim;
 pub mod story;
 pub mod tl;
+pub mod wl;
 pub mod topics;
 pub mod ui;
 pub mod updater;

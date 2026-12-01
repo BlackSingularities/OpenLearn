@@ -100,16 +100,25 @@ pub enum EP {
     CargoF,
     CargoR,
     Load,
+    /// Skrzydło: wysokość (m), współczynnik siły nośnej, masa (% MTOW), przechylenie (°), zastosowanie spojlerów,
+    /// winglety, ujęcie kamery.
+    WHeight,
+    WCl,
+    WMass,
+    WBank,
+    WUse,
+    Winglets,
+    WCam,
 }
 
 impl EP {
-    pub const N: usize = EP::Load as usize + 1;
+    pub const N: usize = EP::WCam as usize + 1;
 }
 
 /// Wartości domyślne parametrów silnika.
 pub fn eng_defaults() -> [f32; EP::N] {
     let mut e = [0.0f32; EP::N];
-    for (k, v) in [(EP::Throttle, 0.6), (EP::Diam, 3.0), (EP::Cut, 1.0), (EP::Flow, 1.0), (EP::Labels, 1.0), (EP::Pace, 1.0), (EP::Follow, 1.0), (EP::Trail, 1.0), (EP::X, 440.0), (EP::Stations, 1.0), (EP::Stages, 6.0), (EP::Pis, 1.32), (EP::N2, 0.95), (EP::Vsv, 1.0), (EP::Fuel, 0.7), (EP::Cfg, 2.0), (EP::Bearings, 1.0), (EP::Bpr, 9.3), (EP::Nozzle, 0.3), (EP::Speed, 1.5), (EP::EngRun, 1.0), (EP::V0, 0.0), (EP::Tilt, -1.5), (EP::Range, 80.0), (EP::Fl, 350.0), (EP::Wxt, 1.0), (EP::PwsOn, 1.0), (EP::Open, 1.0), (EP::Ail, 0.6), (EP::Cg, 25.0), (EP::Fbw, 1.0), (EP::Vel, 500.0), (EP::Ld, 18.0), (EP::Dih, 5.5), (EP::Fin, 1.0), (EP::PaxF, 40.0), (EP::PaxR, 280.0), (EP::CargoF, 12000.0), (EP::CargoR, 8000.0), (EP::Load, 80000.0)] {
+    for (k, v) in [(EP::Throttle, 0.6), (EP::Diam, 3.0), (EP::Cut, 1.0), (EP::Flow, 1.0), (EP::Labels, 1.0), (EP::Pace, 1.0), (EP::Follow, 1.0), (EP::Trail, 1.0), (EP::X, 440.0), (EP::Stations, 1.0), (EP::Stages, 6.0), (EP::Pis, 1.32), (EP::N2, 0.95), (EP::Vsv, 1.0), (EP::Fuel, 0.7), (EP::Cfg, 2.0), (EP::Bearings, 1.0), (EP::Bpr, 9.3), (EP::Nozzle, 0.3), (EP::Speed, 1.5), (EP::EngRun, 1.0), (EP::V0, 0.0), (EP::Tilt, -1.5), (EP::Range, 80.0), (EP::Fl, 350.0), (EP::Wxt, 1.0), (EP::PwsOn, 1.0), (EP::Open, 1.0), (EP::Ail, 0.6), (EP::Cg, 25.0), (EP::Fbw, 1.0), (EP::Vel, 500.0), (EP::Ld, 18.0), (EP::Dih, 5.5), (EP::Fin, 1.0), (EP::PaxF, 40.0), (EP::PaxR, 280.0), (EP::CargoF, 12000.0), (EP::CargoR, 8000.0), (EP::Load, 80000.0), (EP::WHeight, 11000.0), (EP::WCl, 0.5), (EP::WMass, 75.0), (EP::WBank, 30.0), (EP::Winglets, 1.0)] {
         e[k as usize] = v;
     }
     e

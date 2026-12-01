@@ -14,6 +14,11 @@ pub enum TlMode {
     Phugoid,
     Lateral,
     Mass,
+    /// Skrzydło: wzór na siłę nośną, spojlery, wiry brzegowe, siły w zakręcie.
+    Lift,
+    Spoiler,
+    Vortex,
+    Turn,
 }
 
 pub const G0: f32 = 9.81;
@@ -89,6 +94,10 @@ pub struct Pose {
     pub roll_s: f32,
     pub pitch_s: f32,
     pub yaw_s: f32,
+    /// Spojlery i klapy (0–1 jak w modelu) i samolot na ziemi.
+    pub spoil: f32,
+    pub flaps: f32,
+    pub ground: bool,
 }
 
 /// Stan wszystkich małych symulacji (zerowany przy zmianie zakładki).
@@ -131,6 +140,11 @@ pub struct Sim {
     pub next: f32,
     pub hold: f32,
     side: f32,
+    /// Zakręt: kurs (°); wzór na siłę nośną: uniesienie samolotu (m).
+    pub hdg: f32,
+    lift_s: f32,
+    /// Ujęcie kamery zależne od ustawień zakładki (np. doświadczenie, ujęcie wirów).
+    pub view_key: i32,
 }
 
 /// Parametry zakładki z suwaków.
@@ -145,6 +159,13 @@ pub struct Params {
     pub dih: f32,
     pub layout: usize,
     pub fin: f32,
+    pub h: f32,
+    pub cl: f32,
+    pub mass: f32,
+    pub bank: f32,
+    pub use_: usize,
+    pub winglets: bool,
+    pub cam: usize,
 }
 
 impl Params {
@@ -160,6 +181,13 @@ impl Params {
             dih: s.e(EP::Dih),
             layout: (s.e(EP::Layout).round() as usize).min(2),
             fin: s.e(EP::Fin),
+            h: s.e(EP::WHeight),
+            cl: s.e(EP::WCl).max(0.05),
+            mass: s.e(EP::WMass),
+            bank: s.e(EP::WBank),
+            use_: (s.e(EP::WUse).round() as usize).min(2),
+            winglets: s.on(EP::Winglets),
+            cam: (s.e(EP::WCam).round() as usize).min(3),
         }
     }
     /// Wznios efektywny: geometryczny + efekt położenia skrzydła.
@@ -195,8 +223,9 @@ impl Sim {
 
     pub fn step(&mut self, mode: TlMode, pr: &Params, dt: f32) {
         if self.mode != Some(mode) {
-            *self = Sim { mode: Some(mode), seed: 7, next_gust: 1.2, last_gust: -10.0, lost: -1.0, kick_at: -1e9, next: 1.5, hold: -1.0, side: 1.0, exp: pr.exp, ..Default::default() };
+            *self = Sim { mode: Some(mode), seed: 7, next_gust: 1.2, last_gust: -10.0, lost: -1.0, kick_at: -1e9, next: 1.5, hold: -1.0, side: 1.0, exp: pr.exp, hdg: 66.0, view_key: view_key(mode, pr), ..Default::default() };
         }
+        self.view_key = view_key(mode, pr);
         let dt = dt.min(0.05);
         self.t += dt;
         match mode {
@@ -206,7 +235,7 @@ impl Sim {
                 let wob = (self.t * 1.3).sin() * 0.6;
                 let yaw_t = a * 12.0 * m.adverse;
                 self.yaw_cur += (yaw_t - self.yaw_cur) * (1.0 - (-dt * 1.2).exp());
-                self.pose = Pose { bank: a * 30.0 + wob, pitch: 0.0, yaw: self.yaw_cur, lift: 0.0, roll_s: a * 0.7, pitch_s: 0.0, yaw_s: if m.rudder { -a * 0.6 } else { 0.0 } };
+                self.pose = Pose { bank: a * 30.0 + wob, pitch: 0.0, yaw: self.yaw_cur, lift: 0.0, roll_s: a * 0.7, pitch_s: 0.0, yaw_s: if m.rudder { -a * 0.6 } else { 0.0 }, ..Default::default() };
             }
             TlMode::Balance => {
                 let b = balance(pr.cg / 100.0);
@@ -217,7 +246,28 @@ impl Sim {
             TlMode::Phugoid => self.phugoid(pr, dt),
             TlMode::Lateral => self.lateral(pr, dt),
             TlMode::Mass => {
-                self.pose = Pose::default();
+                self.pose = Pose { ground: true, ..Default::default() };
+            }
+            TlMode::Lift => {
+                let s = crate::wl::lift_state(pr);
+                let want = ((s.ratio - 1.0) * 3.0).clamp(-1.0, 1.0) * 3.0;
+                self.lift_s += (want - self.lift_s) * (dt * 1.5).min(1.0);
+                self.pose = Pose { lift: self.lift_s, ..Default::default() };
+            }
+            TlMode::Turn => {
+                let t = crate::wl::turn(pr);
+                self.hdg = (self.hdg + dt * t.omega).rem_euclid(360.0);
+                self.pose = Pose { bank: pr.bank, roll_s: 0.0, ..Default::default() };
+            }
+            TlMode::Vortex => {
+                self.pose = Pose { flaps: if pr.cl >= 0.9 { 0.75 } else { 0.0 }, ..Default::default() };
+            }
+            TlMode::Spoiler => {
+                self.pose = match pr.use_ {
+                    0 => Pose { spoil: 0.6, ..Default::default() },
+                    1 => Pose { spoil: 1.0, flaps: 1.0, ground: true, ..Default::default() },
+                    _ => Pose { bank: 18.0, roll_s: 0.7, ..Default::default() },
+                };
             }
         }
     }
@@ -291,6 +341,7 @@ impl Sim {
             roll_s: self.da.to_degrees() / 25.0,
             pitch_s: self.de.to_degrees() / 25.0,
             yaw_s: self.dr.to_degrees() / 30.0,
+            ..Default::default()
         };
     }
 
@@ -394,6 +445,29 @@ impl Sim {
         let v = if roll { self.phi } else { self.psi };
         self.push_hist(v, dt, 1.0 / 20.0, 240);
         self.pose = Pose { bank: self.phi, yaw: self.psi, ..Default::default() };
+    }
+}
+
+/// Klucz ujęcia kamery zakładki (zmiana – kamera przelatuje do nowego ujęcia).
+pub fn view_key(mode: TlMode, pr: &Params) -> i32 {
+    match mode {
+        TlMode::Lateral => pr.exp,
+        TlMode::Vortex => pr.cam as i32,
+        _ => 0,
+    }
+}
+
+/// Ujęcie (oko, cel) dla klucza ujęcia.
+pub fn view_of(mode: TlMode, key: i32) -> Option<(glam::Vec3, glam::Vec3)> {
+    use glam::Vec3 as V;
+    match (mode, key) {
+        (TlMode::Lateral, 1) => Some((V::new(-18.0, 118.0, 30.0), V::new(-18.0, 0.0, -8.0))),
+        (TlMode::Lateral, _) => Some((V::new(88.0, 20.0, 12.0), V::new(0.0, 0.0, 7.0))),
+        (TlMode::Vortex, 1) => Some((V::new(60.0, 6.0, 150.0), V::new(70.0, -4.0, 0.0))),
+        (TlMode::Vortex, 2) => Some((V::new(70.0, 160.0, 8.0), V::new(70.0, 0.0, 0.0))),
+        (TlMode::Vortex, 3) => Some((V::new(-4.0, 9.0, 52.0), V::new(10.0, 0.0, 29.0))),
+        (TlMode::Vortex, _) => Some((V::new(112.0, 30.0, 82.0), V::new(34.0, -2.0, 0.0))),
+        _ => None,
     }
 }
 
