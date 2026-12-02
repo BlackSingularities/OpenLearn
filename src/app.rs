@@ -85,6 +85,12 @@ pub struct App {
     /// Kokpit: czas scenariusza zakładki (s) i wybrany scenariusz.
     pub ck_t: f32,
     ck_scn: i32,
+    /// Cykl „Od lądowania do lądowania”: czas na osi całego cyklu, etap i zdarzenie, pokazany stan.
+    pub cy_t: f32,
+    cy_stage: i32,
+    cy_ev: (usize, usize),
+    pub cy: Option<crate::cy::St>,
+    world_ready: bool,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -135,6 +141,11 @@ impl App {
             story_stage: -2,
             ck_t: 0.0,
             ck_scn: -1,
+            cy_t: 0.0,
+            cy_stage: 0,
+            cy_ev: (99, 0),
+            cy: None,
+            world_ready: false,
         }
     }
 
@@ -218,6 +229,9 @@ impl App {
         self.story_stage = -2;
         self.ck_t = 0.0;
         self.ck_scn = -1;
+        self.cy_t = 0.0;
+        self.cy_stage = 0;
+        self.cy_ev = (99, 0);
         self.tl = crate::tl::Sim::default();
         self.element = None;
         // scenariusze ruszają same (bez przycisku „Rozpocznij”); po końcu – „Jeszcze raz” w górnym pasku
@@ -476,7 +490,15 @@ impl App {
             goal.plane.att_pitch = (s.pitch + nod).to_radians();
             goal.plane.att_yaw = 0.0;
         }
+        self.cy = None;
+        if let Some(m) = if self.screen == Screen::Lesson { self.tab().cy } else { None } {
+            self.tick_cycle(m, &mut goal.plane, dt);
+        }
         self.live.plane.approach(&goal.plane, dt);
+        if self.cy.is_some() {
+            // stan jest funkcją czasu cyklu – bez dodatkowej bezwładności (przeskok do etapu od razu)
+            self.live.plane = goal.plane;
+        }
         self.live.night = goal.night;
         let nt = if goal.night { 1.0 } else { 0.0 };
         self.night += (nt - self.night) * (dt * 2.5).min(1.0);
@@ -497,9 +519,66 @@ impl App {
                 self.scene.cam.orbit(dt * 25.0, 0.0);
             }
         } else {
-            self.eng.idle_on_plane(self.live.plane.thrust, self.fan_angle, dt);
+            self.eng.idle_on_plane(self.live.plane.thrust, self.cy.map(|s| s.rev).unwrap_or(0.0), self.fan_angle, dt);
         }
         self.scene.cam.update(dt);
+    }
+
+    /// Cykl pracy samolotu: czas, wybór etapu, stan samolotu i kamera podjeżdżająca do zdarzeń.
+    fn tick_cycle(&mut self, m: crate::lesson::CyMode, p: &mut PlaneState, dt: f32) {
+        use crate::cy;
+        use crate::lesson::{CyMode, EP};
+        let st = if m == CyMode::Home {
+            cy::St::showcase()
+        } else {
+            // etap wybrany na liście – przeskok na jego początek
+            let want = self.target.e(EP::CyStage).round() as i32;
+            if want != self.cy_stage {
+                self.cy_t = cy::segs()[want.clamp(0, cy::N_SEG as i32 - 1) as usize].t0 + 0.001;
+            } else {
+                self.cy_t = (self.cy_t + dt) % cy::total();
+            }
+            let (i, t, k) = cy::at(self.cy_t);
+            self.cy_stage = i as i32;
+            self.target.eng[EP::CyStage as usize] = i as f32;
+            let st = cy::state(i, t);
+            if self.cy_ev != (i, k) {
+                self.cy_ev = (i, k);
+                // ujęcie z chwili za dwie sekundy: kamera dojeżdża tam, gdzie rzecz się właśnie dzieje
+                let soon = cy::state(i, t + 1.5);
+                let (eye, target) = cy::anchor_view(cy::segs()[i].events[k].1, if soon.high == st.high { &soon } else { &st });
+                self.scene.cam.fly_to(Shot { eye, target }, false);
+            }
+            st
+        };
+        *p = PlaneState {
+            flaps: st.flaps,
+            spoilers: st.spoiler,
+            roll: st.surf[0],
+            pitch: st.surf[1],
+            yaw: st.surf[2],
+            gear_up: st.gear_up,
+            thrust: st.n1 / 100.0,
+            nav: st.lights.nav,
+            beacon: st.lights.beacon,
+            strobe: st.lights.strobe,
+            landing: st.lights.land,
+            taxi: st.lights.taxi && st.gear_up < 0.5,
+            air: if st.flight { 1.0 } else { 0.0 },
+            att_pitch: st.pitch.to_radians(),
+            snap: true,
+            pivot: cy::PIVOT,
+            // w powietrzu amortyzatory się rozprężają
+            stroke: -st.h.min(0.4),
+            stroke_nose: -(st.pitch * 0.1).clamp(0.0, 0.3).max(st.h.min(0.3)),
+            steer: st.steer,
+            doors: st.doors,
+            gpu: st.gpu,
+            truck: st.fuel,
+            hose: st.hose,
+            ..Default::default()
+        };
+        self.cy = Some(st);
     }
 
     /// Rysuje scenę 3D w prostokącie `rect`.
@@ -532,6 +611,24 @@ impl App {
         if plane {
             draws.push(crate::render::Draw { mesh: 1, nodes: self.eng_nodes(false), mirror: true, part_base: ENG_BASE, cut: false });
         }
+        // lotnisko, pojazdy i ludzie (siatki wysyłane na kartę przy pierwszym użyciu)
+        if let Some(st) = self.cy {
+            if !self.world_ready {
+                if let Some(r) = self.scene.renderer.as_mut() {
+                    for (k, b) in crate::model::world::build().iter().enumerate() {
+                        r.set_mesh(rs, 2 + k, &b.verts, &b.idx);
+                    }
+                    self.world_ready = true;
+                }
+            }
+            if st.airport() {
+                let d = |mesh: usize, nodes: Vec<glam::Mat4>| crate::render::Draw { mesh, nodes, mirror: false, part_base: 0, cut: false };
+                draws.push(d(2, crate::model::world::pose(&st, self.time as f32)));
+                if let Some(n) = crate::model::world::pose_cargo(&st) {
+                    draws.push(d(3, n));
+                }
+            }
+        }
         let axis = self.eng_mount().transform_point3(Vec3::ZERO);
         let mut f = Frame {
             view_proj: self.scene.cam.view_proj(self.scene.aspect),
@@ -556,7 +653,13 @@ impl App {
             glow: 0,
             studio: false,
             cut_lower: false,
+            airport: None,
         };
+        if let Some(st) = self.cy {
+            f.ground = st.airport();
+            f.shadows = if st.airport() { 1.0 } else { 0.0 };
+            f.airport = st.airport().then_some([st.u, st.v, st.psi, st.h]);
+        }
         if let Some(mode) = emode {
             use crate::lesson::EP;
             let t = &self.target;
@@ -666,6 +769,14 @@ impl App {
                         }
                     }
                 }
+            }
+        }
+        // OPENLEARN_CY=etap:s – etap (od 0) i czas w nim w cyklu „Od lądowania do lądowania”
+        if frame == 3 {
+            if let Some(t) = std::env::var("OPENLEARN_CY").ok().and_then(|v| v.split_once(':').and_then(|(i, t)| Some(crate::cy::segs().get(i.parse::<usize>().ok()?)?.t0 + t.parse::<f32>().ok()?))) {
+                self.cy_t = t;
+                self.cy_stage = crate::cy::at(t).0 as i32;
+                self.target.eng[crate::lesson::EP::CyStage as usize] = self.cy_stage as f32;
             }
         }
         // OPENLEARN_CAM=ex,ey,ez,tx,ty,tz – ujęcie kamery do zrzutu

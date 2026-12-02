@@ -5,6 +5,7 @@ pub mod apu;
 pub mod cabin;
 pub mod cockpit;
 pub mod engine;
+pub mod world;
 
 use glam::{Mat4, Vec3};
 

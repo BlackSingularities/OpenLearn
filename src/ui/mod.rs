@@ -3,6 +3,7 @@
 pub mod ck_ui;
 pub mod ap_ui;
 pub mod cockpit;
+pub mod cy_ui;
 pub mod dr_ui;
 pub mod elec_ui;
 pub mod engine_ui;

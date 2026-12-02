@@ -33,6 +33,7 @@ struct Globals {
     misc: [f32; 4],
     p2: [f32; 4],
     p3: [f32; 4],
+    apt: [f32; 4],
 }
 
 /// Blok węzłów jednego modelu w klatce: macierze i ustawienia (odbicie lustrzane, przesunięcie numerów części, przekrój).
@@ -92,6 +93,8 @@ pub struct Frame {
     pub cut_lower: bool,
     /// Tło i oświetlenie studyjne (scena silnika).
     pub studio: bool,
+    /// Lotnisko zamiast płyty postojowej: położenie samolotu (u, v), kurs (rad) i wysokość (m).
+    pub airport: Option<[f32; 4]>,
     /// Wyróżniona część poświatą ciągłą (np. część, w której jest porcja powietrza).
     pub glow: u32,
 }
@@ -322,11 +325,12 @@ impl Renderer {
             sky_top: day_top.lerp(night_top, night).extend(1.0).to_array(),
             sky_hor: day_hor.lerp(night_hor, night).extend(1.0).to_array(),
             p0: [f.time, f.hover as f32, f.focus as f32, night],
-            p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a350::GROUND, 900.0],
+            p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a350::GROUND - f.airport.map(|a| a[3]).unwrap_or(0.0), if f.airport.is_some() { 3200.0 } else { 900.0 }],
             cut: f.cut.map(|(c, l)| [c.x, c.y, c.z, l]).unwrap_or([0.0; 4]),
             misc: [if f.xray { 1.0 } else { 0.0 }, f.glow as f32, if f.studio { 1.0 } else { 0.0 }, if f.cut_lower { -1.0 } else { 1.0 }],
             p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, if f.inside { 1.0 } else { 0.0 }, f.half, 0.0],
             p3: [f.cargo.0, f.cargo.1, f.slab.map(|s| s.0).unwrap_or(0.0), f.slab.map(|s| s.1).unwrap_or(-1.0)],
+            apt: f.airport.map(|a| [a[0], a[1], a[2], 1.0]).unwrap_or([0.0; 4]),
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

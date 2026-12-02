@@ -164,7 +164,8 @@ impl EngScene {
     }
 
     /// Poza zakładkami silnika: silnik samolotu kręci się z ciągiem samolotu (`fan_angle` – kąt wentylatora).
-    pub fn idle_on_plane(&mut self, thrust: f32, fan_angle: f32, dt: f32) {
+    /// `rev` – wysunięcie odwracaczy ciągu (0–1).
+    pub fn idle_on_plane(&mut self, thrust: f32, rev: f32, fan_angle: f32, dt: f32) {
         if self.mode.is_some() {
             self.mode = None;
             self.selected = None;
@@ -184,7 +185,7 @@ impl EngScene {
         self.pose.a_n2 = (self.pose.a_n2 + self.n2 * 9.0 * tau * dt * thrust.min(1.0).max(0.0).sqrt()) % tau;
         self.pose.a_ip = (self.pose.a_ip + self.n2 * 7.0 * tau * dt * thrust.min(1.0).max(0.0).sqrt()) % tau;
         self.pose.explode += (0.0 - self.pose.explode) * (dt * 3.0).min(1.0);
-        self.pose.sleeve = 0.0;
+        self.pose.sleeve = rev;
         self.pose.rev = 0.0;
         self.nodes = engine::pose(&self.engine, &self.pose);
     }

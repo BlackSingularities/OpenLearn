@@ -117,6 +117,9 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
         Some(crate::story::Story::Door(_)) => super::dr_ui::draw(app, ui),
         None => {}
     }
+    if app.tab().cy == Some(crate::lesson::CyMode::Cycle) {
+        super::cy_ui::draw(app, ui);
+    }
     if app.tab().ck.is_some() {
         super::ck_ui::draw(app, ui);
     }

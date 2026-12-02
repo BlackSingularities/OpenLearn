@@ -21,6 +21,8 @@ struct Globals {
     p2: vec4<f32>,
     // załadunek: kontenery do x (ładownia przednia) i od x (tylna)
     p3: vec4<f32>,
+    // lotnisko: położenie samolotu (u, v), kurs, włączone (w > 0.5)
+    apt: vec4<f32>,
 };
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
@@ -290,7 +292,7 @@ struct GOut {
 @vertex
 fn vs_ground(@builtin(vertex_index) i: u32) -> GOut {
     let q = array<vec2<f32>, 6>(vec2(-1.0, -1.0), vec2(1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, -1.0), vec2(1.0, 1.0), vec2(-1.0, 1.0));
-    let p = vec3<f32>(q[i].x * 3000.0, g.p1.z, q[i].y * 3000.0);
+    let p = vec3<f32>(q[i].x * 9000.0, g.p1.z, q[i].y * 9000.0);
     var o: GOut;
     o.clip = g.view_proj * vec4<f32>(p, 1.0);
     o.world = p;
@@ -299,6 +301,168 @@ fn vs_ground(@builtin(vertex_index) i: u32) -> GOut {
 
 fn hash2(p: vec2<f32>) -> f32 {
     return fract(sin(dot(p, vec2<f32>(127.1, 311.7))) * 43758.5453);
+}
+
+/* ---------------- lotnisko: nawierzchnie i oznakowanie ---------------- */
+
+/// Pokrycie odcinka [a, b] przez piksel szerokości w (wygładzone krawędzie linii, także z daleka).
+fn cov(x: f32, a: f32, b: f32, w: f32) -> f32 {
+    return clamp((min(x + w * 0.5, b) - max(x - w * 0.5, a)) / w, 0.0, 1.0);
+}
+fn rect(p: vec2<f32>, u0: f32, u1: f32, v0: f32, v1: f32, w: vec2<f32>) -> f32 {
+    return cov(p.x, u0, u1, w.x) * cov(p.y, v0, v1, w.y);
+}
+/// Linia o połowie szerokości h w odległości d od osi.
+fn stripe(d: f32, h: f32, w: f32) -> f32 {
+    return clamp((h - d) / w + 0.5, 0.0, 1.0) * min(1.0, 2.0 * h / w);
+}
+fn sd_box(p: vec2<f32>, u0: f32, u1: f32, v0: f32, v1: f32) -> f32 {
+    let c = vec2<f32>(u0 + u1, v0 + v1) * 0.5;
+    let q = abs(p - c) - vec2<f32>(u1 - u0, v1 - v0) * 0.5;
+    return length(max(q, vec2<f32>(0.0))) + min(max(q.x, q.y), 0.0);
+}
+/// Suma dwóch nawierzchni z wyokrąglonym narożnikiem o promieniu r.
+fn round_u(a: f32, b: f32, r: f32) -> f32 {
+    let q = max(vec2<f32>(r - a, r - b), vec2<f32>(0.0));
+    return max(r, min(a, b)) - length(q);
+}
+fn sd_seg(p: vec2<f32>, a: vec2<f32>, b: vec2<f32>) -> f32 {
+    let d = b - a;
+    return length(p - a - d * clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0));
+}
+/// Ćwierć okręgu (linia prowadząca na zakręcie): środek, promień i ćwiartka (znaki).
+fn sd_arc(p: vec2<f32>, c: vec2<f32>, r: f32, q: vec2<f32>) -> f32 {
+    let d = (p - c) * q;
+    return select(1e5, abs(length(d) - r), d.x > 0.0 && d.y > 0.0);
+}
+/// Cyfry i litery pasa (wysokość 9 m): odległość od kresek.
+fn glyph(p: vec2<f32>, k: i32) -> f32 {
+    let v = array<vec2<f32>, 8>(vec2(-1.3, 0.4), vec2(1.3, 0.4), vec2(-1.3, 4.5), vec2(1.3, 4.5), vec2(-1.3, 8.6), vec2(1.3, 8.6), vec2(-0.1, 4.5), vec2(1.3, 6.5));
+    var d = 1e5;
+    if (k == 2) {
+        d = min(sd_seg(p, v[4], v[5]), min(sd_seg(p, v[5], v[7]), min(sd_seg(p, v[7], v[0]), sd_seg(p, v[0], v[1]))));
+    } else if (k == 7) {
+        d = min(sd_seg(p, v[4], v[5]), sd_seg(p, v[5], vec2(-0.4, 0.4)));
+    } else if (k == 0) {
+        d = min(min(sd_seg(p, v[0], v[4]), sd_seg(p, v[1], v[5])), min(sd_seg(p, v[0], v[1]), sd_seg(p, v[4], v[5])));
+    } else if (k == 9) {
+        d = min(min(sd_seg(p, v[2], v[4]), sd_seg(p, v[1], v[5])), min(sd_seg(p, v[2], v[3]), min(sd_seg(p, v[4], v[5]), sd_seg(p, v[0], v[1]))));
+    } else if (k == 10) {
+        d = min(min(sd_seg(p, v[0], v[4]), sd_seg(p, v[4], v[5])), min(sd_seg(p, v[5], v[3]), min(sd_seg(p, v[3], v[2]), sd_seg(p, v[6], v[1]))));
+    } else {
+        d = min(sd_seg(p, v[0], v[4]), sd_seg(p, v[0], v[1]));
+    }
+    return d;
+}
+
+/// Kolor nawierzchni lotniska w punkcie (u, v); w – wielkość piksela na ziemi.
+fn airport(p: vec2<f32>, w: vec2<f32>, d: f32) -> vec3<f32> {
+    let wm = max(w.x, w.y);
+    let fine = 1.0 - smoothstep(60.0, 260.0, d);
+    let n1 = vnoise(p * 0.035) * 0.5 + vnoise(p * 0.11) * 0.3 + vnoise(p * 0.6) * 0.2 * fine + 0.1 * (1.0 - fine);
+    let grain = ((vnoise(p * 23.0) - 0.5) * 0.5 + (vnoise(p * 61.0) - 0.5) * 0.5) * (1.0 - smoothstep(12.0, 70.0, d));
+    // trawa: plamy i pasy po koszeniu
+    var c = mix(vec3<f32>(0.075, 0.125, 0.042), vec3<f32>(0.14, 0.175, 0.07), n1) * (0.95 + 0.1 * step(0.5, fract(p.y / 24.0)));
+    c *= 1.0 + grain * 0.6;
+    // drogi kołowania: droga równoległa, łącznik A1 i zjazd z pasa, z wyokrąglonymi narożnikami
+    let rw = sd_box(p, 0.0, 3000.0, -22.5, 22.5);
+    var tw = round_u(sd_box(p, 28.5, 1861.5, -191.5, -168.5), sd_box(p, 28.5, 51.5, -191.5, 0.0), 22.0);
+    tw = round_u(tw, sd_box(p, 1838.5, 1861.5, -191.5, 0.0), 22.0);
+    let pave = round_u(tw, rw, 24.0);
+    let ap = sd_box(p, 1420.0, 1800.0, -320.0, -190.0);
+    let apron = round_u(ap, tw, 26.0);
+    let shoulder = min(min(rw, tw), pave) - 7.5;
+    let asphalt = vec3<f32>(0.088, 0.093, 0.099) * (0.9 + 0.22 * n1 + grain * 0.5);
+    c = mix(c, vec3<f32>(0.115, 0.118, 0.122) * (0.9 + 0.2 * n1 + grain * 0.4), clamp(0.5 - shoulder / wm, 0.0, 1.0));
+    c = mix(c, asphalt * 1.25, clamp(0.5 - min(pave, tw) / wm, 0.0, 1.0));
+    c = mix(c, asphalt, clamp(0.5 - rw / wm, 0.0, 1.0));
+    // ślady gumy w strefach przyziemienia
+    let ue = min(p.x, 3000.0 - p.x);
+    if (rw < 0.0) {
+        let rub = smoothstep(250.0, 420.0, ue) * (1.0 - smoothstep(700.0, 1000.0, ue)) * (exp(-pow((abs(p.y) - 4.8) / 2.2, 2.0)) * 0.75);
+        c *= 1.0 - rub * (0.75 + 0.25 * vnoise(vec2<f32>(p.x * 0.03, p.y * 3.0)));
+    }
+    // płyta postojowa: beton w płytach
+    let cell = floor(p / 7.5);
+    let local = fract(p / 7.5);
+    let edge = min(min(local.x, 1.0 - local.x), min(local.y, 1.0 - local.y)) * 7.5;
+    let conc = vec3<f32>(0.34, 0.35, 0.345) * (0.93 + 0.07 * ihash(cell)) * (0.92 + 0.12 * n1 + grain * 0.25) * (1.0 - 0.22 * stripe(edge, 0.03, wm));
+    c = mix(c, conc, clamp(0.5 - min(ap, apron) / wm, 0.0, 1.0) * step(ap, 26.0) * (1.0 - clamp(0.5 - tw / wm, 0.0, 1.0)));
+
+    // białe znaki pasa
+    var white = 0.0;
+    let av = abs(p.y);
+    if (rw < 0.5) {
+        white = max(white, rect(vec2<f32>(p.x, av), 0.0, 3000.0, 21.4, 22.3, w));
+        if (ue > 66.0) {
+            white = max(white, cov(p.y, -0.45, 0.45, w.y) * cov((p.x - 66.0) - floor((p.x - 66.0) / 50.0) * 50.0, 0.0, 30.0, w.x));
+        }
+        let k = av - 3.15;
+        if (k > 0.0 && k < 21.6 - 1.8) {
+            white = max(white, cov(ue, 6.0, 36.0, w.x) * cov(k - floor(k / 3.6) * 3.6, 0.0, 1.8, w.y));
+        }
+        for (var i = 0; i < 6; i++) {
+            let u0 = 150.0 + f32(i) * 150.0;
+            let m = 3 - i / 2;
+            for (var j = 0; j < m; j++) {
+                let v0 = 9.0 + f32(j) * 4.5;
+                white = max(white, rect(vec2<f32>(ue, av), u0, u0 + 22.5, v0, v0 + 3.0, w));
+            }
+        }
+        white = max(white, rect(vec2<f32>(ue, av), 400.0, 450.0, 9.0, 17.0, w));
+        // oznaczenia pasa: 27 R i 09 L
+        if (ue > 38.0 && ue < 64.0 && av < 6.0) {
+            let left = p.x < 1500.0;
+            let q = vec2<f32>(select(p.y, -p.y, left), ue);
+            var g1 = 0.0;
+            if (q.y > 51.5) {
+                let a = select(0, 2, left);
+                let b = select(9, 7, left);
+                g1 = min(glyph(q - vec2<f32>(-2.5, 52.5), a), glyph(q - vec2<f32>(2.5, 52.5), b));
+            } else {
+                g1 = glyph(q - vec2<f32>(0.0, 39.5), select(11, 10, left));
+            }
+            white = max(white, stripe(g1, 0.42, wm));
+        }
+    }
+    c = mix(c, vec3<f32>(0.8, 0.82, 0.83), white * 0.9);
+
+    // żółte linie: osie dróg, łuki (te same promienie, po których jadą samoloty), krawędzie, stanowisko
+    var y = 1e5;
+    if (min(tw, ap) < 60.0 || rw < 30.0) {
+        y = min(y, sd_seg(p, vec2(80.0, -180.0), vec2(1818.0, -180.0)));
+        y = min(y, sd_seg(p, vec2(40.0, -140.0), vec2(40.0, -36.0)));
+        y = min(y, sd_seg(p, vec2(1850.0, -148.0), vec2(1850.0, -50.0)));
+        y = min(y, sd_arc(p, vec2(80.0, -140.0), 40.0, vec2(-1.0, -1.0)));
+        y = min(y, sd_arc(p, vec2(76.0, -36.0), 36.0, vec2(-1.0, 1.0)));
+        y = min(y, sd_arc(p, vec2(1800.0, -50.0), 50.0, vec2(1.0, 1.0)));
+        y = min(y, sd_arc(p, vec2(1818.0, -148.0), 32.0, vec2(1.0, -1.0)));
+        y = min(y, sd_arc(p, vec2(1594.0, -214.0), 34.0, vec2(-1.0, 1.0)));
+        y = min(y, sd_arc(p, vec2(1526.0, -214.0), 34.0, vec2(1.0, 1.0)));
+        y = min(y, sd_seg(p, vec2(1560.0, -214.0), vec2(1560.0, -303.4)));
+        y = min(y, sd_seg(p, vec2(1556.0, -303.4), vec2(1564.0, -303.4)));
+    }
+    var yel = stripe(y, 0.15, wm);
+    // podwójna krawędź dróg kołowania (nie przez płytę i nie przez pas)
+    if (tw > -2.0 && tw < 1.0 && apron > -1.0 + 0.0 * tw && rw > 3.0 && ap > 1.5) {
+        yel = max(yel, max(stripe(abs(tw + 0.4), 0.075, wm), stripe(abs(tw + 0.75), 0.075, wm)));
+    }
+    // linia oczekiwania przed pasem: dwie ciągłe od strony drogi, dwie przerywane od strony pasa
+    if (abs(p.x - 40.0) < 12.0 && abs(p.y + 90.0) < 4.0) {
+        let dash = cov(fract(p.x / 1.8) * 1.8, 0.0, 0.9, w.x);
+        yel = max(yel, max(cov(p.y, -91.4, -91.1, w.y), cov(p.y, -90.8, -90.5, w.y)) * cov(p.x, 28.9, 51.1, w.x));
+        yel = max(yel, max(cov(p.y, -90.2, -89.9, w.y), cov(p.y, -89.6, -89.3, w.y)) * dash * cov(p.x, 28.9, 51.1, w.x));
+    }
+    c = mix(c, vec3<f32>(0.78, 0.46, 0.035), yel * 0.95);
+    // stanowisko: czerwone granice strefy i białe pola postoju sprzętu
+    if (ap < 1.0) {
+        let g = vec2<f32>(abs(p.x - 1560.0), p.y);
+        let red = max(rect(g, 37.85, 38.15, -318.0, -228.0, w), rect(g, 4.0, 38.15, -313.3, -313.0, w));
+        c = mix(c, vec3<f32>(0.6, 0.05, 0.035), red);
+        let b = abs(sd_box(g, 42.0, 58.0, -316.0, -300.0));
+        c = mix(c, vec3<f32>(0.75), stripe(b, 0.1, wm));
+    }
+    return c;
 }
 
 @fragment
@@ -318,6 +482,14 @@ fn fs_ground(f: GOut) -> @location(0) vec4<f32> {
     base = mix(base, srgb_to_linear(vec3<f32>(0.95, 0.74, 0.12)), yellow * step(p.x, 120.0));
     let stop = (1.0 - smoothstep(0.1, 0.1 + fw * 3.0, abs(p.x + 36.5))) * step(abs(p.y), 3.0);
     base = mix(base, srgb_to_linear(vec3<f32>(0.85, 0.18, 0.15)), stop);
+    // lotnisko: punkt sceny → układ pasa (samolot stoi w środku sceny, porusza się ziemia)
+    let cs = cos(g.apt.z);
+    let sn = sin(g.apt.z);
+    let uv = vec2<f32>(g.apt.x - cs * p.x - sn * p.y, g.apt.y - sn * p.x + cs * p.y);
+    let uw = max(fwidth(uv), vec2<f32>(0.004));
+    if (g.apt.w > 0.5) {
+        base = airport(uv, uw, d);
+    }
     let n = vec3<f32>(0.0, 1.0, 0.0);
     let sh = mix(1.0, shadow(f.world, n), g.p1.x);
     let night = g.p0.w;

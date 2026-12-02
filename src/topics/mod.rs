@@ -2,6 +2,7 @@
 
 pub mod airliner;
 pub mod ck_tabs;
+pub mod cy_tabs;
 pub mod elec_tabs;
 pub mod elements;
 pub mod fus_tabs;

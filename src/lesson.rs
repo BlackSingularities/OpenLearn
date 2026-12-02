@@ -130,10 +130,12 @@ pub enum EP {
     /// APU: pobór prądu w samolocie (kVA), scenariusz wyłączenia (zwykłe, pożar, nadobroty, olej, EGT).
     ApLoad,
     ApFault,
+    /// Cykl „Od lądowania do lądowania”: bieżący etap (0–14).
+    CyStage,
 }
 
 impl EP {
-    pub const N: usize = EP::ApFault as usize + 1;
+    pub const N: usize = EP::CyStage as usize + 1;
 }
 
 /// Wartości domyślne parametrów silnika.
@@ -302,11 +304,19 @@ pub struct Tab {
     pub half: f32,
     /// Zakładka laboratorium usterzenia.
     pub tl: Option<crate::tl::TlMode>,
+    /// Samolot na lotnisku (cykl „Od lądowania do lądowania”): pełna animacja albo postój z całą obsługą.
+    pub cy: Option<CyMode>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CyMode {
+    Home,
+    Cycle,
 }
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, eng: eng_defaults() }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false, engine: None, refuel: false, radar: None, story: None, ck: None, half: 0.0, tl: None }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, eng: eng_defaults() }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false, engine: None, refuel: false, radar: None, story: None, ck: None, half: 0.0, tl: None, cy: None }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);
@@ -350,6 +360,10 @@ impl Tab {
     }
     pub fn tl(mut self, m: crate::tl::TlMode) -> Self {
         self.tl = Some(m);
+        self
+    }
+    pub fn cy(mut self, m: CyMode) -> Self {
+        self.cy = Some(m);
         self
     }
     pub fn refuel(mut self) -> Self {

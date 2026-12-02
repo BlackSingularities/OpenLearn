@@ -137,7 +137,9 @@ pub mod node {
     /// Drzwi pasażerskie (1L–4L, 1R–4R) – 1L to dawny węzeł DOOR – i zjeżdżalnie awaryjne przy nich.
     pub const PAX_DOOR: [u32; 8] = [28, 54, 55, 56, 57, 58, 59, 60];
     pub const SLIDE: [u32; 8] = [61, 62, 63, 64, 65, 66, 67, 68];
-    pub const COUNT: usize = 69;
+    /// Wąż cysterny i przewód uziemiający (widoczne po podłączeniu).
+    pub const HOSE: u32 = 69;
+    pub const COUNT: usize = 70;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -376,7 +378,7 @@ fn fus_theta_z(x: f32, z: f32) -> f32 {
 }
 
 /// Punkt na lewej burcie o wysokości y (do okien i drzwi), odsunięty o `out`.
-fn side_pt(x: f32, y: f32, out: f32) -> Vec3 {
+pub fn side_pt(x: f32, y: f32, out: f32) -> Vec3 {
     fus_pt(x, fus_theta(x, y), out)
 }
 
@@ -1081,10 +1083,18 @@ impl Plane {
             }
             // podnoszona platforma i wąż do złącza pod skrzydłem
             m.add_all(&Piece::cuboid(Vec3::new(-2.0, g + 3.55, zc + 1.0), Vec3::new(1.0, 0.08, 0.8)), Mat::new(0xf1c40f, 0.4), tp);
+            // podpory platformy: od ramy z boku i od grzbietu zbiornika, barierka
+            for x in [-2.85f32, -1.15] {
+                m.add(&Piece::tube(Vec3::new(x, g + 0.8, zc + 1.65), Vec3::new(x, g + 3.5, zc + 1.65), 0.06, 10), STEEL, tp);
+                m.add(&Piece::tube(Vec3::new(x, g + 3.2, zc + 0.35), Vec3::new(x, g + 3.5, zc + 0.35), 0.06, 10), STEEL, tp);
+                m.add(&Piece::tube(Vec3::new(x, g + 0.85, zc + 0.9), Vec3::new(x, g + 0.85, zc + 1.7), 0.07, 10), DARK, tp);
+                m.add(&Piece::tube(Vec3::new(x, g + 3.6, zc + 0.25), Vec3::new(x, g + 4.6, zc + 0.25), 0.03, 8), Mat::new(0xf1c40f, 0.4), tp);
+            }
+            m.add(&Piece::tube(Vec3::new(-2.85, g + 4.6, zc + 0.25), Vec3::new(-1.15, g + 4.6, zc + 0.25), 0.03, 8), Mat::new(0xf1c40f, 0.4), tp);
             let coupler = Surf::Wing.pt(14.5, 0.25, false) * Vec3::new(1.0, 1.0, -1.0);
-            m.add(&Piece::tube(Vec3::new(-2.0, g + 3.65, zc + 1.4), coupler + Vec3::new(0.0, -0.05, 0.0), 0.07, 10), Mat::new(0x1b1e22, 0.2), tp);
+            m.add(&Piece::tube(Vec3::new(-2.0, g + 3.65, zc + 1.4), coupler + Vec3::new(0.0, -0.05, 0.0), 0.07, 10), Mat::new(0x1b1e22, 0.2), node::HOSE << 16);
             // przewód uziemiający
-            m.add(&Piece::tube(Vec3::new(-3.6, g + 1.0, zc + 1.3), Vec3::new(-3.0, g + 0.02, zc + 4.5), 0.02, 6), Mat::new(0x2ecc71, 0.3), tp);
+            m.add(&Piece::tube(Vec3::new(-3.6, g + 1.0, zc + 1.3), Vec3::new(-3.0, g + 0.02, zc + 4.5), 0.02, 6), Mat::new(0x2ecc71, 0.3), node::HOSE << 16);
         }
 
         // ---- zawiasy powierzchni ruchomych
@@ -1196,6 +1206,7 @@ impl Plane {
         let rh = crate::elec::rat_hinge();
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
+        out[node::HOSE as usize] = if st.hose && st.truck > 0.99 { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
         let nose = d(-100.0) * smooth(0.0, 1.0, st.gear_up);
         out[node::NOSE_GEAR as usize] = Mat4::from_translation(self.nose_pivot) * Mat4::from_rotation_z(nose) * Mat4::from_translation(-self.nose_pivot);
         // koło przednie: tłoczysko z kołami skręca wokół osi goleni i wsuwa się przy obciążeniu
