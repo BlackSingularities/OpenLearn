@@ -55,6 +55,8 @@ fn wgpu_config() -> eframe::egui_wgpu::WgpuConfiguration {
         let base = if adapter.get_info().backend == wgpu::Backend::Gl { wgpu::Limits::downlevel_webgl2_defaults() } else { wgpu::Limits::default() };
         wgpu::DeviceDescriptor {
             label: Some("openlearn"),
+            // tekstury kokpitu są w BC7 – włączone, jeśli karta je zna (na komputerach stacjonarnych zawsze)
+            required_features: adapter.features() & wgpu::Features::TEXTURE_COMPRESSION_BC,
             required_limits: wgpu::Limits { max_texture_dimension_2d: 8192, max_buffer_size: adapter.limits().max_buffer_size.max(base.max_buffer_size), ..base },
             ..Default::default()
         }

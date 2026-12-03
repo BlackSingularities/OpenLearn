@@ -3,6 +3,7 @@
 //! Obraz trafia do tekstury, którą egui rysuje jak zwykły obrazek pod interfejsem.
 
 pub mod screens;
+pub mod tex;
 
 use std::num::NonZeroU64;
 
@@ -36,6 +37,10 @@ struct Globals {
     p2: [f32; 4],
     p3: [f32; 4],
     apt: [f32; 4],
+    /// Średni kolor warstw faktur (liniowo).
+    tex_mean: [[f32; 4]; tex::MAX_LAYERS],
+    /// Prostokąty naklejek w atlasie.
+    stick: [[f32; 4]; 16],
 }
 
 /// Blok węzłów jednego modelu w klatce: macierze i ustawienia (odbicie lustrzane, przesunięcie numerów części, przekrój).
@@ -167,6 +172,7 @@ pub struct Renderer {
     target: Option<Target>,
     /// Ekrany kokpitu (atlas obrazu), tworzone przy pierwszym użyciu.
     screens: Option<screens::Screens>,
+    tex_mean: [[f32; 4]; tex::MAX_LAYERS],
 }
 
 impl Renderer {
@@ -212,8 +218,12 @@ impl Renderer {
                 wgpu::BindGroupLayoutEntry { binding: 1, visibility: wgpu::ShaderStages::VERTEX_FRAGMENT, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: NonZeroU64::new(std::mem::size_of::<NodeBlock>() as u64) }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 2, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 3, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Comparison), count: None },
+                wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
             ],
         });
+        let tx = tex::load(device, &rs.queue);
         let make_bind = |view: &wgpu::TextureView| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("scena"),
@@ -223,6 +233,9 @@ impl Renderer {
                     wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &nodes, offset: 0, size: NonZeroU64::new(std::mem::size_of::<NodeBlock>() as u64) }) },
                     wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(view) },
                     wgpu::BindGroupEntry { binding: 3, resource: wgpu::BindingResource::Sampler(&cmp) },
+                    wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&tx.mats) },
+                    wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&tx.stickers) },
+                    wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&tx.sampler) },
                 ],
             })
         };
@@ -279,7 +292,7 @@ impl Renderer {
 
         let meshes = vec![upload(device, verts, idx)];
         log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), idx.len() / 3);
-        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None, screens: None }
+        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None, screens: None, tex_mean: tx.means }
     }
 
     /// Wstawia albo podmienia siatkę w gnieździe `slot` (np. silnik przebudowany po zmianie parametrów).
@@ -361,6 +374,8 @@ impl Renderer {
             p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, if f.inside { 1.0 } else { 0.0 }, f.half, f.xray_x.unwrap_or(0.0)],
             p3: [f.cargo.0, f.cargo.1, f.slab.map(|s| s.0).unwrap_or(0.0), f.slab.map(|s| s.1).unwrap_or(-1.0)],
             apt: f.airport.map(|a| [a[0], a[1], a[2], 1.0]).unwrap_or([0.0; 4]),
+            tex_mean: self.tex_mean,
+            stick: std::array::from_fn(|i| tex::RECTS.get(i).copied().unwrap_or([0.0; 4])),
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

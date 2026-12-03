@@ -33,6 +33,16 @@ pub const F_SHEER: u32 = 128 << 8;
 /// alfa – ziarno animacji (do 0,5) plus 0,5 dla wewnętrznego, białego rdzenia.
 pub const F_FLAME: u32 = F_EMIT | F_GLASS;
 
+/// Faktura z tekstur kokpitu (bity 24–27 numeru części): 0 – brak, 1… – warstwa faktury materiału,
+/// kładziona w shaderze rzutem z trzech osi, `T_DECAL` – naklejka (patrz [`Mat::decal`]).
+pub const T_SHIFT: u32 = 24;
+/// Jasny lakier paneli (drobne plamki, ślady użytkowania).
+pub const T_LIGHT: u32 = 1 << T_SHIFT;
+/// Ciemna, matowa osłona (rysy, przetarcia).
+pub const T_DARK: u32 = 2 << T_SHIFT;
+/// Naklejka: kolor wierzchołka niesie położenie w naklejce (r, g: 0 albo 255) i jej numer w atlasie (b).
+pub const T_DECAL: u32 = 15 << T_SHIFT;
+
 /// Materiał: kolor sRGB, połysk 0–1 i flagi.
 #[derive(Clone, Copy, Debug)]
 pub struct Mat {
@@ -53,6 +63,14 @@ impl Mat {
     }
     pub const fn emit(rgb: u32) -> Self {
         Self { rgb: [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8], gloss: 0.0, flags: F_EMIT }
+    }
+    /// Ten sam materiał z fakturą `t` (`T_LIGHT`, `T_DARK`).
+    pub const fn tex(self, t: u32) -> Self {
+        Self { flags: self.flags | t, ..self }
+    }
+    /// Wierzchołek naklejki `id` w jej rogu (u, v ∈ {0, 1}), z połyskiem `gloss`.
+    pub const fn decal(id: u8, u: bool, v: bool, gloss: f32) -> Self {
+        Self { rgb: [if u { 255 } else { 0 }, if v { 255 } else { 0 }, id], gloss, flags: T_DECAL }
     }
     fn col(&self) -> [u8; 4] {
         [self.rgb[0], self.rgb[1], self.rgb[2], (self.gloss.clamp(0.0, 1.0) * 255.0) as u8]

@@ -23,6 +23,10 @@ struct Globals {
     p3: vec4<f32>,
     // lotnisko: położenie samolotu (u, v), kurs, włączone (w > 0.5)
     apt: vec4<f32>,
+    // średni kolor warstw faktur (liniowo)
+    tex_mean: array<vec4<f32>, 4>,
+    // prostokąty naklejek w atlasie (u0, v0, u1, v1)
+    stick: array<vec4<f32>, 16>,
 };
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
@@ -35,6 +39,10 @@ struct NodeBlock {
 @group(0) @binding(1) var<uniform> nb: NodeBlock;
 @group(0) @binding(2) var shadow_map: texture_depth_2d;
 @group(0) @binding(3) var shadow_cmp: sampler_comparison;
+// tekstury kokpitu: faktury materiałów (warstwy) i atlas naklejek
+@group(0) @binding(4) var mats: texture_2d_array<f32>;
+@group(0) @binding(5) var stickers: texture_2d<f32>;
+@group(0) @binding(6) var tex_samp: sampler;
 
 struct VIn {
     @location(0) pos: vec3<f32>,
@@ -49,6 +57,9 @@ struct VOut {
     @location(1) nrm: vec3<f32>,
     @location(2) col: vec4<f32>,
     @location(3) @interpolate(flat) part: u32,
+    // położenie i normalna w układzie modelu (faktury przyklejone do bryły, także ruchomej)
+    @location(4) obj: vec3<f32>,
+    @location(5) onrm: vec3<f32>,
 };
 
 fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
@@ -65,7 +76,29 @@ fn vs_mesh(v: VIn) -> VOut {
     o.nrm = (m * vec4<f32>(v.nrm, 0.0)).xyz;
     o.col = v.col;
     o.part = v.part;
+    o.obj = v.pos;
+    o.onrm = v.nrm;
     return o;
+}
+
+/// Ile powtórzeń faktury na metr.
+const TEX_SCALE: f32 = 1.8;
+
+/// Faktura rzutem z trzech osi (bez współrzędnych tekstury w wierzchołkach): trzy próbki ważone normalną.
+fn triplanar(layer: i32, p: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>) -> vec3<f32> {
+    var w = pow(abs(n), vec3<f32>(4.0));
+    w = w / max(w.x + w.y + w.z, 1e-4);
+    var c = vec3<f32>(0.0);
+    if (w.x > 0.02) {
+        c += w.x * textureSampleGrad(mats, tex_samp, p.zy, layer, dx.zy, dy.zy).rgb;
+    }
+    if (w.y > 0.02) {
+        c += w.y * textureSampleGrad(mats, tex_samp, p.xz, layer, dx.xz, dy.xz).rgb;
+    }
+    if (w.z > 0.02) {
+        c += w.z * textureSampleGrad(mats, tex_samp, p.xy, layer, dx.xy, dy.xy).rgb;
+    }
+    return c / max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 1e-4);
 }
 
 @vertex
@@ -238,6 +271,11 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u
 
 @fragment
 fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f32> {
+    // pochodne do faktur liczone na początku (przed odrzucaniem pikseli)
+    let tp = f.obj * TEX_SCALE;
+    let tdx = dpdx(tp);
+    let tdy = dpdy(tp);
+    let duv = vec4<f32>(dpdx(f.col.rg), dpdy(f.col.rg));
     // odbicie lustrzane odwraca kolejność wierzchołków – strona przednia też się odwraca
     let facing = select(facing0, !facing0, nb.extra.x > 0.5);
     let flags = (f.part >> 8u) & 255u;
@@ -285,7 +323,25 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
             discard;
         }
     }
-    let base = srgb_to_linear(f.col.rgb);
+    var base = srgb_to_linear(f.col.rgb);
+    var gloss = f.col.a;
+    let tex = (f.part >> 24u) & 15u;
+    if (tex == 15u) {
+        // naklejka: położenie w naklejce z koloru wierzchołka, jej numer w kanale niebieskim
+        let r = g.stick[min(u32(f.col.b * 255.0 + 0.5), 15u)];
+        let k = r.zw - r.xy;
+        let uv = r.xy + vec2<f32>(f.col.r, 1.0 - f.col.g) * k;
+        let s = textureSampleGrad(stickers, tex_samp, uv, duv.xy * vec2<f32>(k.x, -k.y), duv.zw * vec2<f32>(k.x, -k.y));
+        if (s.a < 0.5) {
+            discard;
+        }
+        base = s.rgb;
+    } else if (tex > 0u) {
+        let i = min(tex - 1u, 3u);
+        // faktura zmienia jasność wokół koloru materiału (szczegóły wzmocnione, żeby było je widać z fotela)
+        let d = triplanar(i32(i), tp, normalize(f.onrm), tdx, tdy) / max(g.tex_mean[i].rgb, vec3<f32>(1e-3));
+        base = base * clamp(1.0 + (d - 1.0) * 1.8, vec3<f32>(0.25), vec3<f32>(2.0));
+    }
     if ((flags & 2u) != 0u) {
         // światło: jasny rdzeń (w nocy prześwietlony do bieli)
         return vec4<f32>(tonemap(base * (2.5 + 4.0 * g.p0.w)), 1.0);
@@ -296,7 +352,7 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
         let cap = mix(srgb_to_linear(f.col.rgb), vec3<f32>(0.62, 0.22, 0.2), 0.35) * 0.9 + vec3<f32>(0.03);
         return vec4<f32>(tonemap(cap), 1.0);
     }
-    var c = shade(f.world, f.nrm, base, f.col.a, flags, facing);
+    var c = shade(f.world, f.nrm, base, gloss, flags, facing);
     // wnętrze przekroju doświetlone (inaczej ginie w cieniu gondoli i skrzydła)
     if (cut_on && length((f.world - g.cut.xyz).yz) < 1.9 && f.world.z > g.cut.z - 0.1) {
         c += base * 0.55;

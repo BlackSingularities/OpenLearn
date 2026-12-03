@@ -11,7 +11,8 @@
 use glam::{Mat3, Mat4, Vec3};
 
 use super::a350::{fus_pt, fus_theta, fus_theta_z, node, Part, NOSE_X};
-use crate::geom::{Mat, MeshBuilder, Piece};
+use crate::geom::{Mat, MeshBuilder, Piece, T_DARK, T_LIGHT};
+use crate::render::tex::Nak;
 
 /// Oczy pilotów (x samolotu) i podłoga stanowiska (y samolotu) – według dokumentacji Airbusa.
 pub const EYE_X: f32 = NOSE_X + 3.04;
@@ -75,12 +76,12 @@ pub const SPD_LEVER: [f32; 3] = [-0.096, 0.4, -0.05];
 
 /* ------------------------------------------------------------------ barwy */
 
-const PANEL: Mat = Mat::new(0x8796a5, 0.3);
-const FACE: Mat = Mat::new(0x9aa8b6, 0.3);
-const LIGHT: Mat = Mat::new(0xc9d0d7, 0.25);
-const DARK: Mat = Mat::new(0x3d434b, 0.3);
+const PANEL: Mat = Mat::new(0x8796a5, 0.3).tex(T_LIGHT);
+const FACE: Mat = Mat::new(0x9aa8b6, 0.3).tex(T_LIGHT);
+const LIGHT: Mat = Mat::new(0xc9d0d7, 0.25).tex(T_LIGHT);
+const DARK: Mat = Mat::new(0x3d434b, 0.3).tex(T_DARK);
 const BLACK: Mat = Mat::new(0x0c0e11, 0.6);
-const GLARE: Mat = Mat::new(0x2c2f33, 0.1);
+const GLARE: Mat = Mat::new(0x2c2f33, 0.1).tex(T_DARK);
 const KNOB: Mat = Mat::new(0xe3e6e9, 0.45);
 const CAP: Mat = Mat::new(0x1d2024, 0.5);
 const KEY: Mat = Mat::new(0xa9b1b9, 0.35);
@@ -90,12 +91,12 @@ const WARN: Mat = Mat::new(0x5a1a16, 0.5);
 const CAUT: Mat = Mat::new(0x5a4212, 0.5);
 const AMBER: Mat = Mat::emit(0x6a4410);
 const GREEN: Mat = Mat::emit(0x14502a);
-const CARPET: Mat = Mat::new(0x343a41, 0.1);
-const SEAT: Mat = Mat::new(0x3e444d, 0.3);
+const CARPET: Mat = Mat::new(0x343a41, 0.1).tex(T_DARK);
+const SEAT: Mat = Mat::new(0x3e444d, 0.3).tex(T_DARK);
 const FLEECE: Mat = Mat::new(0x9ba1a9, 0.1);
 const STRAP: Mat = Mat::new(0x23272c, 0.2);
 const METAL: Mat = Mat::metal(0xaab2bb, 0.6);
-const WALL: Mat = Mat::new(0x9aa3ad, 0.2);
+const WALL: Mat = Mat::new(0x9aa3ad, 0.2).tex(T_LIGHT);
 
 /* ------------------------------------------------------------------ poszycie */
 
@@ -209,6 +210,13 @@ impl Pl {
             }
         }
     }
+    /// Naklejka `n` o wysokości `h` (szerokość z proporcji naklejki), środek w (a, b), odsunięta o `lift`.
+    fn decal(&self, m: &mut MeshBuilder, a: f32, b: f32, h: f32, n: Nak, lift: f32, part: u32) {
+        let (w, id) = (h * n.aspect(), n as u8);
+        let pos = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(su, sv)| ckv(self.p(a + su * w / 2.0, b + sv * h / 2.0, lift)));
+        let cols = [(false, false), (true, false), (true, true), (false, true)].map(|(u, v)| Mat::decal(id, u, v, 0.35));
+        m.add(&Piece { pos: pos.to_vec(), idx: vec![0, 1, 2, 0, 2, 3], cols: Some(cols.to_vec()) }, cols[0], part);
+    }
     /// Okienko wyświetlacza z cyframi (ciemne tło, świecące kreski).
     fn display(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, glow: Mat, part: u32) {
         self.plate(m, a, b, w, h, 0.004, 0.0, BLACK, part);
@@ -243,6 +251,44 @@ pub fn build(m: &mut MeshBuilder) {
     overhead(m, p);
     rear_wall(m, p);
     levers(m, p);
+    placards(m, p);
+}
+
+/// Naklejki z napisami: wyposażenie awaryjne na tylnej ścianie, maski tlenowe przy burtach, ostrzeżenia
+/// przy pulpicie i pedałach, zakaz odkładania rzeczy na osłonie przeciwsłonecznej.
+fn placards(m: &mut MeshBuilder, p: u32) {
+    // tylna ściana (lico ku przodowi): po obu stronach drzwi
+    let wall = Pl::new(Vec3::new(0.0, 0.0, 1.044), -Vec3::X, Vec3::Y);
+    for (a, list) in [(0.72f32, [Nak::Flashlight, Nak::BreathingHood, Nak::LifeVests]), (-0.72, [Nak::Flashlight, Nak::Gloves, Nak::LgPins])] {
+        for (k, n) in list.into_iter().enumerate() {
+            wall.decal(m, a, 1.3 - k as f32 * 0.075, 0.034, n, 0.0, p);
+        }
+        wall.decal(m, a, 0.78, 0.05, Nak::FireExting, 0.0, p);
+    }
+    let door = Pl::new(Vec3::new(0.0, 0.0, 1.05 - 0.029), -Vec3::X, Vec3::Y);
+    door.decal(m, 0.0, 1.45, 0.035, Nak::NoSmoking, 0.0, p);
+    for s in [-1.0f32, 1.0] {
+        // skrzynka maski tlenowej: lico od strony pilota
+        let ox = Pl::new(Vec3::new(s * 0.93, 0.0, 0.0), Vec3::new(0.0, 0.0, s), Vec3::Y);
+        ox.decal(m, s * 0.15, 0.6, 0.03, Nak::OxygenMask, 0.002, p);
+        // bok pulpitu przy kolanach
+        let ped = Pl::new(Vec3::new(s * 0.385, 0.0, 0.0), Vec3::new(0.0, 0.0, -s), Vec3::Y);
+        ped.decal(m, s * 0.35, 0.22, 0.07, Nak::CautionFeet, 0.002, p);
+        // wnęka na nogi pod panelem
+        let r = rx(0.3);
+        let knee = Pl::new(Vec3::new(s * 0.66, 0.52, -0.83) + r * Vec3::new(0.0, 0.0, 0.03), Vec3::X, r * Vec3::Y);
+        knee.decal(m, -s * 0.2, -0.02, 0.06, Nak::PullPedals, 0.002, p);
+        // blat osłony przeciwsłonecznej przed pilotem
+        let z = -0.66;
+        let y = 1.1 - (-0.56 - z) * 0.28;
+        let hw = (skin_hw(z, y) - GAP).min(1.06);
+        let t = 0.42 / hw;
+        let gs = Pl::new(Vec3::new(s * 0.42, y + 0.02 * (1.0 - t * t), z), Vec3::X, Vec3::new(0.0, -0.28, -1.0));
+        gs.decal(m, 0.0, 0.0, 0.03, Nak::NoStowage, 0.003, p);
+        // stolik na konsoli: dopuszczalne obciążenie
+        let tb = Pl::new(Vec3::new(s * 0.86, 0.552 + 0.013, -0.2), Vec3::X, -Vec3::Z);
+        tb.decal(m, 0.05, -0.27, 0.035, Nak::MaxLoad, 0.001, p);
+    }
 }
 
 /// Otwarty pas przez kolejne rzędy punktów (`Piece::loft` zamyka pierścień, co przy pasach dubluje ścianki).
@@ -420,7 +466,7 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     let band = |w0: f32, w1: f32, r: (f32, f32), i0: usize, i1: usize| -> Vec<Vec<Vec3>> {
         (i0..=i1).map(|i| { let (z, y) = arc_pt(i, r); vec![ck(w0, y, z), ck(w1, y, z)] }).collect()
     };
-    m.add(&strip(&band(-0.085, 0.085, (0.13, 0.11), 0, 14)), Mat::new(0x3d434b, 0.25), p);
+    m.add(&strip(&band(-0.085, 0.085, (0.13, 0.11), 0, 14)), DARK, p);
     // szczeliny dźwigni w osłonie
     for t in THR {
         m.add(&strip(&band(t[0] - 0.011, t[0] + 0.011, (0.1315, 0.1115), 2, 12)), Mat::new(0x0c0e11, 0.05), p);
@@ -428,7 +474,7 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     for s in [-1.0f32, 1.0] {
         let side: Vec<Vec3> = (0..=14).map(|i| { let a = std::f32::consts::PI * i as f32 / 14.0; let (sn, cs) = a.sin_cos(); ck(s * 0.085, py + 0.11 * sn, pz + 0.13 * cs) }).collect();
         let base: Vec<Vec3> = side.iter().map(|q| Vec3::new(q.x, FLOOR + 0.392, q.z)).collect();
-        m.add(&strip(&[side, base]), Mat::new(0x3d434b, 0.05), p);
+        m.add(&strip(&[side, base]), Mat::new(0x3d434b, 0.05).tex(T_DARK), p);
     }
     // ENG MASTER (czerwone osłony) i panel sterowania ECAM
     for s in [-1.0f32, 1.0] {
@@ -479,7 +525,7 @@ fn consoles(m: &mut MeshBuilder, p: u32) {
         top.plate(m, 0.0, -0.18, 0.2, 0.26, 0.01, 0.003, LIGHT, p);
         top.keys(m, -0.06 * s - 0.03, 0.1, 3, 2, 0.03, 0.03, 0.022, p);
         // skrzynka maski tlenowej
-        bx(m, [s * 1.0, 0.62, 0.15], [0.07, 0.07, 0.1], Mat::new(0x58616b, 0.3), p);
+        bx(m, [s * 1.0, 0.62, 0.15], [0.07, 0.07, 0.1], Mat::new(0x58616b, 0.3).tex(T_DARK), p);
         bx(m, [s * 0.93, 0.66, 0.15], [0.002, 0.03, 0.05], Mat::new(0xe9ecef, 0.3), p);
     }
 }

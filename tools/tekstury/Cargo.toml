@@ -1,0 +1,12 @@
+[package]
+name = "tekstury"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Pakuje tekstury kokpitu (PNG z wytnij.py) do assets/kokpit.tex: BC7 z mipmapami"
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["png"] }
+intel_tex_2 = "0.5"
+
+[workspace]

@@ -778,7 +778,7 @@ mod tests {
         assert!(w::COUNT <= crate::render::MAX_NODES && c::COUNT <= crate::render::MAX_NODES);
         let m = build();
         for (b, n) in m.iter().zip([w::COUNT, c::COUNT]) {
-            assert!(b.verts.iter().all(|q| ((q.part >> 16) as usize) < n));
+            assert!(b.verts.iter().all(|q| (((q.part >> 16) & 127) as usize) < n));
         }
         let s = St::showcase();
         // samolot na stanowisku: układ stanowiska pokrywa się z układem samolotu
