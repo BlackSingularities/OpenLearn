@@ -48,6 +48,9 @@ struct NodeBlock {
 @group(0) @binding(5) var stickers: texture_2d<f32>;
 @group(0) @binding(6) var tex_samp: sampler;
 @group(0) @binding(7) var panels: texture_2d<f32>;
+// mapy normalnych (tylko X i Y, Z odtwarzane): faktur i lic paneli
+@group(0) @binding(8) var nmats: texture_2d_array<f32>;
+@group(0) @binding(9) var npanels: texture_2d<f32>;
 
 struct VIn {
     @location(0) pos: vec3<f32>,
@@ -101,6 +104,30 @@ fn triplanar(layer: i32, p: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3<f32
         c += w.z * textureSampleGrad(mats, tex_samp, p.xy, layer, dx.xy, dy.xy).rgb;
     }
     return c / max(w.x * step(0.02, w.x) + w.y * step(0.02, w.y) + w.z * step(0.02, w.z), 1e-4);
+}
+
+/// Wektor z mapy normalnych w osiach współrzędnych tekstury (u w prawo, v w dół obrazka), Z na zewnątrz.
+fn unpack_nrm(t: vec2<f32>, strength: f32) -> vec3<f32> {
+    let xy = (t * 2.0 - 1.0) * vec2<f32>(1.0, -1.0) * strength;
+    return vec3<f32>(xy, sqrt(max(1.0 - dot(xy, xy), 0.0)));
+}
+
+/// Odbicie lustrzane kafelków (MirrorRepeat) odwraca kierunek spadku w nieparzystych kafelkach.
+fn mirror_sign(uv: vec2<f32>) -> vec2<f32> {
+    return select(vec2<f32>(1.0), vec2<f32>(-1.0), fract(uv * 0.5) >= vec2<f32>(0.5));
+}
+
+/// Normalna z mapy wypukłości rzutem z trzech osi (mieszanie „whiteout”), w układzie modelu.
+fn triplanar_nrm(layer: i32, p: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>, k: f32) -> vec3<f32> {
+    var w = pow(abs(n), vec3<f32>(4.0));
+    w = w / max(w.x + w.y + w.z, 1e-4);
+    let tx = unpack_nrm(textureSampleGrad(nmats, tex_samp, p.zy, layer, dx.zy, dy.zy).rg, k) * vec3<f32>(mirror_sign(p.zy), 1.0);
+    let ty = unpack_nrm(textureSampleGrad(nmats, tex_samp, p.xz, layer, dx.xz, dy.xz).rg, k) * vec3<f32>(mirror_sign(p.xz), 1.0);
+    let tz = unpack_nrm(textureSampleGrad(nmats, tex_samp, p.xy, layer, dx.xy, dy.xy).rg, k) * vec3<f32>(mirror_sign(p.xy), 1.0);
+    let nx = vec3<f32>(tx.xy + n.zy, abs(tx.z) * n.x).zyx;
+    let ny = vec3<f32>(ty.xy + n.xz, abs(ty.z) * n.y).xzy;
+    let nz = vec3<f32>(tz.xy + n.xy, abs(tz.z) * n.z);
+    return normalize(nx * w.x + ny * w.y + nz * w.z);
 }
 
 @vertex
@@ -278,6 +305,8 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     let tdx = dpdx(tp);
     let tdy = dpdy(tp);
     let duv = vec4<f32>(dpdx(f.col.rg), dpdy(f.col.rg));
+    let dwx = dpdx(f.world);
+    let dwy = dpdy(f.world);
     // odbicie lustrzane odwraca kolejność wierzchołków – strona przednia też się odwraca
     let facing = select(facing0, !facing0, nb.extra.x > 0.5);
     let flags = (f.part >> 8u) & 255u;
@@ -327,6 +356,7 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     }
     var base = srgb_to_linear(f.col.rgb);
     var gloss = f.col.a;
+    var nrm = f.nrm;
     let tex = (f.part >> 24u) & 15u;
     if (tex >= 14u) {
         // naklejka (15) albo lico panelu (14): położenie z koloru wierzchołka, numer w kanale niebieskim
@@ -344,6 +374,15 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
             base = s.rgb;
         } else {
             base = textureSampleGrad(panels, tex_samp, uv, ga, gb).rgb;
+            // wypukłości lica: osie tekstury na powierzchni z pochodnych położenia i współrzędnych (bez stycznych w siatce)
+            let t = unpack_nrm(textureSampleGrad(npanels, tex_samp, uv, ga, gb).rg, 1.0);
+            let n0 = normalize(f.nrm);
+            let p2 = cross(dwy, n0);
+            let p1 = cross(n0, dwx);
+            let tu = p2 * ga.x + p1 * gb.x;
+            let tv = p2 * ga.y + p1 * gb.y;
+            let s = inverseSqrt(max(max(dot(tu, tu), dot(tv, tv)), 1e-20));
+            nrm = normalize(tu * s * t.x + tv * s * t.y + n0 * t.z);
         }
     } else if (tex > 0u) {
         let i = min(tex - 1u, 7u);
@@ -351,6 +390,12 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
         let sc = g.tex_par[i].x;
         let d = triplanar(i32(i), tp * sc, normalize(f.onrm), tdx * sc, tdy * sc) / max(g.tex_mean[i].rgb, vec3<f32>(1e-3));
         base = base * clamp(1.0 + (d - 1.0) * g.tex_par[i].y, vec3<f32>(0.25), vec3<f32>(2.0));
+        let nl = i32(g.tex_par[i].z + 0.5) - 1;
+        if (nl >= 0) {
+            let on = triplanar_nrm(nl, tp * sc, normalize(f.onrm), tdx * sc, tdy * sc, g.tex_par[i].w);
+            let m = nb.m[min((f.part >> 16u) & 127u, 111u)];
+            nrm = (m * vec4<f32>(on, 0.0)).xyz;
+        }
     }
     if ((flags & 2u) != 0u) {
         // światło: jasny rdzeń (w nocy prześwietlony do bieli)
@@ -362,7 +407,7 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
         let cap = mix(srgb_to_linear(f.col.rgb), vec3<f32>(0.62, 0.22, 0.2), 0.35) * 0.9 + vec3<f32>(0.03);
         return vec4<f32>(tonemap(cap), 1.0);
     }
-    var c = shade(f.world, f.nrm, base, gloss, flags, facing);
+    var c = shade(f.world, nrm, base, gloss, flags, facing);
     // lico panelu (np. górnego, patrzącego w dół) doświetlone lampami kokpitu
     if (tex == 14u) {
         c += base * 0.35;

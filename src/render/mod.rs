@@ -43,7 +43,7 @@ struct Globals {
     stick: [[f32; 4]; 16],
     /// Prostokąty lic paneli w atlasie paneli.
     prect: [[f32; 4]; 4],
-    /// Warstwy faktur: powtórzenia na metr (x), siła (y).
+    /// Warstwy faktur: powtórzenia na metr (x), siła (y), numer mapy normalnych + 1 (z), siła wypukłości (w).
     tex_par: [[f32; 4]; tex::MAX_LAYERS],
 }
 
@@ -177,6 +177,7 @@ pub struct Renderer {
     /// Ekrany kokpitu (atlas obrazu), tworzone przy pierwszym użyciu.
     screens: Option<screens::Screens>,
     tex_mean: [[f32; 4]; tex::MAX_LAYERS],
+    nrm_layer: [f32; tex::MAX_LAYERS],
 }
 
 impl Renderer {
@@ -226,6 +227,8 @@ impl Renderer {
                 wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
                 wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 8, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 9, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
             ],
         });
         let tx = tex::load(device, &rs.queue);
@@ -242,6 +245,8 @@ impl Renderer {
                     wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&tx.stickers) },
                     wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&tx.sampler) },
                     wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&tx.panels) },
+                    wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::TextureView(&tx.nmats) },
+                    wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::TextureView(&tx.npanels) },
                 ],
             })
         };
@@ -298,7 +303,7 @@ impl Renderer {
 
         let meshes = vec![upload(device, verts, idx)];
         log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), idx.len() / 3);
-        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None, screens: None, tex_mean: tx.means }
+        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None, screens: None, tex_mean: tx.means, nrm_layer: tx.nrm_layer }
     }
 
     /// Wstawia albo podmienia siatkę w gnieździe `slot` (np. silnik przebudowany po zmianie parametrów).
@@ -383,7 +388,7 @@ impl Renderer {
             tex_mean: self.tex_mean,
             stick: std::array::from_fn(|i| tex::RECTS.get(i).copied().unwrap_or([0.0; 4])),
             prect: std::array::from_fn(|i| tex::PANEL_RECTS.get(i).copied().unwrap_or([0.0; 4])),
-            tex_par: tex::LAYER_PARAMS.map(|p| [p[0], p[1], 0.0, 0.0]),
+            tex_par: std::array::from_fn(|i| { let p = tex::LAYER_PARAMS[i]; [p[0], p[1], self.nrm_layer[i], p[2]] }),
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

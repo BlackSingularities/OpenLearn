@@ -5,8 +5,9 @@
 //! naklejki ważone przezroczystością) i kompresowana do BC7 – karta graficzna czyta ją bez rozpakowywania.
 //!
 //! Format (little-endian): `OLTX`, liczba tekstur; dla każdej: szerokość, wysokość, warstwy, poziomy mipmap,
-//! potem dla każdej warstwy średni kolor (3 × f32, liniowo), a na końcu bloki BC7 – warstwa po warstwie,
-//! w warstwie poziom po poziomie.
+//! potem dla każdej warstwy średni kolor (3 × f32, liniowo), a na końcu bloki – warstwa po warstwie,
+//! w warstwie poziom po poziomie. Kolejno: faktury, naklejki, lica paneli (BC7), normalne faktur
+//! i normalne paneli (BC5: tylko X i Y wektora, Z odtwarza shader).
 //!
 //!   cargo run --release -- <folder z PNG> <plik wyjściowy>
 
@@ -119,6 +120,58 @@ fn mips_bc7(img: &image::RgbaImage, alpha: bool) -> (Vec<u8>, u32, [f32; 3]) {
     (out, levels, mean)
 }
 
+/// Mapa normalnych (R, G) w BC5 z mipmapami: wektory uśredniane i z powrotem normalizowane.
+fn mips_bc5(img: &image::RgbaImage) -> (Vec<u8>, u32) {
+    let (mut w, mut h) = (img.width() as usize, img.height() as usize);
+    let mut v: Vec<[f32; 3]> = img.pixels().map(|p| {
+        let (x, y) = (p[0] as f32 / 127.5 - 1.0, p[1] as f32 / 127.5 - 1.0);
+        [x, y, (1.0 - x * x - y * y).max(0.0).sqrt()]
+    }).collect();
+    let (mut out, mut levels) = (Vec::new(), 0);
+    loop {
+        let rg: Vec<u8> = v.iter().flat_map(|n| {
+            let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt().max(1e-6);
+            [((n[0] / l * 0.5 + 0.5) * 255.0 + 0.5) as u8, ((n[1] / l * 0.5 + 0.5) * 255.0 + 0.5) as u8]
+        }).collect();
+        out.extend(intel_tex_2::bc5::compress_blocks(&intel_tex_2::RgSurface { data: &rg, width: w as u32, height: h as u32, stride: w as u32 * 2 }));
+        levels += 1;
+        if w.min(h) <= 4 {
+            break;
+        }
+        let (nw, nh) = (w / 2, h / 2);
+        let mut nv = vec![[0.0f32; 3]; nw * nh];
+        for y in 0..nh {
+            for x in 0..nw {
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let p = v[(2 * y + dy) * w + 2 * x + dx];
+                    for k in 0..3 {
+                        nv[y * nw + x][k] += p[k];
+                    }
+                }
+            }
+        }
+        (v, w, h) = (nv, nw, nh);
+    }
+    (out, levels)
+}
+
+/// Zapisuje mapy normalnych (BC5) – warstwy jednakowej wielkości; w miejscu średniego koloru każda warstwa
+/// niesie numer warstwy faktur, do której należy.
+fn write_nrm(f: &mut Vec<u8>, imgs: &[(u32, image::RgbaImage)]) {
+    let layers: Vec<_> = imgs.iter().map(|(_, im)| mips_bc5(im)).collect();
+    for v in [imgs[0].1.width(), imgs[0].1.height(), imgs.len() as u32, layers[0].1] {
+        f.extend_from_slice(&v.to_le_bytes());
+    }
+    for (k, _) in imgs {
+        for v in [*k as f32, 0.0, 0.0] {
+            f.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    for l in &layers {
+        f.extend_from_slice(&l.0);
+    }
+}
+
 /// Zapisuje jedną teksturę (warstwy jednakowej wielkości) w formacie OLTX.
 fn write_tex(f: &mut Vec<u8>, imgs: &[image::RgbaImage], alpha: bool) {
     let layers: Vec<_> = imgs.iter().map(|im| mips_bc7(im, alpha)).collect();
@@ -143,7 +196,7 @@ fn main() {
     mats.sort();
     let mut f = Vec::new();
     f.extend_from_slice(b"OLTX");
-    f.extend_from_slice(&3u32.to_le_bytes());
+    f.extend_from_slice(&5u32.to_le_bytes());
     // faktury materiałów (tablica warstw), atlas naklejek (z przezroczystością), atlas lic paneli
     println!("faktury: {}", mats.join(", "));
     write_tex(&mut f, &mats.iter().map(|n| load(n)).collect::<Vec<_>>(), false);
@@ -151,6 +204,19 @@ fn main() {
     write_tex(&mut f, &[load("naklejki.png")], true);
     println!("panele");
     write_tex(&mut f, &[load("panele.png")], false);
+    // mapy normalnych: tylko faktury, które je mają (pozostałe są płaskie), i atlas paneli
+    let flat = |s: u32| image::RgbaImage::from_pixel(s, s, image::Rgba([128, 128, 0, 255]));
+    let mut nrms: Vec<_> = mats.iter().enumerate().filter_map(|(k, n)| {
+        let name = format!("nrm_{}", &n[4..]);
+        dir.join(&name).exists().then(|| (k as u32, load(&name)))
+    }).collect();
+    if nrms.is_empty() {
+        nrms.push((u32::MAX, flat(4)));
+    }
+    println!("normalne faktur: {}", nrms.len());
+    write_nrm(&mut f, &nrms);
+    println!("normalne paneli");
+    write_nrm(&mut f, &[(0, if dir.join("nrm_panele.png").exists() { load("nrm_panele.png") } else { flat(4) })]);
     std::fs::File::create(out_path).unwrap().write_all(&f).unwrap();
     println!("zapisano {out_path}: {} kB", f.len() / 1024);
 }

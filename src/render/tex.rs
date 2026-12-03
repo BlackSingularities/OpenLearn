@@ -1,5 +1,6 @@
 //! Tekstury kokpitu wszyte w program (`assets/kokpit.tex`, przygotowane narzędziem z `tools/tekstury`):
-//! faktury materiałów (tablica warstw), atlas naklejek i atlas lic paneli, skompresowane do BC7, z gotowymi mipmapami.
+//! faktury materiałów (tablica warstw), atlas naklejek i atlas lic paneli, skompresowane do BC7, oraz mapy
+//! normalnych (wypukłości: splot tkaniny, krawędzie bloków i przycisków) w BC5 – wszystko z gotowymi mipmapami.
 //! Karta czyta BC7 bez rozpakowywania (4× mniej pamięci niż zwykły obraz). Gdy karta nie zna BC7,
 //! faktury są neutralne (jednolity kolor jak dotąd), a naklejek nie widać.
 
@@ -74,14 +75,20 @@ impl Nak {
 
 pub const MAX_LAYERS: usize = 8;
 
-/// Każda warstwa faktur: ile powtórzeń na metr i jak mocno faktura zmienia jasność (1 – jak w oryginale).
-/// Kolejność jak pliki `mat_*` (lakier, ciemna osłona, tkanina foteli, wyściółka ścian, wykładzina).
-pub const LAYER_PARAMS: [[f32; 2]; MAX_LAYERS] = [[1.8, 1.8], [1.8, 1.8], [6.5, 1.0], [1.5, 1.4], [8.0, 1.0], [1.0, 1.0], [1.0, 1.0], [1.0, 1.0]];
+/// Każda warstwa faktur: ile powtórzeń na metr, jak mocno faktura zmienia jasność (1 – jak w oryginale)
+/// i siła wypukłości z mapy normalnych. Kolejność jak pliki `mat_*` (lakier, ciemna osłona, tkanina foteli,
+/// wyściółka ścian, wykładzina).
+pub const LAYER_PARAMS: [[f32; 3]; MAX_LAYERS] = [[1.8, 1.8, 1.0], [1.8, 1.8, 1.0], [6.5, 1.0, 1.0], [1.5, 1.4, 1.0], [8.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0], [1.0, 1.0, 1.0]];
 
 pub struct Tex {
     pub mats: wgpu::TextureView,
     pub stickers: wgpu::TextureView,
     pub panels: wgpu::TextureView,
+    /// Mapy normalnych faktur (tylko warstwy, które je mają) i lic paneli.
+    pub nmats: wgpu::TextureView,
+    pub npanels: wgpu::TextureView,
+    /// Numer mapy normalnych każdej warstwy faktur plus 1 (0 – warstwa płaska).
+    pub nrm_layer: [f32; MAX_LAYERS],
     pub sampler: wgpu::Sampler,
     /// Średni kolor każdej warstwy faktur (liniowo) – shader dzieli przez niego, więc faktura zmienia
     /// tylko jasność wokół koloru materiału, a nie sam kolor.
@@ -125,14 +132,14 @@ fn parse(b: &[u8]) -> Option<Vec<Img<'_>>> {
     Some(out)
 }
 
-fn upload(device: &wgpu::Device, queue: &wgpu::Queue, img: &Img, label: &str, array: bool) -> wgpu::TextureView {
+fn upload(device: &wgpu::Device, queue: &wgpu::Queue, img: &Img, label: &str, array: bool, format: wgpu::TextureFormat) -> wgpu::TextureView {
     let tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some(label),
         size: wgpu::Extent3d { width: img.w, height: img.h, depth_or_array_layers: img.layers },
         mip_level_count: img.mips,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Bc7RgbaUnormSrgb,
+        format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
@@ -155,13 +162,17 @@ fn upload(device: &wgpu::Device, queue: &wgpu::Queue, img: &Img, label: &str, ar
 
 /// Zastępcza tekstura 1 × 1 (karta bez BC7): biała faktura albo przezroczysta naklejka.
 fn plain(device: &wgpu::Device, queue: &wgpu::Queue, px: [u8; 4], array: bool) -> wgpu::TextureView {
+    plain_fmt(device, queue, px, array, wgpu::TextureFormat::Rgba8UnormSrgb)
+}
+
+fn plain_fmt(device: &wgpu::Device, queue: &wgpu::Queue, px: [u8; 4], array: bool, format: wgpu::TextureFormat) -> wgpu::TextureView {
     let tex = device.create_texture(&wgpu::TextureDescriptor {
         label: Some("faktura zastępcza"),
         size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: if array { MAX_LAYERS as u32 } else { 1 } },
         mip_level_count: 1,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
-        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        format,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
@@ -191,19 +202,45 @@ pub fn load(device: &wgpu::Device, queue: &wgpu::Queue) -> Tex {
     let mut means = [[1.0; 4]; MAX_LAYERS];
     let imgs = device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC).then(|| parse(include_bytes!("../../assets/kokpit.tex"))).flatten();
     match imgs {
-        Some(imgs) if imgs.len() == 3 => {
+        Some(imgs) if imgs.len() == 5 => {
             for (k, m) in imgs[0].means.iter().take(MAX_LAYERS).enumerate() {
                 means[k] = [m[0], m[1], m[2], 1.0];
             }
-            let mats = upload(device, queue, &imgs[0], "faktury", true);
-            let stickers = upload(device, queue, &imgs[1], "naklejki", false);
-            let panels = upload(device, queue, &imgs[2], "panele", false);
-            Tex { mats, stickers, panels, sampler, means }
+            // mapy normalnych niosą w miejscu średniego koloru numer warstwy faktur, do której należą
+            let mut nrm_layer = [0.0; MAX_LAYERS];
+            for (n, m) in imgs[3].means.iter().enumerate() {
+                if let Some(slot) = nrm_layer.get_mut(m[0] as usize) {
+                    *slot = n as f32 + 1.0;
+                }
+            }
+            let srgb = wgpu::TextureFormat::Bc7RgbaUnormSrgb;
+            let rg = wgpu::TextureFormat::Bc5RgUnorm;
+            Tex {
+                mats: upload(device, queue, &imgs[0], "faktury", true, srgb),
+                stickers: upload(device, queue, &imgs[1], "naklejki", false, srgb),
+                panels: upload(device, queue, &imgs[2], "panele", false, srgb),
+                nmats: upload(device, queue, &imgs[3], "normalne faktur", true, rg),
+                npanels: upload(device, queue, &imgs[4], "normalne paneli", false, rg),
+                nrm_layer,
+                sampler,
+                means,
+            }
         }
         _ => {
             log::warn!("karta bez kompresji BC7 – kokpit bez faktur i naklejek");
-            // lica paneli w kolorze lakieru
-            Tex { mats: plain(device, queue, [255; 4], true), stickers: plain(device, queue, [0; 4], false), panels: plain(device, queue, [154, 168, 182, 255], false), sampler, means }
+            // lica paneli w kolorze lakieru, normalne płaskie
+            let flat = [128, 128, 255, 255];
+            let lin = wgpu::TextureFormat::Rgba8Unorm;
+            Tex {
+                mats: plain(device, queue, [255; 4], true),
+                stickers: plain(device, queue, [0; 4], false),
+                panels: plain(device, queue, [154, 168, 182, 255], false),
+                nmats: plain_fmt(device, queue, flat, true, lin),
+                npanels: plain_fmt(device, queue, flat, false, lin),
+                nrm_layer: [0.0; MAX_LAYERS],
+                sampler,
+                means,
+            }
         }
     }
 }
@@ -213,7 +250,7 @@ mod tests {
     #[test]
     fn atlas_parses() {
         let imgs = super::parse(include_bytes!("../../assets/kokpit.tex")).expect("kokpit.tex");
-        assert_eq!(imgs.len(), 3);
+        assert_eq!(imgs.len(), 5);
         assert!(imgs[0].layers as usize <= super::MAX_LAYERS);
         assert_eq!((imgs[1].w, imgs[1].h), (2048, 512));
     }

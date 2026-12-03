@@ -3,6 +3,8 @@
 #   mat_*.png     – faktury materiałów, kwadraty 1024 px (kładzione w programie rzutem z trzech osi),
 #   naklejki.png  – atlas naklejek z przezroczystością, 2048 × 512,
 #   panele.png    – atlas lic paneli (panel górny), 2048 × 2048,
+#   nrm_*.png     – mapy normalnych (R, G) do faktur o tym samym numerze i do atlasu paneli (nrm_panele.png);
+#                   faktura bez mapy jest płaska,
 #   opis.json     – średnie kolory faktur i prostokąty naklejek oraz paneli w atlasach.
 # Potem program z tools/tekstury pakuje je do assets/kokpit.tex (BC7 z mipmapami).
 #
@@ -30,11 +32,19 @@ def load(name):
     return Image.open(os.path.join(SRC, name)).convert('RGBA')
 
 
-def mat(out, im, box, frac=False):
+def mat(out, im, box, frac=False, nrm=None):
     w, h = im.size
     if frac:
         box = (int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h))
     im.crop(box).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, out))
+    if nrm is not None:
+        rg(nrm.crop(box).resize((1024, 1024), Image.LANCZOS)).save(os.path.join(OUT, 'nrm_' + out[4:]))
+
+
+def rg(im):
+    # mapa normalnych: tylko R i G (składowa Z odtwarzana w programie)
+    r, g = im.convert('RGB').split()[:2]
+    return Image.merge('RGB', (r, g, Image.new('L', im.size, 0)))
 
 
 # ---- pakiet 1: lakier paneli, ciemna osłona, naklejki z napisami
@@ -86,9 +96,10 @@ rects = json.load(open(base_json))['rects']
 panel_rects = {}
 if have('walls.png'):
     walls = load('walls.png')
-    mat('mat_2_tkanina.png', walls, (960, 1455, 1150, 1645))
-    mat('mat_3_sciana.png', walls, (3660, 540, 4020, 900))
-    mat('mat_4_wykladzina.png', walls, (2075, 3270, 2210, 3405))
+    wn = load('walls_NML.png') if have('walls_NML.png') else None
+    mat('mat_2_tkanina.png', walls, (960, 1455, 1150, 1645), nrm=wn)
+    mat('mat_3_sciana.png', walls, (3660, 540, 4020, 900), nrm=wn)
+    mat('mat_4_wykladzina.png', walls, (2075, 3270, 2210, 3405), nrm=wn)
     # apteczka w wolnym miejscu pierwszego rzędu atlasu naklejek (po prawej od istniejących)
     aid = walls.crop((1752, 3953, 1829, 4015)).resize((150, 121), Image.LANCZOS)
     atlas.paste(aid, (1380, 8))
@@ -99,6 +110,10 @@ if have('panels.png'):
     ovh = panels.crop((0, 0, 2064, 2916)).convert('RGB').resize((1450, 2048), Image.LANCZOS)
     pa.paste(ovh, (0, 0))
     pa.save(os.path.join(OUT, 'panele.png'))
+    if have('panels_NML.png'):
+        na = Image.new('RGB', (2048, 2048), (128, 128, 0))
+        na.paste(rg(load('panels_NML.png').crop((0, 0, 2064, 2916)).resize((1450, 2048), Image.LANCZOS)), (0, 0))
+        na.save(os.path.join(OUT, 'nrm_panele.png'))
     panel_rects['OVERHEAD'] = [0.0, 0.0, 1450 / 2048, 1.0]
 atlas.save(os.path.join(OUT, 'naklejki.png'))
 
