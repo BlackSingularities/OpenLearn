@@ -243,48 +243,59 @@ def eng():
 
 # ---------------------------------------------------------------- EFIS
 
-def efis():
+def efis(right=False):
+    """Panel EFIS. U kapitana (right=False) od burty: QNH z TAXI, LS i VV, potem blok przycisków danych ND, pod nim
+    pokrętło trybu ND i zasięgu. U pierwszego oficera odbicie: QNH przy burcie po prawej, blok danych od strony FCU,
+    pod nim najpierw pokrętło zasięgu, potem trybu."""
     f = Face(245, 100, 3.0)
     f.plate(0, 0, 245, 100, screws=False, inset=0.8)
     screws4(f, 5, 2.4)
+    oq = 143 if right else 0        # przesunięcie bloku QNH
+    oa = -101 if right else 0       # przesunięcie bloku przycisków danych ND
+    om = -30 if right else 0        # pokrętło trybu ND
+    oz = -160 if right else 0       # pokrętło zasięgu ND
 
     def k(x, y, s, w=18, h=10, size=2.6):
         f.keycap(x, y, w, h, s, size)
 
-    k(40, 10, 'TAXI')
-    k(62, 10, '')
-    f.frame(10, 18, 92, 82, 3, LINE, 0.5)
-    f.window(18, 22, 84, 46, '', emit=True)
-    f.text(28, 27, 'QNH', 2.6, INK, REGULAR)
-    f.text(52, 37, '1013', 8.5, INK, REGULAR)
-    f.text(24, 57, 'in Hg', 2.6)
-    f.text(64, 57, 'hPa', 2.6)
-    f.line([(36, 56), (44, 53), (52, 56)], INK, 0.4)
-    f.knob(44, 69, 8.5, dark=True)
-    k(40, 91, 'LS')
-    k(62, 91, 'VV')
-    f.frame(108, 4, 238, 52, 3, LINE, 0.5)
+    k(40 + oq, 10, 'TAXI')
+    k(62 + oq, 10, '')
+    f.frame(10 + oq, 18, 92 + oq, 82, 3, LINE, 0.5)
+    f.window(18 + oq, 22, 84 + oq, 46, '', emit=True)
+    f.text(28 + oq, 27, 'QNH', 2.6, INK, REGULAR)
+    f.text(52 + oq, 37, '1013', 8.5, INK, REGULAR)
+    f.text(24 + oq, 57, 'in Hg', 2.6)
+    f.text(64 + oq, 57, 'hPa', 2.6)
+    f.line([(36 + oq, 56), (44 + oq, 53), (52 + oq, 56)], INK, 0.4)
+    f.knob(44 + oq, 69, 8.5, dark=True)
+    k(40 + oq, 91, 'LS')
+    k(62 + oq, 91, 'VV')
+    f.frame(108 + oa, 4, 238 + oa, 52, 3, LINE, 0.5)
     for i in range(5):
-        x = 122 + i * 25.5
+        x = 122 + i * 25.5 + oa
         k(x, 12, '', 18, 8, 2.8)
         k(x, 45, '', 18, 8, 2.8)
         f.line([(x - 3.5, 10.5), (x, 13.5), (x + 3.5, 10.5)], KEYTXT, 0.5)
         f.line([(x - 3.5, 46.5), (x, 43.5), (x + 3.5, 46.5)], KEYTXT, 0.5)
-    f.fill(f.box(112, 20, 234, 37), (14, 16, 18), 70, r=1)
+    f.fill(f.box(112 + oa, 20, 234 + oa, 37), (14, 16, 18), 70, r=1)
     for i, s in enumerate(['CSTR', 'WPT', 'VORD', 'NDB', 'ARPT']):
-        f.text(122 + i * 25.5, 24.5, s, 2.6, INK, REGULAR)
-    f.line([(115, 32.5), (129, 32.5)], INK, 0.4)
-    f.poly([(120, 30.5), (120, 34.5), (124, 32.5)], INK)
-    for i, s in enumerate(['', 'WX', 'TERR', 'TRAF', '']):
-        f.text(122 + i * 25.5, 32.5, s, 2.6, INK, REGULAR)
+        f.text(122 + i * 25.5 + oa, 24.5, s, 2.6, INK, REGULAR)
+    if right:
+        for i, s in enumerate(['VOR1', 'WX', 'TERR', 'TRAF', 'VOR2']):
+            f.text(122 + i * 25.5 + oa, 32.5, s, 2.6, INK, REGULAR)
+    else:
+        f.line([(115, 32.5), (129, 32.5)], INK, 0.4)
+        f.poly([(120, 30.5), (120, 34.5), (124, 32.5)], INK)
+        for i, s in enumerate(['', 'WX', 'TERR', 'TRAF', '']):
+            f.text(122 + i * 25.5, 32.5, s, 2.6, INK, REGULAR)
     # tryb i zasięg ND
-    f.knob(140, 76, 8)
+    f.knob(140 + om, 76, 8)
     for x, y, s in [(124, 76, 'LS'), (126, 66, 'VOR'), (140, 60, 'NAV'), (154, 66, 'ARC'), (160, 76, 'PLAN')]:
-        f.text(x, y, s, 2.4)
-    f.disc(151, 63, 0.9, GREEN)
-    f.knob(205, 76, 8)
+        f.text(x + om, y, s, 2.4)
+    f.disc(151 + om, 63, 0.9, GREEN)
+    f.knob(205 + oz, 76, 8)
     for x, y, s in [(185, 86, 'ZOOM'), (186, 76, '10'), (189, 67, '20'), (198, 61, '40'), (212, 61, '80'), (222, 66, '160'), (226, 76, '320'), (225, 86, '640')]:
-        f.text(x, y, s, 2.4)
+        f.text(x + oz, y, s, 2.4)
     return f.result()
 
 

@@ -218,3 +218,10 @@ pub const EFIS: [Key; 4] = [
     Key { u: 0.57143, v: 0.76000, w: 0.06531, h: 0.16000, kind: 1, group: 255, legend: 255 },
     Key { u: 0.83673, v: 0.76000, w: 0.06531, h: 0.16000, kind: 1, group: 255, legend: 255 },
 ];
+
+pub const EFIS_R: [Key; 4] = [
+    Key { u: 0.79184, v: 0.34000, w: 0.26939, h: 0.24000, kind: 6, group: 255, legend: 255 },
+    Key { u: 0.76327, v: 0.69000, w: 0.06939, h: 0.17000, kind: 5, group: 255, legend: 255 },
+    Key { u: 0.44898, v: 0.76000, w: 0.06531, h: 0.16000, kind: 1, group: 255, legend: 255 },
+    Key { u: 0.18367, v: 0.76000, w: 0.06531, h: 0.16000, kind: 1, group: 255, legend: 255 },
+];

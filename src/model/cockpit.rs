@@ -297,15 +297,15 @@ impl Pl {
                     // pokrętło FCU: kołnierz, trzonek i radełkowana metalowa główka wysunięta ku pilotowi
                     let gold = Mat::metal(0x9d8a64, 0.55);
                     cyl(m, self.p(x, y, 0.003), self.n, r, 0.006, Mat::new(0x141416, 0.4), part);
-                    cyl(m, self.p(x, y, 0.021), self.n, r * 0.36, 0.032, gold, part);
-                    cyl(m, self.p(x, y, 0.045), self.n, r * 0.8, 0.018, gold, part);
+                    cyl(m, self.p(x, y, 0.014), self.n, r * 0.36, 0.02, gold, part);
+                    cyl(m, self.p(x, y, 0.029), self.n, r * 0.8, 0.014, gold, part);
                     for k in 0..24 {
                         let a = k as f32 * std::f32::consts::TAU / 24.0;
                         let (sn, cs) = a.sin_cos();
-                        let q = self.p(x + cs * r * 0.8, y + sn * r * 0.8, 0.045);
-                        obox(m, q, self.rot() * Mat3::from_rotation_z(a), Vec3::new(0.0012, 0.0012, 0.009), Mat::metal(0x7a6a4c, 0.5), part);
+                        let q = self.p(x + cs * r * 0.8, y + sn * r * 0.8, 0.029);
+                        obox(m, q, self.rot() * Mat3::from_rotation_z(a), Vec3::new(0.0011, 0.0011, 0.007), Mat::metal(0x7a6a4c, 0.5), part);
                     }
-                    cyl(m, self.p(x, y, 0.0545), self.n, r * 0.74, 0.001, Mat::metal(0xc9b88f, 0.7), part);
+                    cyl(m, self.p(x, y, 0.0365), self.n, r * 0.74, 0.001, Mat::metal(0xc9b88f, 0.7), part);
                 }
                 _ => {}
             }
@@ -457,41 +457,32 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
     // czoło osłony (pionowy pas nad ekranami) i spód schodzący do panelu
     let hw0 = (skin_hw(-0.57, 1.0) - GAP).min(1.06);
     let face = Pl::new(Vec3::new(0.0, 1.04, -0.565), Vec3::X, Vec3::new(0.0, 1.0, -0.12));
-    face.plate(m, 0.0, 0.0, hw0 * 2.0, 0.13, 0.02, -0.02, DARK, p);
+    // jeden ciągły pas paneli jak w A350: EFIS kapitana | FCU | EFIS pierwszego oficera, wszystkie tej samej wysokości
+    let ph = 0.15;
+    face.plate(m, 0.0, 0.0, hw0 * 2.0, ph + 0.012, 0.02, -0.02, DARK, p);
     // spód kończy się nad górną krawędzią ekranów, żeby nie zasłaniał ich z miejsca pilota
     obox(m, Vec3::new(0.0, 0.975, -0.635), rx(-0.75), Vec3::new(hw0.min(0.98), 0.012, 0.075), DARK, p);
-    // FCU: czarna skrzynka wysunięta z osłony ku pilotom, podświetlane lico (niebieskie LCD, bursztynowe pierścienie
-    // pokręteł, przyciski z zielonymi paskami), metalowe radełkowane pokrętła i okrągłe przyciski
-    let fw = 0.32;
-    let fh = fw / Panel::Fcu.aspect();
-    let housing = Mat::new(0x1b1c1f, 0.35);
-    face.plate(m, 0.0, 0.005, fw + 0.01, fh + 0.01, 0.055, -0.02, housing, p);
-    // kratki wentylacji na bokach skrzynki
+    // FCU: podświetlane czarne lico (niebieskie LCD, bursztynowe pierścienie, przyciski z zielonymi paskami), wypukłe
+    // przyciski, metalowe radełkowane pokrętła na trzonkach i okrągłe przyciski w 3D
+    let fw = ph * Panel::Fcu.aspect();
+    face.plate(m, 0.0, 0.0, fw + 0.004, ph + 0.004, 0.004, 0.0, BLACK, p);
+    let fcu = face.up(0.004);
+    fcu.face_lit(m, 0.0, 0.0, fw, ph, Panel::Fcu, 0.0005, true, p);
+    fcu.face_keys_only(m, 0.0, 0.0, fw, ph, &panel_keys::FCU, p);
+    fcu.raised_keys(m, 0.0, 0.0, fw, ph, Panel::Fcu, &panel_keys::FCU, p);
+    // panele EFIS tuż obok FCU: QNH, przyciski danych ND, pokrętła trybu i zasięgu ND (u pierwszego oficera odbite)
+    let ew = ph * Panel::Efis.aspect();
     for s in [-1.0f32, 1.0] {
-        for k in 0..5 {
-            face.plate(m, s * (fw / 2.0 + 0.0055), -0.04 + k as f32 * 0.02, 0.002, 0.012, 0.03, -0.005, BLACK, p);
-        }
-    }
-    face.up(0.035).face_lit(m, 0.0, 0.005, fw, fh, Panel::Fcu, 0.0005, true, p);
-    face.up(0.035).face_keys_only(m, 0.0, 0.005, fw, fh, &panel_keys::FCU, p);
-    face.up(0.035).raised_keys(m, 0.0, 0.005, fw, fh, Panel::Fcu, &panel_keys::FCU, p);
-    // kratka chłodzenia na wierzchu skrzynki
-    let top = 0.005 + (fh + 0.01) / 2.0;
-    face.plate(m, 0.05, top + 0.0005, 0.13, 0.001, 0.026, -0.006, BLACK, p);
-    for k in 0..16 {
-        face.plate(m, -0.01 + k as f32 * 0.008, top + 0.0015, 0.0035, 0.003, 0.024, -0.005, Mat::new(0x2a2b2f, 0.4), p);
-    }
-    // panele EFIS przed pilotami: QNH, przyciski danych ND, przełączniki trybu i zasięgu ND (lico z tekstury)
-    for s in [-1.0f32, 1.0] {
-        let c = s * 0.6;
-        let eh = 0.27 / Panel::Efis.aspect();
-        face.plate(m, c, 0.0, 0.274, eh + 0.004, 0.012, 0.0, DARK, p);
-        face.up(0.012).face_keys(m, c, 0.0, 0.27, eh, Panel::Efis, &panel_keys::EFIS, p);
-        // MASTER WARN (czerwona) i MASTER CAUT (bursztynowa)
-        face.plate(m, s * 0.405, 0.022, 0.06, 0.036, 0.014, 0.0, WARN, p);
-        face.plate(m, s * 0.405, -0.022, 0.06, 0.036, 0.014, 0.0, CAUT, p);
+        let c = s * (fw / 2.0 + 0.004 + ew / 2.0);
+        let (pf, keys): (Panel, &[Key]) = if s < 0.0 { (Panel::Efis, &panel_keys::EFIS) } else { (Panel::EfisR, &panel_keys::EFIS_R) };
+        face.plate(m, c, 0.0, ew + 0.004, ph + 0.004, 0.004, 0.0, DARK, p);
+        face.up(0.004).face_keys(m, c, 0.0, ew, ph, pf, keys, p);
+        // MASTER WARN (czerwona) i MASTER CAUT (bursztynowa) za EFIS-em, od burty
+        let w = s * (fw / 2.0 + 0.008 + ew + 0.045);
+        face.plate(m, w, 0.024, 0.06, 0.04, 0.014, 0.0, WARN, p);
+        face.plate(m, w, -0.024, 0.06, 0.04, 0.014, 0.0, CAUT, p);
         // skrajne panele: zegar i oświetlenie
-        let e = s * (hw0 - 0.12).min(0.92);
+        let e = s * (hw0 - 0.12).min(0.92).max(w.abs() + 0.11);
         face.plate(m, e, 0.0, 0.15, 0.1, 0.01, 0.0, FACE, p);
         face.up(0.01).knob(m, e - 0.035, 0.0, 0.014, 0.02, KNOB, p);
         face.up(0.01).knob(m, e + 0.035, 0.0, 0.014, 0.02, KNOB, p);

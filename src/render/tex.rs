@@ -83,14 +83,16 @@ pub enum Panel {
     Ecp,
     /// Panel autopilota na osłonie przeciwsłonecznej.
     Fcu,
-    /// Panel EFIS przed pilotem (ten sam u kapitana i pierwszego oficera).
+    /// Panel EFIS kapitana (QNH od burty, po lewej).
     Efis,
     /// Panel ENG (ENG MASTER 1 i 2, ENG START) za panelem ECAM.
     Eng,
+    /// Panel EFIS pierwszego oficera (odbity: QNH od burty, po prawej).
+    EfisR,
 }
 
 /// Prostokąty lic paneli w atlasie (u0, v0, u1, v1).
-pub const PANEL_RECTS: [[f32; 4]; 13] = [
+pub const PANEL_RECTS: [[f32; 4]; 14] = [
     [0.000000, 0.000000, 0.502441, 0.918945],
     [0.506348, 0.644287, 0.652832, 0.827393],
     [0.656738, 0.644287, 0.803223, 0.827393],
@@ -100,10 +102,11 @@ pub const PANEL_RECTS: [[f32; 4]; 13] = [
     [0.506348, 0.001953, 0.667480, 0.231445],
     [0.671387, 0.001953, 0.831299, 0.231445],
     [0.835205, 0.001953, 0.997559, 0.231445],
-    [0.689697, 0.831299, 0.847900, 0.902832],
+    [0.506348, 0.908447, 0.664551, 0.979980],
     [0.506348, 0.445068, 0.848145, 0.640381],
     [0.506348, 0.831299, 0.685791, 0.904541],
-    [0.506348, 0.908447, 0.664551, 0.977539],
+    [0.668457, 0.908447, 0.826660, 0.977539],
+    [0.689697, 0.831299, 0.869141, 0.904541],
 ];
 
 /// Najwięcej lic paneli (rozmiar tablicy w shaderze).

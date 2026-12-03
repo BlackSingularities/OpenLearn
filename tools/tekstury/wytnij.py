@@ -131,7 +131,8 @@ drawn['ECP'] = panele_pulpit.ecp()
 drawn['ENG'] = panele_pulpit.eng()
 drawn['FCU'] = panele_pulpit.fcu()
 drawn['EFIS'] = panele_pulpit.efis()
-ORDER = ['OVERHEAD', 'KCCU_L', 'KCCU_R', 'RMP', 'REAR', 'CENTER', 'STICK', 'TABLE', 'SIDE_KEYS', 'ECP', 'FCU', 'EFIS', 'ENG']
+drawn['EFIS_R'] = panele_pulpit.efis(True)
+ORDER = ['OVERHEAD', 'KCCU_L', 'KCCU_R', 'RMP', 'REAR', 'CENTER', 'STICK', 'TABLE', 'SIDE_KEYS', 'ECP', 'FCU', 'EFIS', 'ENG', 'EFIS_R']
 ow, oh = drawn['OVERHEAD'][0].size
 place = {'OVERHEAD': (0, 0)}
 x0 = ow + 2 * PAD
@@ -161,7 +162,7 @@ for j, (tile, (name, _)) in enumerate(zip(lica.legend_tiles(), lica.LEGENDS)):
     rects['LEG_' + name] = [x / AW, y / AH, (x + 120) / AW, (y + 48) / AH]
 
 # elementy 3D na licach (program: src/model/panel_keys.rs) i prostokąty lic (src/render/tex.rs)
-lica.write_rust({k: drawn[k][2] for k in ['OVERHEAD', 'RMP', 'ECP', 'ENG', 'FCU', 'EFIS']}, os.path.join(ROOT, 'src', 'model', 'panel_keys.rs'))
+lica.write_rust({k: drawn[k][2] for k in ['OVERHEAD', 'RMP', 'ECP', 'ENG', 'FCU', 'EFIS', 'EFIS_R']}, os.path.join(ROOT, 'src', 'model', 'panel_keys.rs'))
 tex_rs = os.path.join(ROOT, 'src', 'render', 'tex.rs')
 t = open(tex_rs, encoding='utf-8').read()
 import re
