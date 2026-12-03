@@ -11,8 +11,11 @@ use glam::{Mat3, Vec2, Vec3};
 const STEEL: Mat = Mat::metal(0xa4adb7, 0.7);
 const DARK: Mat = Mat::new(0x3b4048, 0.35);
 const WIPER: Mat = Mat::new(0x1d2126, 0.3);
-const SENSOR: Mat = Mat::metal(0xaab2bb, 0.55);
-const PLATE: Mat = Mat::new(0xb4bcc5, 0.45);
+const SENSOR: Mat = Mat::new(0xc6cbd1, 0.5);
+const PLATE: Mat = Mat::new(0xe6e9ed, 0.55);
+const RED: Mat = Mat::new(0xc8202a, 0.4);
+const PORT: Mat = Mat::metal(0xaab1b9, 0.5);
+const STATIC: Mat = Mat::metal(0xc9ced4, 0.5);
 const ANT: Mat = Mat::new(0xc3c9d0, 0.45);
 const MAST: Mat = Mat::new(0x9aa3ad, 0.4);
 const INLET: Mat = Mat::new(0x262b31, 0.3);
@@ -24,7 +27,7 @@ const BELLY_SEAM: Mat = Mat::new(0x8d96a0, 0.2);
 
 /// Nakładka: siatka (u, v) przycięta do obszaru, gdzie `f(u, v) > 0` (brzeg z interpolacji liniowej –
 /// trójkąty siatki obcinane jak w „marching triangles”). `pos` – punkt nakładki w przestrzeni.
-fn decal(us: &[f32], vs: &[f32], f: &dyn Fn(f32, f32) -> f32, pos: &dyn Fn(f32, f32) -> Vec3) -> Piece {
+pub(super) fn decal(us: &[f32], vs: &[f32], f: &dyn Fn(f32, f32) -> f32, pos: &dyn Fn(f32, f32) -> Vec3) -> Piece {
     let nv = vs.len();
     let val: Vec<f32> = us.iter().flat_map(|&u| vs.iter().map(move |&v| (u, v))).map(|(u, v)| f(u, v)).collect();
     let mut out = Piece::default();
@@ -66,7 +69,7 @@ fn decal(us: &[f32], vs: &[f32], f: &dyn Fn(f32, f32) -> f32, pos: &dyn Fn(f32, 
 }
 
 /// Odległość punktu od odcinka.
-fn seg_dist(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+pub(super) fn seg_dist(p: Vec2, a: Vec2, b: Vec2) -> f32 {
     let ab = b - a;
     let t = ((p - a).dot(ab) / ab.length_squared().max(1e-9)).clamp(0.0, 1.0);
     p.distance(a + ab * t)
@@ -286,46 +289,130 @@ fn disc(x: f32, th: f32, d: f32, hgt: f32, lift: f32) -> Piece {
     Piece::cylinder(fus_pt(x, th, lift + hgt / 2.0), n, d / 2.0, hgt, 20)
 }
 
+/// Bryła obrotowa wzdłuż osi `axis` od punktu `o`: profil (odległość wzdłuż osi, promień), zamknięta na końcach.
+fn along(o: Vec3, axis: Vec3, prof: &[(f32, f32)], seg: usize) -> Piece {
+    let a = axis.normalize();
+    let u = a.any_orthonormal_vector();
+    let v = a.cross(u);
+    let rows: Vec<Vec<Vec3>> = prof
+        .iter()
+        .map(|&(d, r)| (0..seg).map(|k| { let t = k as f32 / seg as f32 * std::f32::consts::TAU; o + a * d + (u * t.cos() + v * t.sin()) * r }).collect())
+        .collect();
+    Piece::loft(&rows, true)
+}
+
+/// Opływowy maszt (przekrój eliptyczny, cięciwa wzdłuż `chord`) od `a` do `b`, zwężający się ku górze.
+fn mast(a: Vec3, b: Vec3, chord: Vec3, c: (f32, f32), t: (f32, f32)) -> Piece {
+    let ch = chord.normalize();
+    let up = (b - a).normalize();
+    let side = up.cross(ch).normalize();
+    let ch = side.cross(up);
+    let rows: Vec<Vec<Vec3>> = (0..=4)
+        .map(|i| {
+            let f = i as f32 / 4.0;
+            let (cc, tt) = (c.0 + (c.1 - c.0) * f, t.0 + (t.1 - t.0) * f);
+            let o = a.lerp(b, f);
+            // profil kroplowy: zaokrąglony przód (−cięciwa), ostry tył
+            (0..16).map(|k| {
+                let th = k as f32 / 16.0 * std::f32::consts::TAU;
+                let x = th.cos();
+                let w = th.sin() * if x < 0.0 { 1.0 } else { 1.0 - 0.6 * x };
+                o + ch * (x * cc) + side * (w * tt)
+            }).collect()
+        })
+        .collect();
+    Piece::loft(&rows, true)
+}
+
 pub fn details(m: &mut MeshBuilder, part: u32) {
     let tip = NOSE_X;
     for side in [1.0f32, -1.0] {
-        // rurki Pitota: po dwie na burcie ok. 1,95 m za czubkiem nosa
-        for y in [-0.59f32, -0.84] {
-            let x = tip + 1.95;
+        // rurki Pitota: po dwie na burcie ok. 1,95 m za czubkiem nosa – okrągła podstawa, opływowy maszt
+        // pochylony do przodu i rurka równoległa do kadłuba, z wąskim wlotem z przodu
+        for y in [-0.8f32, -1.05] {
+            let x = tip + 1.9;
             let th = fus_theta(x, y + FUS_DY) * side;
             let p = fus_pt(x, th, 0.0);
-            let b = p + fus_n(x, th) * 0.11;
-            let c = b + Vec3::new(-0.16, 0.005, 0.0);
-            m.add(&Piece::tube(p, b, 0.022, 10), STEEL, part);
-            m.add(&Piece::tube(b, c, 0.018, 10), STEEL, part);
-            m.add(&disc(x, th, 0.09, 0.006, 0.0), SENSOR, part);
+            let n = fus_n(x, th);
+            let fwd = (-Vec3::X - n * n.dot(-Vec3::X)).normalize();
+            let top = p + n * 0.11 + fwd * 0.05;
+            m.add(&disc(x, th, 0.15, 0.006, 0.0), SENSOR, part);
+            m.add(&mast(p - n * 0.01, top, fwd, (0.05, 0.03), (0.014, 0.01)), STEEL, part);
+            let tube = along(top - fwd * 0.05, -Vec3::X, &[(0.0, 0.004), (0.01, 0.012), (0.04, 0.016), (0.17, 0.016), (0.215, 0.012), (0.23, 0.007), (0.232, 0.0)], 14);
+            m.add(&tube, STEEL, part);
+            m.add(&Piece::cylinder(top - fwd * 0.05 - Vec3::X * 0.231, Vec3::X, 0.0045, 0.004, 8), DARK, part);
         }
-        // łopatka kąta natarcia: okrągła podstawa i płetwa skierowana do tyłu
+        // łopatka kąta natarcia: okrągła podstawa i cienka płetwa ustawiona z wiatrem (do tyłu)
         let xv = tip + 1.9;
         let thv = fus_theta(xv, if side > 0.0 { -1.55 } else { -1.17 } + FUS_DY) * side;
-        m.add(&disc(xv, thv, 0.13, 0.006, 0.0), SENSOR, part);
-        m.add_all(&flat(xv + 0.03, thv, Vec3::new(0.12, 0.09, 0.012), 0.0), DARK, part);
-        // kwadratowe panele z małym czujnikiem obok dolnego brzegu szyb bocznych
-        let xs = tip + 2.37;
-        let ths = fus_theta(xs, -0.01 + FUS_DY) * side;
-        m.add_all(&flat(xs, ths, Vec3::new(0.32, 0.006, 0.28), 0.0), PLATE, part);
-        m.add_all(&flat(xs + 0.02, ths, Vec3::new(0.08, 0.06, 0.01), 0.0), DARK, part);
-        // wycieraczki zaparkowane pionowo przy słupku środkowym
+        let pv = fus_pt(xv, thv, 0.0);
+        let nv = fus_n(xv, thv);
+        m.add(&disc(xv, thv, 0.13, 0.005, 0.0), SENSOR, part);
+        m.add(&mast(pv + Vec3::X * 0.02, pv + nv * 0.085 + Vec3::X * 0.06, Vec3::X, (0.045, 0.025), (0.006, 0.004)), DARK, part);
+        // płytka pod szybą boczną: jasna, z czerwoną przerywaną obwódką (strefa „nie stawać”) i okrągłym czujnikiem
+        let xs = tip + 2.35;
+        let ths = fus_theta(xs, -0.12 + FUS_DY) * side;
+        m.add_all(&flat(xs, ths, Vec3::new(0.45, 0.002, 0.35), 0.0), PLATE, part);
+        {
+            let n = fus_n(xs, ths);
+            let ex = (Vec3::X - n * n.x).normalize();
+            let ez = ex.cross(n);
+            let c = fus_pt(xs, ths, 0.0035);
+            let (hx, hz) = (0.205, 0.155);
+            // kreski obwódki: po 4 na dłuższym boku, po 3 na krótszym
+            for (len, cnt, dir, off) in [(2.0 * hx, 4, ex, ez * hz), (2.0 * hx, 4, ex, -ez * hz), (2.0 * hz, 3, ez, ex * hx), (2.0 * hz, 3, ez, -ex * hx)] {
+                let step = len / cnt as f32;
+                for k in 0..cnt {
+                    let mid = c + off + dir * (-len / 2.0 + step * (k as f32 + 0.5));
+                    let other = if dir == ex { ez } else { ex };
+                    m.add_all(&obox(mid, dir, n, other, Vec3::new(step * 0.3, 0.0008, 0.008)), RED, part);
+                }
+            }
+            m.add(&Piece::cylinder(c + ex * 0.04, n, 0.085, 0.003, 24), PORT, part);
+            m.add(&Piece::cylinder(c + ex * 0.04 + n * 0.0015, n, 0.03, 0.003, 16), DARK, part);
+        }
+        // wycieraczki zaparkowane w dolnym rogu przedniej szyby, przy słupku środkowym (ramię i pióro wzdłuż słupka)
         let at = |d: f32, z: f32, lift: f32| fus_pt(tip + d, fus_theta_z(tip + d, z) * side, lift);
-        let (a, b, c) = (at(1.5, 0.15, 0.03), at(1.62, 0.13, 0.035), at(2.15, 0.1, 0.03));
-        m.add(&Piece::tube(a, b, 0.014, 8), WIPER, part);
-        m.add(&Piece::tube(b, c, 0.01, 8), WIPER, part);
-        // porty ciśnienia statycznego: po trzy płaskie otworki za kokpitem
+        let (a, b, c) = (at(1.555, 0.17, 0.02), at(1.62, 0.14, 0.03), at(1.92, 0.085, 0.028));
+        m.add(&Piece::cylinder(a, fus_n(tip + 1.555, fus_theta_z(tip + 1.555, 0.17) * side), 0.025, 0.03, 12), WIPER, part);
+        m.add(&Piece::tube(a, b, 0.012, 8), WIPER, part);
+        m.add(&Piece::tube(b, c, 0.008, 8), WIPER, part);
+        // porty ciśnienia statycznego: niemalowane płytki równo z poszyciem, z małym otworkiem pośrodku
         for (d, y) in [(5.55f32, -0.3f32), (5.8, -0.3), (5.55, -0.55)] {
             let x = tip + d;
-            m.add(&disc(x, fus_theta(x, y + FUS_DY) * side, 0.1, 0.004, 0.0), DARK, part);
+            let th = fus_theta(x, y + FUS_DY) * side;
+            m.add(&disc(x, th, 0.11, 0.002, 0.0), STATIC, part);
+            m.add(&disc(x, th, 0.014, 0.002, 0.0015), DARK, part);
         }
     }
-    // trzy małe czujniki na grzbiecie nosa nad owiewką radaru
-    for z in [-0.2f32, 0.0, 0.2] {
-        let x = tip + 1.1;
-        let th = fus_theta_z(x, z.abs() + 0.001) * if z < 0.0 { -1.0 } else { 1.0 };
-        m.add(&disc(x, th, 0.08, 0.025, 0.0), SENSOR, part);
+    // dwa małe czujniki pod przednią szybą (równo z poszyciem)
+    for z in [-0.12f32, 0.12] {
+        let x = tip + 1.43;
+        let th = fus_theta_z(x, z.abs()) * z.signum();
+        m.add(&disc(x, th, 0.05, 0.003, 0.0), STATIC, part);
+    }
+    // panel na grzbiecie za kokpitem: zaokrąglony prostokąt (linia styku) z małą anteną-płetwą w środku
+    {
+        let (x, z) = (tip + 3.72, 0.35);
+        let th = fus_theta_z(x, z);
+        let n = fus_n(x, th);
+        let ex = (Vec3::X - n * n.x).normalize();
+        let ez = ex.cross(n);
+        let c = fus_pt(x, th, 0.002);
+        let (hx, hz, r) = (0.32, 0.17, 0.06);
+        let pts: Vec<Vec3> = [(1.0f32, 1.0f32, 0.0f32), (-1.0, 1.0, 90.0), (-1.0, -1.0, 180.0), (1.0, -1.0, 270.0)]
+            .iter()
+            .flat_map(|&(sx, sz, a0)| (0..=4).map(move |k| {
+                let a = (a0 + k as f32 * 22.5).to_radians();
+                (sx * (hx - r) + r * a.cos(), sz * (hz - r) + r * a.sin())
+            }))
+            .map(|(u, v)| c + ex * u + ez * v)
+            .collect();
+        for i in 0..pts.len() {
+            m.add(&Piece::tube(pts[i], pts[(i + 1) % pts.len()], 0.004, 4), BELLY_SEAM, part);
+        }
+        let b = fus_pt(x, th, 0.0);
+        m.add(&mast(b - n * 0.01 + ex * 0.04, b + n * 0.09 + ex * 0.08, ex, (0.09, 0.04), (0.012, 0.007)), ANT, part);
     }
     // anteny łopatkowe na grzbiecie i pod kadłubem (pochylone do tyłu)
     let blade = |m: &mut MeshBuilder, c: Vec3, size: Vec3, a: f32| {

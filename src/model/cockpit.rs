@@ -93,7 +93,8 @@ pub fn build(m: &mut MeshBuilder) {
         slab(m, [d.c[0], d.c[1], d.c[2] - 0.002], [d.w / 2.0, d.h / 2.0, 0.004], d.tilt, black, p);
     }
     // osłona przeciwsłoneczna nad ekranami, FCU pośrodku i panele EFIS przed pilotami
-    slab(m, [0.0, 1.0, -0.72], [1.1, 0.035, 0.14], -0.1, dark, p);
+    // (węższa od panelu: nos zwęża się ku przodowi, narożniki nie mogą wyjść przez poszycie pod szybami)
+    slab(m, [0.0, 1.0, -0.72], [0.95, 0.035, 0.14], -0.1, dark, p);
     slab(m, [0.0, 1.035, -0.6], [0.32, 0.045, 0.035], 0.35, panel, p);
     for x in [-0.5f32, 0.5] {
         slab(m, [x, 1.03, -0.6], [0.13, 0.04, 0.03], 0.35, panel, p);
@@ -136,13 +137,14 @@ pub fn build(m: &mut MeshBuilder) {
         }
     }
     // panel górny (pochylony nad głowami) z blokami przełączników
-    slab(m, [0.0, 1.68, 0.05], [0.5, 0.025, 0.55], 0.5, panel, p);
+    // (cały pod sufitem: nos szybko się zwęża, przedni brzeg nie może wyjść przez poszycie)
+    slab(m, [0.0, 1.79, 0.28], [0.5, 0.025, 0.39], 0.3, panel, p);
     for i in 0..5 {
         for j in 0..6 {
             let x = -0.4 + i as f32 * 0.2;
-            let z = -0.35 + j as f32 * 0.15;
-            let y = 1.65 - (z - 0.05) * 0.55;
-            slab(m, [x, y, z], [0.06, 0.008, 0.035], 0.5, dark, p);
+            let z = -0.02 + j as f32 * 0.12;
+            let y = 1.77 - (z - 0.28) * 0.309;
+            slab(m, [x, y, z], [0.06, 0.008, 0.035], 0.3, dark, p);
         }
     }
     // tylna ściana z drzwiami

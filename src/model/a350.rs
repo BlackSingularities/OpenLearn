@@ -364,7 +364,17 @@ fn sec900(x: f32) -> (f32, f32, f32) {
     if x < -24.5 {
         let u = ((x + 33.4) / 8.9).max(0.0);
         let tip = -1.4;
-        let top = tip + (3.05 - tip) * (1.0 - (1.0 - u).powf(2.9)).max(0.0).powf(1.05);
+        // grzbiet nosa: przy samym czubku zaokrąglony (jak pierwiastek), dalej pierwotny obrys – bez szpica
+        let ft = |u: f32| (1.0 - (1.0 - u).powf(2.9)).max(0.0).powf(1.05);
+        const U0: f32 = 0.07;
+        let f = if u < U0 {
+            let k = U0 * (ft(U0 + 1e-3) - ft(U0 - 1e-3)) / 2e-3 / ft(U0);
+            let s = u / U0;
+            ft(U0) * s.sqrt() * (1.0 - (k - 0.5) * (1.0 - s))
+        } else {
+            ft(u)
+        };
+        let top = tip + (3.05 - tip) * f;
         let bot = tip - (3.05 + tip) * (1.0 - (1.0 - u).powf(2.95)).max(0.0).powf(0.53);
         let w = 2.98 * (1.0 - (1.0 - u).powf(1.25)).max(0.0).powf(0.53);
         return ((top + bot) / 2.0, (top - bot) / 2.0, w);
@@ -422,8 +432,6 @@ pub fn side_pt(x: f32, y: f32, out: f32) -> Vec3 {
 /// Promień przeliczający kąt θ na metry łuku w rejonie kokpitu.
 const CK_R: f32 = 2.6;
 
-/// Obrys czarnej „maski” szyb kokpitu (lewa połowa): [odległość od czubka nosa, odsunięcie od osi], m.
-const CK_MASK: &[[f32; 2]] = &[[1.529, 0.0], [1.551, 0.118], [1.611, 0.344], [1.709, 0.498], [1.875, 0.715], [2.172, 0.987], [2.273, 1.118], [2.696, 1.493], [2.846, 1.578], [3.002, 1.649], [3.426, 1.783], [3.54, 1.809], [3.655, 1.821], [3.712, 1.809], [3.739, 1.782], [3.721, 1.741], [3.692, 1.61], [3.594, 1.521], [3.373, 1.354], [3.25, 1.226], [3.01, 1.041], [2.851, 0.886], [2.518, 0.43], [2.391, 0.077], [2.378, 0.0]];
 /// Szyby kokpitu (lewa burta): przednia, boczna i tylna.
 const CK_PANES: &[&[[f32; 2]]] = &[
     &[[1.606, 0.037], [1.679, 0.342], [1.773, 0.494], [1.937, 0.711], [2.257, 1.013], [2.963, 1.063], [2.79, 0.897], [2.454, 0.443], [2.314, 0.044]],
@@ -437,6 +445,21 @@ fn ck_poly(pts: &[[f32; 2]]) -> Vec<[f32; 2]> {
         let x = NOSE_X + d;
         [x, if z <= 0.002 { 0.0 } else { fus_theta_z(x, z.max(0.02)) * CK_R }]
     }).collect()
+}
+
+/// Zaokrąglenie narożników zamkniętego wielokąta (metoda Chaikina, cięcie przy narożniku: 12% boku).
+fn chaikin(pts: &[[f32; 2]], iters: usize) -> Vec<[f32; 2]> {
+    let mut p = pts.to_vec();
+    for _ in 0..iters {
+        let n = p.len();
+        p = (0..n)
+            .flat_map(|i| {
+                let (a, b) = (p[i], p[(i + 1) % n]);
+                [[a[0] * 0.88 + b[0] * 0.12, a[1] * 0.88 + b[1] * 0.12], [a[0] * 0.12 + b[0] * 0.88, a[1] * 0.12 + b[1] * 0.88]]
+            })
+            .collect();
+    }
+    p
 }
 
 /// Drzwi pasażerskie: środki (x), półszerokość, dół i góra (y).
@@ -578,13 +601,15 @@ fn wing_lo(r: f32, s: f32, off: f32) -> Vec3 {
     Surf::Wing.pt(r, s, false) + Surf::Wing.st(r).n * off
 }
 
-/// Owiewka prowadnicy klapy na stacji `r`: część przednia (stała) i tylna (od osi zawiasu, obraca się z klapą).
-/// Początek w ok. 1/3 cięciwy, ogon ok. 0,19 cięciwy za krawędzią spływu; przekrój w kształcie litery U.
-fn canoe(r: f32) -> (Piece, Piece) {
+/// Owiewka prowadnicy klapy na stacji `r`: część przednia (stała), tylna (od osi zawiasu, obraca się z klapą)
+/// i pierścień łączenia między nimi. Jak w A350: smukła, z zaokrąglonym przodem wtopionym w spód skrzydła,
+/// najgrubsza przy złączu (tuż przed klapą – mieści zawias z okuciem), dalej łagodnie zwęża się do
+/// ostrego ogona, który wystaje za krawędź spływu mniej więcej o długość cięciwy klapy.
+fn canoe(r: f32) -> (Piece, Piece, Piece) {
     let st = Surf::Wing.st(r);
-    let x0 = st.x + 0.34 * st.c;
+    let x0 = st.x + 0.4 * st.c;
     let xs = st.x + 0.79 * st.c;
-    let x1 = st.x + 1.19 * st.c;
+    let x1 = st.x + 1.2 * st.c;
     let top = |x: f32| -> Vec3 {
         let s = (x - st.x) / st.c;
         if s <= 1.0 {
@@ -594,14 +619,27 @@ fn canoe(r: f32) -> (Piece, Piece) {
         let d = (s - 1.0) * st.c * 0.1;
         Vec3::new(x, e.y - st.n.y * d, e.z - st.n.z * d)
     };
-    // smukła owiewka: głębokość i szerokość narastają płynnie od przodu, najgrubsza przy zawiasie (mieści go
-    // z okuciem), ogon zwęża się do szpica; przekrój jak kil – boki prawie pionowe, dół węższy
-    let sec = |x: f32| -> Vec<Vec3> {
+    // największa głębokość i szerokość (przy złączu) – na zewnętrznych stacjach owiewki są mniejsze
+    let (dm, wm) = (0.3 + 0.022 * st.c, 0.1 + 0.012 * st.c);
+    let up = (xs - x0) / (x1 - x0);
+    let size = |x: f32| -> (f32, f32) {
         let u = ((x - x0) / (x1 - x0)).clamp(0.0, 1.0);
-        let pi = std::f32::consts::PI;
-        let d = 0.012 + 0.53 * (pi * u.powf(0.8)).sin().max(0.0).powf(0.85);
-        let w = 0.012 + 0.2 * (pi * u.powf(0.62)).sin().max(0.0).powf(0.6);
+        if u < up {
+            // przód: z boku łagodnie (parabola), z dołu szybko się rozszerza – zaokrąglony nosek
+            let t = u / up;
+            (dm * (1.0 - (1.0 - t).powi(2)), wm * (1.0 - (1.0 - t).powf(2.5)).max(0.0).sqrt())
+        } else {
+            // tył: za złączem jeszcze pełny, potem coraz szybciej zwęża się do ostrego szpica
+            let t = (u - up) / (1.0 - up);
+            (dm * (1.0 - t.powf(1.35)), wm * (1.0 - t.powf(1.2)))
+        }
+    };
+    // przekrój jak kil: boki prawie pionowe, dół zaokrąglony i węższy
+    let sec = |x: f32, k: f32| -> Vec<Vec3> {
+        let (d, w) = size(x);
+        let (d, w) = (d.max(0.006) * k, w.max(0.006) * k);
         let t = top(x);
+        let pi = std::f32::consts::PI;
         (0..=24)
             .map(|i| {
                 let phi = -std::f32::consts::FRAC_PI_2 + pi * i as f32 / 24.0;
@@ -612,8 +650,9 @@ fn canoe(r: f32) -> (Piece, Piece) {
             })
             .collect()
     };
-    let rows = |a: f32, b: f32| -> Vec<Vec<Vec3>> { refine(&[a, b], 0.06).into_iter().map(|x| sec(x)).collect() };
-    (Piece::loft(&rows(x0, xs), true), Piece::loft(&rows(xs, x1 - 0.005), true))
+    let rows = |a: f32, b: f32| -> Vec<Vec<Vec3>> { refine(&[a, b], 0.06).into_iter().map(|x| sec(x, 1.0)).collect() };
+    let ring = Piece::loft(&[sec(xs - 0.03, 1.0), sec(xs - 0.025, 1.025), sec(xs + 0.005, 1.025), sec(xs + 0.01, 1.0)], false);
+    (Piece::loft(&rows(x0, xs), true), Piece::loft(&rows(xs, x1 - 0.005), true), ring)
 }
 
 /// Punkt powierzchni lewego skrzydła: r – odległość od osi (m, za końcem – winglet), s – ułamek cięciwy.
@@ -744,9 +783,11 @@ const PAINT: Mat = Mat::new(0xeef1f4, 0.62);
 const BELLY: Mat = Mat::new(0xd6dadf, 0.45);
 const WING: Mat = Mat::new(0xd3d8de, 0.45);
 const WING_MOV: Mat = Mat::new(0xc3c9d0, 0.4);
-const RADOME: Mat = Mat::new(0xdfe3e7, 0.5);
-const MASK: Mat = Mat::new(0x14171b, 0.55);
-const GLASS: Mat = Mat::glass(0x0d1a26);
+/// Owiewka radaru w kolorze kadłuba (malowana razem z nim).
+const RADOME: Mat = PAINT;
+const MASK: Mat = Mat::new(0x0a0b0d, 0.6);
+/// Szyby kokpitu z zewnątrz: ciemnoszare z odbiciem nieba – jaśniejsze od czarnej ramki dookoła.
+const CK_GLASS: Mat = Mat::glass(0x4a5d70);
 const WINDOW: Mat = Mat::new(0x1d2a39, 0.92);
 const SEAM: Mat = Mat::new(0x8e969f, 0.2);
 const DARK: Mat = Mat::metal(0x3d434b, 0.45);
@@ -775,7 +816,7 @@ impl Plane {
         }
         th_dense.push(pi);
         let surf = |x: f32, th: f32| fus_pt(x, th, 0.0);
-        m.add(&Piece::grid(&refine(&[NOSE_X, RADOME_X], 0.08), &th_coarse, surf, None), RADOME, p(Part::Radar) | (node::RADOME << 16));
+        m.add(&Piece::grid(&refine(&[NOSE_X, NOSE_X + 0.004, NOSE_X + 0.015, NOSE_X + 0.04, NOSE_X + 0.09, RADOME_X], 0.06), &th_dense, surf, None), RADOME, p(Part::Radar) | (node::RADOME << 16));
         // ---- radar pogodowy pod owiewką: gródź, antena na przegubie z napędem, dwa nadajniki-odbiorniki
         {
             let (yc, _, _) = fus_sec(RADOME_X);
@@ -804,20 +845,35 @@ impl Plane {
             }
         }
 
-        let mask = ck_poly(CK_MASK);
-        let panes: Vec<Vec<[f32; 2]>> = CK_PANES.iter().map(|pp| ck_poly(pp)).collect();
+        let panes: Vec<Vec<[f32; 2]>> = CK_PANES.iter().map(|pp| chaikin(&ck_poly(pp), 2)).collect();
         let nose_x = refine(&[RADOME_X, NOSE_X + 3.9, -30.5], 0.035);
         // poszycie nosa z otworami szyb (z kokpitu widać przez szyby na zewnątrz)
         // otwór w poszyciu nieco większy od szyby (krawędź otworu zakrywa od środka wykładzina, od zewnątrz – maska)
         let in_pane = |x: f32, th: f32| {
             let a = th.abs() * CK_R;
-            let r = 0.05;
+            // margines mniejszy niż odstęp szyby od brzegu maski – inaczej przez otwór prześwituje wnętrze
+            let r = 0.02;
             [(0.0f32, 0.0f32), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r), (r, r), (-r, -r), (r, -r), (-r, r)].iter().any(|(dx, da)| panes.iter().any(|pn| in_poly([x + dx, a + da], pn)))
         };
         m.add(&Piece::grid(&nose_x, &th_dense, surf, Some(&in_pane)), PAINT, p(Part::Fuselage));
         // czarna maska wokół szyb: gładka nakładka na poszyciu (obie burty), widoczna tylko z zewnątrz
-        for side in [1.0f32, -1.0] {
-            m.add(&surface_patch(&mask, |x, a| fus_pt(x, side * a / CK_R, 0.002)), MASK, p(Part::Cockpit) | crate::geom::F_ONESIDE);
+        // jak w A350: wąska czarna ramka (ok. 10 cm) dookoła każdej szyby, słupki między szybami – suma obrysów
+        // szyb odsuniętych na zewnątrz, z zaokrąglonymi narożnikami
+        {
+            let polys: Vec<Vec<glam::Vec2>> = panes.iter().map(|pn| pn.iter().map(|q| glam::Vec2::new(q[0], q[1])).collect()).collect();
+            let sd = |x: f32, a: f32| -> f32 {
+                let q = glam::Vec2::new(x, a.abs());
+                polys.iter().zip(&panes).map(|(pl, pn)| {
+                    let n = pl.len();
+                    let d = (0..n).map(|i| fus::seg_dist(q, pl[i], pl[(i + 1) % n])).fold(f32::MAX, f32::min);
+                    if in_poly([q.x, q.y], pn) { -d } else { d }
+                }).fold(f32::MAX, f32::min)
+            };
+            let xs = refine(&[NOSE_X + 1.35, NOSE_X + 3.95], 0.012);
+            let a_max = panes.iter().flatten().map(|q| q[1]).fold(0.0f32, f32::max) + 0.2;
+            let as_ = refine(&[-a_max, a_max], 0.012);
+            let g = fus::decal(&xs, &as_, &|x, a| 0.095 - sd(x, a), &|x, a| fus_pt(x, a / CK_R, 0.008));
+            m.add(&g, MASK, p(Part::Cockpit) | crate::geom::F_ONESIDE);
         }
         // ramy okien kokpitu od środka: pasy wzdłuż obrysu każdej szyby zakrywają brzegi otworów w poszyciu
         {
@@ -840,7 +896,7 @@ impl Plane {
                     [v[0] / l, v[1] / l]
                 }).collect();
                 for side in [1.0f32, -1.0] {
-                    let w = 0.085;
+                    let w = 0.06;
                     let ring = |k: f32, off: f32| -> Vec<Vec3> {
                         (0..=n).map(|i| {
                             let i = i % n;
@@ -869,8 +925,8 @@ impl Plane {
         // szyby kokpitu: wielokąt rozpięty na poszyciu (podzielony, żeby szedł za krzywizną)
         for pane in &panes {
             for side in [1.0f32, -1.0] {
-                let g = surface_patch(pane, |x, a| fus_pt(x, side * a / CK_R, 0.009));
-                m.add(&g, GLASS, p(Part::Cockpit));
+                let g = surface_patch(pane, |x, a| fus_pt(x, side * a / CK_R, 0.013));
+                m.add(&g, CK_GLASS, p(Part::Cockpit));
             }
         }
 
@@ -1006,8 +1062,9 @@ impl Plane {
         // z ogonem odchylonym w dół; część przednia stała, tylna z wspornikami obraca się razem z klapą
         for r in W_CANOES {
             let nd = if inside(r, flap_in) { node::FLAP_IN } else { node::FLAP_OUT };
-            let (fwd, aft) = canoe(r);
+            let (fwd, aft, ring) = canoe(r);
             m.add_sym(&fwd, WING, p(Part::Wing));
+            m.add_sym(&ring, Mat::new(0x8d96a0, 0.35), p(Part::Wing));
             add_wing(&mut m, aft, WING, nd);
             // wsporniki: od zawiasu do spodu klapy, w całości wewnątrz tylnej części owiewki
             let h = wing_lo(r, 0.79, -0.35);
