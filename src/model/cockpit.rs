@@ -246,7 +246,7 @@ pub fn build(m: &mut MeshBuilder) {
     pedestal(m, p);
     consoles(m, p);
     for s in [-1.0f32, 1.0] {
-        seat(m, s * 0.565, p);
+        seat(m, s * 0.5475, p);
     }
     overhead(m, p);
     rear_wall(m, p);
@@ -535,28 +535,30 @@ fn seat(m: &mut MeshBuilder, x: f32, p: u32) {
     for k in [-1.0f32, 1.0] {
         bx(m, [x + k * 0.12, 0.012, -0.1], [0.02, 0.012, 0.45], METAL, p);
     }
-    bx(m, [x, 0.16, -0.08], [0.14, 0.14, 0.18], DARK, p);
+    // słup fotela wyższy o 1,5 wysokości podłokietnika – siedzisko i wszystko nad nim podniesione o tyle samo
+    let h = 0.09;
+    bx(m, [x, 0.16 + h / 2.0, -0.08], [0.14, 0.14 + h / 2.0, 0.18], DARK, p);
     // siedzisko i oparcie z futrzanymi pokrowcami
-    pillow(m, Vec3::new(x, 0.4, -0.1), Vec3::new(0.205, 0.07, 0.24), 0.3, Mat3::IDENTITY, SEAT, p);
-    pillow(m, Vec3::new(x, 0.47, -0.11), Vec3::new(0.175, 0.025, 0.21), 0.35, Mat3::IDENTITY, FLEECE, p);
+    pillow(m, Vec3::new(x, 0.4 + h, -0.1), Vec3::new(0.205, 0.07, 0.24), 0.3, Mat3::IDENTITY, SEAT, p);
+    pillow(m, Vec3::new(x, 0.47 + h, -0.11), Vec3::new(0.175, 0.025, 0.21), 0.35, Mat3::IDENTITY, FLEECE, p);
     let back = rx(-0.2);
-    pillow(m, Vec3::new(x, 0.88, 0.25), Vec3::new(0.215, 0.4, 0.07), 0.3, back, SEAT, p);
-    pillow(m, Vec3::new(x, 0.86, 0.19), Vec3::new(0.17, 0.33, 0.02), 0.35, back, FLEECE, p);
+    pillow(m, Vec3::new(x, 0.88 + h, 0.25), Vec3::new(0.215, 0.4, 0.07), 0.3, back, SEAT, p);
+    pillow(m, Vec3::new(x, 0.86 + h, 0.19), Vec3::new(0.17, 0.33, 0.02), 0.35, back, FLEECE, p);
     // zagłówek
-    pillow(m, Vec3::new(x, 1.36, 0.33), Vec3::new(0.15, 0.1, 0.06), 0.4, back, SEAT, p);
+    pillow(m, Vec3::new(x, 1.36 + h, 0.33), Vec3::new(0.15, 0.1, 0.06), 0.4, back, SEAT, p);
     // podłokietniki
     for k in [-1.0f32, 1.0] {
-        pillow(m, Vec3::new(x + k * 0.235, 0.65, -0.02), Vec3::new(0.03, 0.03, 0.17), 0.4, Mat3::IDENTITY, SEAT, p);
-        tube(m, Vec3::new(x + k * 0.235, 0.63, 0.14), Vec3::new(x + k * 0.215, 0.6, 0.2), 0.015, DARK, p);
+        pillow(m, Vec3::new(x + k * 0.235, 0.65 + h, -0.02), Vec3::new(0.03, 0.03, 0.17), 0.4, Mat3::IDENTITY, SEAT, p);
+        tube(m, Vec3::new(x + k * 0.235, 0.63 + h, 0.14), Vec3::new(x + k * 0.215, 0.6 + h, 0.2), 0.015, DARK, p);
     }
     // pasy: barkowe od góry oparcia do klamry, biodrowe od boków siedziska
-    let buckle = Vec3::new(x, 0.53, -0.08);
+    let buckle = Vec3::new(x, 0.53 + h, -0.08);
     for k in [-1.0f32, 1.0] {
-        let a = Vec3::new(x + k * 0.09, 1.17, 0.27);
-        let b = Vec3::new(x + k * 0.08, 0.9, 0.12);
+        let a = Vec3::new(x + k * 0.09, 1.17 + h, 0.27);
+        let b = Vec3::new(x + k * 0.08, 0.9 + h, 0.12);
         tube(m, a, b, 0.012, STRAP, p);
         tube(m, b, buckle, 0.012, STRAP, p);
-        tube(m, Vec3::new(x + k * 0.18, 0.48, 0.05), buckle, 0.012, STRAP, p);
+        tube(m, Vec3::new(x + k * 0.18, 0.48 + h, 0.05), buckle, 0.012, STRAP, p);
     }
     cyl(m, buckle, Vec3::new(0.0, 0.3, 1.0).normalize(), 0.035, 0.012, METAL, p);
 }
