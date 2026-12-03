@@ -335,6 +335,7 @@ def fcu():
     def sbtn(x, y, s, w=36, h=36):
         # kwadratowy przycisk z zielonymi paskami nad napisem
         f.fill(f.cbox(x, y, w + 5, h + 5), (48, 50, 54), 150, r=2)
+        f.key(x, y, w + 5, h + 5, 9)
         f.fill(f.cbox(x, y, w, h), (14, 14, 16), 200, r=1.5)
         for k in range(3):
             yy = y - h * 0.3 + k * 2.6
@@ -344,6 +345,7 @@ def fcu():
     def lcd(x0, y0, x1, y1):
         f.fill(f.box(x0, y0, x1, y1), LCD, 80, r=2)
         f.d.rectangle(f.box(x0, y0, x1, y1), outline=(70, 60, 130), width=int(0.8 * f.k))
+        f.key((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 10)
 
     def ring(x, y, r, w=4.0):
         f.disc(x, y, r + w, (58, 40, 22), 120)

@@ -233,6 +233,36 @@ impl Pl {
         });
         m.add(&Piece { pos: pos.to_vec(), idx: vec![0, 1, 2, 0, 2, 3], cols: Some(cols.to_vec()) }, cols[0], part);
     }
+    /// Wycinek lica `f` (u0..u1, v0..v1 – ułamki lica) położony w (a, b) jako prostokąt w × h na wysokości `lift`.
+    fn face_sub(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, f: Panel, uv: [f32; 4], lift: f32, lit: bool, part: u32) {
+        let pos = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(su, sv)| ckv(self.p(a + su * w / 2.0, b + sv * h / 2.0, lift)));
+        // v w Mat::panel liczone od dołu lica, v w tabeli – od góry
+        let cols = [(uv[0], 1.0 - uv[3]), (uv[2], 1.0 - uv[3]), (uv[2], 1.0 - uv[1]), (uv[0], 1.0 - uv[1])].map(|(u, v)| {
+            let c = Mat::panel(f as u8, u, v, 0.3);
+            if lit { Mat { flags: c.flags | F_EMIT, ..c } } else { c }
+        });
+        m.add(&Piece { pos: pos.to_vec(), idx: vec![0, 1, 2, 0, 2, 3], cols: Some(cols.to_vec()) }, cols[0], part);
+    }
+    /// Kwadratowe przyciski FCU (rodzaj 9) jako wypukłe klawisze w ramce, z wierzchem z tekstury (świecące zielone
+    /// paski i napis), i okienka LCD (rodzaj 10) wpuszczone w ramkę.
+    fn raised_keys(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, f: Panel, keys: &[Key], part: u32) {
+        for k in keys {
+            let (x, y) = (a - w / 2.0 + k.u * w, b + h / 2.0 - k.v * h);
+            let (kw, kh) = (k.w * w, k.h * h);
+            match k.kind {
+                9 => {
+                    let t = kw * 0.07;
+                    self.frame(m, x, y, kw, kh, t, 0.003, 0.0, Mat::new(0x34363a, 0.45), part);
+                    let (cw, ch) = (kw - 2.6 * t, kh - 2.6 * t);
+                    self.plate(m, x, y, cw, ch, 0.0045, 0.0, Mat::new(0x0e0e10, 0.5), part);
+                    let uv = [k.u - k.w * cw / kw / 2.0, k.v - k.h * ch / kh / 2.0, k.u + k.w * cw / kw / 2.0, k.v + k.h * ch / kh / 2.0];
+                    self.face_sub(m, x, y, cw, ch, f, uv, 0.0047, true, part);
+                }
+                10 => self.frame(m, x, y, kw + 0.004, kh + 0.004, 0.0028, 0.0028, 0.0, Mat::new(0x101012, 0.5), part),
+                _ => {}
+            }
+        }
+    }
     /// Ramka z czterech listew (obwódka przycisku, osłona): środek (a, b), wymiary zewnętrzne w × h, szerokość listwy t.
     fn frame(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, t: f32, d: f32, lift: f32, mat: Mat, part: u32) {
         self.plate(m, a, b + (h - t) / 2.0, w, t, d, lift, mat, part);
@@ -267,15 +297,15 @@ impl Pl {
                     // pokrętło FCU: kołnierz, trzonek i radełkowana metalowa główka wysunięta ku pilotowi
                     let gold = Mat::metal(0x9d8a64, 0.55);
                     cyl(m, self.p(x, y, 0.003), self.n, r, 0.006, Mat::new(0x141416, 0.4), part);
-                    cyl(m, self.p(x, y, 0.016), self.n, r * 0.42, 0.022, gold, part);
-                    cyl(m, self.p(x, y, 0.034), self.n, r * 0.85, 0.018, gold, part);
+                    cyl(m, self.p(x, y, 0.021), self.n, r * 0.36, 0.032, gold, part);
+                    cyl(m, self.p(x, y, 0.045), self.n, r * 0.8, 0.018, gold, part);
                     for k in 0..24 {
                         let a = k as f32 * std::f32::consts::TAU / 24.0;
                         let (sn, cs) = a.sin_cos();
-                        let q = self.p(x + cs * r * 0.85, y + sn * r * 0.85, 0.034);
+                        let q = self.p(x + cs * r * 0.8, y + sn * r * 0.8, 0.045);
                         obox(m, q, self.rot() * Mat3::from_rotation_z(a), Vec3::new(0.0012, 0.0012, 0.009), Mat::metal(0x7a6a4c, 0.5), part);
                     }
-                    cyl(m, self.p(x, y, 0.0435), self.n, r * 0.78, 0.001, Mat::metal(0xc9b88f, 0.7), part);
+                    cyl(m, self.p(x, y, 0.0545), self.n, r * 0.74, 0.001, Mat::metal(0xc9b88f, 0.7), part);
                 }
                 _ => {}
             }
@@ -444,6 +474,13 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
     }
     face.up(0.035).face_lit(m, 0.0, 0.005, fw, fh, Panel::Fcu, 0.0005, true, p);
     face.up(0.035).face_keys_only(m, 0.0, 0.005, fw, fh, &panel_keys::FCU, p);
+    face.up(0.035).raised_keys(m, 0.0, 0.005, fw, fh, Panel::Fcu, &panel_keys::FCU, p);
+    // kratka chłodzenia na wierzchu skrzynki
+    let top = 0.005 + (fh + 0.01) / 2.0;
+    face.plate(m, 0.05, top + 0.0005, 0.13, 0.001, 0.026, -0.006, BLACK, p);
+    for k in 0..16 {
+        face.plate(m, -0.01 + k as f32 * 0.008, top + 0.0015, 0.0035, 0.003, 0.024, -0.005, Mat::new(0x2a2b2f, 0.4), p);
+    }
     // panele EFIS przed pilotami: QNH, przyciski danych ND, przełączniki trybu i zasięgu ND (lico z tekstury)
     for s in [-1.0f32, 1.0] {
         let c = s * 0.6;

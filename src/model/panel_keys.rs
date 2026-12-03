@@ -2,7 +2,7 @@
 //! Położenie i wymiary jako ułamki lica (u – w poprzek od lewej, v – od góry obrazu: na panelu górnym od tyłu
 //! ku szybom, na pulpicie od przodu ku pilotom, na osłonie od góry), rodzaj (0 – przycisk, 1 – jasne pokrętło,
 //! 2 – przełącznik dźwigienkowy, 3 – uchwyt gaszenia pożaru, 4 – przycisk pod czerwoną osłoną, 5 – ciemne pokrętło,
-//! 6 – okienko wyświetlacza, 7 – okrągły przycisk FCU, 8 – metalowe pokrętło FCU), grupa zapalana w scenariuszu (255 – żadna) i legenda (ON, AVAIL, FIRE, ALIGN).
+//! 6 – okienko wyświetlacza, 7 – okrągły przycisk FCU, 8 – metalowe pokrętło FCU, 9 – wypukły przycisk FCU, 10 – okienko LCD FCU w ramce), grupa zapalana w scenariuszu (255 – żadna) i legenda (ON, AVAIL, FIRE, ALIGN).
 
 pub struct Key {
     pub u: f32,
@@ -192,15 +192,24 @@ pub const ENG: [Key; 1] = [
     Key { u: 0.50000, v: 0.50847, w: 0.08889, h: 0.20339, kind: 1, group: 255, legend: 255 },
 ];
 
-pub const FCU: [Key; 8] = [
+pub const FCU: [Key; 17] = [
     Key { u: 0.10000, v: 0.09000, w: 0.03429, h: 0.06000, kind: 7, group: 255, legend: 255 },
     Key { u: 0.30000, v: 0.11000, w: 0.03429, h: 0.06000, kind: 7, group: 255, legend: 255 },
+    Key { u: 0.23000, v: 0.27250, w: 0.39714, h: 0.21500, kind: 10, group: 255, legend: 255 },
     Key { u: 0.52571, v: 0.23500, w: 0.04000, h: 0.07000, kind: 7, group: 255, legend: 255 },
     Key { u: 0.66000, v: 0.24000, w: 0.03714, h: 0.06500, kind: 7, group: 255, legend: 255 },
+    Key { u: 0.80429, v: 0.46000, w: 0.35143, h: 0.22000, kind: 10, group: 255, legend: 255 },
     Key { u: 0.10857, v: 0.65500, w: 0.07143, h: 0.12500, kind: 8, group: 255, legend: 255 },
     Key { u: 0.30571, v: 0.68000, w: 0.07143, h: 0.12500, kind: 8, group: 255, legend: 255 },
+    Key { u: 0.33143, v: 0.90000, w: 0.05857, h: 0.10250, kind: 9, group: 255, legend: 255 },
+    Key { u: 0.52571, v: 0.47500, w: 0.05857, h: 0.10250, kind: 9, group: 255, legend: 255 },
+    Key { u: 0.48571, v: 0.65500, w: 0.05857, h: 0.10250, kind: 9, group: 255, legend: 255 },
+    Key { u: 0.56857, v: 0.67500, w: 0.05857, h: 0.10250, kind: 9, group: 255, legend: 255 },
+    Key { u: 0.52286, v: 0.86000, w: 0.05857, h: 0.10250, kind: 9, group: 255, legend: 255 },
     Key { u: 0.70571, v: 0.75000, w: 0.07143, h: 0.12500, kind: 8, group: 255, legend: 255 },
+    Key { u: 0.71429, v: 0.93000, w: 0.05857, h: 0.10250, kind: 9, group: 255, legend: 255 },
     Key { u: 0.88857, v: 0.76000, w: 0.07143, h: 0.12500, kind: 8, group: 255, legend: 255 },
+    Key { u: 0.90286, v: 0.93000, w: 0.05857, h: 0.10250, kind: 9, group: 255, legend: 255 },
 ];
 
 pub const EFIS: [Key; 4] = [
