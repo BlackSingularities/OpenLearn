@@ -246,7 +246,7 @@ pub fn build(m: &mut MeshBuilder) {
     pedestal(m, p);
     consoles(m, p);
     for s in [-1.0f32, 1.0] {
-        seat(m, s * 0.53, p);
+        seat(m, s * 0.565, p);
     }
     overhead(m, p);
     rear_wall(m, p);
@@ -272,7 +272,7 @@ fn placards(m: &mut MeshBuilder, p: u32) {
         let ox = Pl::new(Vec3::new(s * 0.93, 0.0, 0.0), Vec3::new(0.0, 0.0, s), Vec3::Y);
         ox.decal(m, s * 0.15, 0.6, 0.03, Nak::OxygenMask, 0.002, p);
         // bok pulpitu przy kolanach
-        let ped = Pl::new(Vec3::new(s * 0.385, 0.0, 0.0), Vec3::new(0.0, 0.0, -s), Vec3::Y);
+        let ped = Pl::new(Vec3::new(s * 0.34, 0.0, 0.0), Vec3::new(0.0, 0.0, -s), Vec3::Y);
         ped.decal(m, s * 0.35, 0.22, 0.07, Nak::CautionFeet, 0.002, p);
         // wnęka na nogi pod panelem
         let r = rx(0.3);
@@ -423,19 +423,19 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     }
     // bryła pulpitu: wąska z przodu pod ekranem, szersza pod blatem
     bx(m, [0.0, 0.22, -0.58], [0.27, 0.22, 0.07], PANEL, p);
-    bx(m, [0.0, 0.195, -0.06], [0.385, 0.195, 0.45], PANEL, p);
-    bx(m, [0.0, 0.1, 0.5], [0.33, 0.1, 0.12], DARK, p);
+    bx(m, [0.0, 0.195, -0.06], [0.34, 0.195, 0.45], PANEL, p);
+    bx(m, [0.0, 0.1, 0.5], [0.3, 0.1, 0.12], DARK, p);
     // blat: jaśniejsze lica paneli z ciemnymi szczelinami między nimi
     let top = Pl::new(Vec3::new(0.0, 0.392, 0.0), Vec3::X, -Vec3::Z);
     let cells: [(f32, f32, f32, f32); 9] = [
-        (-0.25, 0.37, 0.24, 0.2),  // KCCU lewe
-        (0.25, 0.37, 0.24, 0.2),   // KCCU prawe
-        (0.0, 0.37, 0.2, 0.2),     // dźwignie ciągu
-        (-0.25, 0.14, 0.24, 0.22), // panel radiowy lewy
-        (0.25, 0.14, 0.24, 0.22),  // panel radiowy prawy
-        (0.0, 0.14, 0.2, 0.22),    // ENG MASTER, ECP
-        (-0.25, -0.15, 0.24, 0.32),
-        (0.25, -0.15, 0.24, 0.32),
+        (-0.225, 0.37, 0.22, 0.2),  // KCCU lewe
+        (0.225, 0.37, 0.22, 0.2),   // KCCU prawe
+        (0.0, 0.37, 0.2, 0.2),      // dźwignie ciągu
+        (-0.225, 0.14, 0.22, 0.22), // panel radiowy lewy
+        (0.225, 0.14, 0.22, 0.22),  // panel radiowy prawy
+        (0.0, 0.14, 0.2, 0.22),     // ENG MASTER, ECP
+        (-0.225, -0.15, 0.22, 0.32),
+        (0.225, -0.15, 0.22, 0.32),
         (0.0, -0.15, 0.2, 0.32),
     ];
     for (a, b, w, h) in cells {
@@ -443,17 +443,17 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     }
     let top = top.up(0.008);
     for s in [-1.0f32, 1.0] {
-        let a = s * 0.25;
+        let a = s * 0.225;
         // KCCU: klawiatura i kulka z podpórką dłoni
-        top.keypad(m, a - 0.09, 0.45, 8, 4, 0.025, 0.02, p);
+        top.keypad(m, a - 0.085, 0.45, 8, 4, 0.024, 0.019, p);
         pillow(m, top.p(a, 0.31, 0.02), Vec3::new(0.065, 0.03, 0.05), 0.5, Mat3::IDENTITY, LIGHT, p);
         cyl(m, top.p(a - 0.07 * s, 0.31, 0.01), Vec3::Y, 0.016, 0.02, BLACK, p);
         // panel radiowy (RMP) z ekranem i przyciskami
         top.display(m, a, 0.19, 0.12, 0.06, GREEN, p);
-        top.keys(m, a - 0.09, 0.12, 7, 2, 0.03, 0.03, 0.022, p);
+        top.keys(m, a - 0.087, 0.12, 7, 2, 0.029, 0.03, 0.021, p);
         // tylne panele: ekran, przyciski, pokrętła
         top.plate(m, a, -0.04, 0.12, 0.08, 0.004, 0.008, BLACK, p);
-        top.keys(m, a - 0.09, -0.12, 7, 3, 0.03, 0.03, 0.022, p);
+        top.keys(m, a - 0.087, -0.12, 7, 3, 0.029, 0.03, 0.021, p);
         top.knob(m, a - 0.06, -0.24, 0.014, 0.02, KNOB, p);
         top.knob(m, a + 0.06, -0.24, 0.014, 0.02, KNOB, p);
     }
@@ -503,7 +503,7 @@ fn consoles(m: &mut MeshBuilder, p: u32) {
             .map(|i| {
                 let z = -0.62 + 0.9 * i as f32 / 10.0;
                 let out = (skin_hw(z, 0.55) - GAP).min(1.2).max(0.8);
-                let (a, b) = (s * 0.72, s * out);
+                let (a, b) = (s * 0.79, s * out);
                 vec![ck(a, 0.0, z), ck(a, 0.55, z), ck(b, 0.55, z), ck(b, 0.0, z)]
             })
             .collect();
@@ -535,19 +535,19 @@ fn seat(m: &mut MeshBuilder, x: f32, p: u32) {
     for k in [-1.0f32, 1.0] {
         bx(m, [x + k * 0.12, 0.012, -0.1], [0.02, 0.012, 0.45], METAL, p);
     }
-    bx(m, [x, 0.16, -0.08], [0.16, 0.14, 0.18], DARK, p);
+    bx(m, [x, 0.16, -0.08], [0.14, 0.14, 0.18], DARK, p);
     // siedzisko i oparcie z futrzanymi pokrowcami
-    pillow(m, Vec3::new(x, 0.4, -0.1), Vec3::new(0.26, 0.07, 0.24), 0.3, Mat3::IDENTITY, SEAT, p);
-    pillow(m, Vec3::new(x, 0.47, -0.11), Vec3::new(0.22, 0.025, 0.21), 0.35, Mat3::IDENTITY, FLEECE, p);
+    pillow(m, Vec3::new(x, 0.4, -0.1), Vec3::new(0.205, 0.07, 0.24), 0.3, Mat3::IDENTITY, SEAT, p);
+    pillow(m, Vec3::new(x, 0.47, -0.11), Vec3::new(0.175, 0.025, 0.21), 0.35, Mat3::IDENTITY, FLEECE, p);
     let back = rx(-0.2);
-    pillow(m, Vec3::new(x, 0.88, 0.25), Vec3::new(0.25, 0.4, 0.07), 0.3, back, SEAT, p);
-    pillow(m, Vec3::new(x, 0.86, 0.19), Vec3::new(0.2, 0.33, 0.02), 0.35, back, FLEECE, p);
+    pillow(m, Vec3::new(x, 0.88, 0.25), Vec3::new(0.215, 0.4, 0.07), 0.3, back, SEAT, p);
+    pillow(m, Vec3::new(x, 0.86, 0.19), Vec3::new(0.17, 0.33, 0.02), 0.35, back, FLEECE, p);
     // zagłówek
     pillow(m, Vec3::new(x, 1.36, 0.33), Vec3::new(0.15, 0.1, 0.06), 0.4, back, SEAT, p);
     // podłokietniki
     for k in [-1.0f32, 1.0] {
-        pillow(m, Vec3::new(x + k * 0.29, 0.65, -0.02), Vec3::new(0.03, 0.03, 0.17), 0.4, Mat3::IDENTITY, SEAT, p);
-        tube(m, Vec3::new(x + k * 0.29, 0.63, 0.14), Vec3::new(x + k * 0.27, 0.6, 0.2), 0.015, DARK, p);
+        pillow(m, Vec3::new(x + k * 0.235, 0.65, -0.02), Vec3::new(0.03, 0.03, 0.17), 0.4, Mat3::IDENTITY, SEAT, p);
+        tube(m, Vec3::new(x + k * 0.235, 0.63, 0.14), Vec3::new(x + k * 0.215, 0.6, 0.2), 0.015, DARK, p);
     }
     // pasy: barkowe od góry oparcia do klamry, biodrowe od boków siedziska
     let buckle = Vec3::new(x, 0.53, -0.08);
@@ -556,7 +556,7 @@ fn seat(m: &mut MeshBuilder, x: f32, p: u32) {
         let b = Vec3::new(x + k * 0.08, 0.9, 0.12);
         tube(m, a, b, 0.012, STRAP, p);
         tube(m, b, buckle, 0.012, STRAP, p);
-        tube(m, Vec3::new(x + k * 0.23, 0.48, 0.05), buckle, 0.012, STRAP, p);
+        tube(m, Vec3::new(x + k * 0.18, 0.48, 0.05), buckle, 0.012, STRAP, p);
     }
     cyl(m, buckle, Vec3::new(0.0, 0.3, 1.0).normalize(), 0.035, 0.012, METAL, p);
 }
