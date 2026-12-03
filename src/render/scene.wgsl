@@ -365,7 +365,8 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
         var n = normalize(f.nrm);
         if (!facing) { n = -n; }
         let rim = pow(1.0 - abs(dot(n, v)), 2.0);
-        let pulse = select(0.75 + 0.25 * sin(g.p0.x * 3.0), 1.0, hover);
+        // stała poświata (bez pulsowania – otwarty moduł nie miga)
+        let pulse = select(0.75, 1.0, hover);
         let glow = vec3<f32>(0.49, 0.83, 0.99);
         c = mix(c, c * 0.8 + glow * 0.2, select(0.12, 0.3, hover) * pulse) + glow * rim * select(0.45, 0.9, hover) * pulse;
     }

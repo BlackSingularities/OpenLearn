@@ -248,8 +248,7 @@ fn numbers(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) {
             let resp = ui.interact(r, egui::Id::new(("numer", i)), Sense::click());
             let on = app.loc.tab == i;
             let hot = resp.hovered();
-            let pulse = 1.0 + 0.08 * ((app.time as f32 * 2.5 + i as f32).sin());
-            p.circle_filled(s, 14.0 * if on { 1.0 } else { pulse }, if on || hot { theme::BRASS } else { Color32::from_rgba_premultiplied(16, 18, 22, 225) });
+            p.circle_filled(s, 14.0, if on || hot { theme::BRASS } else { Color32::from_rgba_premultiplied(16, 18, 22, 225) });
             p.circle_stroke(s, 14.0, Stroke::new(1.5_f32, theme::BRASS));
             p.text(s, egui::Align2::CENTER_CENTER, i.to_string(), FontId::new(13.5, theme::bold()), if on || hot { theme::ON_ACCENT } else { theme::PAPER });
             if resp.on_hover_text(title).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
