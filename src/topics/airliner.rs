@@ -146,11 +146,27 @@ fn wing() -> Module {
 - nad klapami: **spojlery** – płyty unoszące się do góry,
 - na końcu: **lotki** i zagięta do góry końcówka – **winglet**.
 
-Wybierz zakładkę z numerem, żeby zobaczyć każdą z tych części w ruchu.",
+Z lewego skrzydła zdjęliśmy kawałek górnego poszycia – widać, co jest w środku. Wybierz zakładkę z numerem, żeby zobaczyć każdą z tych części z bliska i w ruchu.",
             )
             .focus(Part::Wing)
+            .plane(|p| p.wing_open = true)
             .auto(Anim::FlapsCycle)
             .spot([0.0, 1.0, 8.0]),
+            Tab::new(
+                "Konstrukcja z bliska",
+                view([4.5, 4.2, 15.5], [-2.2, -1.2, 9.0]),
+                "Z lewego skrzydła zdjęliśmy kawałek górnego **poszycia**, czyli zewnętrznej skóry. Pod spodem widać szkielet: dwie mocne belki biegnące wzdłuż skrzydła – **dźwigary** – połączone poprzecznymi ściankami, czyli **żebrami**. Poszycie od środka usztywniają długie listwy – **podłużnice**. Razem tworzą szczelną skrzynię nazywaną **kesonem**.
+
+Keson jest jednocześnie **zbiornikiem paliwa** – nie ma w nim osobnych baków, paliwo wypełnia samą konstrukcję. Żebra mają duże owalne otwory, przez które paliwo przepływa między komorami. Wzdłuż tylnego dźwigara biegnie przewód paliwa do **pomp** przy silniku.
+
+Zwróć uwagę na szczeliny przy slotach i klapach – przez nie przepływa powietrze, kiedy są wysunięte. Sloty wysuwają się na **łukowych szynach**, a nosek przy kadłubie tylko opada, bez szczeliny.",
+            )
+            .focus(Part::Wing)
+            .plane(|p| {
+                p.wing_open = true;
+                p.flaps = 1.0;
+            })
+            .spot([-2.0, -0.6, 9.0]),
             Tab::new(
                 "Skąd się bierze siła nośna",
                 view([10.5, 1.6, 42.0], [9.5, 0.3, 26.0]),

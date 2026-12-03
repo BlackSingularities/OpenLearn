@@ -15,9 +15,11 @@ fn page_for(app: &App, module: &str, title: &str) -> Option<ecam::Page> {
     use ecam::Page as P;
     match module {
         "usterzenie" => Some(P::Fctl),
-        "skrzydlo" if title.contains("siła nośna") => Some(P::Cruise),
-        "skrzydlo" => Some(P::Fctl),
-        "podwozie" => Some(P::Wheel),
+        // skrzydło: tylko zakładki, w których ruszają się klapy, sloty, spojlery i lotki (budowa skrzydła,
+        // siła nośna i przekroje profilu nie mają odpowiednika na ekranach)
+        "skrzydlo" if matches!(title, "Klapy i sloty" | "Spojlery" | "Lotki i przechylanie" | "Siły w zakręcie") => Some(P::Fctl),
+        // podwozie: wskaźniki położenia, temperatury hamulców i sterowanie kołem – nie przy budowie i amortyzatorze
+        "podwozie" if !matches!(title, "Podwozie z bliska" | "Amortyzator") => Some(P::Wheel),
         "drzwi" => Some(P::Door),
         "apu" => Some(P::Apu),
         "silnik" if app.tab().refuel => Some(P::Fuel),
@@ -118,7 +120,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
     let page = page_for(app, module, title);
     let p = &app.live.plane;
     let air = p.air > 0.5;
-    let show_pfd = air && matches!(module, "usterzenie" | "skrzydlo" | "podwozie");
+    let show_pfd = air && page.is_some() && matches!(module, "usterzenie" | "skrzydlo" | "podwozie");
     if page.is_none() && !show_pfd {
         return;
     }

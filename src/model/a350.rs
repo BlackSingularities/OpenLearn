@@ -9,6 +9,8 @@ use glam::{Mat4, Quat, Vec3};
 
 use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece};
 
+mod wing;
+
 pub const GROUND: f32 = -6.13;
 /// Wstawki kadłuba wersji -1000 względem -900 (przed i za skrzydłem).
 const PF: f32 = 3.5;
@@ -154,7 +156,11 @@ pub mod node {
     pub const NOSE_DOOR: [u32; 4] = [88, 89, 90, 91];
     pub const BAY: u32 = 92;
     pub const BAY_NOSE: u32 = 93;
-    pub const COUNT: usize = 94;
+    /// Nosek opuszczany przy kadłubie (osobno od slotów: opada bez szczeliny).
+    pub const DROOP: [u32; 2] = [94, 95];
+    /// Zdejmowany panel górnego poszycia lewego skrzydła (pod nim keson).
+    pub const WING_PANEL: u32 = 96;
+    pub const COUNT: usize = 97;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -226,11 +232,13 @@ pub struct PlaneState {
     /// Otwarcie drzwi (1L–4L, 1R–4R) i napełnienie zjeżdżalni (0–1).
     pub doors: [f32; 8],
     pub slides: [f32; 8],
+    /// Zdjęty panel górnego poszycia lewego skrzydła – widać keson.
+    pub wing_open: bool,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8] }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false }
     }
 }
 
@@ -270,6 +278,7 @@ impl PlaneState {
         self.apu = to.apu;
         self.doors = to.doors;
         self.slides = to.slides;
+        self.wing_open = to.wing_open;
         self.lift += (to.lift - self.lift) * (6.0 * dt).min(1.0);
         self.nav = to.nav;
         self.beacon = to.beacon;
@@ -324,6 +333,7 @@ pub struct Plane {
     flap_in: [Hinge; 2],
     flap_out: [Hinge; 2],
     slat: [Hinge; 2],
+    droop: [Hinge; 2],
     spoil_in: [Hinge; 2],
     spoil_out: [Hinge; 2],
     elev: [Hinge; 2],
@@ -570,23 +580,25 @@ fn canoe(r: f32) -> (Piece, Piece) {
         let d = (s - 1.0) * st.c * 0.1;
         Vec3::new(x, e.y - st.n.y * d, e.z - st.n.z * d)
     };
+    // smukła owiewka: głębokość i szerokość narastają płynnie od przodu, najgrubsza przy zawiasie (mieści go
+    // z okuciem), ogon zwęża się do szpica; przekrój jak kil – boki prawie pionowe, dół węższy
     let sec = |x: f32| -> Vec<Vec3> {
-        let s = (x - st.x) / st.c;
-        let front = smooth(0.0, 1.0, (s - 0.34) / 0.26);
-        let tail = if s <= 1.0 { 1.0 } else { (1.0 - (s - 1.0) / 0.19).max(0.0) };
-        let d = 0.01 + 0.55 * front * tail.powf(0.75);
-        let w = 0.03 + 0.27 * (0.35 + 0.65 * front) * tail.powf(0.9);
+        let u = ((x - x0) / (x1 - x0)).clamp(0.0, 1.0);
+        let pi = std::f32::consts::PI;
+        let d = 0.012 + 0.53 * (pi * u.powf(0.8)).sin().max(0.0).powf(0.85);
+        let w = 0.012 + 0.2 * (pi * u.powf(0.62)).sin().max(0.0).powf(0.6);
         let t = top(x);
-        (0..=22)
+        (0..=24)
             .map(|i| {
-                let phi = -std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * i as f32 / 22.0;
-                let dz = w * phi.sin();
-                let dy = -d * phi.cos().max(0.0).powf(0.7);
+                let phi = -std::f32::consts::FRAC_PI_2 + pi * i as f32 / 24.0;
+                let sn = phi.sin();
+                let dz = w * sn.signum() * sn.abs().powf(0.55) * (0.62 + 0.38 * sn.abs());
+                let dy = -d * phi.cos().max(0.0).powf(0.55);
                 Vec3::new(x, t.y + st.n.y * dy, t.z + st.n.z * dy + dz)
             })
             .collect()
     };
-    let rows = |a: f32, b: f32| -> Vec<Vec<Vec3>> { refine(&[a, b], 0.08).into_iter().map(|x| sec(x)).collect() };
+    let rows = |a: f32, b: f32| -> Vec<Vec<Vec3>> { refine(&[a, b], 0.06).into_iter().map(|x| sec(x)).collect() };
     (Piece::loft(&rows(x0, xs), true), Piece::loft(&rows(xs, x1 - 0.005), true))
 }
 
@@ -889,44 +901,71 @@ impl Plane {
         }
 
         // ---- skrzydła z mechanizacją (lewe + odbicie)
-        let slat_span = (11.9, 29.8);
-        let droop = (3.4, 9.3);
+        let slat_span = wing::SLAT_SPAN;
+        let droop = wing::DROOP;
         let flap_in = (3.4, 10.25);
         let flap_out = (11.0, 21.6);
         let ail = (21.8, 29.6);
-        let breaks = [1.2, 3.4, 9.3, 10.25, 11.0, 11.9, 21.6, 21.8, 29.6, 29.8, W_TIP];
+        let (_, _, hr0, hr1) = wing::HOLE;
+        let breaks = [1.2, 3.4, hr0, 9.3, 10.25, 11.0, 11.9, hr1, 21.6, 21.8, 29.6, 29.8, W_TIP];
         let inside = |r: f32, (a, b): (f32, f32)| r > a && r < b;
         let add_wing = |m: &mut MeshBuilder, piece: Piece, mat: Mat, nd: [u32; 2]| {
             m.add(&piece, mat, p(Part::Wing) | (nd[0] << 16));
             m.add(&piece.mirrored_z(), mat, p(Part::Wing) | (nd[1] << 16));
         };
-        for w in breaks.windows(2) {
-            let (r0, r1) = (w[0], w[1]);
-            let rm = (r0 + r1) / 2.0;
-            let le_mov = inside(rm, slat_span) || inside(rm, droop);
-            let s_le = if inside(rm, slat_span) { 0.12 } else if inside(rm, droop) { 0.1 } else { 0.0 };
-            let (main_end, rear): (f32, Option<([u32; 2], [u32; 2])>) = if inside(rm, flap_in) {
-                (0.64, Some((node::SPOIL_IN, node::FLAP_IN)))
-            } else if inside(rm, flap_out) {
-                (0.64, Some((node::SPOIL_OUT, node::FLAP_OUT)))
-            } else if inside(rm, ail) {
-                (0.75, None)
-            } else {
-                (1.0, None)
-            };
-            if le_mov {
-                add_wing(&mut m, surf_piece(Surf::Wing, r0, r1, 0.0, s_le, 0.6), WING_MOV, node::SLAT);
+        // część stała: zaokrąglony nosek za slotem (albo pełny profil), koniec przed spojlerem albo lotką;
+        // na lewym skrzydle otwór zdjętego panelu
+        let segs: Vec<wing::Seg> = breaks
+            .windows(2)
+            .map(|w| {
+                let rm = (w[0] + w[1]) / 2.0;
+                let (su, sl) = if inside(rm, slat_span) { (wing::S_SLAT_U, wing::S_SLAT_L) } else if inside(rm, droop) { (wing::S_DROOP_U, wing::S_DROOP_L) } else { (0.0, 0.0) };
+                let se = if inside(rm, flap_in) || inside(rm, flap_out) { 0.64 } else if inside(rm, ail) { 0.75 } else { 1.0 };
+                wing::Seg { r0: w[0], r1: w[1], su, sl, se }
+            })
+            .collect();
+        for (i, g) in segs.iter().enumerate() {
+            let prof = |q: &wing::Seg| (q.su, q.sl, q.se);
+            let cap0 = i == 0 || prof(&segs[i - 1]) != prof(g);
+            let cap1 = i + 1 == segs.len() || prof(&segs[i + 1]) != prof(g);
+            let (left, panel) = wing::body(*g, true, cap0, cap1);
+            for pc in &left {
+                m.add(pc, WING, p(Part::Wing));
             }
-            add_wing(&mut m, surf_piece(Surf::Wing, r0, r1, s_le, main_end, 0.6), WING, [0, 0]);
-            match rear {
-                Some((sp, fl)) => {
-                    add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.64, 0.775, 0.6), WING_MOV, sp);
-                    add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.03, r1 - 0.03, 0.775, 1.0, 0.6), WING_MOV, fl);
+            if let Some(pn) = panel {
+                m.add(&pn, WING, p(Part::Wing) | (node::WING_PANEL << 16));
+                for pc in &wing::body(*g, false, cap0, cap1).0 {
+                    m.add(&pc.mirrored_z(), WING, p(Part::Wing));
                 }
-                None if main_end < 1.0 => add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.75, 1.0, 0.6), WING_MOV, node::AIL),
-                None => {}
+            } else {
+                for pc in &left {
+                    m.add(&pc.mirrored_z(), WING, p(Part::Wing));
+                }
+            }
+            let (r0, r1) = (g.r0, g.r1);
+            let rm = (r0 + r1) / 2.0;
+            if inside(rm, flap_in) || inside(rm, flap_out) {
+                let (sp, fl) = if inside(rm, flap_in) { (node::SPOIL_IN, node::FLAP_IN) } else { (node::SPOIL_OUT, node::FLAP_OUT) };
+                add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.64, 0.775, 0.6), WING_MOV, sp);
+                add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.03, r1 - 0.03, 0.775, 1.0, 0.6), WING_MOV, fl);
+            } else if inside(rm, ail) {
+                add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.75, 1.0, 0.6), WING_MOV, node::AIL);
             }
         }
+        // nosek opuszczany i sześć slotów na łukowych szynach
+        add_wing(&mut m, wing::slat(droop.0, droop.1, true), WING_MOV, node::DROOP);
+        for (a, b) in wing::slats() {
+            add_wing(&mut m, wing::slat(a, b, false), WING_MOV, node::SLAT);
+            for t in wing::slat_tracks(a, b) {
+                add_wing(&mut m, t, STEEL, node::SLAT);
+            }
+        }
+        // keson lewego skrzydła pod zdjętym panelem, brzeg otworu i drobne elementy poszycia
+        wing::wing_box(&mut m, p(Part::Wing));
+        for e in wing::hole_edges() {
+            m.add(&e, WING, p(Part::Wing));
+        }
+        wing::details(&mut m, p(Part::Wing), p(Part::Wing) | (node::WING_PANEL << 16));
         // winglet
         add_wing(&mut m, surf_piece(Surf::Wing, W_TIP, W_REND, 0.0, 1.0, 0.15), WING, [0, 0]);
         // owiewki prowadnic klap („kajaki”, jak w A350): smukłe, głębokie (mieszczą opuszczony zawias klapy),
@@ -1143,7 +1182,8 @@ impl Plane {
             ail: two(&|mr| hinge(w, ail.0, ail.1, 0.75, mr)),
             flap_in: two(&|mr| flap_hinge(flap_in.0, flap_in.1, mr)),
             flap_out: two(&|mr| flap_hinge(flap_out.0, flap_out.1, mr)),
-            slat: two(&|mr| hinge(w, slat_span.0, slat_span.1, 0.16, mr)),
+            slat: two(&|mr| wing::slat_hinge(mr)),
+            droop: two(&|mr| wing::droop_hinge(mr)),
             spoil_in: two(&|mr| hinge_up(w, flap_in.0, flap_in.1, 0.64, mr)),
             spoil_out: two(&|mr| hinge_up(w, flap_out.0, flap_out.1, 0.64, mr)),
             elev: two(&|mr| hinge(Surf::Htp, elev.0, elev.1, 0.72, mr)),
@@ -1160,10 +1200,12 @@ impl Plane {
         // cały samolot w locie obraca się wokół środka ciężkości
         let cg = st.pivot;
         let world = Mat4::from_translation(cg + Vec3::new(st.slide.0, st.lift, st.slide.1)) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
-        // sloty: wysunięcie do przodu i w dół; klapy Fowlera: odjazd do tyłu i obrót w dół
+        // sloty: obrót wokół osi daleko za nimi (jak po łukowych szynach) – do przodu i w dół; nosek przy kadłubie
+        // opada bez szczeliny; klapy na opuszczonym zawiasie: do tyłu i w dół
         for i in 0..2 {
             let f = st.flaps;
-            out[node::SLAT[i] as usize] = Mat4::from_translation(Vec3::new(-0.55, -0.2, 0.0) * f.min(1.0) * 1.0) * self.slat[i].rot(d(-14.0) * f.min(1.0));
+            out[node::SLAT[i] as usize] = self.slat[i].rot(0.26 * f.min(1.0));
+            out[node::DROOP[i] as usize] = self.droop[i].rot(0.26 * f.min(1.0));
             out[node::FLAP_IN[i] as usize] = self.flap_in[i].rot(d(32.0) * f);
             out[node::FLAP_OUT[i] as usize] = self.flap_out[i].rot(d(32.0) * f);
             // przechylenie w prawo: lewa lotka w dół, prawa w górę; spojlery prawego skrzydła pomagają
@@ -1216,6 +1258,7 @@ impl Plane {
         out[node::REC_TEST as usize] = show(rc[5], Mat4::IDENTITY);
         crate::model::cockpit::pose(&mut out, &st.ck);
         crate::model::apu::pose(&mut out, st.apu[0], st.apu[1], st.apu[2]);
+        out[node::WING_PANEL as usize] = if st.wing_open { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
         out[node::MASKS as usize] = if st.masks <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(0.0, -0.55 * smooth(0.0, 1.0, st.masks), 0.0)) };
         let rh = crate::elec::rat_hinge();
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
@@ -1448,6 +1491,13 @@ mod tests {
         let le = Surf::Wing.pt(15.0, 0.82, true);
         let le_moved = m[node::FLAP_OUT[0] as usize].transform_point3(le);
         assert!(le_moved.x > le.x + 0.1, "{le:?} → {le_moved:?}");
+        // slot po wysunięciu: do przodu i w dół; nosek przy kadłubie tylko opada
+        let nose = Surf::Wing.pt(20.0, 0.0, true);
+        let sn = m[node::SLAT[0] as usize].transform_point3(nose);
+        assert!(sn.x < nose.x - 0.1 && sn.y < nose.y - 0.1, "{nose:?} → {sn:?}");
+        let dn = Surf::Wing.pt(6.0, 0.0, true);
+        let dm = m[node::DROOP[0] as usize].transform_point3(dn);
+        assert!(dm.y < dn.y - 0.1, "{dn:?} → {dm:?}");
         // prawa klapa symetrycznie
         let ter = te * Vec3::new(1.0, 1.0, -1.0);
         let mr = m[node::FLAP_OUT[1] as usize].transform_point3(ter);

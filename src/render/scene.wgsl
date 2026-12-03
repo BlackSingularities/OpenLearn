@@ -27,7 +27,7 @@ struct Globals {
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
 struct NodeBlock {
-    m: array<mat4x4<f32>, 96>,
+    m: array<mat4x4<f32>, 112>,
     extra: vec4<f32>,
 };
 
@@ -57,7 +57,7 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 
 @vertex
 fn vs_mesh(v: VIn) -> VOut {
-    let m = nb.m[min((v.part >> 16u) & 127u, 95u)];
+    let m = nb.m[min((v.part >> 16u) & 127u, 111u)];
     let w = m * vec4<f32>(v.pos, 1.0);
     var o: VOut;
     o.clip = g.view_proj * w;
@@ -71,7 +71,7 @@ fn vs_mesh(v: VIn) -> VOut {
 @vertex
 fn vs_shadow(v: VIn) -> @builtin(position) vec4<f32> {
     // bez przekroju w cieniu – i tak niewiele zmienia, a przekrój działa z każdej strony
-    let m = nb.m[min((v.part >> 16u) & 127u, 95u)];
+    let m = nb.m[min((v.part >> 16u) & 127u, 111u)];
     return g.light_vp * (m * vec4<f32>(v.pos, 1.0));
 }
 
@@ -240,6 +240,13 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     if (g.misc.x > 0.5 && (flags & 8u) != 0u) {
         let q = vec2<u32>(f.clip.xy);
         if (((q.x + q.y * 2u) % 4u) != 0u) {
+            discard;
+        }
+    }
+    // półprzezroczyste (paliwo w zbiorniku): co druga plamka rastra
+    if ((flags & 128u) != 0u) {
+        let q = vec2<u32>(f.clip.xy);
+        if (((q.x + q.y) % 2u) != 0u) {
             discard;
         }
     }

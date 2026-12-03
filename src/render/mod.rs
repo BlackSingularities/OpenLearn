@@ -15,7 +15,7 @@ const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SAMPLES: u32 = 4;
 const SHADOW_SIZE: u32 = 4096;
-pub const MAX_NODES: usize = 96;
+pub const MAX_NODES: usize = 112;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -45,7 +45,7 @@ struct NodeBlock {
 }
 
 /// Odstęp kolejnych bloków węzłów w buforze (wyrównanie przesunięć dynamicznych).
-const BLOCK_STRIDE: u64 = 6400;
+const BLOCK_STRIDE: u64 = 7424;
 /// Ile modeli można narysować w jednej klatce.
 pub const MAX_DRAWS: usize = 6;
 

@@ -26,6 +26,8 @@ pub const F_SOLID: u32 = 16 << 8;
 pub const F_ONESIDE: u32 = 32 << 8;
 /// Kontener w ładowni (odsłaniany przy załadunku).
 pub const F_CARGO: u32 = 64 << 8;
+/// Półprzezroczyste rastrem (paliwo w zbiorniku – widać przez nie dno kesonu).
+pub const F_SHEER: u32 = 128 << 8;
 
 /// Materiał: kolor sRGB, połysk 0–1 i flagi.
 #[derive(Clone, Copy, Debug)]

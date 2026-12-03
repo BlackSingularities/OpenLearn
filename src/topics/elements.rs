@@ -11,14 +11,26 @@ fn el(name: &'static str, desc: &'static str, at: Vec3) -> Element {
 }
 
 pub fn wing() -> Vec<Element> {
+    // punkt nad (dy > 0) albo pod (dy < 0) poszyciem lewego skrzydła: r – rozpiętość, s – ułamek cięciwy
+    let up = |r: f32, s: f32, dy: f32| m::wing_pt(r, s, true) + Vec3::new(0.0, dy, 0.0);
+    let lo = |r: f32, s: f32, dy: f32| m::wing_pt(r, s, false) + Vec3::new(0.0, dy, 0.0);
     vec![
-        el("sloty", "Ruchome krawędzie natarcia. Wysunięte pozwalają lecieć wolno bez utraty siły nośnej.", m::wing_pt(18.0, 0.02, true)),
-        el("klapy", "Wysuwają się do tyłu i w dół przy starcie i lądowaniu – skrzydło robi się większe i bardziej wygięte.", m::wing_pt(8.0, 0.93, true)),
-        el("spojlery", "Płyty na górze skrzydła. Uniesione hamują i zmniejszają siłę nośną, pomagają też w przechylaniu.", m::wing_pt(14.0, 0.75, true)),
-        el("lotki", "Przechylają samolot: na jednym skrzydle w górę, na drugim w dół.", m::wing_pt(26.0, 0.9, true)),
-        el("winglet", "Zagięta do góry końcówka – osłabia wir na końcu skrzydła i oszczędza paliwo.", m::wing_pt(W_TIP + 3.0, 0.5, true)),
-        el("zbiornik paliwa", "Wnętrze skrzydła to zbiornik – mieści większość ze 125 t paliwa.", m::wing_pt(12.0, 0.4, true)),
-        el("krawędź spływu", "Tylna krawędź skrzydła – tu powietrze z góry i z dołu znów się spotyka.", m::wing_pt(20.0, 1.0, true)),
+        el("dźwigary", "Dwie główne belki biegnące wzdłuż całego skrzydła – przednia i tylna. To one dźwigają ciężar samolotu: w locie skrzydło wygina się w górę, a jego koniec unosi się o kilka metrów. Razem z poszyciem i żebrami tworzą sztywną skrzynię – keson, serce skrzydła.", up(13.5, 0.15, 0.3)),
+        el("żebra", "Poprzeczne ścianki co ok. 70 cm. Nadają skrzydłu kształt, usztywniają poszycie i dzielą zbiornik na komory, żeby paliwo nie chlupotało gwałtownie przy manewrach. Mają otwory na przewody i na przepływ paliwa.", up(9.0, 0.38, 0.3)),
+        el("podłużnice", "Długie, wąskie listwy przyklejone od środka do poszycia. Nie pozwalają mu się pofałdować. W locie górne poszycie jest ściskane, a dolne rozciągane – bez listew cienka „skóra” wygięłaby się jak zgnieciona kartka.", up(12.2, 0.46, -0.1)),
+        el("paliwo w kesonie", "Skrzydło samo jest zbiornikiem: jego szczelne poszycie, belki i żebra tworzą ściany zbiornika, bez osobnego „baku” w środku. W skrzydłach i środkowej części mieści się ok. 159 000 litrów paliwa. Paliwo w skrzydłach je odciąża – jego ciężar ciągnie w dół, a siła nośna w górę.", up(6.0, 0.35, -0.05)),
+        el("poszycie", "Zewnętrzna „skóra” skrzydła z kompozytu węglowego – przy kadłubie ma kilkanaście milimetrów grubości. Razem ze szkieletem przenosi obciążenia i tworzy szczelne ściany zbiornika paliwa. Kawałek górnego poszycia zdjęliśmy, żeby zajrzeć do środka.", up(21.0, 0.35, 0.1)),
+        el("nosek opuszczany", "Część przedniej krawędzi skrzydła przy kadłubie, która przy starcie i lądowaniu pochyla się w dół. Skrzydło staje się bardziej wygięte i lepiej niesie przy małej prędkości. Nie otwiera przy tym szczeliny, więc nie zaburza powietrza wpadającego do silnika.", up(6.4, 0.04, 0.2)),
+        el("sloty", "Ruchome części przedniej krawędzi skrzydła. Przy starcie i lądowaniu wysuwają się na łukowych szynach do przodu i w dół, otwierając wąską szczelinę. Szybki strumień powietrza spod skrzydła przepływa nią na górę i pomaga mu „przylegać” do skrzydła. Dzięki temu samolot może lecieć wolniej i nie traci siły nośnej.", up(22.0, 0.05, 0.2)),
+        el("klapy", "Duże ruchome części tylnej krawędzi skrzydła. Obracają się na zawiasach schowanych pod skrzydłem – do tyłu i w dół. Skrzydło robi się większe i bardziej wygięte, więc niesie samolot przy mniejszej prędkości. Przy starcie wysuwają się trochę, przy lądowaniu – najbardziej.", up(16.0, 0.9, 0.2)),
+        el("spojlery", "Płyty na górze skrzydła, przed klapami. Podniesione psują przepływ powietrza nad skrzydłem. W locie hamują i pomagają przechylać samolot, a po przyziemieniu „gaszą” siłę nośną – samolot mocno dociska koła do pasa i hamulce działają skuteczniej.", up(19.0, 0.69, 0.2)),
+        el("owiewki prowadnic klap", "Opływowe osłony pod skrzydłem, nazywane „kajakami”. Kryją zawiasy i mechanizmy, na których obracają się klapy. Tylna część owiewki odchyla się razem z klapą.", lo(13.5, 1.0, -0.6)),
+        el("lotki", "Ruchome części tylnej krawędzi, bliżej końca skrzydła. Na obu skrzydłach wychylają się w przeciwne strony: jedno skrzydło unosi się mocniej, drugie słabiej – i samolot się przechyla, np. do zakrętu.", up(25.6, 0.88, 0.2)),
+        el("winglet", "Zagięta w górę końcówka skrzydła. Na końcu skrzydła powietrze „przelewa się” spod spodu na górę i zawija w wir, który hamuje samolot. Winglet osłabia ten wir i daje kilka procent oszczędności paliwa.", m::wing_pt(W_TIP + 3.0, 0.5, true)),
+        el("wyładowniki statyczne", "Cienkie pręciki na tylnej krawędzi. W locie samolot elektryzuje się od tarcia o powietrze – pręciki oddają ten ładunek do powietrza, żeby iskrzenie nie zakłócało łączności radiowej.", up(29.9, 0.99, 0.2)),
+        el("włazy rewizyjne zbiorników", "Owalne pokrywy w spodzie skrzydła. Gdy zbiornik zostanie opróżniony i przewietrzony, mechanik zdejmuje pokrywę i wchodzi do środka skrzydła, żeby obejrzeć konstrukcję, pompy i czujniki paliwa. Kształt jest owalny, bo w ostrych narożnikach łatwiej zaczynają się pęknięcia.", lo(13.2, 0.37, -0.3)),
+        el("wlot odpowietrzenia zbiornika", "Płaski, zagłębiony wlot pod końcem skrzydła. Łączy zbiorniki z powietrzem na zewnątrz, żeby przy tankowaniu, zużywaniu paliwa i zmianie wysokości ciśnienie w nich nie rosło ani nie spadało – tak jak otwór w zakrętce kanistra.", lo(27.3, 0.45, -0.3)),
+        el("pas do chodzenia", "Obrysowany obszar na górze skrzydła przy kadłubie. Tylko tu poszycie wytrzyma ciężar człowieka – np. przy przeglądach albo ewakuacji przez wyjście nad skrzydłem. Poza nim widnieje napis NO STEP („nie stawać”).", up(4.0, 0.38, 0.1)),
     ]
 }
 
