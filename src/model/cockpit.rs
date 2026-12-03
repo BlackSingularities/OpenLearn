@@ -49,11 +49,11 @@ const MIP_Y: [f32; 3] = [0.0, 0.9563, -0.2924];
 /// Sześć ekranów A350: OIT kapitana, PFD+ND kapitana, ECAM (środek), ND+PFD pierwszego oficera, OIT p. oficera,
 /// dolny ekran na czole pulpitu. Skrajne ekrany są skręcone ku środkowi, dolny mocno odchylony do tyłu.
 pub const DUS: [Du; 6] = [
-    Du { c: [-0.8106, 0.7639, -0.698], x: [0.9301, -0.0424, -0.3648], y: [-0.0469, 0.9714, -0.2326], w: DU_W, h: DU_H },
-    Du { c: [-0.439, 0.7552, -0.7744], x: [1.0, 0.0, 0.0], y: MIP_Y, w: DU_W, h: DU_H },
+    Du { c: [-0.8406, 0.7639, -0.698], x: [0.9301, -0.0424, -0.3648], y: [-0.0469, 0.9714, -0.2326], w: DU_W, h: DU_H },
+    Du { c: [-0.47, 0.7552, -0.7744], x: [1.0, 0.0, 0.0], y: MIP_Y, w: DU_W, h: DU_H },
     Du { c: [0.0, 0.7552, -0.7744], x: [1.0, 0.0, 0.0], y: MIP_Y, w: DU_W, h: DU_H },
-    Du { c: [0.439, 0.7552, -0.7744], x: [1.0, 0.0, 0.0], y: MIP_Y, w: DU_W, h: DU_H },
-    Du { c: [0.8106, 0.7639, -0.698], x: [0.9301, 0.0424, 0.3648], y: [0.0469, 0.9714, -0.2326], w: DU_W, h: DU_H },
+    Du { c: [0.47, 0.7552, -0.7744], x: [1.0, 0.0, 0.0], y: MIP_Y, w: DU_W, h: DU_H },
+    Du { c: [0.8406, 0.7639, -0.698], x: [0.9301, 0.0424, 0.3648], y: [0.0469, 0.9714, -0.2326], w: DU_W, h: DU_H },
     Du { c: [0.0, 0.5523, -0.6475], x: [1.0, 0.0, 0.0], y: [0.0, 0.6756, -0.7373], w: DU_W, h: DU_H },
 ];
 
@@ -418,7 +418,7 @@ fn main_panel(m: &mut MeshBuilder, p: u32) {
     // ramki ekranów: czarna szyba w ciemnej obudowie z rzędem drobnych przycisków na dolnej krawędzi
     for (i, d) in DUS.iter().enumerate() {
         let pl = Pl::du(d);
-        pl.plate(m, 0.0, 0.0, d.w + 0.05, d.h + 0.06, 0.03, -0.033, DARK, p);
+        pl.plate(m, 0.0, 0.0, d.w + 0.024, d.h + 0.06, 0.03, -0.033, DARK, p);
         pl.plate(m, 0.0, 0.0, d.w + 0.01, d.h + 0.01, 0.004, -0.004, BLACK, p);
         if i < 5 {
             for k in 0..6 {
@@ -428,21 +428,69 @@ fn main_panel(m: &mut MeshBuilder, p: u32) {
     }
     // lico panelu za ekranami: środek (trzy ekrany) i skrzydła ze skręconymi ekranami OIT
     let mid = Pl::du(&DUS[2]);
-    mid.plate(m, 0.0, 0.005, 1.33, 0.36, 0.06, -0.095, PANEL, p);
+    mid.plate(m, 0.0, 0.005, 1.4, 0.36, 0.06, -0.095, PANEL, p);
     for i in [0usize, 4] {
         let pl = Pl::du(&DUS[i]);
         pl.plate(m, 0.0, 0.005, 0.47, 0.36, 0.06, -0.095, PANEL, p);
     }
-    // pasy między ekranami: z lewej przyrządy zapasowe (dwa pokrętła), z prawej dźwignia podwozia i autobrake
+    // pasy między ekranami (jak w A350): z lewej tabliczka i dwa przełączniki źródeł (AIR DATA u góry, niżej drugi),
+    // z prawej dwa czarne przyciski z pokrętłami nad ramką dźwigni podwozia ze strzałkami UP (biała) i DOWN (czerwona)
     let gap = (DUS[1].c[0] + DUS[2].c[0]) / 2.0;
-    for (b, r) in [(0.05f32, 0.013f32), (-0.03, 0.011)] {
-        mid.knob(m, gap, b, r, 0.02, KNOB, p);
+    let frame_mat = Mat::new(0x2a3036, 0.45);
+    mid.plate(m, gap, 0.088, 0.04, 0.03, 0.002, -0.03, Mat::new(0xc9d0d6, 0.35), p);
+    mid.plate(m, gap, -0.045, 0.04, 0.002, 0.001, -0.03, LEGEND, p);
+    for b in [0.012f32, -0.085] {
+        mid.knob(m, gap, b, 0.01, 0.016, KNOB, p);
     }
     let g = -gap;
-    mid.plate(m, g, 0.02, 0.018, 0.1, 0.004, -0.03, BLACK, p);
-    tube(m, mid.p(g, 0.0, -0.01), mid.p(g, -0.02, 0.05), 0.006, METAL, p);
-    cyl(m, mid.p(g, -0.02, 0.06), mid.n, 0.02, 0.012, KNOB, p);
-    mid.keys(m, g, -0.06, 1, 3, 0.0, 0.028, 0.02, p);
+    mid.frame(m, g - 0.008, 0.098, 0.02, 0.02, 0.0025, 0.004, -0.03, frame_mat, p);
+    mid.plate(m, g - 0.008, 0.098, 0.015, 0.015, 0.006, -0.03, CAP, p);
+    mid.knob(m, g + 0.012, 0.098, 0.007, 0.012, DKNOB, p);
+    mid.knob(m, g, 0.058, 0.009, 0.014, KNOB, p);
+    mid.frame(m, g, 0.02, 0.02, 0.02, 0.0025, 0.004, -0.03, frame_mat, p);
+    mid.plate(m, g, 0.02, 0.015, 0.015, 0.006, -0.03, CAP, p);
+    // dźwignia podwozia w ramce: szczelina, trzonek i okrągła rączka; obok strzałki położeń
+    mid.frame(m, g, -0.065, 0.05, 0.11, 0.003, 0.003, -0.03, frame_mat, p);
+    mid.plate(m, g - 0.01, -0.065, 0.01, 0.085, 0.002, -0.03, BLACK, p);
+    tube(m, mid.p(g - 0.01, -0.085, -0.03), mid.p(g - 0.01, -0.09, 0.02), 0.004, METAL, p);
+    cyl(m, mid.p(g - 0.01, -0.09, 0.026), mid.n, 0.011, 0.014, KNOB, p);
+    mid.plate(m, g + 0.013, -0.04, 0.006, 0.03, 0.001, -0.03, LEGEND, p);
+    mid.plate(m, g + 0.013, -0.09, 0.006, 0.03, 0.001, -0.03, Mat::new(0xc0281e, 0.4), p);
+    // boczne panele przy burtach: dwa pokrętła oświetlenia i przełącznik, ramka z pokrętłem i przyciskiem, a niżej
+    // skrzynka głośnika z kratką, dwoma pokrętłami i przełącznikiem
+    for (i, s) in [(0usize, -1.0f32), (4, 1.0)] {
+        let pl = Pl::du(&DUS[i]);
+        let a = s * (0.47 / 2.0 + 0.055);
+        pl.plate(m, a, 0.02, 0.11, 0.32, 0.05, -0.085, PANEL, p);
+        let sp = pl.up(-0.035);
+        let ao = a + s * 0.022;
+        sp.knob(m, ao, 0.12, 0.012, 0.016, KNOB, p);
+        sp.knob(m, ao, 0.065, 0.012, 0.016, KNOB, p);
+        cyl(m, sp.p(ao, 0.015, 0.002), sp.n, 0.006, 0.004, METAL, p);
+        tube(m, sp.p(ao, 0.015, 0.003), sp.p(ao, 0.022, 0.018), 0.0025, METAL, p);
+        let ai = a - s * 0.03;
+        sp.frame(m, ai, 0.07, 0.038, 0.13, 0.0025, 0.002, 0.0, LEGEND, p);
+        sp.knob(m, ai, 0.1, 0.008, 0.014, DKNOB, p);
+        sp.frame(m, ai, 0.045, 0.022, 0.022, 0.0025, 0.004, 0.0, frame_mat, p);
+        sp.plate(m, ai, 0.045, 0.016, 0.016, 0.006, 0.0, CAP, p);
+        // głośnik pod ekranem bocznym
+        let gb = -DU_H / 2.0 - 0.09;
+        pl.plate(m, a * 0.55, gb, 0.36, 0.1, 0.04, -0.05, FACE, p);
+        let gp = pl.up(-0.01);
+        gp.plate(m, a * 0.55 - s * 0.11, gb, 0.09, 0.08, 0.002, 0.0, Mat::new(0x6f7f8e, 0.3), p);
+        gp.knob(m, a * 0.55 - s * 0.13, gb + 0.018, 0.011, 0.014, KNOB, p);
+        gp.knob(m, a * 0.55 - s * 0.13, gb - 0.022, 0.011, 0.014, KNOB, p);
+        cyl(m, gp.p(a * 0.55 - s * 0.085, gb - 0.005, 0.002), gp.n, 0.005, 0.004, METAL, p);
+        tube(m, gp.p(a * 0.55 - s * 0.085, gb - 0.005, 0.003), gp.p(a * 0.55 - s * 0.085, gb + 0.001, 0.015), 0.0022, METAL, p);
+        for r in 0..5 {
+            for c in 0..12 {
+                let (u, v) = (a * 0.55 + s * 0.02 + (c as f32 - 5.5) * 0.008, gb + (r as f32 - 2.0) * 0.008);
+                if ((c as f32 - 5.5) / 6.5).powi(2) + ((r as f32 - 2.0) / 2.6).powi(2) < 1.0 {
+                    gp.plate(m, u, v, 0.003, 0.003, 0.0006, 0.0, BLACK, p);
+                }
+            }
+        }
+    }
     // kolana: ciemne dolne części panelu przed pilotami (wnęki na nogi), środkowa część schodzi do pulpitu
     for s in [-1.0f32, 1.0] {
         let x = s * 0.66;
@@ -452,8 +500,18 @@ fn main_panel(m: &mut MeshBuilder, p: u32) {
     }
 }
 
+/// Garb osłony nad EFIS | FCU | EFIS: 1 w środku, 0 na skrzydłach, łagodne ramiona między nimi.
+fn glare_hump(x: f32) -> f32 {
+    let t = ((GLARE_SHOULDER.1 - x.abs()) / (GLARE_SHOULDER.1 - GLARE_SHOULDER.0)).clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+/// Ramiona garbu (|x| od – do) i obniżenie skrzydeł osłony.
+const GLARE_SHOULDER: (f32, f32) = (0.52, 0.64);
+const GLARE_DROP: f32 = 0.072;
+
 fn glareshield(m: &mut MeshBuilder, p: u32) {
-    // górna powierzchnia: od tylnej krawędzi nad panelem w dół ku szybom; szerokość z kształtu nosa
+    // górna powierzchnia: od tylnej krawędzi nad panelem w dół ku szybom; szerokość z kształtu nosa; środek nad
+    // EFIS-ami i FCU wyższy (garb), skrzydła nad ekranami bocznymi niższe – jak w A350
     let ys = |z: f32| 1.1 - (-0.56 - z) * 0.28;
     let zs: Vec<f32> = (0..=10).map(|i| -0.56 - 0.62 * i as f32 / 10.0).collect();
     let rows: Vec<Vec<Vec3>> = zs
@@ -461,45 +519,87 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
         .map(|&z| {
             let y = ys(z);
             let hw = (skin_hw(z, y) - GAP).min(1.06);
-            (0..=16).map(|k| {
-                let t = -1.0 + 2.0 * k as f32 / 16.0;
-                ck(t * hw, y + 0.02 * (1.0 - t * t), z)
+            (0..=48).map(|k| {
+                let t = -1.0 + 2.0 * k as f32 / 48.0;
+                let x = t * hw;
+                ck(x, y + 0.02 * (1.0 - t * t) - GLARE_DROP * (1.0 - glare_hump(x)), z)
             }).collect()
         })
         .collect();
     m.add(&strip(&rows), GLARE, p);
-    // czoło osłony (pionowy pas nad ekranami) i spód schodzący do panelu
     let hw0 = (skin_hw(-0.57, 1.0) - GAP).min(1.06);
     let face = Pl::new(Vec3::new(0.0, 1.04, -0.565), Vec3::X, Vec3::new(0.0, 1.0, -0.12));
-    // jeden ciągły pas paneli jak w A350: EFIS kapitana | FCU | EFIS pierwszego oficera, wszystkie tej samej wysokości;
-    // lica w kolorze paneli modelu, przyciski, pokrętła i okienka – bryły 3D
+    // lakier lic osłony (kolor paneli modelu, przyciemniony)
+    let gs = Mat::new(0x58687a, 0.3).tex(T_LIGHT);
     let ph = 0.14;
-    face.plate(m, 0.0, 0.0, hw0 * 2.0, ph + 0.012, 0.02, -0.02, DARK, p);
+    let full = ph + 0.012;
+    let bot = -full / 2.0;
+    // czoło: w środku pełna wysokość, na skrzydłach niższe; ramiona garbu z wąskich pasków
+    let wing_h = full - GLARE_DROP;
+    let (s0, s1) = GLARE_SHOULDER;
+    face.plate(m, 0.0, 0.0, 2.0 * s0, full, 0.02, -0.02, gs, p);
+    for side in [-1.0f32, 1.0] {
+        let n = 10;
+        for i in 0..n {
+            let xa = s0 + (s1 - s0) * i as f32 / n as f32;
+            let xb = s0 + (s1 - s0) * (i + 1) as f32 / n as f32;
+            let h = wing_h + GLARE_DROP * glare_hump((xa + xb) / 2.0);
+            face.plate(m, side * (xa + xb) / 2.0, bot + h / 2.0, xb - xa + 0.0005, h, 0.02, -0.02, gs, p);
+        }
+        let ww = hw0 - s1;
+        face.plate(m, side * (s1 + ww / 2.0), bot + wing_h / 2.0, ww, wing_h, 0.02, -0.02, gs, p);
+        // ciemna szczelina między bliższą i dalszą częścią skrzydła
+        face.plate(m, side * (s1 + 0.235), bot + wing_h / 2.0, 0.003, wing_h - 0.006, 0.001, 0.0, BLACK, p);
+    }
     // spód kończy się nad górną krawędzią ekranów, żeby nie zasłaniał ich z miejsca pilota
     obox(m, Vec3::new(0.0, 0.975, -0.635), rx(-0.75), Vec3::new(hw0.min(0.98), 0.012, 0.075), DARK, p);
+    // FCU: lico w kolorze paneli, przyciski, pokrętła i okienka – bryły 3D
     let fw = ph * Panel::Fcu.aspect();
     face.plate(m, 0.0, 0.0, fw + 0.004, ph + 0.004, 0.004, 0.0, DARK, p);
     let fcu = face.up(0.004);
     fcu.face(m, 0.0, 0.0, fw, ph, Panel::Fcu, 0.0005, p);
     fcu.face_keys_only(m, 0.0, 0.0, fw, ph, &panel_keys::FCU, p);
     fcu.raised_keys(m, 0.0, 0.0, fw, ph, Panel::Fcu, &panel_keys::FCU, p);
-    // panele EFIS tuż obok FCU: QNH, przyciski danych ND, pokrętła trybu i zasięgu ND (u pierwszego oficera odbite)
+    // panele EFIS tuż obok FCU (u pierwszego oficera odbite)
     let ew = ph * Panel::Efis.aspect();
+    let wb = bot + wing_h / 2.0;
     for s in [-1.0f32, 1.0] {
         let c = s * (fw / 2.0 + 0.004 + ew / 2.0);
         let (pf, keys): (Panel, &[Key]) = if s < 0.0 { (Panel::Efis, &panel_keys::EFIS) } else { (Panel::EfisR, &panel_keys::EFIS_R) };
         face.plate(m, c, 0.0, ew + 0.004, ph + 0.004, 0.004, 0.0, DARK, p);
         face.up(0.004).face_keys(m, c, 0.0, ew, ph, pf, keys, p);
         face.up(0.004).raised_keys(m, c, 0.0, ew, ph, pf, keys, p);
-        // MASTER WARN (czerwona) i MASTER CAUT (bursztynowa) za EFIS-em, od burty
-        let w = s * (fw / 2.0 + 0.008 + ew + 0.045);
-        face.plate(m, w, 0.024, 0.06, 0.04, 0.014, 0.0, WARN, p);
-        face.plate(m, w, -0.024, 0.06, 0.04, 0.014, 0.0, CAUT, p);
-        // skrajne panele: zegar i oświetlenie
-        let e = s * (hw0 - 0.12).min(0.92).max(w.abs() + 0.11);
-        face.plate(m, e, 0.0, 0.15, 0.1, 0.01, 0.0, FACE, p);
-        face.up(0.01).knob(m, e - 0.035, 0.0, 0.014, 0.02, KNOB, p);
-        face.up(0.01).knob(m, e + 0.035, 0.0, 0.014, 0.02, KNOB, p);
+        // MASTER WARN (czerwona) nad MASTER CAUT (bursztynową), w garbie tuż za EFIS-em
+        let w = s * (fw / 2.0 + 0.008 + ew + 0.032);
+        for (b, mat) in [(0.026f32, WARN), (-0.026, CAUT)] {
+            face.frame(m, w, b, 0.05, 0.044, 0.004, 0.004, 0.0, Mat::new(0x2a3036, 0.45), p);
+            face.plate(m, w, b, 0.042, 0.036, 0.006, 0.0, mat, p);
+        }
+        // skrzydło bliżej środka: SIDESTICK PRIORITY (zielony przycisk), CHRONO, pokrętła
+        let x0 = s * (s1 + 0.035);
+        face.frame(m, x0, wb, 0.04, 0.036, 0.0035, 0.004, 0.0, Mat::new(0x2a3036, 0.45), p);
+        face.plate(m, x0, wb, 0.033, 0.029, 0.006, 0.0, Mat::new(0x1c3a22, 0.5), p);
+        face.plate(m, x0, wb + 0.006, 0.022, 0.003, 0.001, 0.006, Mat::new(0x5ee070, 0.3), p);
+        face.up(0.0).knob(m, x0 + s * 0.045, wb, 0.008, 0.01, DKNOB, p);
+        face.up(0.0).knob(m, x0 + s * 0.085, wb, 0.011, 0.016, DKNOB, p);
+        face.up(0.0).knob(m, x0 + s * 0.135, wb, 0.012, 0.016, KNOB, p);
+        face.up(0.0).knob(m, x0 + s * 0.18, wb, 0.009, 0.014, DKNOB, p);
+        // skrzydło przy burcie: tabliczka A/C REG · SELCAL, czerwony przycisk, pokrętła oświetlenia
+        let sep = s1 + 0.235;
+        let xo = s * (sep + 0.05);
+        face.plate(m, xo, wb, 0.08, 0.036, 0.002, 0.0, Mat::new(0x7d8d9c, 0.3), p);
+        face.plate(m, xo, wb, 0.002, 0.026, 0.001, 0.002, LEGEND, p);
+        let xr = xo + s * 0.065;
+        if sep + 0.115 + 0.017 < hw0 - 0.006 {
+            face.frame(m, xr, wb, 0.034, 0.03, 0.003, 0.004, 0.0, Mat::new(0x2a3036, 0.45), p);
+            face.plate(m, xr, wb, 0.028, 0.024, 0.006, 0.0, Mat::new(0x8a1a16, 0.5), p);
+        }
+        // pokrętła oświetlenia, o ile mieszczą się na skrzydle przed burtą
+        for (dx, r, mat) in [(0.047f32, 0.012f32, KNOB), (0.088, 0.008, DKNOB)] {
+            if sep + 0.115 + dx + r < hw0 - 0.008 {
+                face.up(0.0).knob(m, xr + s * dx, wb, r, 0.014, mat, p);
+            }
+        }
     }
 }
 
