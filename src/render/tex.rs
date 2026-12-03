@@ -283,6 +283,6 @@ mod tests {
         assert_eq!((imgs[1].w, imgs[1].h), (2048, 512));
         assert_eq!((imgs[2].w, imgs[2].h), (4096, 2048));
         assert_eq!((imgs[4].w, imgs[4].h), (4096, 2048));
-        assert!(PANEL_RECTS.len() <= MAX_PANELS);
+        assert!(super::PANEL_RECTS.len() <= super::MAX_PANELS);
     }
 }
