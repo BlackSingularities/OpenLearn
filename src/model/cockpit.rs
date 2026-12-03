@@ -539,13 +539,19 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
     let (s0, s1) = GLARE_SHOULDER;
     face.plate(m, 0.0, 0.0, 2.0 * s0, full, 0.02, -0.02, gs, p);
     for side in [-1.0f32, 1.0] {
-        let n = 10;
-        for i in 0..n {
-            let xa = s0 + (s1 - s0) * i as f32 / n as f32;
-            let xb = s0 + (s1 - s0) * (i + 1) as f32 / n as f32;
-            let h = wing_h + GLARE_DROP * glare_hump((xa + xb) / 2.0);
-            face.plate(m, side * (xa + xb) / 2.0, bot + h / 2.0, xb - xa + 0.0005, h, 0.02, -0.02, gs, p);
-        }
+        // ramię garbu: gładkie czoło z krzywą górną krawędzią i wierzch tej krawędzi (bez schodków)
+        let xs: Vec<f32> = (0..=24).map(|i| side * (s0 + (s1 - s0) * i as f32 / 24.0)).collect();
+        let top = |x: f32| bot + wing_h + GLARE_DROP * glare_hump(x);
+        let front: Vec<Vec<Vec3>> = vec![
+            xs.iter().map(|&x| ckv(face.p(x, bot, 0.0))).collect(),
+            xs.iter().map(|&x| ckv(face.p(x, top(x), 0.0))).collect(),
+        ];
+        m.add(&strip(&front), gs, p);
+        let cap: Vec<Vec<Vec3>> = vec![
+            xs.iter().map(|&x| ckv(face.p(x, top(x), 0.0))).collect(),
+            xs.iter().map(|&x| ckv(face.p(x, top(x), -0.02))).collect(),
+        ];
+        m.add(&strip(&cap), gs, p);
         let ww = hw0 - s1;
         face.plate(m, side * (s1 + ww / 2.0), bot + wing_h / 2.0, ww, wing_h, 0.02, -0.02, gs, p);
         // ciemna szczelina między bliższą i dalszą częścią skrzydła
