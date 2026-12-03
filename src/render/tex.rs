@@ -24,10 +24,18 @@ pub enum Nak {
     BreathingHood,
     NoStowage,
     FirstAid,
+    /// Świecące legendy przycisków panelu górnego.
+    LegOn,
+    LegAvail,
+    LegFire,
+    LegAlign,
 }
 
+/// Najwięcej naklejek (rozmiar tablicy w shaderze).
+pub const MAX_STICKERS: usize = 32;
+
 /// Prostokąty naklejek w atlasie (u0, v0, u1, v1) – wynik `tools/tekstury/wytnij.py`.
-pub const RECTS: [[f32; 4]; 16] = [
+pub const RECTS: [[f32; 4]; 20] = [
     [0.003906, 0.015625, 0.184570, 0.386719],
     [0.192383, 0.015625, 0.347656, 0.375000],
     [0.355469, 0.015625, 0.525391, 0.332031],
@@ -44,6 +52,10 @@ pub const RECTS: [[f32; 4]; 16] = [
     [0.490234, 0.824219, 0.795898, 0.945312],
     [0.803711, 0.824219, 0.996094, 0.933594],
     [0.673828, 0.015625, 0.747070, 0.251953],
+    [0.755859, 0.015625, 0.814453, 0.109375],
+    [0.822266, 0.015625, 0.880859, 0.109375],
+    [0.888672, 0.015625, 0.947266, 0.109375],
+    [0.755859, 0.140625, 0.814453, 0.234375],
 ];
 
 /// Lica paneli w atlasie paneli (kolejność = numer w kolorze wierzchołka).
@@ -284,5 +296,6 @@ mod tests {
         assert_eq!((imgs[2].w, imgs[2].h), (4096, 2048));
         assert_eq!((imgs[4].w, imgs[4].h), (4096, 2048));
         assert!(super::PANEL_RECTS.len() <= super::MAX_PANELS);
+        assert!(super::RECTS.len() <= super::MAX_STICKERS);
     }
 }

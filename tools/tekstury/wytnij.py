@@ -19,6 +19,8 @@ import sys
 
 from PIL import Image
 
+import napisy
+
 SRC = sys.argv[1]
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wycinki')
 os.makedirs(OUT, exist_ok=True)
@@ -121,8 +123,17 @@ if have('panels.png'):
     srcs = [load('panels.png')] + ([load('panels_NML.png')] if have('panels_NML.png') else [])
     outs = [Image.new('RGB', (PW, PH), (154, 168, 182)), Image.new('RGB', (PW, PH), (128, 128, 0))]
     for k, src in enumerate(srcs):
-        conv = (lambda im: im.convert('RGB')) if k == 0 else rg
-        outs[k].paste(conv(src.crop((0, 0, 2064, 2916)).resize((1450, 2048), Image.LANCZOS)), (0, 0))
+        ovh = src.crop((0, 0, 2064, 2916)).convert('RGB') if k == 0 else rg(src.crop((0, 0, 2064, 2916)))
+        if k == 0:
+            # podpisy bloków i przycisków panelu górnego (i tabela przycisków dla programu)
+            keys = napisy.paint(ovh)
+            napisy.write_rust(keys, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'model', 'ovh_keys.rs'))
+            # świecące legendy przycisków w wolnym miejscu atlasu naklejek, za apteczką
+            for j, (tile, (name, _)) in enumerate(zip(napisy.legend_tiles(), napisy.LEGENDS)):
+                x, y = 1548 + (j % 3) * 136, 8 + (j // 3) * 64
+                atlas.paste(tile, (x, y))
+                rects['LEG_' + name] = [x / AW, y / AH, (x + 120) / AW, (y + 48) / AH]
+        outs[k].paste(ovh.resize((1450, 2048), Image.LANCZOS), (0, 0))
     panel_rects['OVERHEAD'] = [0.0, 0.0, 1450 / PW, 1.0]
     x = y = row = None
     x0 = 1450 + 2 * PAD

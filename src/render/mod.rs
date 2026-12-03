@@ -40,7 +40,7 @@ struct Globals {
     /// Średni kolor warstw faktur (liniowo).
     tex_mean: [[f32; 4]; tex::MAX_LAYERS],
     /// Prostokąty naklejek w atlasie.
-    stick: [[f32; 4]; 16],
+    stick: [[f32; 4]; tex::MAX_STICKERS],
     /// Prostokąty lic paneli w atlasie paneli.
     prect: [[f32; 4]; tex::MAX_PANELS],
     /// Warstwy faktur: powtórzenia na metr (x), siła (y), numer mapy normalnych + 1 (z), siła wypukłości (w).

@@ -26,7 +26,7 @@ struct Globals {
     // średni kolor warstw faktur (liniowo)
     tex_mean: array<vec4<f32>, 8>,
     // prostokąty naklejek w atlasie (u0, v0, u1, v1)
-    stick: array<vec4<f32>, 16>,
+    stick: array<vec4<f32>, 32>,
     // prostokąty lic paneli w atlasie paneli
     prect: array<vec4<f32>, 12>,
     // warstwy faktur: powtórzenia na metr (x), siła (y)
@@ -361,7 +361,7 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     if (tex >= 14u) {
         // naklejka (15) albo lico panelu (14): położenie z koloru wierzchołka, numer w kanale niebieskim
         let id = u32(f.col.b * 255.0 + 0.5);
-        let r = select(g.prect[min(id, 11u)], g.stick[min(id, 15u)], tex == 15u);
+        let r = select(g.prect[min(id, 11u)], g.stick[min(id, 31u)], tex == 15u);
         let k = r.zw - r.xy;
         let uv = r.xy + vec2<f32>(f.col.r, 1.0 - f.col.g) * k;
         let ga = duv.xy * vec2<f32>(k.x, -k.y);

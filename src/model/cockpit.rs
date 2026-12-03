@@ -2,7 +2,8 @@
 //! z panelem autopilota (FCU), panelami EFIS i lampkami MASTER WARN / MASTER CAUT, pulpit środkowy
 //! (klawiatury z kulką, dźwignie ciągu, panele radiowe, ENG MASTER, dźwignie klap i hamulców aerodynamicznych),
 //! konsole boczne z drążkami i kierownicą przedniego koła, fotele z pasami, pedały, panel górny z licem
-//! z tekstury (bloki przełączników) oraz tylna ściana z drzwiami; tekstury i naklejki – patrz `render::tex`.
+//! z tekstury (bloki z podpisami) i przyciskami w jego otworach (`ovh_keys`, legendy zapalane w scenariuszu)
+//! oraz tylna ściana z drzwiami; tekstury i naklejki – patrz `render::tex`.
 //!
 //! Układ kokpitu (metry): x – w prawo, y – w górę od podłogi stanowiska, −z – do przodu; oczy kapitana
 //! w (−0,53; ok. 1,1; 0). `ck` przelicza go na układ samolotu. Wszystko mieści się w poszyciu nosa –
@@ -11,7 +12,7 @@
 use glam::{Mat3, Mat4, Vec3};
 
 use super::a350::{fus_pt, fus_theta, fus_theta_z, node, Part, NOSE_X};
-use crate::geom::{Mat, MeshBuilder, Piece, T_DARK, T_FABRIC, T_FLOOR, T_LIGHT, T_WALL};
+use crate::geom::{Mat, MeshBuilder, Piece, F_EMIT, T_DARK, T_FABRIC, T_FLOOR, T_LIGHT, T_WALL};
 use crate::render::tex::{Nak, Panel};
 
 /// Oczy pilotów (x samolotu) i podłoga stanowiska (y samolotu) – według dokumentacji Airbusa.
@@ -207,6 +208,13 @@ impl Pl {
         let (w, id) = (h * n.aspect(), n as u8);
         let pos = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(su, sv)| ckv(self.p(a + su * w / 2.0, b + sv * h / 2.0, lift)));
         let cols = [(false, false), (true, false), (true, true), (false, true)].map(|(u, v)| Mat::decal(id, u, v, 0.35));
+        m.add(&Piece { pos: pos.to_vec(), idx: vec![0, 1, 2, 0, 2, 3], cols: Some(cols.to_vec()) }, cols[0], part);
+    }
+    /// Świecąca legenda przycisku (naklejka `n` jako światło), jak `decal`.
+    fn legend(&self, m: &mut MeshBuilder, a: f32, b: f32, h: f32, n: Nak, lift: f32, part: u32) {
+        let (w, id) = (h * n.aspect(), n as u8);
+        let pos = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(su, sv)| ckv(self.p(a + su * w / 2.0, b + sv * h / 2.0, lift)));
+        let cols = [(false, false), (true, false), (true, true), (false, true)].map(|(u, v)| { let c = Mat::decal(id, u, v, 0.0); Mat { flags: c.flags | F_EMIT, ..c } });
         m.add(&Piece { pos: pos.to_vec(), idx: vec![0, 1, 2, 0, 2, 3], cols: Some(cols.to_vec()) }, cols[0], part);
     }
     /// Lico panelu `f` z atlasu paneli: prostokąt w × h (górna krawędź obrazu ku +b), środek w (a, b), odsunięty o `lift`.
@@ -616,7 +624,8 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
     let rows: Vec<Vec<Vec3>> = zs.iter().map(|&z| { let y = y_at(z); vec![ck(-HW, y, z), ck(HW, y, z)] }).collect();
     m.add(&strip(&rows), DARK, p);
     // lico z tekstury: trzy kolumny bloków z przełącznikami (ELEC, APU, AIR, FUEL, ANTI ICE, ENG FIRE, światła),
-    // na całej długości panelu; przód obrazu ku szybom, szerokość z proporcji lica
+    // na całej długości panelu; góra obrazu ku tyłowi (pilot patrzący w górę ma tam górę widoku, więc napisy
+    // czyta prosto), dół – ku szybom; szerokość z proporcji lica
     let mut len = vec![0.0f32];
     for w in zs.windows(2) {
         let (a, b) = (Vec3::new(0.0, y_at(w[0]), w[0]), Vec3::new(0.0, y_at(w[1]), w[1]));
@@ -630,7 +639,7 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
         let y = y_at(z) - 0.004;
         for (u, x) in [(0.0f32, -hw), (1.0, hw)] {
             face.pos.push(ck(x, y, z));
-            cols.push(Mat::panel(Panel::Overhead as u8, u, 1.0 - len[k] / total, 0.3));
+            cols.push(Mat::panel(Panel::Overhead as u8, u, len[k] / total, 0.3));
         }
     }
     for k in 0..zs.len() as u32 - 1 {
@@ -639,6 +648,40 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
     }
     face.cols = Some(cols.clone());
     m.add(&face, cols[0], p);
+    // przyciski, pokrętła i przełączniki w otworach lica (położenia wykryte na teksturze, podpisy są na licu)
+    let at_len = |l: f32| -> f32 {
+        let k = len.windows(2).position(|w| l <= w[1]).unwrap_or(len.len() - 2);
+        let t = ((l - len[k]) / (len[k + 1] - len[k]).max(1e-6)).clamp(0.0, 1.0);
+        zs[k] + (zs[k + 1] - zs[k]) * t
+    };
+    let cap = Mat::new(0x24282d, 0.45);
+    let knob = Mat::new(0x2c3036, 0.4);
+    for key in &super::ovh_keys::KEYS {
+        let z = at_len((1.0 - key.v) * total);
+        let (y0, y1) = (y_at(z - 0.01), y_at(z + 0.01));
+        let aft = Vec3::new(0.0, y1 - y0, 0.02).normalize();
+        // osie na licu: v ku tyłowi (góra napisów), normalna w dół, ku pilotom
+        let pl = Pl::new(Vec3::new(-hw + key.u * 2.0 * hw, y_at(z) - 0.004, z), Vec3::X, aft);
+        let (w, h) = (key.w * 2.0 * hw, key.h * total);
+        match key.kind {
+            0 => {
+                pl.plate(m, 0.0, 0.0, w * 0.9, h * 0.9, 0.008, 0.0, cap, p);
+                if key.group < 8 {
+                    let n = [Nak::LegOn, Nak::LegAvail, Nak::LegFire, Nak::LegAlign][key.legend.min(3) as usize];
+                    pl.legend(m, 0.0, -h * 0.18, h * 0.38, n, 0.0085, p | (node::CK_LIGHT[key.group as usize] << 16));
+                }
+            }
+            1 => {
+                cyl(m, pl.p(0.0, 0.0, 0.003), pl.n, w * 0.5, 0.006, DARK, p);
+                cyl(m, pl.p(0.0, 0.0, 0.01), pl.n, w * 0.36, 0.012, knob, p);
+                pl.plate(m, 0.0, w * 0.18, w * 0.07, w * 0.3, 0.001, 0.016, LEGEND, p);
+            }
+            _ => {
+                cyl(m, pl.p(0.0, 0.0, 0.002), pl.n, w * 0.42, 0.004, knob, p);
+                tube(m, pl.p(0.0, 0.0, 0.003), pl.p(0.0, w * 0.15, 0.02), 0.0028, METAL, p);
+            }
+        }
+    }
     // kratki wentylacji po bokach
     let at = |z: f32| -> Pl {
         let (y0, y1) = (y_at(z - 0.02), y_at(z + 0.02));
@@ -726,6 +769,8 @@ pub struct CkPose {
     pub thr: f32,
     pub flap: f32,
     pub spd: f32,
+    /// Zapalone grupy legend panelu górnego (BAT, EXT PWR, APU, pompy paliwa, ADIRS, NAV i BEACON, SIGNS, ENG FIRE).
+    pub ovh: [bool; 8],
 }
 
 /// Macierze ruchomych części kokpitu.
@@ -744,6 +789,10 @@ pub fn pose(out: &mut [Mat4], c: &CkPose) {
     }
     out[node::CK_FLAP as usize] = rot_at(FLAP_LEVER, Mat4::from_rotation_z(0.6 * (c.flap - 0.5)));
     out[node::CK_SPD as usize] = rot_at(SPD_LEVER, Mat4::from_rotation_z(-0.6 * c.spd));
+    // zgaszone legendy znikają (zerowa skala)
+    for (k, on) in c.ovh.iter().enumerate() {
+        out[node::CK_LIGHT[k] as usize] = if *on { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
+    }
 }
 
 #[cfg(test)]

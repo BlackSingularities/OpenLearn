@@ -398,7 +398,7 @@ impl App {
                 self.ck_t = (self.ck_t + dt).min(dur + 30.0);
             }
             let st = crate::ck::state(m, scn, if run { self.ck_t } else { -1.0 });
-            goal.plane.ck = crate::model::cockpit::CkPose { stick: st.stick, thr: st.thr_lever, flap: st.flaps, spd: st.spoilers };
+            goal.plane.ck = crate::model::cockpit::CkPose { stick: st.stick, thr: st.thr_lever, flap: st.flaps, spd: st.spoilers, ovh: st.overhead };
             goal.plane.air = if st.ground { 0.0 } else { 1.0 };
             goal.plane.gear_up = if st.gear_down { 0.0 } else { 1.0 };
             goal.plane.flaps = st.flaps;
