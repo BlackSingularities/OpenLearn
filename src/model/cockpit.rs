@@ -196,16 +196,6 @@ impl Pl {
         let tick = if mat.rgb[0] > 128 { CAP } else { LEGEND };
         self.plate(m, a, b + r * 0.55, r * 0.18, r * 0.8, 0.002, hgt, tick, part);
     }
-    /// Rząd przycisków z podświetlanym napisem (ciemna czapka, jasny pasek legendy).
-    fn keys(&self, m: &mut MeshBuilder, a0: f32, b0: f32, cols: usize, rows: usize, pa: f32, pb: f32, s: f32, part: u32) {
-        for i in 0..cols {
-            for j in 0..rows {
-                let (a, b) = (a0 + i as f32 * pa, b0 - j as f32 * pb);
-                self.plate(m, a, b, s, s, 0.008, 0.0, CAP, part);
-                self.plate(m, a, b + s * 0.18, s * 0.7, s * 0.16, 0.001, 0.008, LEGEND, part);
-            }
-        }
-    }
     /// Naklejka `n` o wysokości `h` (szerokość z proporcji naklejki), środek w (a, b), odsunięta o `lift`.
     fn decal(&self, m: &mut MeshBuilder, a: f32, b: f32, h: f32, n: Nak, lift: f32, part: u32) {
         let (w, id) = (h * n.aspect(), n as u8);
