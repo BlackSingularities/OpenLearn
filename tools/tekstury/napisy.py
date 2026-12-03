@@ -7,8 +7,9 @@
 #     grupa zapalana w scenariuszu i świecąca legenda,
 #   – kafelki legend (ON, AVAIL, FIRE, ALIGN) do atlasu naklejek.
 #
-# Góra obrazu to tył panelu (patrzący w górę pilot ma tam górę widoku), dół – strona szyb. Nazwy to układ
-# zbliżony do A350; w tabeli łatwo je poprawić.
+# Góra obrazu to tył panelu (patrzący w górę pilot ma tam górę widoku), dół – strona szyb. Bloki ułożone jak
+# w A350 (RESET w tylnych narożnikach, za nimi tlen i APU, FIRE, HYD, FUEL, ELEC, AIR, z przodu ANTI ICE,
+# EXT LT i SIGNS; po bokach ADIRS, F/CTL, CVR, CARGO, VENT i WIPER); nazwy łatwo poprawić w tabeli.
 # Składnia nazwy: "NAZWA" albo "NAZWA|grupa|LEGENDA"; "\n" łamie podpis; "~" – drugi przycisk pary pod jednym
 # podpisem (przejmuje grupę i legendę poprzedniego); None – bez podpisu.
 
@@ -22,9 +23,11 @@ W, H = 2064, 2916  # lico panelu górnego w arkuszu 4096 × 4096
 
 # bloki: (x0, y0, x1, y1) w pikselach lica, tytuł, rzędy nazw
 BLOCKS = {
+    'L0': ((0, 0, 485, 690), 'RESET', []),
+    'R0': ((1555, 0, 2064, 690), 'RESET', []),
     'L1': ((0, 690, 485, 1420), 'ADIRS', [
-        ['IR 1|4|ALIGN', 'IR 3|4|ALIGN', 'IR 2|4|ALIGN', 'DISPLAY'],
-        ['ADR 1', 'ADR 3', 'ADR 2', 'SYS'],
+        ['ADR 1', 'ADR 3', 'ADR 2', 'AOA'],
+        ['IR 1|4|ALIGN', 'IR 3|4|ALIGN', 'IR 2|4|ALIGN', 'DATA'],
         ['NAV 1', 'NAV 2'],
         ['TEST'],
         ['IR 1', 'IR 2'],
@@ -32,70 +35,70 @@ BLOCKS = {
         ['HDG', 'TRK'],
         ['ON BAT'],
     ]),
-    'L2': ((0, 1420, 485, 2916), 'EMER ELEC · GPWS', [
-        ['COMMAND', 'HORN', 'CAPT', 'PURS'],
-        ['RAT', 'EMER\nGEN'],
-        ['GEN 1\nLINE'],
-        ['GPWS'],
-        ['TERR', 'G/S'],
-        ['FLAP 3'],
-        ['RCDR'],
-        ['CREW OXY'],
+    'L2': ((0, 1420, 485, 2916), 'F/CTL · EMER ELEC', [
+        ['PRIM 1', 'PRIM 2', 'PRIM 3', 'SEC 1'],
+        ['SEC 2', 'SEC 3'],
+        ['ELT'],
+        ['EMER\nGEN'],
+        ['RAT\nMAN ON', 'GEN 1\nLINE'],
+        ['CREW\nOXY'],
+        ['CALLS'],
+        ['WIPER'],
     ]),
-    'C0': ((495, 0, 1545, 455), 'FIRE · HYD', [
-        ['ENG 1\nFIRE|7|FIRE', 'AGENT 1', 'APU\nFIRE|7|FIRE', 'ENG 2\nFIRE|7|FIRE', '~', 'TEST'],
-        ['ENG 1\nPUMP', '~', 'ELEC 1', 'PTU', 'RAT\nMAN', 'ELEC 2', 'ENG 2\nPUMP', 'LEAK G', 'LEAK Y'],
+    'C0': ((495, 0, 1545, 455), 'OXYGEN · ELEC · ENG · APU', [
+        ['CREW\nSUPPLY', 'MASK\nMAN', 'BAT 1|0|ON', 'BAT 2|0|ON', '~', 'BAT'],
+        ['MAN\nSTART 1', '~', 'MAN\nSTART 2', 'APU\nMASTER|2|ON', 'APU\nSTART|2|AVAIL', 'FUEL\nMODE', 'REFUEL', 'DOOR', 'TOWING'],
     ]),
-    'C1': ((495, 455, 1545, 1160), 'ANTI ICE', [
-        [None, None],
+    'C1': ((495, 455, 1545, 1160), 'FIRE', [
+        ['ENG 1|7|FIRE', 'ENG 2|7|FIRE'],
+        ['APU|7|FIRE'],
+        ['TEST', 'AGENT 1', 'APU\nAGENT', 'AGENT 2', 'TEST'],
+    ]),
+    'C2': ((495, 1160, 1545, 1700), 'HYD · FUEL', [
+        ['GREEN 1', '~', 'YELLOW 1', '~', 'GREEN 2', '~', 'ELEC\nPUMP'],
+        ['PTU'],
+        ['YELLOW 2'],
+        ['L PUMPS|3|ON', '~', 'CTR L|3|ON', 'CTR R|3|ON', 'R PUMPS|3|ON', '~'],
+        ['L XFEED', 'APU FEED', 'R XFEED'],
+    ]),
+    'C3': ((495, 1700, 1545, 2410), 'ELEC · AIR', [
+        ['GEN 1A', 'GEN 1B', 'BUS TIE', 'AC ESS', 'APU GEN', 'EXT A|1|ON', '~', 'EXT B|1|ON', '~'],
+        ['GALLEY'],
+        ['IDG 1', '~', 'DC TIE', '~', 'COMMERCIAL', '~', 'IDG 2', '~'],
+        ['PACK 1', 'PACK 2', 'PACK\nFLOW'],
+        ['ENG 1\nBLEED', 'CKPT\nTEMP', 'X BLEED', 'CABIN\nTEMP', 'ENG 2\nBLEED'],
+        ['HOT AIR 1', 'HOT AIR 2'],
+        ['APU\nBLEED', 'TEMP', 'ECON\nFLOW'],
+        ['CAB FANS', 'RAM AIR', 'RECIRC 1', 'RECIRC 2'],
+    ]),
+    'C4': ((495, 2410, 1545, 2916), 'ANTI ICE · EXT LT · SIGNS', [
+        ['WING', 'PRESS'],
+        ['STROBE', 'BEACON|5|ON', '~', 'NAV|5|ON', 'SEAT\nBELTS|6|ON', 'NO\nSMOKING|6|ON'],
+        ['EMER\nEXIT LT'],
+        ['DOME'],
+    ]),
+    'R1': ((1555, 690, 2064, 1420), 'CVR · F/CTL', [
         [None],
-        ['PROBE\nHEAT', 'WING', 'ENG 1', 'ENG 2', 'WINDOW'],
+        ['CVR\nERASE', 'CVR\nTEST', 'GND\nCTL'],
+        ['PRIM 3', 'SEC 3', 'RUD\nTRIM', 'PITCH\nTRIM'],
+        ['CIDS 1', 'CIDS 2'],
+        ['EVAC\nCMD', '~', 'EVAC\nHORN', '~'],
     ]),
-    'C2': ((495, 1160, 1545, 1700), 'AIR', [
-        ['PACKS', '~', 'BLEED 1', '~', 'BLEED 2', '~', 'X BLEED'],
-        ['APU BLEED'],
-        ['RAM AIR'],
-        ['CAB FANS', '~', 'HOT AIR', 'FLOW', 'CARGO', '~'],
-        ['COCKPIT', 'CABIN', 'CARGO\nHEAT'],
-    ]),
-    'C3': ((495, 1700, 1545, 2410), 'ELEC · FUEL', [
-        ['GEN 1', 'GEN 2', 'APU GEN', 'BUS TIE', 'X FEED', 'L PUMPS|3|ON', '~', 'R PUMPS|3|ON', '~'],
-        ['AC ESS'],
-        ['BAT 1 · 2|0|ON', '~', 'EXT PWR|1|ON', '~', 'CTR TK|3|ON', '~', 'OUTR TK', '~'],
-        ['IDG 1', 'IDG 2', 'MODE'],
-        ['GALLEY', 'GEN SEL', 'AC BUS', 'REFUEL', 'JETTISON'],
-        ['COMMERCIAL', 'ARM'],
-        ['EMER PWR', 'FUEL MODE', 'AUTO'],
-        ['DC TIE', 'ESS TIE', 'APU\nPUMP', 'CROSS\nFEED'],
-    ]),
-    'C4': ((495, 2410, 1545, 2916), 'EXT LT · APU · SIGNS', [
-        ['STROBE', 'TURN OFF'],
-        ['BEACON|5|ON', 'NAV|5|ON', '~', 'APU\nMASTER|2|ON', 'SEAT\nBELTS|6|ON', 'NO\nSMOKING|6|ON'],
-        ['APU\nSTART|2|AVAIL'],
-        ['EMER EXIT'],
-    ]),
-    'R1': ((1555, 690, 2064, 1420), 'CARGO · VENT', [
-        [None],
-        ['DISCH\nFWD', 'DISCH\nAFT', 'TEST'],
-        ['BLOWER', 'EXTR', 'FANS', 'AVNCS'],
-        ['FWD\nISOL', 'AFT\nISOL'],
-        ['HEAT FWD', '~', 'HEAT AFT', '~'],
-    ]),
-    'R2': ((1555, 1420, 2064, 2916), 'CALLS · OXYGEN', [
-        ['MECH', 'ALL', 'FWD'],
-        ['AFT', 'EMER', 'CABIN'],
-        ['CREW\nOXY', 'PASS\nOXY'],
-        ['MASK\nMAN', 'TMR\nRESET', 'HI ALT'],
-        ['WIPER L', 'WIPER R'],
-        ['RAIN L', 'RAIN R'],
-        ['CVR\nTEST', '~', 'DFDR'],
-        ['CKPT LT'],
+    'R2': ((1555, 1420, 2064, 2916), 'CARGO · VENT', [
+        ['FWD\nISOL', 'AFT\nISOL', 'BULK\nISOL'],
+        ['HOT\nAIR', 'BLOWER', 'EXTRACT'],
+        ['DISCH\nFWD', 'DISCH\nAFT'],
+        ['TEST', 'AVNCS', 'CAB\nFANS'],
+        ['FWD\nTEMP', 'AFT\nTEMP'],
+        ['SMOKE\nFWD', 'SMOKE\nAFT'],
+        ['VENT', '~', 'OVRD'],
+        ['WIPER'],
     ]),
 }
 
 # świecące legendy: (nazwa, kolor napisu)
 LEGENDS = [('ON', (90, 200, 255)), ('AVAIL', (70, 230, 110)), ('FIRE', (255, 60, 50)), ('ALIGN', (245, 245, 245))]
-KINDS = {'sq': 0, 'knob': 1, 'sw': 2}
+KINDS = {'sq': 0, 'knob': 1, 'sw': 2, 'win': 3}
 
 
 def font(size, bold=True):
@@ -148,7 +151,8 @@ def layout(items):
         for r, nr in zip(rows, names):
             prev = None
             for i, n in zip(r, nr):
-                if i[4] == 'win':
+                # okienko bez nazwy zostaje z tekstury; z nazwą – uchwyt gaszenia pożaru
+                if i[4] == 'win' and not n:
                     continue
                 if n == '~':
                     prev[9] = i[2]
@@ -213,7 +217,7 @@ def write_rust(keys, path):
     with open(path, 'w', encoding='utf-8', newline='\n') as f:
         f.write('//! Przyciski panelu górnego – wygenerowane przez tools/tekstury/napisy.py (nie edytować ręcznie).\n')
         f.write('//! Położenie i wymiary jako ułamki lica (u – w poprzek od lewej, v – wzdłuż od tyłu ku szybom), rodzaj\n')
-        f.write('//! (0 – przycisk, 1 – pokrętło, 2 – przełącznik), grupa zapalana w scenariuszu (255 – żadna) i legenda.\n\n')
+        f.write('//! (0 – przycisk, 1 – pokrętło, 2 – przełącznik, 3 – uchwyt gaszenia pożaru), grupa zapalana w scenariuszu (255 – żadna) i legenda.\n\n')
         f.write('pub struct Key {\n    pub u: f32,\n    pub v: f32,\n    pub w: f32,\n    pub h: f32,\n    pub kind: u8,\n    pub group: u8,\n    pub legend: u8,\n}\n\n')
         f.write(f'pub const KEYS: [Key; {len(keys)}] = [\n')
         for k in keys:

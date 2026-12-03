@@ -671,6 +671,15 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
                     pl.legend(m, 0.0, -h * 0.18, h * 0.38, n, 0.0085, p | (node::CK_LIGHT[key.group as usize] << 16));
                 }
             }
+            3 => {
+                // uchwyt gaszenia pożaru: czerwona rękojeść nad otworem, w scenariuszu świeci FIRE
+                pl.plate(m, 0.0, 0.0, w * 0.96, h * 0.92, 0.006, 0.0, DARK, p);
+                pl.plate(m, 0.0, 0.0, w * 0.86, h * 0.7, 0.022, 0.006, Mat::new(0xb3261e, 0.55), p);
+                pl.plate(m, 0.0, -h * 0.2, w * 0.5, h * 0.12, 0.002, 0.028, Mat::new(0x7a1610, 0.4), p);
+                if key.group < 8 {
+                    pl.legend(m, 0.0, h * 0.08, h * 0.32, Nak::LegFire, 0.0285, p | (node::CK_LIGHT[key.group as usize] << 16));
+                }
+            }
             1 => {
                 cyl(m, pl.p(0.0, 0.0, 0.003), pl.n, w * 0.5, 0.006, DARK, p);
                 cyl(m, pl.p(0.0, 0.0, 0.01), pl.n, w * 0.36, 0.012, knob, p);
