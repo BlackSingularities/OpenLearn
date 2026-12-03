@@ -62,7 +62,7 @@ pub const RECTS: [[f32; 4]; 20] = [
 #[derive(Clone, Copy, Debug)]
 #[repr(u8)]
 pub enum Panel {
-    /// Panel górny w całości (trzy kolumny bloków z przełącznikami).
+    /// Panel górny w całości (trzy kolumny bloków z przełącznikami), narysowany według A350.
     Overhead,
     /// Klawiatury z kulką i podpórką dłoni (KCCU) kapitana i pierwszego oficera.
     KccuL,
@@ -79,29 +79,41 @@ pub enum Panel {
     Table,
     /// Panel z przyciskami na konsoli bocznej.
     SideKeys,
+    /// Panel sterowania ECAM – tuż za dźwigniami ciągu.
+    Ecp,
+    /// Panel autopilota na osłonie przeciwsłonecznej.
+    Fcu,
+    /// Panel EFIS przed pilotem (ten sam u kapitana i pierwszego oficera).
+    Efis,
+    /// Panel ENG (ENG MASTER 1 i 2, ENG START) za panelem ECAM.
+    Eng,
 }
 
 /// Prostokąty lic paneli w atlasie (u0, v0, u1, v1).
-pub const PANEL_RECTS: [[f32; 4]; 9] = [
-    [0.0, 0.0, 0.354004, 1.0],
-    [0.35791, 0.003906, 0.502441, 0.361328],
-    [0.506348, 0.003906, 0.650879, 0.365234],
-    [0.654785, 0.003906, 0.769531, 0.313965],
-    [0.773438, 0.003906, 0.94873, 0.290527],
-    [0.35791, 0.373047, 0.476562, 0.767578],
-    [0.480469, 0.373047, 0.641602, 0.832031],
-    [0.645508, 0.373047, 0.80542, 0.832031],
-    [0.809326, 0.373047, 0.97168, 0.832031],
+pub const PANEL_RECTS: [[f32; 4]; 13] = [
+    [0.000000, 0.000000, 0.502441, 0.918945],
+    [0.780762, 0.235352, 0.927246, 0.418457],
+    [0.506348, 0.445068, 0.652832, 0.628174],
+    [0.506348, 0.235352, 0.654297, 0.441162],
+    [0.656738, 0.445068, 0.832031, 0.588379],
+    [0.658203, 0.235352, 0.776855, 0.432617],
+    [0.506348, 0.001953, 0.667480, 0.231445],
+    [0.671387, 0.001953, 0.831299, 0.231445],
+    [0.835205, 0.001953, 0.997559, 0.231445],
+    [0.506348, 0.786133, 0.664551, 0.857666],
+    [0.506348, 0.709229, 0.950684, 0.782227],
+    [0.506348, 0.632080, 0.685791, 0.705322],
+    [0.668457, 0.786133, 0.826660, 0.855225],
 ];
 
 /// Najwięcej lic paneli (rozmiar tablicy w shaderze).
-pub const MAX_PANELS: usize = 12;
+pub const MAX_PANELS: usize = 16;
 
 impl Panel {
-    /// Proporcje lica (szerokość / długość) – atlas ma 4096 × 2048 px.
+    /// Proporcje lica (szerokość / długość) – atlas ma 4096 × 4096 px.
     pub fn aspect(self) -> f32 {
         let r = PANEL_RECTS[self as usize];
-        2.0 * (r[2] - r[0]) / (r[3] - r[1])
+        (r[2] - r[0]) / (r[3] - r[1])
     }
 }
 
@@ -293,8 +305,8 @@ mod tests {
         assert_eq!(imgs.len(), 5);
         assert!(imgs[0].layers as usize <= super::MAX_LAYERS);
         assert_eq!((imgs[1].w, imgs[1].h), (2048, 512));
-        assert_eq!((imgs[2].w, imgs[2].h), (4096, 2048));
-        assert_eq!((imgs[4].w, imgs[4].h), (4096, 2048));
+        assert_eq!((imgs[2].w, imgs[2].h), (4096, 4096));
+        assert_eq!((imgs[4].w, imgs[4].h), (4096, 4096));
         assert!(super::PANEL_RECTS.len() <= super::MAX_PANELS);
         assert!(super::RECTS.len() <= super::MAX_STICKERS);
     }

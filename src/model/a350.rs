@@ -170,7 +170,9 @@ pub mod node {
     pub const ELEV_ACT: u32 = 100;
     /// Świecące legendy przycisków panelu górnego – osiem grup zapalanych w scenariuszu uruchamiania kokpitu.
     pub const CK_LIGHT: [u32; 8] = [101, 102, 103, 104, 105, 106, 107, 108];
-    pub const COUNT: usize = 109;
+    /// Dźwignie przełączników NAV · BEACON i SEAT BELTS w położeniu OFF – widoczne, dopóki ich grupa (5, 6) nie jest zapalona.
+    pub const CK_UNLIT: [u32; 2] = [109, 110];
+    pub const COUNT: usize = 111;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).

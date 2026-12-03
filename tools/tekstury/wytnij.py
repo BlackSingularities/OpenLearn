@@ -2,13 +2,13 @@
 # (wycinki są w repozytorium, więc plik tekstur da się przebudować bez źródeł):
 #   mat_*.png     – faktury materiałów, kwadraty 1024 px (kładzione w programie rzutem z trzech osi),
 #   naklejki.png  – atlas naklejek z przezroczystością, 2048 × 512,
-#   panele.png    – atlas lic paneli (panel górny, pulpit środkowy, konsole boczne), 4096 × 2048,
+#   panele.png    – atlas lic paneli (panel górny, pulpit, osłona, konsole boczne), 4096 × 4096,
 #   nrm_*.png     – mapy normalnych (R, G) do faktur o tym samym numerze i do atlasu paneli (nrm_panele.png);
 #                   faktura bez mapy jest płaska,
 #   opis.json     – średnie kolory faktur i prostokąty naklejek oraz paneli w atlasach.
 # Potem program z tools/tekstury pakuje je do assets/kokpit.tex (BC7 z mipmapami).
 #
-#   python wytnij.py <folder z teksturami> [folder wycinków]
+#   python wytnij.py [folder z teksturami] [folder wycinków]
 #
 # Każdy pakiet tekstur jest wycinany tylko wtedy, gdy jego pliki są w folderze źródłowym – inaczej zostają
 # wycinki zapisane wcześniej.
@@ -19,9 +19,9 @@ import sys
 
 from PIL import Image
 
-import napisy
+import lica
 
-SRC = sys.argv[1]
+SRC = sys.argv[1] if len(sys.argv) > 1 else ''
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wycinki')
 os.makedirs(OUT, exist_ok=True)
 
@@ -91,10 +91,14 @@ if have('A350_INT_STICKERSMAIN_ALBD.PNG.dds'):
     assert row <= AH, 'naklejki nie mieszczą się w atlasie'
     atlas.save(base_png)
     json.dump({'rects': rects}, open(base_json, 'w'), indent=1)
-atlas = Image.open(base_png).convert('RGBA')
-rects = json.load(open(base_json))['rects']
+if have('walls.png') or not os.path.exists(os.path.join(OUT, 'naklejki.png')):
+    atlas = Image.open(base_png).convert('RGBA')
+    rects = json.load(open(base_json))['rects']
+else:
+    atlas = Image.open(os.path.join(OUT, 'naklejki.png')).convert('RGBA')
+    rects = json.load(open(os.path.join(OUT, 'opis.json')))['rects']
 
-# ---- pakiet 2: tkanina foteli, wyściółka ścian, wykładzina, apteczka, lico panelu górnego
+# ---- pakiet 2: tkanina foteli, wyściółka ścian, wykładzina, apteczka
 panel_rects = {}
 if have('walls.png'):
     walls = load('walls.png')
@@ -106,52 +110,64 @@ if have('walls.png'):
     aid = walls.crop((1752, 3953, 1829, 4015)).resize((150, 121), Image.LANCZOS)
     atlas.paste(aid, (1380, 8))
     rects['FIRST_AID'] = [1380 / AW, 8 / AH, 1530 / AW, 129 / AH]
-# lica pulpitu środkowego i konsoli bocznych: (nazwa, wycinek arkusza paneli 4096 × 4096), w kolejności
-# z programu (enum Panel po panelu górnym)
-FACES = [
-    ('KCCU_L', (2056, 8, 2648, 740)),       # klawiatura z podpórką dłoni, kapitan
-    ('KCCU_R', (2056, 760, 2648, 1500)),    # to samo, pierwszy oficer
-    ('RMP', (3610, 675, 4080, 1310)),       # panel radiowy z wyświetlaczem
-    ('REAR', (3369, 2450, 4087, 3037)),     # tylne panele pulpitu
-    ('CENTER', (2055, 1500, 2541, 2308)),   # tył środka pulpitu (kulka i klawisze)
-    ('STICK', (10, 2925, 670, 3865)),       # płyta drążka z gumową osłoną
-    ('TABLE', (685, 2925, 1340, 3865)),     # stolik
-    ('SIDE_KEYS', (1360, 2925, 2025, 3865)),  # panel z przyciskami na konsoli
-]
-PW, PH = 4096, 2048
-if have('panels.png'):
-    srcs = [load('panels.png')] + ([load('panels_NML.png')] if have('panels_NML.png') else [])
-    outs = [Image.new('RGB', (PW, PH), (154, 168, 182)), Image.new('RGB', (PW, PH), (128, 128, 0))]
-    for k, src in enumerate(srcs):
-        ovh = src.crop((0, 0, 2064, 2916)).convert('RGB') if k == 0 else rg(src.crop((0, 0, 2064, 2916)))
-        if k == 0:
-            # podpisy bloków i przycisków panelu górnego (i tabela przycisków dla programu)
-            keys = napisy.paint(ovh)
-            napisy.write_rust(keys, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', 'src', 'model', 'ovh_keys.rs'))
-            # świecące legendy przycisków w wolnym miejscu atlasu naklejek, za apteczką
-            for j, (tile, (name, _)) in enumerate(zip(napisy.legend_tiles(), napisy.LEGENDS)):
-                x, y = 1548 + (j % 3) * 136, 8 + (j // 3) * 64
-                atlas.paste(tile, (x, y))
-                rects['LEG_' + name] = [x / AW, y / AH, (x + 120) / AW, (y + 48) / AH]
-        outs[k].paste(ovh.resize((1450, 2048), Image.LANCZOS), (0, 0))
-    panel_rects['OVERHEAD'] = [0.0, 0.0, 1450 / PW, 1.0]
-    x = y = row = None
-    x0 = 1450 + 2 * PAD
-    x, y, row = x0, PAD, PAD
-    for name, (a0, b0, a1, b1) in FACES:
-        w, h = a1 - a0, b1 - b0
-        if x + w + PAD > PW:
-            x, y = x0, row
-        for k, src in enumerate(srcs):
-            conv = (lambda im: im.convert('RGB')) if k == 0 else rg
-            outs[k].paste(conv(src.crop((a0, b0, a1, b1))), (x, y))
-        panel_rects[name] = [x / PW, y / PH, (x + w) / PW, (y + h) / PH]
-        row = max(row, y + h + 2 * PAD)
-        x += w + 2 * PAD
-    assert row <= PH, 'lica nie mieszczą się w atlasie'
-    outs[0].save(os.path.join(OUT, 'panele.png'))
-    if len(srcs) > 1:
-        outs[1].save(os.path.join(OUT, 'nrm_panele.png'))
+# ---- atlas lic paneli (4096 × 4096): panel górny, pulpit i osłona rysowane od zera według zdjęć A350
+# (panel_gorny.py, panele_pulpit.py), lica tylnych paneli, drążka, stolika i panelu przycisków konsoli – z zapisanych
+# wycinków lico_*.png. Kolejność jak enum Panel w programie.
+import panel_gorny
+import panele_pulpit
+
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..')
+PW = PH = 4096
+outs = [Image.new('RGB', (PW, PH), (112, 134, 150)), Image.new('RGB', (PW, PH), (128, 128, 0))]
+drawn = {}
+img, nrm, keys = panel_gorny.draw()
+drawn['OVERHEAD'] = (img, nrm, keys)
+drawn['KCCU_L'] = panele_pulpit.kccu(False)
+drawn['KCCU_R'] = panele_pulpit.kccu(True)
+drawn['RMP'] = panele_pulpit.rmp()
+for k in ['REAR', 'CENTER', 'STICK', 'TABLE', 'SIDE_KEYS']:
+    drawn[k] = (Image.open(os.path.join(OUT, f'lico_{k}.png')).convert('RGB'), Image.open(os.path.join(OUT, f'nrm_lico_{k}.png')).convert('RGB'), [])
+drawn['ECP'] = panele_pulpit.ecp()
+drawn['ENG'] = panele_pulpit.eng()
+drawn['FCU'] = panele_pulpit.fcu()
+drawn['EFIS'] = panele_pulpit.efis()
+ORDER = ['OVERHEAD', 'KCCU_L', 'KCCU_R', 'RMP', 'REAR', 'CENTER', 'STICK', 'TABLE', 'SIDE_KEYS', 'ECP', 'FCU', 'EFIS', 'ENG']
+ow, oh = drawn['OVERHEAD'][0].size
+place = {'OVERHEAD': (0, 0)}
+x0 = ow + 2 * PAD
+x, y, row = x0, PAD, PAD
+for name in sorted(ORDER[1:], key=lambda n: -drawn[n][0].size[1]):
+    w, h = drawn[name][0].size
+    if x + w + PAD > PW:
+        x, y = x0, row
+    place[name] = (x, y)
+    row = max(row, y + h + 2 * PAD)
+    x += w + 2 * PAD
+assert row <= PH, 'lica nie mieszczą się w atlasie'
+for name in ORDER:
+    c, n, _ = drawn[name]
+    px, py = place[name]
+    outs[0].paste(c, (px, py))
+    outs[1].paste(n, (px, py))
+    w, h = c.size
+    panel_rects[name] = [px / PW, py / PH, (px + w) / PW, (py + h) / PH]
+outs[0].save(os.path.join(OUT, 'panele.png'))
+outs[1].save(os.path.join(OUT, 'nrm_panele.png'))
+
+# świecące legendy przycisków panelu górnego w wolnym miejscu atlasu naklejek, za apteczką
+for j, (tile, (name, _)) in enumerate(zip(lica.legend_tiles(), lica.LEGENDS)):
+    x, y = 1548 + (j % 3) * 136, 8 + (j // 3) * 64
+    atlas.paste(tile, (x, y))
+    rects['LEG_' + name] = [x / AW, y / AH, (x + 120) / AW, (y + 48) / AH]
+
+# elementy 3D na licach (program: src/model/panel_keys.rs) i prostokąty lic (src/render/tex.rs)
+lica.write_rust({k: drawn[k][2] for k in ['OVERHEAD', 'RMP', 'ECP', 'ENG', 'FCU', 'EFIS']}, os.path.join(ROOT, 'src', 'model', 'panel_keys.rs'))
+tex_rs = os.path.join(ROOT, 'src', 'render', 'tex.rs')
+t = open(tex_rs, encoding='utf-8').read()
+import re
+body = ''.join(f'    [{r[0]:.6f}, {r[1]:.6f}, {r[2]:.6f}, {r[3]:.6f}],\n' for r in (panel_rects[n] for n in ORDER))
+t = re.sub(r'pub const PANEL_RECTS: \[\[f32; 4\]; \d+\] = \[\n.*?\];', lambda _: f'pub const PANEL_RECTS: [[f32; 4]; {len(ORDER)}] = [\n{body}];', t, flags=re.S)
+open(tex_rs, 'w', encoding='utf-8', newline='\n').write(t)
 atlas.save(os.path.join(OUT, 'naklejki.png'))
 
 # średnie kolory faktur (sRGB) – do ustawienia kolorów materiałów w modelu

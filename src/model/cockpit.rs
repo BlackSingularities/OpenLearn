@@ -1,9 +1,10 @@
 //! Kokpit A350 budowany w kodzie: panel główny z sześcioma ekranami w ramkach, osłona przeciwsłoneczna
 //! z panelem autopilota (FCU), panelami EFIS i lampkami MASTER WARN / MASTER CAUT, pulpit środkowy
 //! (klawiatury z kulką, dźwignie ciągu, panele radiowe, ENG MASTER, dźwignie klap i hamulców aerodynamicznych),
-//! konsole boczne z drążkami i kierownicą przedniego koła, fotele z pasami, pedały, panel górny z licem
-//! z tekstury (bloki z podpisami) i przyciskami w jego otworach (`ovh_keys`, legendy zapalane w scenariuszu)
-//! oraz tylna ściana z drzwiami; tekstury i naklejki – patrz `render::tex`.
+//! konsole boczne z drążkami i kierownicą przedniego koła, fotele z pasami, pedały, panel górny oraz tylna ściana
+//! z drzwiami. Lica paneli (panel górny, FCU, EFIS, panele radiowe, KCCU, ECAM CP) są narysowane według A350
+//! w `tools/tekstury`, a przyciski, pokrętła i przełączniki stoją na nich w 3D według `panel_keys` (legendy
+//! i dźwignie przełączników zmieniane w scenariuszu); tekstury i naklejki – patrz `render::tex`.
 //!
 //! Układ kokpitu (metry): x – w prawo, y – w górę od podłogi stanowiska, −z – do przodu; oczy kapitana
 //! w (−0,53; ok. 1,1; 0). `ck` przelicza go na układ samolotu. Wszystko mieści się w poszyciu nosa –
@@ -13,6 +14,7 @@ use glam::{Mat3, Mat4, Vec3};
 
 use super::a350::{fus_pt, fus_theta, fus_theta_z, node, Part, NOSE_X};
 use crate::geom::{Mat, MeshBuilder, Piece, F_EMIT, T_DARK, T_FABRIC, T_FLOOR, T_LIGHT, T_WALL};
+use super::panel_keys::{self, Key};
 use crate::render::tex::{Nak, Panel};
 
 /// Oczy pilotów (x samolotu) i podłoga stanowiska (y samolotu) – według dokumentacji Airbusa.
@@ -84,13 +86,14 @@ const DARK: Mat = Mat::new(0x3d434b, 0.3).tex(T_DARK);
 const BLACK: Mat = Mat::new(0x0c0e11, 0.6);
 const GLARE: Mat = Mat::new(0x2c2f33, 0.1).tex(T_DARK);
 const KNOB: Mat = Mat::new(0xe3e6e9, 0.45);
+// ciemne pokrętła (FCU, EFIS, RMP) i jasna obwódka przycisków panelu górnego
+const DKNOB: Mat = Mat::new(0x2b2f35, 0.4);
+const BEZEL: Mat = Mat::new(0xaeaca6, 0.35);
 const CAP: Mat = Mat::new(0x1d2024, 0.5);
 const LEGEND: Mat = Mat::new(0xdfe5ea, 0.3);
 const RED: Mat = Mat::new(0xb3261e, 0.45);
 const WARN: Mat = Mat::new(0x5a1a16, 0.5);
 const CAUT: Mat = Mat::new(0x5a4212, 0.5);
-const AMBER: Mat = Mat::emit(0x6a4410);
-const GREEN: Mat = Mat::emit(0x14502a);
 const CARPET: Mat = Mat::new(0x343a41, 0.1).tex(T_FLOOR);
 // tkanina foteli w swoim kolorze (średnia barwa faktury)
 const SEAT: Mat = Mat::new(0x505b6b, 0.15).tex(T_FABRIC);
@@ -223,20 +226,32 @@ impl Pl {
         let cols = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(u, v)| Mat::panel(f as u8, u, v, 0.3));
         m.add(&Piece { pos: pos.to_vec(), idx: vec![0, 1, 2, 0, 2, 3], cols: Some(cols.to_vec()) }, cols[0], part);
     }
-    /// Okienko wyświetlacza z cyframi (ciemne tło, świecące kreski).
-    fn display(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, glow: Mat, part: u32) {
-        self.plate(m, a, b, w, h, 0.004, 0.0, BLACK, part);
-        // cyfry jak z wyświetlacza segmentowego („8”: dwie pionowe i trzy poziome kreski)
-        let n = ((w / (h * 0.7)).floor() as usize).clamp(1, 8);
-        let (dw, dh) = (w / n as f32 * 0.5, h * 0.62);
-        let t = dh * 0.13;
-        for k in 0..n {
-            let x = a - w / 2.0 + w * (k as f32 + 0.5) / n as f32;
-            for sx in [-1.0f32, 1.0] {
-                self.plate(m, x + sx * (dw - t) / 2.0, b, t, dh, 0.001, 0.004, glow, part);
-            }
-            for sy in [-1.0f32, 0.0, 1.0] {
-                self.plate(m, x, b + sy * (dh - t) / 2.0, dw, t, 0.001, 0.004, glow, part);
+    /// Ramka z czterech listew (obwódka przycisku, osłona): środek (a, b), wymiary zewnętrzne w × h, szerokość listwy t.
+    fn frame(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, t: f32, d: f32, lift: f32, mat: Mat, part: u32) {
+        self.plate(m, a, b + (h - t) / 2.0, w, t, d, lift, mat, part);
+        self.plate(m, a, b - (h - t) / 2.0, w, t, d, lift, mat, part);
+        self.plate(m, a - (w - t) / 2.0, b, t, h - 2.0 * t, d, lift, mat, part);
+        self.plate(m, a + (w - t) / 2.0, b, t, h - 2.0 * t, d, lift, mat, part);
+    }
+    /// Lico `f` (środek (a, b), wymiary w × h) z elementami 3D z tabeli `keys`: pokrętła i przełączniki dźwigienkowe
+    /// (przyciski i okienka są na teksturze).
+    fn face_keys(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, f: Panel, keys: &[Key], part: u32) {
+        self.face(m, a, b, w, h, f, 0.0005, part);
+        self.face_keys_only(m, a, b, w, h, keys, part);
+    }
+    /// Same elementy 3D z tabeli, nad licem położonym wcześniej.
+    fn face_keys_only(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, keys: &[Key], part: u32) {
+        for k in keys {
+            let (x, y) = (a - w / 2.0 + k.u * w, b + h / 2.0 - k.v * h);
+            let r = k.w * w / 2.0;
+            match k.kind {
+                1 => self.knob(m, x, y, r * 0.82, (r * 1.1).clamp(0.006, 0.016), KNOB, part),
+                5 => self.knob(m, x, y, r * 0.85, (r * 1.0).clamp(0.006, 0.014), DKNOB, part),
+                2 => {
+                    cyl(m, self.p(x, y, 0.001), self.n, r * 0.5, 0.003, METAL, part);
+                    tube(m, self.p(x, y, 0.002), self.p(x, y + r * 0.6, r * 2.0), r * 0.22, METAL, part);
+                }
+                _ => {}
             }
         }
     }
@@ -389,26 +404,15 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
     face.plate(m, 0.0, 0.0, hw0 * 2.0, 0.13, 0.02, -0.02, DARK, p);
     // spód kończy się nad górną krawędzią ekranów, żeby nie zasłaniał ich z miejsca pilota
     obox(m, Vec3::new(0.0, 0.975, -0.635), rx(-0.75), Vec3::new(hw0.min(0.98), 0.012, 0.075), DARK, p);
-    // FCU: jasny panel z czterema okienkami (prędkość, kurs, wysokość, prędkość pionowa) i pokrętłami pod nimi
-    face.plate(m, 0.0, 0.0, 0.7, 0.115, 0.012, 0.0, FACE, p);
-    let fcu = face.up(0.012);
-    for (k, a) in [-0.27f32, -0.1, 0.1, 0.27].iter().enumerate() {
-        fcu.display(m, *a, 0.027, 0.085, 0.024, if k == 2 { AMBER } else { GREEN }, p);
-        fcu.knob(m, *a, -0.022, 0.017, 0.022, KNOB, p);
-    }
-    fcu.keys(m, -0.035, 0.03, 3, 2, 0.035, 0.03, 0.024, p);
-    fcu.keys(m, -0.185, -0.03, 1, 1, 0.0, 0.0, 0.024, p);
-    fcu.keys(m, 0.185, -0.03, 1, 1, 0.0, 0.0, 0.024, p);
-    // panele EFIS przed pilotami: pokrętło ciśnienia, przełączniki zasięgu i trybu ND, rząd przycisków
+    // FCU: lico z tekstury (okienka SPD, HDG, ALT, V/S, przyciski AP, LOC, APPR, EXPED) z ciemnymi pokrętłami
+    face.plate(m, 0.0, 0.0, 0.704, 0.119, 0.012, 0.0, DARK, p);
+    face.up(0.012).face_keys(m, 0.0, 0.0, 0.7, 0.115, Panel::Fcu, &panel_keys::FCU, p);
+    // panele EFIS przed pilotami: QNH, przyciski danych ND, przełączniki trybu i zasięgu ND (lico z tekstury)
     for s in [-1.0f32, 1.0] {
         let c = s * 0.6;
-        face.plate(m, c, 0.0, 0.27, 0.11, 0.012, 0.0, FACE, p);
-        let efis = face.up(0.012);
-        efis.knob(m, c - 0.08 * s, 0.0, 0.02, 0.022, KNOB, p);
-        efis.display(m, c - 0.08 * s, 0.038, 0.05, 0.016, GREEN, p);
-        efis.knob(m, c + 0.02 * s, -0.018, 0.015, 0.02, KNOB, p);
-        efis.knob(m, c + 0.085 * s, -0.018, 0.015, 0.02, KNOB, p);
-        efis.keys(m, c - 0.03, 0.03, 4, 1, 0.032, 0.0, 0.022, p);
+        let eh = 0.27 / Panel::Efis.aspect();
+        face.plate(m, c, 0.0, 0.274, eh + 0.004, 0.012, 0.0, DARK, p);
+        face.up(0.012).face_keys(m, c, 0.0, 0.27, eh, Panel::Efis, &panel_keys::EFIS, p);
         // MASTER WARN (czerwona) i MASTER CAUT (bursztynowa)
         face.plate(m, s * 0.405, 0.022, 0.06, 0.036, 0.014, 0.0, WARN, p);
         face.plate(m, s * 0.405, -0.022, 0.06, 0.036, 0.014, 0.0, CAUT, p);
@@ -459,14 +463,18 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     for (k, (a, b, w, h)) in cells.into_iter().enumerate() {
         let f = [Some(Panel::KccuL), Some(Panel::KccuR), None, Some(Panel::Rmp), Some(Panel::Rmp), None, Some(Panel::Rear), Some(Panel::Rear), Some(Panel::Center)][k];
         if let Some(f) = f {
-            // tył środka: lico w swoich proporcjach, po bokach gładki lakier
-            let w = if k == 8 { 0.2 } else { w };
-            top.face(m, a, b, w - 0.006, h - 0.006, f, 0.0005, p);
+            if k == 8 {
+                // tył środka za panelem ENG: lico w swoich proporcjach, po bokach gładki lakier
+                let l = 0.043 - 0.264 / Panel::Eng.aspect() + 0.31 - 0.012;
+                top.face(m, a, -0.31 + l / 2.0 + 0.003, l * Panel::Center.aspect(), l, f, 0.0005, p);
+            } else {
+                top.face(m, a, b, w - 0.006, h - 0.006, f, 0.0005, p);
+            }
         }
     }
     // podpórki dłoni z kulką nad czarnym polem lica KCCU (kapitan – pole bliżej burty, pierwszy oficer – bliżej środka)
     let rest = Mat::new(0x2e3338, 0.25).tex(T_DARK);
-    for (s, u) in [(-1.0f32, 0.35f32), (1.0, 0.62)] {
+    for (s, u) in [(-1.0f32, 0.31f32), (1.0, 0.69)] {
         let (a, b) = (s * A + (u - 0.5) * W, 0.47 - 0.7 * (0.47 - b1));
         pillow(m, top.p(a, b, 0.018), Vec3::new(0.05, 0.022, 0.06), 0.55, Mat3::IDENTITY, rest, p);
         cyl(m, top.p(a, b + 0.035, 0.04), Vec3::Y, 0.012, 0.006, BLACK, p);
@@ -490,12 +498,24 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
         let base: Vec<Vec3> = side.iter().map(|q| Vec3::new(q.x, FLOOR + 0.392, q.z)).collect();
         m.add(&strip(&[side, base]), Mat::new(0x3d434b, 0.05).tex(T_DARK), p);
     }
-    // ENG MASTER (czerwone osłony) i panel sterowania ECAM
-    for s in [-1.0f32, 1.0] {
-        top.plate(m, s * 0.04, 0.19, 0.035, 0.05, 0.02, 0.0, RED, p);
-        top.plate(m, s * 0.04, 0.19, 0.012, 0.025, 0.02, 0.02, KNOB, p);
+    // panel sterowania ECAM tuż za osłoną dźwigni ciągu, za nim panel ENG z dźwigniami ENG MASTER 1 i 2 i ENG START,
+    // a dalej tył środka pulpitu (lica z tekstury)
+    let cw = 0.264;
+    let ch = cw / Panel::Ecp.aspect();
+    top.face_keys(m, 0.0, 0.168 - ch / 2.0, cw, ch, Panel::Ecp, &panel_keys::ECP, p);
+    let gh = cw / Panel::Eng.aspect();
+    let gb = 0.043 - gh / 2.0;
+    top.face_keys(m, 0.0, gb, cw, gh, Panel::Eng, &panel_keys::ENG, p);
+    for u in [70.0f32 / 270.0, 200.0 / 270.0] {
+        let (x, y) = (-cw / 2.0 + u * cw, gb + gh / 2.0 - 60.0 / 118.0 * gh);
+        top.plate(m, x, y, 0.016, 0.042, 0.006, 0.0, BLACK, p);
+        tube(m, top.p(x, y + 0.006, 0.004), top.p(x, y + 0.006, 0.03), 0.004, METAL, p);
+        top.plate(m, x, y + 0.006, 0.014, 0.012, 0.016, 0.026, DKNOB, p);
     }
-    top.keys(m, -0.075, 0.1, 6, 2, 0.03, 0.03, 0.022, p);
+    // pokrętła paneli radiowych
+    for a in [-A, A] {
+        top.face_keys_only(m, a, (b1 + b2) / 2.0, W - 0.006, b1 - b2 - 0.006, &panel_keys::RMP, p);
+    }
     // prowadnice dźwigni klap (białe ząbki położeń 0, 1, 2, 3, FULL od strony burty) i hamulców aerodynamicznych
     for k in 0..5 {
         top.plate(m, FLAP_LEVER[0] + 0.017, -FLAP_LEVER[2] + 0.06 - k as f32 * 0.03, 0.008, 0.005, 0.004, 0.0, KNOB, p);
@@ -654,40 +674,58 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
         let t = ((l - len[k]) / (len[k + 1] - len[k]).max(1e-6)).clamp(0.0, 1.0);
         zs[k] + (zs[k + 1] - zs[k]) * t
     };
-    let cap = Mat::new(0x24282d, 0.45);
-    let knob = Mat::new(0x2c3036, 0.4);
-    for key in &super::ovh_keys::KEYS {
+    for key in &panel_keys::OVERHEAD {
         let z = at_len((1.0 - key.v) * total);
         let (y0, y1) = (y_at(z - 0.01), y_at(z + 0.01));
         let aft = Vec3::new(0.0, y1 - y0, 0.02).normalize();
         // osie na licu: v ku tyłowi (góra napisów), normalna w dół, ku pilotom
         let pl = Pl::new(Vec3::new(-hw + key.u * 2.0 * hw, y_at(z) - 0.004, z), Vec3::X, aft);
         let (w, h) = (key.w * 2.0 * hw, key.h * total);
+        let lit = |g: u8| p | (node::CK_LIGHT[g as usize] << 16);
         match key.kind {
             0 => {
-                pl.plate(m, 0.0, 0.0, w * 0.9, h * 0.9, 0.008, 0.0, cap, p);
+                // jasna obwódka; czarne lico z legendami FAULT / OFF jest na teksturze, w środku obwódki
+                pl.frame(m, 0.0, 0.0, w, h, w * 0.11, 0.005, 0.0, BEZEL, p);
                 if key.group < 8 {
                     let n = [Nak::LegOn, Nak::LegAvail, Nak::LegFire, Nak::LegAlign][key.legend.min(3) as usize];
-                    pl.legend(m, 0.0, -h * 0.18, h * 0.38, n, 0.0085, p | (node::CK_LIGHT[key.group as usize] << 16));
+                    pl.legend(m, 0.0, -h * 0.2, h * 0.3, n, 0.0015, lit(key.group));
                 }
+            }
+            4 => {
+                // przezroczysta czerwona osłona (klapka) nad przyciskiem: ramka i zawias od strony napisu
+                pl.frame(m, 0.0, 0.0, w, h, w * 0.12, 0.007, 0.0, RED, p);
+                pl.plate(m, 0.0, h * 0.44, w, h * 0.12, 0.003, 0.007, RED, p);
             }
             3 => {
-                // uchwyt gaszenia pożaru: czerwona rękojeść nad otworem, w scenariuszu świeci FIRE
-                pl.plate(m, 0.0, 0.0, w * 0.96, h * 0.92, 0.006, 0.0, DARK, p);
-                pl.plate(m, 0.0, 0.0, w * 0.86, h * 0.7, 0.022, 0.006, Mat::new(0xb3261e, 0.55), p);
-                pl.plate(m, 0.0, -h * 0.2, w * 0.5, h * 0.12, 0.002, 0.028, Mat::new(0x7a1610, 0.4), p);
+                // uchwyt gaszenia pożaru: czerwona rękojeść nad licem, w scenariuszu świeci FIRE
+                pl.frame(m, 0.0, 0.0, w, h, h * 0.1, 0.014, 0.0, Mat::new(0xc22a1f, 0.55), p);
+                pl.plate(m, 0.0, h * 0.35, w * 0.6, h * 0.08, 0.004, 0.014, Mat::new(0xc8c8c4, 0.4), p);
                 if key.group < 8 {
-                    pl.legend(m, 0.0, h * 0.08, h * 0.32, Nak::LegFire, 0.0285, p | (node::CK_LIGHT[key.group as usize] << 16));
+                    pl.legend(m, 0.0, 0.0, h * 0.34, Nak::LegFire, 0.0015, lit(key.group));
                 }
             }
-            1 => {
-                cyl(m, pl.p(0.0, 0.0, 0.003), pl.n, w * 0.5, 0.006, DARK, p);
-                cyl(m, pl.p(0.0, 0.0, 0.01), pl.n, w * 0.36, 0.012, knob, p);
-                pl.plate(m, 0.0, w * 0.18, w * 0.07, w * 0.3, 0.001, 0.016, LEGEND, p);
+            1 | 5 => {
+                // pokrętło: jasne (selektory) albo ciemne (LOGO), z kreską wskaźnika
+                let r = w * 0.43;
+                let mat = if key.kind == 1 { KNOB } else { DKNOB };
+                cyl(m, pl.p(0.0, 0.0, 0.004), pl.n, r, 0.008, mat, p);
+                pl.plate(m, 0.0, r * 0.5, r * 0.2, r * 0.9, 0.0015, 0.008, if key.kind == 1 { CAP } else { LEGEND }, p);
             }
             _ => {
-                cyl(m, pl.p(0.0, 0.0, 0.002), pl.n, w * 0.42, 0.004, knob, p);
-                tube(m, pl.p(0.0, 0.0, 0.003), pl.p(0.0, w * 0.15, 0.02), 0.0028, METAL, p);
+                // przełącznik dźwigienkowy: w górę napisów – ON; grupy NAV · BEACON i SEAT BELTS przestawiane w scenariuszu
+                let r = w * 0.5;
+                cyl(m, pl.p(0.0, 0.0, 0.0015), pl.n, r * 0.45, 0.003, METAL, p);
+                let lever = |m: &mut MeshBuilder, dir: f32, part: u32| {
+                    tube(m, pl.p(0.0, 0.0, 0.002), pl.p(0.0, dir * r * 0.75, r * 2.0), r * 0.17, METAL, part);
+                    cyl(m, pl.p(0.0, dir * r * 0.78, r * 2.05), pl.n, r * 0.24, r * 0.25, METAL, part);
+                };
+                match key.group {
+                    5 | 6 => {
+                        lever(m, 1.0, lit(key.group));
+                        lever(m, -1.0, p | (node::CK_UNLIT[key.group as usize - 5] << 16));
+                    }
+                    _ => lever(m, -1.0, p),
+                }
             }
         }
     }
@@ -801,6 +839,9 @@ pub fn pose(out: &mut [Mat4], c: &CkPose) {
     // zgaszone legendy znikają (zerowa skala)
     for (k, on) in c.ovh.iter().enumerate() {
         out[node::CK_LIGHT[k] as usize] = if *on { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
+    }
+    for (k, g) in [5usize, 6].into_iter().enumerate() {
+        out[node::CK_UNLIT[k] as usize] = if c.ovh[g] { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
     }
 }
 

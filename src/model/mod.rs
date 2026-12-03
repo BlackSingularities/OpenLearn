@@ -6,7 +6,7 @@ pub mod cabin;
 pub mod cockpit;
 pub mod engine;
 pub mod gear;
-pub mod ovh_keys;
+pub mod panel_keys;
 pub mod world;
 
 use glam::{Mat4, Vec3};
