@@ -243,62 +243,6 @@ def eng():
 
 # ---------------------------------------------------------------- EFIS
 
-def efis(right=False):
-    """Panel EFIS. U kapitana (right=False) od burty: QNH z TAXI, LS i VV, potem blok przycisków danych ND, pod nim
-    pokrętło trybu ND i zasięgu. U pierwszego oficera odbicie: QNH przy burcie po prawej, blok danych od strony FCU,
-    pod nim najpierw pokrętło zasięgu, potem trybu."""
-    f = Face(245, 100, 3.0)
-    f.plate(0, 0, 245, 100, screws=False, inset=0.8)
-    screws4(f, 5, 2.4)
-    oq = 143 if right else 0        # przesunięcie bloku QNH
-    oa = -101 if right else 0       # przesunięcie bloku przycisków danych ND
-    om = -30 if right else 0        # pokrętło trybu ND
-    oz = -160 if right else 0       # pokrętło zasięgu ND
-
-    def k(x, y, s, w=18, h=10, size=2.6):
-        f.keycap(x, y, w, h, s, size)
-
-    k(40 + oq, 10, 'TAXI')
-    k(62 + oq, 10, '')
-    f.frame(10 + oq, 18, 92 + oq, 82, 3, LINE, 0.5)
-    f.window(18 + oq, 22, 84 + oq, 46, '', emit=True)
-    f.text(28 + oq, 27, 'QNH', 2.6, INK, REGULAR)
-    f.text(52 + oq, 37, '1013', 8.5, INK, REGULAR)
-    f.text(24 + oq, 57, 'in Hg', 2.6)
-    f.text(64 + oq, 57, 'hPa', 2.6)
-    f.line([(36 + oq, 56), (44 + oq, 53), (52 + oq, 56)], INK, 0.4)
-    f.knob(44 + oq, 69, 8.5, dark=True)
-    k(40 + oq, 91, 'LS')
-    k(62 + oq, 91, 'VV')
-    f.frame(108 + oa, 4, 238 + oa, 52, 3, LINE, 0.5)
-    for i in range(5):
-        x = 122 + i * 25.5 + oa
-        k(x, 12, '', 18, 8, 2.8)
-        k(x, 45, '', 18, 8, 2.8)
-        f.line([(x - 3.5, 10.5), (x, 13.5), (x + 3.5, 10.5)], KEYTXT, 0.5)
-        f.line([(x - 3.5, 46.5), (x, 43.5), (x + 3.5, 46.5)], KEYTXT, 0.5)
-    f.fill(f.box(112 + oa, 20, 234 + oa, 37), (14, 16, 18), 70, r=1)
-    for i, s in enumerate(['CSTR', 'WPT', 'VORD', 'NDB', 'ARPT']):
-        f.text(122 + i * 25.5 + oa, 24.5, s, 2.6, INK, REGULAR)
-    if right:
-        for i, s in enumerate(['VOR1', 'WX', 'TERR', 'TRAF', 'VOR2']):
-            f.text(122 + i * 25.5 + oa, 32.5, s, 2.6, INK, REGULAR)
-    else:
-        f.line([(115, 32.5), (129, 32.5)], INK, 0.4)
-        f.poly([(120, 30.5), (120, 34.5), (124, 32.5)], INK)
-        for i, s in enumerate(['', 'WX', 'TERR', 'TRAF', '']):
-            f.text(122 + i * 25.5, 32.5, s, 2.6, INK, REGULAR)
-    # tryb i zasięg ND
-    f.knob(140 + om, 76, 8)
-    for x, y, s in [(124, 76, 'LS'), (126, 66, 'VOR'), (140, 60, 'NAV'), (154, 66, 'ARC'), (160, 76, 'PLAN')]:
-        f.text(x + om, y, s, 2.4)
-    f.disc(151 + om, 63, 0.9, GREEN)
-    f.knob(205 + oz, 76, 8)
-    for x, y, s in [(185, 86, 'ZOOM'), (186, 76, '10'), (189, 67, '20'), (198, 61, '40'), (212, 61, '80'), (222, 66, '160'), (226, 76, '320'), (225, 86, '640')]:
-        f.text(x + oz, y, s, 2.4)
-    return f.result()
-
-
 # ---------------------------------------------------------------- FCU
 
 def seg7(f, x0, y0, h, txt, on=(228, 230, 255), off=(44, 38, 92), gap=1.42):
@@ -323,107 +267,203 @@ def seg7(f, x0, y0, h, txt, on=(228, 230, 255), off=(44, 38, 92), gap=1.42):
             f.poly(q, col)
 
 
-def fcu():
-    """FCU w czarnej skrzynce: podświetlone lico, niebieskie LCD, bursztynowe pierścienie pokręteł, przyciski z zielonymi
-    paskami. Lico świeci w programie (cały panel jest podświetlany)."""
-    BLK = (26, 27, 30)
-    GLOW = (246, 226, 196)     # ciepłe białe napisy
-    AMB = (255, 168, 72)       # bursztynowe pierścienie i kreski
-    LCD = (30, 22, 72)
-    f = Face(700, 400, 2.0, bg=BLK)
-    f.fill(f.box(0, 0, 700, 400), BLK, 128)
-    f.d.rectangle(f.box(3, 3, 697, 397), outline=(54, 56, 60), width=int(1.2 * f.k))
-    for x, y in [(14, 14), (686, 14), (14, 386), (686, 386)]:
-        f.disc(x, y, 6, (60, 62, 66), 150)
-        f.disc(x, y, 3.6, (20, 21, 23), 110)
+# ---- osłona przeciwsłoneczna (FCU i EFIS): wszystkie przyciski, pokrętła i okienka stoją w programie w 3D
+# (rodzaje 7 – okrągły przycisk, 8 – pokrętło, 9 – wypukły przycisk z wierzchem z lica, 10 – okienko LCD,
+# 11 – pokrętło HDG z gwiaździstym kołnierzem); na licu jest tylko lakier, napisy, podziałki i to, co widać na wierzchu
+GS = (88, 104, 118)        # lakier paneli osłony – kolor paneli modelu, przyciemniony
+GSB = (44, 52, 60)         # szczeliny i obrzeża
+LCDK = (10, 11, 13)        # czarne okienka LCD
+SEG = (236, 238, 242)      # cyfry LCD
+SEGOFF = (20, 21, 24)
+BAR = (96, 226, 110)       # zielone paski przycisków
+TRI = (88, 214, 96)        # zielone trójkąty podziałek
 
-    def rbtn(x, y, r=13):
-        # okrągły przycisk: jasna obwódka, czarny środek
-        f.disc(x, y, r + 2.4, (210, 200, 180), 170)
-        f.disc(x, y, r, (12, 12, 14), 190)
-        f.key(x, y, 2 * r, 2 * r, 7)
 
-    def sbtn(x, y, s, w=36, h=36):
-        # kwadratowy przycisk z zielonymi paskami nad napisem
-        f.fill(f.cbox(x, y, w + 5, h + 5), (48, 50, 54), 150, r=2)
-        f.key(x, y, w + 5, h + 5, 9)
-        f.fill(f.cbox(x, y, w, h), (14, 14, 16), 200, r=1.5)
+def gs_face(wu, hu, s):
+    f = Face(wu, hu, s, bg=GS)
+    f.fill(f.box(0, 0, wu, hu), GS, 128)
+    f.d.rectangle(f.box(0, 0, wu, hu), outline=GSB, width=int(1.2 * f.k))
+    return f
+
+
+def gs_key(f, x, y, w, h, txt='', sym=None, bars='top', size=9.0, bez=5.0):
+    """Kwadratowy przycisk: ciemna obwódka, czarny wierzch, trzy zielone paski, napis lub strzałka."""
+    f.fill(f.cbox(x, y, w + bez, h + bez), (40, 46, 53), 120, r=2.2)
+    f.fill(f.cbox(x, y, w, h), (17, 18, 20), 200, r=1.6)
+    if bars:
+        y0 = y - h * 0.34 if bars == 'top' else y + h * 0.14
         for k in range(3):
-            yy = y - h * 0.3 + k * 2.6
-            f.line([(x - w * 0.28, yy), (x + w * 0.28, yy)], (150, 230, 140), 1.3)
-        f.text(x, y + h * 0.18, s, 6.0, GLOW, BOLD)
+            yy = y0 + k * h * 0.1
+            f.line([(x - w * 0.32, yy), (x + w * 0.32, yy)], BAR, max(0.9, h * 0.045))
+    ty = y + h * 0.18 if bars == 'top' else y - h * 0.16
+    if sym in ('v', '^'):
+        d = 1 if sym == 'v' else -1
+        f.line([(x - w * 0.2, ty - d * h * 0.1), (x, ty + d * h * 0.1), (x + w * 0.2, ty - d * h * 0.1)], SEG, max(0.9, h * 0.05))
+    elif txt:
+        f.text(x, ty, txt, size, SEG, REGULAR)
+    f.key(x, y, w + bez, h + bez, 9)
 
-    def lcd(x0, y0, x1, y1):
-        f.fill(f.box(x0, y0, x1, y1), LCD, 80, r=2)
-        f.d.rectangle(f.box(x0, y0, x1, y1), outline=(70, 60, 130), width=int(0.8 * f.k))
-        f.key((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 10)
 
-    def ring(x, y, r, w=4.0):
-        f.disc(x, y, r + w, (58, 40, 22), 120)
-        f.ring(x, y, r + w * 0.5, AMB, w)
-        f.disc(x, y, r - 0.5, (16, 16, 18), 140)
+def gs_lcd(f, x0, y0, x1, y1):
+    f.fill(f.box(x0, y0, x1, y1), LCDK, 90, r=2)
+    f.key((x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, 10)
 
-    # górny rząd: MACH / SPD i TRUE / MAG
-    f.text(38, 36, 'MACH', 7.2, GLOW, BOLD)
-    rbtn(70, 36, 12)
-    f.text(98, 36, 'SPD', 7.2, GLOW, BOLD)
-    f.text(176, 44, 'TRUE', 7.2, GLOW, BOLD)
-    rbtn(210, 44, 12)
-    f.text(242, 44, 'MAG', 7.2, GLOW, BOLD)
-    # lewy LCD: SPD i HDG
-    lcd(22, 66, 300, 152)
-    f.text(62, 78, 'SPD', 7.0, (220, 220, 250), BOLD)
-    seg7(f, 34, 90, 46, '210')
-    f.text(152, 132, 'KT', 7.5, (220, 220, 250), BOLD)
-    f.text(206, 92, 'HDG', 7.0, (220, 220, 250), BOLD)
-    seg7(f, 200, 102, 40, '140')
-    f.ring(288, 104, 3.4, (228, 230, 255), 1.4)
-    # HDG V/S – TRK FPA i METER
-    f.text(368, 58, 'HDG  V/S', 7.0, GLOW, BOLD)
-    rbtn(368, 94, 14)
-    f.text(368, 130, 'TRK  FPA', 7.0, GLOW, BOLD)
-    rbtn(462, 96, 13)
-    f.text(512, 98, 'METER', 7.2, AMB, BOLD)
-    # prawy LCD: ALT i V/S
-    lcd(440, 140, 686, 228)
-    f.text(476, 154, 'ALT', 7.0, (220, 220, 250), BOLD)
-    seg7(f, 452, 172, 34, '06000', gap=1.32)
-    f.text(636, 168, 'V/S', 7.0, (220, 220, 250), BOLD)
-    for i in range(4):
-        f.fill(f.cbox(604 + i * 20, 210, 12, 4), (228, 230, 255))
-    # pokrętło SPD z pierścieniem, HDG z gwiaździstym pierścieniem, LOC
-    ring(76, 262, 34)
-    f.key(76, 262, 50, 50, 8)
+
+def gs_round(f, x, y, r):
+    f.disc(x, y, r + 3, (34, 40, 47), 120)
+    f.key(x, y, 2 * r, 2 * r, 7)
+
+
+def gs_knob(f, x, y, r, kind=8):
+    f.disc(x, y, r * 1.08, (50, 58, 66), 120)
+    f.key(x, y, 2 * r, 2 * r, kind)
+
+
+def tri(f, x, y, ang, s=4.5):
+    """Zielony trójkąt podziałki, wierzchołkiem w kierunku `ang` (stopnie, 0 – w prawo, 90 – w dół)."""
     import math
+    a = math.radians(ang)
+    c, d = math.cos(a), math.sin(a)
+    f.poly([(x + c * s, y + d * s), (x - c * s * 0.7 - d * s * 0.75, y - d * s * 0.7 + c * s * 0.75),
+            (x - c * s * 0.7 + d * s * 0.75, y - d * s * 0.7 - c * s * 0.75)], TRI)
+
+
+def fcu():
+    """FCU A350 – układ 1:1 jak na schemacie panelu (jednostki = piksele schematu 736 × 285)."""
+    import math
+    f = gs_face(736, 285, 1.8)
+    LBL = 10.5
+    # górny rząd: MACH ◯ SPD, TRUE ◯ MAG, HDG V/S ◯ TRK FPA, ◯ METER
+    f.text(55, 36, 'MACH', LBL, INK, REGULAR)
+    gs_round(f, 98, 36, 11)
+    f.text(133, 36, 'SPD', LBL, INK, REGULAR)
+    f.text(204, 36, 'TRUE', LBL, INK, REGULAR)
+    gs_round(f, 246, 36, 11)
+    f.text(285, 36, 'MAG', LBL, INK, REGULAR)
+    f.text(367, 20, 'HDG   V/S', LBL, INK, REGULAR)
+    gs_round(f, 368, 48, 13)
+    f.text(367, 78, 'TRK   FPA', LBL, INK, REGULAR)
+    gs_round(f, 492, 36, 11)
+    f.text(542, 36, 'METER', LBL, INK, REGULAR)
+    # okienka: SPD i HDG, ALT i V/S
+    gs_lcd(f, 30, 70, 304, 120)
+    f.text(64, 79, 'SPD', 8.0, SEG, REGULAR)
+    f.text(232, 79, 'HDG', 8.0, SEG, REGULAR)
+    for i in range(3):
+        f.fill(f.cbox(52 + i * 22, 103, 12, 3), SEG)
+        f.fill(f.cbox(222 + i * 22, 103, 12, 3), SEG)
+    gs_lcd(f, 436, 70, 698, 120)
+    f.text(470, 79, 'ALT', 8.0, SEG, REGULAR)
+    f.text(672, 79, 'V/S', 8.0, SEG, REGULAR)
+    seg7(f, 452, 89, 23, '10000', on=SEG, off=SEGOFF, gap=1.8)
+    for i in range(4):
+        f.fill(f.cbox(612 + i * 20, 103, 12, 3), SEG)
+    # pokrętła SPD i HDG (z gwiaździstym kołnierzem), LOC
+    gs_knob(f, 98, 182, 30)
     pts = []
-    for i in range(48):
-        a = math.pi * 2 * i / 48
-        r = 48 if i % 2 == 0 else 40
-        pts.append((214 + r * math.cos(a), 272 + r * math.sin(a)))
-    f.poly(pts, (58, 40, 22))
-    f.d.polygon([f.p(*q) for q in pts], outline=AMB, width=int(2.4 * f.k))
-    f.disc(214, 272, 34, (16, 16, 18), 140)
-    f.key(214, 272, 50, 50, 8)
-    sbtn(232, 360, 'LOC')
-    # kreski między grupami (podświetlone)
-    f.line([(302, 222), (302, 392)], AMB, 1.6)
-    f.line([(434, 240), (434, 392)], AMB, 1.6)
+    for i in range(24):
+        a = math.pi * 2 * i / 24
+        r = 46 if i % 2 == 0 else 37
+        pts.append((246 + r * math.cos(a), 182 + r * math.sin(a)))
+    f.poly(pts, (50, 58, 66), 120)
+    f.key(246, 182, 60, 60, 11)
+    gs_key(f, 246, 262, 32, 22, 'LOC', bars='top', size=7.5)
     # FD, AP1, AP2, A/THR
-    sbtn(368, 190, 'FD')
-    sbtn(340, 262, 'AP1')
-    sbtn(398, 270, 'AP2')
-    sbtn(366, 344, 'A/THR')
-    # pokrętło ALT z łukiem 100 / 1000, przycisk ALT
-    ring(494, 300, 34)
-    f.key(494, 300, 50, 50, 8)
-    f.text(462, 252, '100', 7.0, GLOW, BOLD)
-    f.text(538, 256, '1000', 7.0, GLOW, BOLD)
-    f.d.arc(f.cbox(494, 300, 92, 92), 200, 330, fill=AMB, width=int(1.6 * f.k))
-    sbtn(500, 372, 'ALT')
-    # pokrętło V/S z łukiem UP, APPR
-    f.disc(622, 304, 36, (16, 16, 18), 140)
-    f.d.arc(f.cbox(622, 304, 94, 94), 200, 250, fill=AMB, width=int(2.6 * f.k))
-    f.text(602, 248, 'UP', 7.5, GLOW, BOLD)
-    f.key(622, 304, 50, 50, 8)
-    sbtn(632, 372, 'APPR')
+    gs_key(f, 368, 136, 30, 26, 'FD', size=7.5)
+    gs_key(f, 334, 188, 30, 26, 'AP1', size=7.5)
+    gs_key(f, 401, 188, 30, 26, 'AP2', size=7.5)
+    gs_key(f, 368, 242, 30, 26, 'A/THR', size=7.0)
+    # pokrętło ALT z podziałką 100 / 1000, przycisk ALT
+    f.text(452, 136, '100', LBL, INK, REGULAR)
+    f.text(538, 136, '1000', LBL, INK, REGULAR)
+    for ang in (-112, -68):
+        a = math.radians(ang)
+        f.line([(492 + 34 * math.cos(a), 182 + 34 * math.sin(a)), (492 + 44 * math.cos(a), 182 + 44 * math.sin(a))], INK, 1.6)
+    gs_knob(f, 492, 182, 30)
+    gs_key(f, 504, 262, 32, 22, 'ALT', size=7.5)
+    # pokrętło V/S z UP / DN, APPR
+    f.text(616, 129, 'UP', LBL, INK, REGULAR)
+    f.text(616, 238, 'DN', LBL, INK, REGULAR)
+    f.d.arc(f.cbox(652, 182, 88, 88), 200, 238, fill=INK, width=int(1.4 * f.k))
+    f.d.arc(f.cbox(652, 182, 88, 88), 122, 160, fill=INK, width=int(1.4 * f.k))
+    gs_knob(f, 652, 182, 30)
+    gs_key(f, 652, 262, 32, 22, 'APPR', size=7.0)
+    return f.result()
+
+
+def efis(right=False):
+    """Panel EFIS A350 – układ 1:1 jak na schemacie (jednostki = połowa pikseli schematu, 781 × 424). U pierwszego
+    oficera (right=True) bloki są odbite: QNH i TAXI przy burcie po prawej, blok danych ND od strony FCU, najpierw
+    pokrętło zasięgu, potem trybu; napisy przy pokrętłach zostają jak u kapitana."""
+    import math
+    W = 781
+    f = gs_face(W, 424, 1.2)
+    X = (lambda x: W - x) if right else (lambda x: x)
+
+    def bx(x0, x1):
+        return min(X(x0), X(x1)), max(X(x0), X(x1))
+
+    # TAXI i pusty przycisk, rząd strzałek w dół, przegródki
+    gs_key(f, X(97), 58, 54, 34, 'TAXI', size=11)
+    gs_key(f, X(179), 58, 54, 34, '', bars=None)
+    xs = [297, 392, 486, 581, 677]
+    for x in xs:
+        gs_key(f, X(x), 58, 54, 34, sym='v')
+        gs_key(f, X(x), 232, 54, 34, sym='^', bars='bottom')
+    for x in (344, 440, 534, 631):
+        for y in (58, 232):
+            f.fill(f.cbox(X(x), y, 5, 36), (70, 84, 96), 140, r=1.5)
+    # długa ramka z okienkiem QNH i wyświetlaczami danych ND
+    a0, a1 = bx(50, 740)
+    f.fill(f.box(a0, 95, a1, 196), (30, 34, 39), 110, r=4)
+    f.fill(f.box(a0 + 3, 98, a1 - 3, 193), (52, 60, 68), 116, r=3)
+    q0, q1 = bx(72, 206)
+    gs_lcd(f, q0, 104, q1, 186)
+    f.text(q0 + 28, 118, 'QNH', 12, SEG, REGULAR)
+    f.text(q1 - 20, 118, '1013', 9, SEG, REGULAR)
+    seg7(f, q0 + 24, 138, 34, '1013', on=SEG, off=SEGOFF, gap=1.62)
+    d0, d1 = bx(255, 722)
+    gs_lcd(f, d0, 105, d1, 138)
+    order = (lambda l: l[::-1]) if right else (lambda l: l)   # napisy zawsze od lewej CSTR … ARPT
+    for x, t in zip(xs, order(['CSTR', 'WPT', 'VORD', 'NDB', 'ARPT'])):
+        f.text(X(x), 121, t, 15, SEG, BOLD)
+    for (x0, x1) in [(255, 340), (355, 622), (639, 722)]:
+        b0, b1 = bx(x0, x1)
+        gs_lcd(f, b0, 155, b1, 188)
+    for x, t in zip(xs[1:4], order(['WX', 'TERR', 'TRAF'])):
+        f.text(X(x), 171, t, 15, SEG, BOLD)
+    # symbole VOR 1 i VOR 2 (strzałka pojedyncza i podwójna) w skrajnych okienkach
+    c1, c2 = (X(680), X(297)) if right else (297, 680)   # VOR 1 zawsze w lewym okienku
+    s1 = -1 if right else 1
+    f.line([(c1 - 26, 171), (c1 + 26, 171)], SEG, 2.2)
+    f.poly([(c1 + s1 * 2, 163), (c1 + s1 * 2, 179), (c1 + s1 * 14, 171)], SEG)
+    for dy in (-4, 4):
+        f.line([(c2 - 26, 171 + dy), (c2 + 2 * s1, 171 + dy)], SEG, 2.0)
+    f.line([(c2 - s1 * 2, 161), (c2 + s1 * 12, 171), (c2 - s1 * 2, 181)], SEG, 2.2)
+    f.line([(c2 + s1 * 12, 171), (c2 + s1 * 26, 171)], SEG, 2.2)
+    # pokrętło QNH z podziałką in Hg / hPa, przyciski LS i VV
+    qx = X(139)
+    f.text(qx - 57, 228, 'in Hg', 14, INK, REGULAR)
+    f.text(qx + 58, 228, 'hPa', 14, INK, REGULAR)
+    f.d.arc(f.cbox(qx, 270, 96, 96), 238, 302, fill=INK, width=int(1.8 * f.k))
+    gs_knob(f, qx, 270, 38)
+    gs_key(f, X(103), 384, 54, 34, 'LS', bars='top', size=13)
+    gs_key(f, X(183), 384, 54, 34, 'V V', bars='top', size=13)
+    # pokrętło trybu ND: LS, VOR, NAV, ARC, PLAN
+    mx = X(346)
+    for dx, dy, t in [(-87, 2, 'LS'), (-72, -52, 'VOR'), (-1, -80, 'NAV'), (79, -53, 'ARC'), (101, 1, 'PLAN')]:
+        f.text(mx + dx, 350 + dy, t, 15, INK, REGULAR)
+    for ang in (180, 225, 270, 315, 0):
+        a = math.radians(ang)
+        tri(f, mx + 50 * math.cos(a), 350 + 50 * math.sin(a), ang + 180, 5.5)
+    gs_knob(f, mx, 350, 36)
+    # pokrętło zasięgu ND: 10 … 640, ZOOM
+    zx = X(632)
+    for dx, dy, t in [(-85, 3, '10'), (-69, -45, '20'), (-31, -73, '40'), (27, -73, '80'), (73, -45, '160'), (87, 3, '320'), (75, 42, '640'), (-92, 42, 'ZOOM')]:
+        f.text(zx + dx, 350 + dy, t, 15, INK, REGULAR)
+    for ang in (180, 215, 250, 290, 325, 0, 35):
+        a = math.radians(ang)
+        tri(f, zx + 50 * math.cos(a), 350 + 50 * math.sin(a), ang + 180, 5.5)
+    f.fill(f.cbox(zx - 48, 387, 9, 9), TRI)
+    gs_knob(f, zx, 350, 36)
     return f.result()

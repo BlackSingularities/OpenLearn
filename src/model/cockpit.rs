@@ -252,13 +252,17 @@ impl Pl {
             match k.kind {
                 9 => {
                     let t = kw * 0.07;
-                    self.frame(m, x, y, kw, kh, t, 0.003, 0.0, Mat::new(0x34363a, 0.45), part);
+                    self.frame(m, x, y, kw, kh, t, 0.003, 0.0, Mat::new(0x2a3036, 0.45), part);
                     let (cw, ch) = (kw - 2.6 * t, kh - 2.6 * t);
                     self.plate(m, x, y, cw, ch, 0.0045, 0.0, Mat::new(0x0e0e10, 0.5), part);
                     let uv = [k.u - k.w * cw / kw / 2.0, k.v - k.h * ch / kh / 2.0, k.u + k.w * cw / kw / 2.0, k.v + k.h * ch / kh / 2.0];
                     self.face_sub(m, x, y, cw, ch, f, uv, 0.0047, true, part);
                 }
-                10 => self.frame(m, x, y, kw + 0.004, kh + 0.004, 0.0028, 0.0028, 0.0, Mat::new(0x101012, 0.5), part),
+                10 => {
+                    // okienko LCD: ciemna ramka i świecące cyfry
+                    self.frame(m, x, y, kw + 0.003, kh + 0.003, 0.0018, 0.0016, 0.0, Mat::new(0x1d2228, 0.5), part);
+                    self.face_sub(m, x, y, kw, kh, f, [k.u - k.w / 2.0, k.v - k.h / 2.0, k.u + k.w / 2.0, k.v + k.h / 2.0], 0.0007, true, part);
+                }
                 _ => {}
             }
         }
@@ -289,23 +293,33 @@ impl Pl {
                     tube(m, self.p(x, y, 0.002), self.p(x, y + r * 0.6, r * 2.0), r * 0.22, METAL, part);
                 }
                 7 => {
-                    // okrągły przycisk FCU: czarny grzybek w jasnej obwódce
-                    cyl(m, self.p(x, y, 0.0015), self.n, r * 1.1, 0.003, Mat::new(0xd2c8b4, 0.4), part);
-                    cyl(m, self.p(x, y, 0.004), self.n, r * 0.92, 0.008, Mat::new(0x0c0c0e, 0.6), part);
+                    // okrągły przycisk FCU: czarny grzybek w metalowej obwódce
+                    cyl(m, self.p(x, y, 0.0015), self.n, r * 1.18, 0.003, Mat::metal(0xa9aeb3, 0.5), part);
+                    cyl(m, self.p(x, y, 0.0045), self.n, r * 0.92, 0.007, Mat::new(0x101113, 0.65), part);
                 }
-                8 => {
-                    // pokrętło FCU: kołnierz, trzonek i radełkowana metalowa główka wysunięta ku pilotowi
-                    let gold = Mat::metal(0x9d8a64, 0.55);
-                    cyl(m, self.p(x, y, 0.003), self.n, r, 0.006, Mat::new(0x141416, 0.4), part);
-                    cyl(m, self.p(x, y, 0.014), self.n, r * 0.36, 0.02, gold, part);
-                    cyl(m, self.p(x, y, 0.029), self.n, r * 0.8, 0.014, gold, part);
-                    for k in 0..24 {
-                        let a = k as f32 * std::f32::consts::TAU / 24.0;
-                        let (sn, cs) = a.sin_cos();
-                        let q = self.p(x + cs * r * 0.8, y + sn * r * 0.8, 0.029);
-                        obox(m, q, self.rot() * Mat3::from_rotation_z(a), Vec3::new(0.0011, 0.0011, 0.007), Mat::metal(0x7a6a4c, 0.5), part);
+                8 | 11 => {
+                    // pokrętło osłony: ciemny kołnierz, jasny radełkowany korpus i gładki wierzch (jak w A350);
+                    // HDG (11) ma pod spodem gwiaździsty kołnierz
+                    let rb = if k.kind == 11 { r * 0.66 } else { r * 0.86 };
+                    if k.kind == 11 {
+                        cyl(m, self.p(x, y, 0.002), self.n, r * 0.95, 0.004, Mat::new(0x3a424a, 0.4), part);
+                        for i in 0..12 {
+                            let a = i as f32 * std::f32::consts::TAU / 12.0;
+                            let (sn, cs) = a.sin_cos();
+                            let q = self.p(x + cs * r * 1.12, y + sn * r * 1.12, 0.002);
+                            obox(m, q, self.rot() * Mat3::from_rotation_z(a), Vec3::new(r * 0.22, r * 0.12, 0.002), Mat::new(0x48525c, 0.4), part);
+                        }
+                    } else {
+                        cyl(m, self.p(x, y, 0.002), self.n, r, 0.004, Mat::new(0x3a424a, 0.4), part);
                     }
-                    cyl(m, self.p(x, y, 0.0365), self.n, r * 0.74, 0.001, Mat::metal(0xc9b88f, 0.7), part);
+                    cyl(m, self.p(x, y, 0.0115), self.n, rb, 0.015, Mat::metal(0xaeb3b8, 0.5), part);
+                    for i in 0..24 {
+                        let a = i as f32 * std::f32::consts::TAU / 24.0;
+                        let (sn, cs) = a.sin_cos();
+                        let q = self.p(x + cs * rb, y + sn * rb, 0.0115);
+                        obox(m, q, self.rot() * Mat3::from_rotation_z(a), Vec3::new(0.0009, 0.0009, 0.0072), Mat::metal(0x8e949a, 0.5), part);
+                    }
+                    cyl(m, self.p(x, y, 0.0192), self.n, rb * 0.8, 0.0006, Mat::metal(0xd6d9dc, 0.6), part);
                 }
                 _ => {}
             }
@@ -457,17 +471,16 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
     // czoło osłony (pionowy pas nad ekranami) i spód schodzący do panelu
     let hw0 = (skin_hw(-0.57, 1.0) - GAP).min(1.06);
     let face = Pl::new(Vec3::new(0.0, 1.04, -0.565), Vec3::X, Vec3::new(0.0, 1.0, -0.12));
-    // jeden ciągły pas paneli jak w A350: EFIS kapitana | FCU | EFIS pierwszego oficera, wszystkie tej samej wysokości
-    let ph = 0.15;
+    // jeden ciągły pas paneli jak w A350: EFIS kapitana | FCU | EFIS pierwszego oficera, wszystkie tej samej wysokości;
+    // lica w kolorze paneli modelu, przyciski, pokrętła i okienka – bryły 3D
+    let ph = 0.14;
     face.plate(m, 0.0, 0.0, hw0 * 2.0, ph + 0.012, 0.02, -0.02, DARK, p);
     // spód kończy się nad górną krawędzią ekranów, żeby nie zasłaniał ich z miejsca pilota
     obox(m, Vec3::new(0.0, 0.975, -0.635), rx(-0.75), Vec3::new(hw0.min(0.98), 0.012, 0.075), DARK, p);
-    // FCU: podświetlane czarne lico (niebieskie LCD, bursztynowe pierścienie, przyciski z zielonymi paskami), wypukłe
-    // przyciski, metalowe radełkowane pokrętła na trzonkach i okrągłe przyciski w 3D
     let fw = ph * Panel::Fcu.aspect();
-    face.plate(m, 0.0, 0.0, fw + 0.004, ph + 0.004, 0.004, 0.0, BLACK, p);
+    face.plate(m, 0.0, 0.0, fw + 0.004, ph + 0.004, 0.004, 0.0, DARK, p);
     let fcu = face.up(0.004);
-    fcu.face_lit(m, 0.0, 0.0, fw, ph, Panel::Fcu, 0.0005, true, p);
+    fcu.face(m, 0.0, 0.0, fw, ph, Panel::Fcu, 0.0005, p);
     fcu.face_keys_only(m, 0.0, 0.0, fw, ph, &panel_keys::FCU, p);
     fcu.raised_keys(m, 0.0, 0.0, fw, ph, Panel::Fcu, &panel_keys::FCU, p);
     // panele EFIS tuż obok FCU: QNH, przyciski danych ND, pokrętła trybu i zasięgu ND (u pierwszego oficera odbite)
@@ -477,6 +490,7 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
         let (pf, keys): (Panel, &[Key]) = if s < 0.0 { (Panel::Efis, &panel_keys::EFIS) } else { (Panel::EfisR, &panel_keys::EFIS_R) };
         face.plate(m, c, 0.0, ew + 0.004, ph + 0.004, 0.004, 0.0, DARK, p);
         face.up(0.004).face_keys(m, c, 0.0, ew, ph, pf, keys, p);
+        face.up(0.004).raised_keys(m, c, 0.0, ew, ph, pf, keys, p);
         // MASTER WARN (czerwona) i MASTER CAUT (bursztynowa) za EFIS-em, od burty
         let w = s * (fw / 2.0 + 0.008 + ew + 0.045);
         face.plate(m, w, 0.024, 0.06, 0.04, 0.014, 0.0, WARN, p);
