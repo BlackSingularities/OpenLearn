@@ -222,8 +222,15 @@ impl Pl {
     }
     /// Lico panelu `f` z atlasu paneli: prostokąt w × h (górna krawędź obrazu ku +b), środek w (a, b), odsunięty o `lift`.
     fn face(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, f: Panel, lift: f32, part: u32) {
+        self.face_lit(m, a, b, w, h, f, lift, false, part);
+    }
+    /// Jak `face`; `lit` – lico podświetlane (świeci własnym światłem tekstury, np. FCU).
+    fn face_lit(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, f: Panel, lift: f32, lit: bool, part: u32) {
         let pos = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(su, sv)| ckv(self.p(a + su * w / 2.0, b + sv * h / 2.0, lift)));
-        let cols = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(u, v)| Mat::panel(f as u8, u, v, 0.3));
+        let cols = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(u, v)| {
+            let c = Mat::panel(f as u8, u, v, 0.3);
+            if lit { Mat { flags: c.flags | F_EMIT, ..c } } else { c }
+        });
         m.add(&Piece { pos: pos.to_vec(), idx: vec![0, 1, 2, 0, 2, 3], cols: Some(cols.to_vec()) }, cols[0], part);
     }
     /// Ramka z czterech listew (obwódka przycisku, osłona): środek (a, b), wymiary zewnętrzne w × h, szerokość listwy t.
@@ -250,6 +257,25 @@ impl Pl {
                 2 => {
                     cyl(m, self.p(x, y, 0.001), self.n, r * 0.5, 0.003, METAL, part);
                     tube(m, self.p(x, y, 0.002), self.p(x, y + r * 0.6, r * 2.0), r * 0.22, METAL, part);
+                }
+                7 => {
+                    // okrągły przycisk FCU: czarny grzybek w jasnej obwódce
+                    cyl(m, self.p(x, y, 0.0015), self.n, r * 1.1, 0.003, Mat::new(0xd2c8b4, 0.4), part);
+                    cyl(m, self.p(x, y, 0.004), self.n, r * 0.92, 0.008, Mat::new(0x0c0c0e, 0.6), part);
+                }
+                8 => {
+                    // pokrętło FCU: kołnierz, trzonek i radełkowana metalowa główka wysunięta ku pilotowi
+                    let gold = Mat::metal(0x9d8a64, 0.55);
+                    cyl(m, self.p(x, y, 0.003), self.n, r, 0.006, Mat::new(0x141416, 0.4), part);
+                    cyl(m, self.p(x, y, 0.016), self.n, r * 0.42, 0.022, gold, part);
+                    cyl(m, self.p(x, y, 0.034), self.n, r * 0.85, 0.018, gold, part);
+                    for k in 0..24 {
+                        let a = k as f32 * std::f32::consts::TAU / 24.0;
+                        let (sn, cs) = a.sin_cos();
+                        let q = self.p(x + cs * r * 0.85, y + sn * r * 0.85, 0.034);
+                        obox(m, q, self.rot() * Mat3::from_rotation_z(a), Vec3::new(0.0012, 0.0012, 0.009), Mat::metal(0x7a6a4c, 0.5), part);
+                    }
+                    cyl(m, self.p(x, y, 0.0435), self.n, r * 0.78, 0.001, Mat::metal(0xc9b88f, 0.7), part);
                 }
                 _ => {}
             }
@@ -404,9 +430,20 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
     face.plate(m, 0.0, 0.0, hw0 * 2.0, 0.13, 0.02, -0.02, DARK, p);
     // spód kończy się nad górną krawędzią ekranów, żeby nie zasłaniał ich z miejsca pilota
     obox(m, Vec3::new(0.0, 0.975, -0.635), rx(-0.75), Vec3::new(hw0.min(0.98), 0.012, 0.075), DARK, p);
-    // FCU: lico z tekstury (okienka SPD, HDG, ALT, V/S, przyciski AP, LOC, APPR, EXPED) z ciemnymi pokrętłami
-    face.plate(m, 0.0, 0.0, 0.704, 0.119, 0.012, 0.0, DARK, p);
-    face.up(0.012).face_keys(m, 0.0, 0.0, 0.7, 0.115, Panel::Fcu, &panel_keys::FCU, p);
+    // FCU: czarna skrzynka wysunięta z osłony ku pilotom, podświetlane lico (niebieskie LCD, bursztynowe pierścienie
+    // pokręteł, przyciski z zielonymi paskami), metalowe radełkowane pokrętła i okrągłe przyciski
+    let fw = 0.32;
+    let fh = fw / Panel::Fcu.aspect();
+    let housing = Mat::new(0x1b1c1f, 0.35);
+    face.plate(m, 0.0, 0.005, fw + 0.01, fh + 0.01, 0.055, -0.02, housing, p);
+    // kratki wentylacji na bokach skrzynki
+    for s in [-1.0f32, 1.0] {
+        for k in 0..5 {
+            face.plate(m, s * (fw / 2.0 + 0.0055), -0.04 + k as f32 * 0.02, 0.002, 0.012, 0.03, -0.005, BLACK, p);
+        }
+    }
+    face.up(0.035).face_lit(m, 0.0, 0.005, fw, fh, Panel::Fcu, 0.0005, true, p);
+    face.up(0.035).face_keys_only(m, 0.0, 0.005, fw, fh, &panel_keys::FCU, p);
     // panele EFIS przed pilotami: QNH, przyciski danych ND, przełączniki trybu i zasięgu ND (lico z tekstury)
     for s in [-1.0f32, 1.0] {
         let c = s * 0.6;

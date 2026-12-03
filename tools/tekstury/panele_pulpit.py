@@ -290,42 +290,127 @@ def efis():
 
 # ---------------------------------------------------------------- FCU
 
+def seg7(f, x0, y0, h, txt, on=(228, 230, 255), off=(44, 38, 92), gap=1.42):
+    """Cyfry siedmiosegmentowe (jak na LCD FCU): lewy górny róg (x0, y0), wysokość h; '-' – kreska, ' ' – puste pole."""
+    w, t = h * 0.52, h * 0.13
+    segs = {'a': ((0, 0), (1, 0)), 'b': ((1, 0), (1, 0.5)), 'c': ((1, 0.5), (1, 1)), 'd': ((0, 1), (1, 1)),
+            'e': ((0, 0.5), (0, 1)), 'f': ((0, 0), (0, 0.5)), 'g': ((0, 0.5), (1, 0.5))}
+    lit = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc',
+           '8': 'abcdefg', '9': 'abcdfg', '-': 'g', ' ': ''}
+    for i, ch in enumerate(txt):
+        ox = x0 + i * w * gap
+        for k, ((ax, ay), (bx, by)) in segs.items():
+            col = on if k in lit.get(ch, '') else off
+            pa = (ox + ax * w, y0 + ay * h)
+            pb = (ox + bx * w, y0 + by * h)
+            if ay == by:   # poziomy: sześciokąt
+                q = [(pa[0] + t * 0.6, pa[1]), (pa[0] + t * 1.1, pa[1] - t / 2), (pb[0] - t * 1.1, pb[1] - t / 2),
+                     (pb[0] - t * 0.6, pb[1]), (pb[0] - t * 1.1, pb[1] + t / 2), (pa[0] + t * 1.1, pa[1] + t / 2)]
+            else:          # pionowy
+                q = [(pa[0], pa[1] + t * 0.6), (pa[0] + t / 2, pa[1] + t * 1.1), (pb[0] + t / 2, pb[1] - t * 1.1),
+                     (pb[0], pb[1] - t * 0.6), (pb[0] - t / 2, pb[1] - t * 1.1), (pa[0] - t / 2, pa[1] + t * 1.1)]
+            f.poly(q, col)
+
+
 def fcu():
-    f = Face(700, 115, 2.6)
-    f.plate(0, 0, 700, 115, screws=False, inset=1.0)
+    """FCU w czarnej skrzynce: podświetlone lico, niebieskie LCD, bursztynowe pierścienie pokręteł, przyciski z zielonymi
+    paskami. Lico świeci w programie (cały panel jest podświetlany)."""
+    BLK = (26, 27, 30)
+    GLOW = (246, 226, 196)     # ciepłe białe napisy
+    AMB = (255, 168, 72)       # bursztynowe pierścienie i kreski
+    LCD = (30, 22, 72)
+    f = Face(700, 400, 2.0, bg=BLK)
+    f.fill(f.box(0, 0, 700, 400), BLK, 128)
+    f.d.rectangle(f.box(3, 3, 697, 397), outline=(54, 56, 60), width=int(1.2 * f.k))
+    for x, y in [(14, 14), (686, 14), (14, 386), (686, 386)]:
+        f.disc(x, y, 6, (60, 62, 66), 150)
+        f.disc(x, y, 3.6, (20, 21, 23), 110)
 
-    def k(x, y, s, w=30, h=15, size=3.6, lit=None):
-        f.keycap(x, y, w, h, s, size)
-        f.line([(x - w * 0.3, y + h * 0.34), (x + w * 0.3, y + h * 0.34)], (70, 200, 90), 0.6)
+    def rbtn(x, y, r=13):
+        # okrągły przycisk: jasna obwódka, czarny środek
+        f.disc(x, y, r + 2.4, (210, 200, 180), 170)
+        f.disc(x, y, r, (12, 12, 14), 190)
+        f.key(x, y, 2 * r, 2 * r, 7)
 
-    def win(x, w, label, val, unit=''):
-        f.text(x, 9, label, 3.2)
-        f.window(x - w / 2, 14, x + w / 2, 40, '', emit=True)
-        f.text(x, 28, val, 9, (238, 240, 242), REGULAR)
-        if unit:
-            f.text(x + w / 2 + 6, 28, unit, 2.8)
+    def sbtn(x, y, s, w=36, h=36):
+        # kwadratowy przycisk z zielonymi paskami nad napisem
+        f.fill(f.cbox(x, y, w + 5, h + 5), (48, 50, 54), 150, r=2)
+        f.fill(f.cbox(x, y, w, h), (14, 14, 16), 200, r=1.5)
+        for k in range(3):
+            yy = y - h * 0.3 + k * 2.6
+            f.line([(x - w * 0.28, yy), (x + w * 0.28, yy)], (150, 230, 140), 1.3)
+        f.text(x, y + h * 0.18, s, 6.0, GLOW, BOLD)
 
-    k(32, 30, 'SPD\nMACH', 30, 18, 3.2)
-    win(92, 64, 'SPD', '250')
-    f.knob(92, 78, 15, dark=True)
-    k(160, 30, 'HDG V/S\nTRK FPA', 34, 18, 2.8)
-    win(222, 64, 'HDG', '360')
-    f.knob(222, 78, 15, dark=True)
-    k(282, 82, 'LOC', 32, 16)
-    f.line([(305, 6), (305, 108)], (80, 96, 108), 0.8)
-    k(332, 30, 'AP1', 34, 18)
-    k(380, 30, 'AP2', 34, 18)
-    k(356, 70, 'A/THR', 38, 18)
-    f.line([(406, 6), (406, 108)], (80, 96, 108), 0.8)
-    win(472, 88, 'ALT', '10000')
-    f.knob(472, 80, 15, dark=True)
-    f.text(510, 64, '100', 2.8)
-    f.text(510, 96, '1000', 2.8)
-    f.toggle(510, 80, 5.5)
-    k(430, 82, 'METRIC\nALT', 32, 18, 2.8)
-    k(548, 82, 'EXPED', 34, 16)
-    k(592, 82, 'APPR', 34, 16)
-    f.line([(618, 6), (618, 108)], (80, 96, 108), 0.8)
-    win(658, 70, 'V/S   FPA', '-----')
-    f.knob(658, 80, 15, dark=True)
+    def lcd(x0, y0, x1, y1):
+        f.fill(f.box(x0, y0, x1, y1), LCD, 80, r=2)
+        f.d.rectangle(f.box(x0, y0, x1, y1), outline=(70, 60, 130), width=int(0.8 * f.k))
+
+    def ring(x, y, r, w=4.0):
+        f.disc(x, y, r + w, (58, 40, 22), 120)
+        f.ring(x, y, r + w * 0.5, AMB, w)
+        f.disc(x, y, r - 0.5, (16, 16, 18), 140)
+
+    # górny rząd: MACH / SPD i TRUE / MAG
+    f.text(38, 36, 'MACH', 7.2, GLOW, BOLD)
+    rbtn(70, 36, 12)
+    f.text(98, 36, 'SPD', 7.2, GLOW, BOLD)
+    f.text(176, 44, 'TRUE', 7.2, GLOW, BOLD)
+    rbtn(210, 44, 12)
+    f.text(242, 44, 'MAG', 7.2, GLOW, BOLD)
+    # lewy LCD: SPD i HDG
+    lcd(22, 66, 300, 152)
+    f.text(62, 78, 'SPD', 7.0, (220, 220, 250), BOLD)
+    seg7(f, 34, 90, 46, '210')
+    f.text(152, 132, 'KT', 7.5, (220, 220, 250), BOLD)
+    f.text(206, 92, 'HDG', 7.0, (220, 220, 250), BOLD)
+    seg7(f, 200, 102, 40, '140')
+    f.ring(288, 104, 3.4, (228, 230, 255), 1.4)
+    # HDG V/S – TRK FPA i METER
+    f.text(368, 58, 'HDG  V/S', 7.0, GLOW, BOLD)
+    rbtn(368, 94, 14)
+    f.text(368, 130, 'TRK  FPA', 7.0, GLOW, BOLD)
+    rbtn(462, 96, 13)
+    f.text(512, 98, 'METER', 7.2, AMB, BOLD)
+    # prawy LCD: ALT i V/S
+    lcd(440, 140, 686, 228)
+    f.text(476, 154, 'ALT', 7.0, (220, 220, 250), BOLD)
+    seg7(f, 452, 172, 34, '06000', gap=1.32)
+    f.text(636, 168, 'V/S', 7.0, (220, 220, 250), BOLD)
+    for i in range(4):
+        f.fill(f.cbox(604 + i * 20, 210, 12, 4), (228, 230, 255))
+    # pokrętło SPD z pierścieniem, HDG z gwiaździstym pierścieniem, LOC
+    ring(76, 262, 34)
+    f.key(76, 262, 50, 50, 8)
+    import math
+    pts = []
+    for i in range(48):
+        a = math.pi * 2 * i / 48
+        r = 48 if i % 2 == 0 else 40
+        pts.append((214 + r * math.cos(a), 272 + r * math.sin(a)))
+    f.poly(pts, (58, 40, 22))
+    f.d.polygon([f.p(*q) for q in pts], outline=AMB, width=int(2.4 * f.k))
+    f.disc(214, 272, 34, (16, 16, 18), 140)
+    f.key(214, 272, 50, 50, 8)
+    sbtn(232, 360, 'LOC')
+    # kreski między grupami (podświetlone)
+    f.line([(302, 222), (302, 392)], AMB, 1.6)
+    f.line([(434, 240), (434, 392)], AMB, 1.6)
+    # FD, AP1, AP2, A/THR
+    sbtn(368, 190, 'FD')
+    sbtn(340, 262, 'AP1')
+    sbtn(398, 270, 'AP2')
+    sbtn(366, 344, 'A/THR')
+    # pokrętło ALT z łukiem 100 / 1000, przycisk ALT
+    ring(494, 300, 34)
+    f.key(494, 300, 50, 50, 8)
+    f.text(462, 252, '100', 7.0, GLOW, BOLD)
+    f.text(538, 256, '1000', 7.0, GLOW, BOLD)
+    f.d.arc(f.cbox(494, 300, 92, 92), 200, 330, fill=AMB, width=int(1.6 * f.k))
+    sbtn(500, 372, 'ALT')
+    # pokrętło V/S z łukiem UP, APPR
+    f.disc(622, 304, 36, (16, 16, 18), 140)
+    f.d.arc(f.cbox(622, 304, 94, 94), 200, 250, fill=AMB, width=int(2.6 * f.k))
+    f.text(602, 248, 'UP', 7.5, GLOW, BOLD)
+    f.key(622, 304, 50, 50, 8)
+    sbtn(632, 372, 'APPR')
     return f.result()

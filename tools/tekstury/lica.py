@@ -317,7 +317,7 @@ def write_rust(faces, path):
         f.write('//! Położenie i wymiary jako ułamki lica (u – w poprzek od lewej, v – od góry obrazu: na panelu górnym od tyłu\n')
         f.write('//! ku szybom, na pulpicie od przodu ku pilotom, na osłonie od góry), rodzaj (0 – przycisk, 1 – jasne pokrętło,\n')
         f.write('//! 2 – przełącznik dźwigienkowy, 3 – uchwyt gaszenia pożaru, 4 – przycisk pod czerwoną osłoną, 5 – ciemne pokrętło,\n')
-        f.write('//! 6 – okienko wyświetlacza), grupa zapalana w scenariuszu (255 – żadna) i legenda (ON, AVAIL, FIRE, ALIGN).\n\n')
+        f.write('//! 6 – okienko wyświetlacza, 7 – okrągły przycisk FCU, 8 – metalowe pokrętło FCU), grupa zapalana w scenariuszu (255 – żadna) i legenda (ON, AVAIL, FIRE, ALIGN).\n\n')
         f.write('pub struct Key {\n    pub u: f32,\n    pub v: f32,\n    pub w: f32,\n    pub h: f32,\n    pub kind: u8,\n    pub group: u8,\n    pub legend: u8,\n}\n')
         for name, keys in faces.items():
             if name != 'OVERHEAD':
