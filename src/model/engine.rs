@@ -213,6 +213,8 @@ pub struct EngineCfg {
     pub hpc_stages: u32,
     pub reverser: Reverser,
     pub wing: bool,
+    /// Sam pylon bez wycinka skrzydła (silnik zawieszony na skrzydle samolotu) – sięga głębiej, w skrzydło.
+    pub pylon: bool,
     /// Rozkład drugiego stopnia: numer zespołu rozsuwanego na pojedyncze wieńce i elementy (0 – żaden)
     /// i stopień rozsunięcia 0–1 (skokowo – każda zmiana to przebudowa siatki).
     pub spread_part: u32,
@@ -223,7 +225,7 @@ pub struct EngineCfg {
 
 impl Default for EngineCfg {
     fn default() -> Self {
-        Self { layout: Layout::Tf3, fan_d: 3.0, bpr: None, hpc_stages: 6, reverser: Reverser::Cascade, wing: true, spread_part: 0, spread: 0.0, spool_colors: false }
+        Self { layout: Layout::Tf3, fan_d: 3.0, bpr: None, hpc_stages: 6, reverser: Reverser::Cascade, wing: true, pylon: false, spread_part: 0, spread: 0.0, spool_colors: false }
     }
 }
 
@@ -984,14 +986,16 @@ impl Engine {
         }
 
         // pylon i wycinek skrzydła
-        if cfg.wing && has_fan {
+        if (cfg.wing || cfg.pylon) && has_fan {
             let top_r = lerp_table(NAC_OUT, 220.0) * (fan_r / 166.0);
+            // na samolocie górna krawędź pylonu chowa się w skrzydle
+            let lift = if cfg.wing { 75.0 } else { 100.0 };
             let xs = lin(150.0, 760.0, 24);
             let rows: Vec<Vec<Vec3>> = xs.iter().map(|&x| {
                 let bot = if x <= 600.0 { lerp_table(NAC_OUT, x) * (fan_r / 166.0) - 6.0 } else { lerp_table(COWL, x.min(765.0)) + 20.0 };
                 // przód pylonu: skośna owiewka wznosząca się od grzbietu gondoli do skrzydła
                 let nac_top = lerp_table(NAC_OUT, x.min(600.0)) * (fan_r / 166.0);
-                let top = nac_top + (top_r + 75.0 - nac_top) * smooth(150.0, 360.0, x).max(0.08);
+                let top = nac_top + (top_r + lift - nac_top) * smooth(150.0, 360.0, x).max(0.08);
                 let wf = smooth(150.0, 300.0, x) * (1.0 - 0.6 * smooth(690.0, 760.0, x));
                 let hw = 4.0 + 16.0 * wf;
                 let (yc, hh) = ((top + bot) / 2.0, (top - bot) / 2.0);
@@ -1004,27 +1008,29 @@ impl Engine {
             }).collect();
             m.add(&Piece::loft(&rows, true), PAINT, node_part(EPart::Pylon, en::NACELLE, 0));
             labels.push((EPart::Pylon.id(), Vec3::new(f.x(420.0), f.r(top_r + 40.0), f.r(18.0))));
-            // skrzydło: profil wyciągnięty w poprzek (z), skos krawędzi natarcia
-            let y0 = f.r(top_r + 70.0);
-            let span = lin(-4.5, 5.5, 10);
-            let chord = 6.2;
-            let ss: Vec<f32> = lin(0.0, 1.0, 30).iter().map(|&u| (1.0 - (u * std::f32::consts::PI).cos()) / 2.0).collect();
-            let rows: Vec<Vec<Vec3>> = span.iter().map(|&z| {
-                let xle = f.x(330.0) + z * 0.55;
-                let c = chord - z * 0.12;
-                let t = 0.11;
-                let mut ring: Vec<Vec3> = ss.iter().rev().map(|&s| {
-                    let yt = 5.0 * t * (0.2969 * s.sqrt() - 0.126 * s - 0.3516 * s * s + 0.2843 * s.powi(3) - 0.1036 * s.powi(4));
-                    Vec3::new(xle + s * c, y0 + (yt * 0.92 + 0.02 * (s * std::f32::consts::PI).sin()) * c, z)
+            if cfg.wing {
+                // skrzydło: profil wyciągnięty w poprzek (z), skos krawędzi natarcia
+                let y0 = f.r(top_r + 70.0);
+                let span = lin(-4.5, 5.5, 10);
+                let chord = 6.2;
+                let ss: Vec<f32> = lin(0.0, 1.0, 30).iter().map(|&u| (1.0 - (u * std::f32::consts::PI).cos()) / 2.0).collect();
+                let rows: Vec<Vec<Vec3>> = span.iter().map(|&z| {
+                    let xle = f.x(330.0) + z * 0.55;
+                    let c = chord - z * 0.12;
+                    let t = 0.11;
+                    let mut ring: Vec<Vec3> = ss.iter().rev().map(|&s| {
+                        let yt = 5.0 * t * (0.2969 * s.sqrt() - 0.126 * s - 0.3516 * s * s + 0.2843 * s.powi(3) - 0.1036 * s.powi(4));
+                        Vec3::new(xle + s * c, y0 + (yt * 0.92 + 0.02 * (s * std::f32::consts::PI).sin()) * c, z)
+                    }).collect();
+                    ring.extend(ss.iter().skip(1).take(ss.len() - 2).map(|&s| {
+                        let yt = 5.0 * t * (0.2969 * s.sqrt() - 0.126 * s - 0.3516 * s * s + 0.2843 * s.powi(3) - 0.1036 * s.powi(4));
+                        Vec3::new(xle + s * c, y0 - yt * 1.08 * c + 0.02 * (s * std::f32::consts::PI).sin() * c, z)
+                    }));
+                    ring
                 }).collect();
-                ring.extend(ss.iter().skip(1).take(ss.len() - 2).map(|&s| {
-                    let yt = 5.0 * t * (0.2969 * s.sqrt() - 0.126 * s - 0.3516 * s * s + 0.2843 * s.powi(3) - 0.1036 * s.powi(4));
-                    Vec3::new(xle + s * c, y0 - yt * 1.08 * c + 0.02 * (s * std::f32::consts::PI).sin() * c, z)
-                }));
-                ring
-            }).collect();
-            m.add(&Piece::loft(&rows, true), Mat::new(0xd3d8de, 0.45), node_part(EPart::Wing, en::NACELLE, 0));
-            labels.push((EPart::Wing.id(), Vec3::new(f.x(330.0) + 2.5, y0 + 0.9, 3.0)));
+                m.add(&Piece::loft(&rows, true), Mat::new(0xd3d8de, 0.45), node_part(EPart::Wing, en::NACELLE, 0));
+                labels.push((EPart::Wing.id(), Vec3::new(f.x(330.0) + 2.5, y0 + 0.9, 3.0)));
+            }
         }
 
         Engine { cfg, mesh: m, labels, sub_labels, fan_r_m: f.r(fan_r.max(80.0)) }

@@ -139,7 +139,22 @@ pub mod node {
     pub const SLIDE: [u32; 8] = [61, 62, 63, 64, 65, 66, 67, 68];
     /// Wąż cysterny i przewód uziemiający (widoczne po podłączeniu).
     pub const HOSE: u32 = 69;
-    pub const COUNT: usize = 70;
+    /// Podwozie (model/gear.rs): ramiona zastrzałów i nożyc, cylinder i tłoczysko siłownika chowania, wózki,
+    /// tylne osie skrętne, drzwi wnęk głównych i przednich oraz ciemne wnęki (w czasie ruchu i przy wypuszczonej
+    /// goleni przedniej).
+    pub const STAY_UP: [u32; 2] = [70, 71];
+    pub const STAY_LO: [u32; 2] = [72, 73];
+    pub const TORQUE_UP: [u32; 2] = [74, 75];
+    pub const TORQUE_LO: [u32; 2] = [76, 77];
+    pub const RET_BODY: [u32; 2] = [78, 79];
+    pub const RET_ROD: [u32; 2] = [80, 81];
+    pub const BOGIE: [u32; 2] = [82, 83];
+    pub const REAR_AXLE: [u32; 2] = [84, 85];
+    pub const MAIN_DOOR: [u32; 2] = [86, 87];
+    pub const NOSE_DOOR: [u32; 4] = [88, 89, 90, 91];
+    pub const BAY: u32 = 92;
+    pub const BAY_NOSE: u32 = 93;
+    pub const COUNT: usize = 94;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -315,8 +330,6 @@ pub struct Plane {
     rudder: Hinge,
     /// Oś lewego silnika (prawy – odbicie).
     pub engine: Vec3,
-    main_pivot: [Vec3; 2],
-    nose_pivot: Vec3,
     /// Położenia świateł (do poświaty rysowanej nad obrazem): punkt, kolor, węzeł.
     pub lamps: Vec<(Vec3, [u8; 3], u32)>,
 }
@@ -410,7 +423,7 @@ const DOOR_YT: f32 = 0.95;
 const WIN_Y: f32 = 0.05;
 
 /// Owiewka centropłata (brzuch między skrzydłami).
-fn fair_sec(x: f32) -> (f32, f32, f32) {
+pub(crate) fn fair_sec(x: f32) -> (f32, f32, f32) {
     let b = smooth(-14.5, -8.5, x) * (1.0 - smooth(3.5, 9.5, x));
     (-2.05 - 0.75 * b, 0.95 + 0.6 * b, 1.6 + 1.75 * b)
 }
@@ -533,6 +546,50 @@ impl Surf {
     }
 }
 
+/// Owiewki prowadnic klap – stacje rozpiętości.
+const W_CANOES: [f32; 4] = [6.7, 13.5, 17.1, 20.5];
+
+/// Punkt spodu lewego skrzydła odsunięty wzdłuż normalnej skrzydła (dodatnie – w głąb skrzydła, ujemne – pod nie).
+fn wing_lo(r: f32, s: f32, off: f32) -> Vec3 {
+    Surf::Wing.pt(r, s, false) + Surf::Wing.st(r).n * off
+}
+
+/// Owiewka prowadnicy klapy na stacji `r`: część przednia (stała) i tylna (od osi zawiasu, obraca się z klapą).
+/// Początek w ok. 1/3 cięciwy, ogon ok. 0,19 cięciwy za krawędzią spływu; przekrój w kształcie litery U.
+fn canoe(r: f32) -> (Piece, Piece) {
+    let st = Surf::Wing.st(r);
+    let x0 = st.x + 0.34 * st.c;
+    let xs = st.x + 0.79 * st.c;
+    let x1 = st.x + 1.19 * st.c;
+    let top = |x: f32| -> Vec3 {
+        let s = (x - st.x) / st.c;
+        if s <= 1.0 {
+            return wing_lo(r, s.max(0.0), 0.05);
+        }
+        let e = wing_lo(r, 1.0, -0.05);
+        let d = (s - 1.0) * st.c * 0.1;
+        Vec3::new(x, e.y - st.n.y * d, e.z - st.n.z * d)
+    };
+    let sec = |x: f32| -> Vec<Vec3> {
+        let s = (x - st.x) / st.c;
+        let front = smooth(0.0, 1.0, (s - 0.34) / 0.26);
+        let tail = if s <= 1.0 { 1.0 } else { (1.0 - (s - 1.0) / 0.19).max(0.0) };
+        let d = 0.01 + 0.55 * front * tail.powf(0.75);
+        let w = 0.03 + 0.27 * (0.35 + 0.65 * front) * tail.powf(0.9);
+        let t = top(x);
+        (0..=22)
+            .map(|i| {
+                let phi = -std::f32::consts::FRAC_PI_2 + std::f32::consts::PI * i as f32 / 22.0;
+                let dz = w * phi.sin();
+                let dy = -d * phi.cos().max(0.0).powf(0.7);
+                Vec3::new(x, t.y + st.n.y * dy, t.z + st.n.z * dy + dz)
+            })
+            .collect()
+    };
+    let rows = |a: f32, b: f32| -> Vec<Vec<Vec3>> { refine(&[a, b], 0.08).into_iter().map(|x| sec(x)).collect() };
+    (Piece::loft(&rows(x0, xs), true), Piece::loft(&rows(xs, x1 - 0.005), true))
+}
+
 /// Punkt powierzchni lewego skrzydła: r – odległość od osi (m, za końcem – winglet), s – ułamek cięciwy.
 pub fn wing_pt(r: f32, s: f32, upper: bool) -> Vec3 {
     Surf::Wing.pt(r, s, upper)
@@ -652,7 +709,6 @@ const WINDOW: Mat = Mat::new(0x1d2a39, 0.92);
 const SEAM: Mat = Mat::new(0x8e969f, 0.2);
 const DARK: Mat = Mat::metal(0x3d434b, 0.45);
 const STEEL: Mat = Mat::metal(0xa4adb7, 0.7);
-const CHROME: Mat = Mat::metal(0xe6ebf0, 0.86);
 const TYRE: Mat = Mat::new(0x1b1e22, 0.12);
 const NOZZLE: Mat = Mat::metal(0x5e646b, 0.4);
 
@@ -873,25 +929,21 @@ impl Plane {
         }
         // winglet
         add_wing(&mut m, surf_piece(Surf::Wing, W_TIP, W_REND, 0.0, 1.0, 0.15), WING, [0, 0]);
-        // owiewki prowadnic klap pod skrzydłem
-        for r in [6.7f32, 13.5, 17.1, 20.5] {
-            let a = Surf::Wing.pt(r, 0.62, false);
-            let b = Surf::Wing.pt(r, 1.08, false);
-            let len = b.x - a.x;
-            let rows: Vec<Vec<Vec3>> = lin(0.0, 1.0, 14)
-                .iter()
-                .map(|&u| {
-                    let c = a + (b - a) * u;
-                    let rad = 0.32 * (u * pi).sin().powf(0.6) * (1.0 - 0.4 * u) + 0.01;
-                    (0..16).map(|k| {
-                        let t = k as f32 / 16.0 * tau;
-                        c + Vec3::new(0.0, -rad * 1.4 * t.cos().max(-0.2), rad * 0.7 * t.sin()) - Vec3::Y * 0.05
-                    }).collect()
-                })
-                .collect();
-            let _ = len;
-            let g = Piece::loft(&rows, true);
-            m.add_sym(&g, WING, p(Part::Wing));
+        // owiewki prowadnic klap („kajaki”, jak w A350): smukłe, głębokie (mieszczą opuszczony zawias klapy),
+        // z ogonem odchylonym w dół; część przednia stała, tylna z wspornikami obraca się razem z klapą
+        for r in W_CANOES {
+            let nd = if inside(r, flap_in) { node::FLAP_IN } else { node::FLAP_OUT };
+            let (fwd, aft) = canoe(r);
+            m.add_sym(&fwd, WING, p(Part::Wing));
+            add_wing(&mut m, aft, WING, nd);
+            // wsporniki: od zawiasu do spodu klapy, w całości wewnątrz tylnej części owiewki
+            let h = wing_lo(r, 0.79, -0.35);
+            let f1 = wing_lo(r, 0.81, 0.02);
+            let f2 = wing_lo(r, 0.9, 0.015);
+            for (q0, q1, rad) in [(h, f1, 0.05), (h, f2, 0.04), (f1, f2, 0.03)] {
+                add_wing(&mut m, Piece::tube(q0, q1, rad, 8), STEEL, nd);
+            }
+            add_wing(&mut m, Piece::cylinder(h, Vec3::Z, 0.08, 0.16, 12), STEEL, nd);
         }
 
         // ---- usterzenie poziome i pionowe
@@ -918,44 +970,8 @@ impl Plane {
 
         // ---- silniki: szczegółowy model Trenta XWB (model/engine.rs) rysowany osobno w miejscu `engine_mount`
 
-        // ---- podwozie (wypuszczone; chowanie – obrót węzłów)
-        let main_pivot = [Vec3::new(1.3, -2.0, 5.0), Vec3::new(1.3, -2.0, -5.0)];
-        for (i, side) in [1.0f32, -1.0].into_iter().enumerate() {
-            let gp = p(Part::Gear) | (node::MAIN_GEAR[i] << 16);
-            let zc = 4.75 * side;
-            let axle_y = GROUND + 0.69;
-            let top = Vec3::new(1.3, -2.0, 5.0 * side);
-            let knee = Vec3::new(1.3, -4.4, zc);
-            m.add(&Piece::tube(top, knee, 0.2, 16), STEEL, gp);
-            let gl = p(Part::Gear) | (node::MAIN_LOW[i] << 16);
-            m.add(&Piece::tube(knee + Vec3::Y * 0.2, Vec3::new(1.3, axle_y + 0.12, zc), 0.13, 16), CHROME, gl);
-            // nożyce: dwa ramiona z przodu goleni (górne na cylindrze, dolne na tłoczysku)
-            m.add(&Piece::tube(knee + Vec3::new(-0.05, 0.1, 0.0), knee + Vec3::new(-0.32, -0.32, 0.0), 0.045, 8), STEEL, gp);
-            m.add(&Piece::tube(knee + Vec3::new(-0.32, -0.32, 0.0), Vec3::new(1.25, axle_y + 0.45, zc), 0.045, 8), STEEL, gl);
-            // zastrzał boczny
-            m.add(&Piece::tube(Vec3::new(1.3, -2.1, 3.0 * side), Vec3::new(1.3, -3.6, 4.85 * side), 0.07, 10), STEEL, gp);
-            // wózek 3 × 2 koła
-            m.add(&Piece::tube(Vec3::new(1.3 - 1.25, axle_y, zc), Vec3::new(1.3 + 1.25, axle_y, zc), 0.12, 12), STEEL, gl);
-            for dx in [-1.0f32, 0.0, 1.0] {
-                let c = Vec3::new(1.3 + dx, axle_y, zc);
-                m.add(&Piece::tube(c - Vec3::Z * 0.75, c + Vec3::Z * 0.75, 0.08, 10), STEEL, gl);
-                for dz in [-0.6f32, 0.6] {
-                    wheel(&mut m, c + Vec3::Z * dz, 0.69, 0.5, gl);
-                }
-            }
-        }
-        let nose_pivot = Vec3::new(-31.6, -3.4, 0.0);
-        {
-            let gp = p(Part::Gear) | (node::NOSE_GEAR << 16);
-            let axle = Vec3::new(-31.4, GROUND + 0.53, 0.0);
-            m.add(&Piece::tube(nose_pivot, axle + Vec3::Y * 0.9, 0.13, 14), STEEL, gp);
-            let gl = p(Part::Gear) | (node::NOSE_LOW << 16);
-            m.add(&Piece::tube(axle + Vec3::Y * 0.95, axle + Vec3::Y * 0.1, 0.09, 12), CHROME, gl);
-            m.add(&Piece::tube(axle - Vec3::Z * 0.45, axle + Vec3::Z * 0.45, 0.06, 10), STEEL, gl);
-            for dz in [-0.32f32, 0.32] {
-                wheel(&mut m, axle + Vec3::Z * dz, 0.53, 0.36, gl);
-            }
-        }
+        // ---- podwozie (wypuszczone; chowanie, amortyzatory, skręt i drzwi wnęk – węzły w model/gear.rs)
+        crate::model::gear::build(&mut m);
 
         // ---- światła zewnętrzne (świecące kule; poświatę dorysowuje renderer)
         let mut lamps = Vec::new();
@@ -977,7 +993,7 @@ impl Plane {
         for side in [1.0f32, -1.0] {
             lamp(&mut m, Surf::Wing.pt(4.2, 0.02, false) * Vec3::new(1.0, 1.0, side) + Vec3::new(-0.05, -0.05, 0.0), 0.13, 0xfff4dc, node::LANDING);
         }
-        lamp(&mut m, Vec3::new(-31.35, GROUND + 1.7, 0.0), 0.1, 0xfff4dc, node::TAXI);
+        lamp(&mut m, crate::model::gear::TAXI_LAMP, 0.06, 0xfff4dc, node::TAXI);
 
         // ---- wózek zasilania z płyty (GPU) przy nosie i turbina awaryjna RAT pod owiewką centropłata
         {
@@ -1108,6 +1124,12 @@ impl Plane {
             let mz = |v: Vec3| if mirror { v * Vec3::new(1.0, 1.0, -1.0) } else { v };
             Hinge::new(mz(sf.pt(r0, s, true)), mz(sf.pt(r1, s, true)), mz(sf.pt((r0 + r1) / 2.0, 0.775, true)), up)
         };
+        // klapa na nisko opuszczonym zawiasie (dropped hinge, jak w A350): oś schowana w owiewkach ok. 0,35 m pod
+        // skrzydłem – sam obrót przesuwa klapę do tyłu i w dół, otwierając szczelinę, bez osobnej szyny
+        let flap_hinge = |r0: f32, r1: f32, mirror: bool| {
+            let mz = |v: Vec3| if mirror { v * Vec3::new(1.0, 1.0, -1.0) } else { v };
+            Hinge::new(mz(wing_lo(r0, 0.79, -0.35)), mz(wing_lo(r1, 0.79, -0.35)), mz(w.pt((r0 + r1) / 2.0, 1.0, true)), up)
+        };
         let two = |f: &dyn Fn(bool) -> Hinge| [f(false), f(true)];
         let rudder = {
             let a = Surf::Vtp.mid(rud.0, 0.7);
@@ -1119,16 +1141,14 @@ impl Plane {
         Plane {
             mesh: m,
             ail: two(&|mr| hinge(w, ail.0, ail.1, 0.75, mr)),
-            flap_in: two(&|mr| hinge(w, flap_in.0, flap_in.1, 0.8, mr)),
-            flap_out: two(&|mr| hinge(w, flap_out.0, flap_out.1, 0.8, mr)),
+            flap_in: two(&|mr| flap_hinge(flap_in.0, flap_in.1, mr)),
+            flap_out: two(&|mr| flap_hinge(flap_out.0, flap_out.1, mr)),
             slat: two(&|mr| hinge(w, slat_span.0, slat_span.1, 0.16, mr)),
             spoil_in: two(&|mr| hinge_up(w, flap_in.0, flap_in.1, 0.64, mr)),
             spoil_out: two(&|mr| hinge_up(w, flap_out.0, flap_out.1, 0.64, mr)),
             elev: two(&|mr| hinge(Surf::Htp, elev.0, elev.1, 0.72, mr)),
             rudder,
             engine: engine_origin(),
-            main_pivot,
-            nose_pivot,
             lamps,
         }
     }
@@ -1142,26 +1162,20 @@ impl Plane {
         let world = Mat4::from_translation(cg + Vec3::new(st.slide.0, st.lift, st.slide.1)) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
         // sloty: wysunięcie do przodu i w dół; klapy Fowlera: odjazd do tyłu i obrót w dół
         for i in 0..2 {
-            let mz = if i == 0 { 1.0 } else { -1.0 };
             let f = st.flaps;
             out[node::SLAT[i] as usize] = Mat4::from_translation(Vec3::new(-0.55, -0.2, 0.0) * f.min(1.0) * 1.0) * self.slat[i].rot(d(-14.0) * f.min(1.0));
-            let slide = Vec3::new(0.9, -0.25, 0.0) * f;
-            out[node::FLAP_IN[i] as usize] = Mat4::from_translation(slide) * self.flap_in[i].rot(d(32.0) * f);
-            out[node::FLAP_OUT[i] as usize] = Mat4::from_translation(slide * 0.8) * self.flap_out[i].rot(d(30.0) * f);
+            out[node::FLAP_IN[i] as usize] = self.flap_in[i].rot(d(32.0) * f);
+            out[node::FLAP_OUT[i] as usize] = self.flap_out[i].rot(d(32.0) * f);
             // przechylenie w prawo: lewa lotka w dół, prawa w górę; spojlery prawego skrzydła pomagają
             let ail = if i == 0 { st.roll } else { -st.roll };
             out[node::AIL[i] as usize] = self.ail[i].rot(d(25.0) * ail);
             let roll_spoiler = if i == 1 { st.roll.max(0.0) } else { (-st.roll).max(0.0) } * 0.5;
             let sp = (st.spoilers + roll_spoiler).min(1.0);
-            out[node::SPOIL_IN[i] as usize] = self.spoil_in[i].rot(d(-50.0) * sp);
-            out[node::SPOIL_OUT[i] as usize] = self.spoil_out[i].rot(d(-50.0) * sp);
+            // przy wysuniętych klapach spojlery lekko opadają i domykają szczelinę nad klapą
+            let droop = 0.1 * f.min(1.0) * (1.0 - sp);
+            out[node::SPOIL_IN[i] as usize] = self.spoil_in[i].rot(d(-50.0) * sp + droop);
+            out[node::SPOIL_OUT[i] as usize] = self.spoil_out[i].rot(d(-50.0) * sp + droop);
             out[node::ELEV[i] as usize] = self.elev[i].rot(d(-25.0) * st.pitch);
-            // podwozie główne chowa się do środka, ku osi samolotu
-            let pv = self.main_pivot[i];
-            let a = d(88.0) * smooth(0.0, 1.0, st.gear_up) * mz;
-            out[node::MAIN_GEAR[i] as usize] = Mat4::from_translation(pv) * Mat4::from_rotation_x(a) * Mat4::from_translation(-pv);
-            // tłoczysko wsuwa się w cylinder (wzdłuż osi goleni, w przybliżeniu pionowo)
-            out[node::MAIN_LOW[i] as usize] = out[node::MAIN_GEAR[i] as usize] * Mat4::from_translation(Vec3::Y * st.stroke * (1.0 - st.gear_up));
         }
         out[node::RUDDER as usize] = self.rudder.rot(d(30.0) * st.yaw);
         for k in 0..8 {
@@ -1207,11 +1221,7 @@ impl Plane {
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
         out[node::HOSE as usize] = if st.hose && st.truck > 0.99 { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
-        let nose = d(-100.0) * smooth(0.0, 1.0, st.gear_up);
-        out[node::NOSE_GEAR as usize] = Mat4::from_translation(self.nose_pivot) * Mat4::from_rotation_z(nose) * Mat4::from_translation(-self.nose_pivot);
-        // koło przednie: tłoczysko z kołami skręca wokół osi goleni i wsuwa się przy obciążeniu
-        let np = Vec3::new(-31.4, 0.0, 0.0);
-        out[node::NOSE_LOW as usize] = out[node::NOSE_GEAR as usize] * Mat4::from_translation(Vec3::Y * st.stroke_nose * (1.0 - st.gear_up)) * Mat4::from_translation(np) * Mat4::from_rotation_y(st.steer * (1.0 - st.gear_up)) * Mat4::from_translation(-np);
+        crate::model::gear::pose(&mut out, &crate::model::gear::GearPose { up: st.gear_up, stroke: st.stroke, stroke_nose: st.stroke_nose, air: st.air, steer: st.steer });
         // światła: wyłączone = zerowa skala (znikają), błyski stroboskopów i obrotowego beaconu
         let off = Mat4::from_scale(Vec3::ZERO);
         let blink = |on: bool, period: f32, width: f32, phase: f32| on && ((time + phase) % period) < width;
@@ -1404,24 +1414,6 @@ fn surface_patch(flat: &[[f32; 2]], f: impl Fn(f32, f32) -> Vec3) -> Piece {
     Piece { pos, idx, cols: None }
 }
 
-/// Koło: opona, felga i tarcza hamulca.
-fn wheel(m: &mut MeshBuilder, c: Vec3, r: f32, w: f32, part: u32) {
-    let prof: Vec<(f32, f32)> = (0..=16)
-        .map(|k| {
-            let a = k as f32 / 16.0 * std::f32::consts::PI;
-            (-(w / 2.0) * a.cos(), r * 0.62 + (r * 0.38) * a.sin().powf(0.45))
-        })
-        .collect();
-    // profil wzdłuż osi z: obrót bryły z osi x na oś z
-    let tyre = Piece::revolve(&prof, 40, Vec3::ZERO).transformed(|p| c + Vec3::new(p.y, p.z, p.x));
-    m.add(&tyre, TYRE, part);
-    for s in [-1.0f32, 1.0] {
-        let hub = Piece::revolve(&[(0.0, 0.0), (0.0, r * 0.62), (0.02 * s, r * 0.6), (0.05 * s, r * 0.25), (0.06 * s, 0.0)], 28, Vec3::ZERO)
-            .transformed(|p| c + Vec3::new(p.y, p.z, p.x + s * w * 0.42));
-        m.add(&hub, Mat::metal(0xb9bfc7, 0.6), part);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1448,10 +1440,14 @@ mod tests {
         assert!(p.mesh.idx.iter().all(|&i| (i as usize) < p.mesh.verts.len()));
         let st = PlaneState { flaps: 1.0, gear_up: 1.0, roll: 0.5, ..Default::default() };
         let m = p.pose(&st, 0.0, 0.0);
-        // lewa klapa po wysunięciu: krawędź spływu niżej i dalej do tyłu
+        // lewa klapa po wysunięciu (obrót wokół zawiasu pod skrzydłem): krawędź spływu niżej,
+        // a przód klapy odsuwa się do tyłu – otwiera się szczelina
         let te = Surf::Wing.pt(15.0, 1.0, true);
         let moved = m[node::FLAP_OUT[0] as usize].transform_point3(te);
-        assert!(moved.y < te.y - 0.3 && moved.x > te.x, "{te:?} → {moved:?}");
+        assert!(moved.y < te.y - 0.3, "{te:?} → {moved:?}");
+        let le = Surf::Wing.pt(15.0, 0.82, true);
+        let le_moved = m[node::FLAP_OUT[0] as usize].transform_point3(le);
+        assert!(le_moved.x > le.x + 0.1, "{le:?} → {le_moved:?}");
         // prawa klapa symetrycznie
         let ter = te * Vec3::new(1.0, 1.0, -1.0);
         let mr = m[node::FLAP_OUT[1] as usize].transform_point3(ter);
@@ -1469,3 +1465,4 @@ mod tests {
         assert!(n.y > -4.5, "{n:?}");
     }
 }
+

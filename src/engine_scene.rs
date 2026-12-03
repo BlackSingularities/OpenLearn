@@ -153,7 +153,7 @@ impl EngScene {
 
     /// Silnik samolotu: Trent XWB-97 na pylonie skrzydła A350-1000.
     pub fn plane_cfg() -> EngineCfg {
-        EngineCfg { fan_d: 3.0, wing: false, ..Default::default() }
+        EngineCfg { fan_d: 3.0, wing: false, pylon: true, ..Default::default() }
     }
 
     /// Czy silnik zakładki może wisieć na samolocie (to silnik A350, nierozłożony). Inne układy,

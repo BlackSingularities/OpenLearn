@@ -301,7 +301,7 @@ fn land(c: &Ctx) {
         pool(c, Vec3::new(-40.0 - s.h * 1.5, GROUND + 0.05, 0.0), 30.0 + s.h, 14.0, WARM, k);
     }
     if s.taxi {
-        let lamp = world.transform_point3(Vec3::new(-31.35, GROUND + 1.7, 0.0));
+        let lamp = world.transform_point3(crate::model::gear::TAXI_LAMP);
         beam(c, lamp, Vec3::new(-1.0, -0.08, 0.0), 40.0, 0.35, WARM, 0.3, false);
         pool(c, Vec3::new(-55.0 - s.h, GROUND + 0.05, 0.0), 26.0, 20.0, WARM, 0.6 / (1.0 + s.h / 10.0));
     }
@@ -364,7 +364,7 @@ fn taxi(c: &Ctx) {
             }
         }
     }
-    let lamp = c.world.transform_point3(Vec3::new(-31.35, GROUND + 1.7, 0.0));
+    let lamp = c.world.transform_point3(crate::model::gear::TAXI_LAMP);
     beam(c, lamp, Vec3::new(-1.0, -0.06, 0.0), 50.0, 0.45, WARM, 0.3, false);
     pool(c, Vec3::new(-62.0, GROUND + 0.04, 0.0), 30.0, 22.0, WARM, 0.7);
     // reflektory zjazdu z pasa: ukośnie w boki, gasną po zjeździe

@@ -560,6 +560,7 @@ Po wyłączeniu animacji suwak zmienia obciążenie: 0% – koła ledwo dotykaj�
 Przed lądowaniem podwozie wypuszcza się kilka kilometrów przed pasem. Gdyby zawiodła hydraulika, koła opadną same pod własnym ciężarem, a pęd powietrza dopchnie je do zablokowania.",
             )
             .focus(Part::Gear)
+            .plane(|p| p.air = 1.0)
             .ctl(Ctl::Slider { field: Field::GearUp, label: "Podwozie (0 – wypuszczone, 1 – schowane)", min: 0.0, max: 1.0, unit: "%", scale: 100.0 })
             .ctl(Ctl::Play { label: "Schowaj i wypuść", anim: Anim::GearCycle })
             .spot([-2.0, -3.6, 2.0]),
