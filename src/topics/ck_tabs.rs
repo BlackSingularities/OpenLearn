@@ -98,7 +98,7 @@ Kliknij podpis, żeby przeczytać, do czego służy dana część. Numery prowad
 
 Układ jest symetryczny – każdy pilot ma przed sobą to samo i może sam prowadzić samolot. Ekrany na środku są wspólne. Gdy jeden ekran się zepsuje, jego obraz można przenieść na sąsiedni.
 
-Podświetlony ekran jest też powiększony w prawym górnym rogu. Pokazuje lot w przelocie na wysokości ok. 11 km.",
+Wybrany ekran ma niebieską ramkę. Ekrany pokazują lot w przelocie na wysokości ok. 11 km.",
                 CkMode::Screens,
             )
             .ctl(Ctl::Choice { field: e(EP::CkScn), label: "Ekran", options: SCREENS })
@@ -111,7 +111,7 @@ Podświetlony ekran jest też powiększony w prawym górnym rogu. Pokazuje lot w
 
 Po lewej jest pionowa taśma **prędkości** (w węzłach – 100 węzłów to ok. 185 km/h), po prawej – taśma **wysokości** (w stopach – 1000 stóp to ok. 300 m) i wskaźnik wznoszenia. Na dole – **kurs**, czyli kierunek lotu. U góry pasek **FMA** mówi, co w tej chwili robi autopilot i autociąg.
 
-Wybierz scenariusz – przebieg rusza sam. Ten sam obraz jest na ekranie w kokpicie i powiększony w rogu.",
+Wybierz scenariusz – przebieg rusza sam. Gdy pilot coś przełącza, kamera podjeżdża do tego przycisku w kokpicie.",
                 CkMode::Pfd,
             )
             .ctl(Ctl::Choice { field: e(EP::CkScn), label: "Scenariusz", options: PFD_SCN })
@@ -152,7 +152,7 @@ Wybierz scenariusz – przebieg rusza sam.",
 
 Dzięki temu Airbus lata inaczej niż samochód. Wychylenie drążka w bok znaczy „przechylaj się”, a puszczony drążek – „zostań tak, jak jest”. Samolot sam trzyma przechylenie i kąt wznoszenia, bez stałego dociskania. Komputery pilnują też **granic**: nie pozwolą przechylić się bardziej niż o 67°, zadrzeć nosa za wysoko ani zwolnić tak, że skrzydło przestanie nieść.
 
-Patrz na drążek w kokpicie, na drążek i PFD w rogu sceny.",
+Patrz na drążek i na PFD w kokpicie.",
                 CkMode::Stick,
             )
             .ctl(run())

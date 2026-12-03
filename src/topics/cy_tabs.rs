@@ -54,7 +54,7 @@ Tutaj wszystko stoi przy samolocie jednocześnie. **Kliknij podpis**, żeby dowi
 
 **Dymki** pojawiają się przy tym, co się właśnie dzieje: przy kołach, drzwiach, rękawie, cysternie albo silnikach. Kamera sama podjeżdża w to miejsce. Widok możesz obracać i przybliżać myszą, a przy następnym zdarzeniu kamera wróci na swoją trasę.
 
-Nazwa etapu i godzina są w lewym dolnym rogu, a ekrany kokpitu w prawym górnym. Czas animacji jest skrócony. Z listy możesz **przeskoczyć do dowolnego etapu**.",
+Nazwa etapu i godzina są w lewym dolnym rogu. Gdy załoga coś przełącza (światła, APU, silniki, podwozie), kamera zagląda do kokpitu. Czas animacji jest skrócony. Z listy możesz **przeskoczyć do dowolnego etapu**.",
             )
             .spot([2.0, 6.0, 0.0])
             .cy(CyMode::Cycle)

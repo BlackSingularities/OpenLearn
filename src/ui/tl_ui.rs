@@ -7,7 +7,7 @@ use std::sync::Arc;
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Galley, Painter, Pos2, Rect, Shape, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{col, ecam, pfd, Dock};
+use super::cockpit::{col, ecam, pfd};
 use super::engine_ui::{panel, txt};
 use super::theme;
 use crate::app::App;
@@ -294,13 +294,12 @@ pub(crate) fn ecam_cruise(app: &App, page: ecam::SdPage, memo: Vec<(String, Colo
     }
 }
 
-pub(crate) fn dock_flight(app: &App, p: &Painter, pf: pfd::Pfd, trim: Option<f32>) {
-    let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
-    pf.draw(p, dock.pfd);
+/// Ekrany lotu w kokpicie 3D: PFD i (z trymerem) ECAM ze stroną F/CTL.
+pub(crate) fn dock_flight(app: &App, _p: &Painter, pf: pfd::Pfd, trim: Option<f32>) {
+    super::ckview::put_pfd(app, pf);
     if let Some(trim) = trim {
         let ec = ecam_cruise(app, fctl_page(app, trim), Vec::new());
-        let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-        ec.draw(p, r);
+        super::ckview::put_ecam(app, ec);
     }
 }
 
@@ -726,7 +725,6 @@ fn mass(c: &Ctx) {
     c.tag(Vec3::new(ld.zfw_x, 8.6, 2.2), &format!("SC bez paliwa {}%", f(ld.zfw_cg, 1)), cz);
     c.mac_bar(a350::GROUND + 0.12, 9.0, &[(0.17, 0.41, Color32::from_rgb(22, 163, 74))], &[(ld.tow_cg / 100.0, ct, "TOW".into()), (ld.zfw_cg / 100.0, cz, "ZFW".into())]);
     // ECAM: na ziemi, silniki wyłączone, strona FUEL, w pasku masa i SC
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
     let trim = ld.trim;
     let ec = ecam::Ecam {
         thr_mode: None,
@@ -744,8 +742,7 @@ fn mass(c: &Ctx) {
         time: c.app.time as f32,
         ..Default::default()
     };
-    let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-    ec.draw(&c.p, r);
+    super::ckview::put_ecam(c.app, ec);
     let mut i = Info::new(&c.p, 390.0);
     let ok = ld.ok_z && ld.ok_t;
     i.head(if ok { "załadunek w granicach – można lecieć" } else { "POZA OBWIEDNIĄ – trzeba przenieść ładunek" }, if ok { C_PITCH } else { C_ROLL });

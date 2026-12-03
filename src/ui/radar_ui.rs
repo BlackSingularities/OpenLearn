@@ -1,11 +1,11 @@
 //! Nakładka modułu radaru pogodowego: miniatura burz przed samolotem (w skróconej skali), wiązka anteny
-//! i ślad echa w scenie, a w doku kokpitu – ND z obrazem radaru i profilem pionowym, PFD przy podejściu,
-//! panel radaru (WXR) i dźwignie ciągu; w rogu ramka z trybem i odległością od burzy.
+//! i ślad echa w scenie, a na ekranach kokpitu 3D – ND z obrazem radaru i profilem pionowym, PFD przy podejściu;
+//! w rogu ramka z trybem i odległością od burzy.
 
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke};
+use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{col, nd, pfd, Dock};
+use super::cockpit::{nd, pfd};
 use super::engine_ui::{bold, panel, txt};
 use super::theme;
 use crate::app::App;
@@ -104,8 +104,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         }
     }
 
-    // ---- dok kokpitu: ND (z VD), PFD przy podejściu, panel radaru
-    let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
+    // ---- ekrany kokpitu 3D: ND (z VD) z obrazem radaru, PFD przy podejściu
     let pws = mode == RMode::Pws;
     let s = app.radar.clone();
     let nd = nd::Nd {
@@ -126,8 +125,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         ..Default::default()
     };
     app.wx.update(&cells, &nd, s.az, cf.moving, app.time);
-    let nd_rect = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * nd.height() / nd::W));
-    nd.draw(&p, nd_rect, Some(&mut app.wx));
+    super::ckview::put_nd(app, nd, true);
     if pws || mode == RMode::Avoid {
         let pf = pfd::Pfd {
             pitch: s.pitch,
@@ -166,12 +164,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             time: app.time as f32,
             ..Default::default()
         };
-        pf.draw(&p, dock.pfd);
-    }
-    let panel_r = Rect::from_min_size(pos2(dock.pfd.left(), if pws || mode == RMode::Avoid { dock.pfd.bottom() + 8.0 } else { dock.pfd.top() }), vec2(dock.pfd.width(), 96.0));
-    wxr_panel(&p, panel_r, &cf, rp.pws_on);
-    if pws {
-        thrust_levers(&p, Rect::from_min_size(pos2(panel_r.left(), panel_r.bottom() + 8.0), vec2(110.0, 120.0)), s.ga);
+        super::ckview::put_pfd(app, pf);
     }
 
     // ---- ramka z danymi
@@ -219,54 +212,3 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
     p.text(pos2(r.left(), r.bottom() - 2.0), Align2::LEFT_BOTTOM, note, FontId::proportional(11.0), theme::PAPER_3);
 }
 
-/// Panel radaru pogodowego (WXR) w kokpicie: przełączniki trybu, pochylenia i PWS.
-fn wxr_panel(p: &Painter, r: Rect, cf: &radar::Conf, pws_on: bool) {
-    p.rect_filled(r, 6.0, Color32::from_rgb(52, 57, 64));
-    p.rect_stroke(r, 6.0, Stroke::new(1.0_f32, Color32::from_rgb(90, 96, 104)), egui::StrokeKind::Inside);
-    let o = cf.opts;
-    let knobs: [(&str, &[&str], usize); 3] = [
-        ("WX", &["WX", "WX+T", "MAP"], if o.turb { 1 } else { 0 }),
-        ("TILT", &["AUTO", "MAN"], if o.auto { 0 } else { 1 }),
-        ("PWS", &["AUTO", "OFF"], if pws_on { 0 } else { 1 }),
-    ];
-    let w = r.width() / 3.0;
-    for (i, (title, pos, sel)) in knobs.iter().enumerate() {
-        let c = pos2(r.left() + w * (i as f32 + 0.5), r.top() + 52.0);
-        p.text(pos2(c.x, r.top() + 10.0), Align2::CENTER_CENTER, *title, FontId::monospace(10.0), Color32::from_rgb(230, 232, 235));
-        let n = pos.len();
-        for (k, lbl) in pos.iter().enumerate() {
-            let a = (-50.0 + 100.0 * k as f32 / (n as f32 - 1.0).max(1.0)).to_radians();
-            let at = c + vec2(a.sin(), -a.cos()) * 27.0;
-            p.text(at, Align2::CENTER_CENTER, *lbl, FontId::monospace(8.5), if k == *sel { Color32::WHITE } else { Color32::from_rgb(160, 166, 174) });
-        }
-        p.circle_filled(c, 13.0, Color32::from_rgb(28, 31, 35));
-        p.circle_stroke(c, 13.0, Stroke::new(1.5_f32, Color32::from_rgb(110, 116, 124)));
-        let a = (-50.0 + 100.0 * *sel as f32 / (n as f32 - 1.0).max(1.0)).to_radians();
-        p.line_segment([c, c + vec2(a.sin(), -a.cos()) * 12.0], Stroke::new(2.5_f32, Color32::WHITE));
-    }
-    if !o.auto {
-        p.text(pos2(r.left() + w * 1.5, r.bottom() - 10.0), Align2::CENTER_CENTER, format!("{:+.1}°", o.tilt), FontId::monospace(10.0), col::CYAN);
-    }
-}
-
-/// Dźwignie ciągu (podejście: A/THR w zakresie CL, odejście – TOGA).
-fn thrust_levers(p: &Painter, r: Rect, toga: bool) {
-    p.rect_filled(r, 6.0, Color32::from_rgb(40, 44, 50));
-    let detents = [("TOGA", 0.08), ("FLX\nMCT", 0.28), ("CL", 0.48), ("IDLE", 0.78), ("REV", 0.95)];
-    let (x0, x1) = (r.left() + 44.0, r.right() - 10.0);
-    for (name, f) in detents {
-        let y = r.top() + 8.0 + (r.height() - 16.0) * f;
-        p.line_segment([pos2(x0 - 4.0, y), pos2(x1, y)], Stroke::new(1.0_f32, Color32::from_rgb(110, 116, 124)));
-        p.text(pos2(r.left() + 6.0, y), Align2::LEFT_CENTER, name, FontId::monospace(8.5), Color32::from_rgb(210, 214, 220));
-    }
-    let f = if toga { 0.08 } else { 0.48 };
-    let y = r.top() + 8.0 + (r.height() - 16.0) * f;
-    for k in 0..2 {
-        let x = x0 + 12.0 + k as f32 * 26.0;
-        p.line_segment([pos2(x, r.bottom() - 6.0), pos2(x, y)], Stroke::new(5.0_f32, Color32::from_rgb(30, 32, 36)));
-        p.rect_filled(Rect::from_center_size(pos2(x, y), vec2(20.0, 10.0)), 3.0, Color32::from_rgb(220, 222, 226));
-    }
-    if !toga {
-        p.text(pos2(r.right() - 6.0, r.bottom() - 4.0), Align2::RIGHT_BOTTOM, "A/THR", FontId::monospace(8.5), col::GREEN);
-    }
-}

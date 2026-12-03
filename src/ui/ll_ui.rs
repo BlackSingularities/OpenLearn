@@ -2,11 +2,11 @@
 //! przełączników EXT LT, światła pasa (krawędzie, oś, próg, podejście z „biegnącym” błyskiem, PAPI) i plamy
 //! reflektorów na pasie, kołowanie z reflektorami zjazdu, reflektor skrzydła ze śniegiem i lodem, światła logo.
 
-use eframe::egui::{self, pos2, vec2, Align2, Color32, Pos2, Rect, Shape, Stroke};
+use eframe::egui::{self, pos2, vec2, Align2, Color32, Pos2, Shape, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{pfd, Dock};
-use super::engine_ui::{bold, txt};
+use super::cockpit::{pfd};
+use super::engine_ui::txt;
 use super::theme;
 use super::tl_ui::{f, Ctx, Info, C_PITCH, C_ROLL, SKY, YELLOW};
 use crate::ll;
@@ -82,27 +82,6 @@ fn pool(c: &Ctx, center: Vec3, rx: f32, rz: f32, col: Color32, a: f32) {
         mesh.add_triangle(0, 1 + k, 2 + k);
     }
     c.p.add(Shape::mesh(mesh));
-}
-
-/// Panel przełączników świateł zewnętrznych (górny panel kokpitu) w doku.
-fn ext_panel(c: &Ctx, sw: &[(&str, &str, bool)]) {
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
-    let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), 118.0));
-    let p = &c.p;
-    p.rect_filled(r, 6.0, Color32::from_rgb(58, 66, 76));
-    p.rect_stroke(r, 6.0, Stroke::new(1.0_f32, Color32::from_rgb(30, 34, 40)), egui::StrokeKind::Inside);
-    bold(p, r.left_top() + vec2(10.0, 6.0), Align2::LEFT_TOP, "EXT LT", 11.0, Color32::WHITE);
-    let w = (r.width() - 20.0) / sw.len() as f32;
-    for (k, (name, pos, on)) in sw.iter().enumerate() {
-        let x = r.left() + 10.0 + w * (k as f32 + 0.5);
-        txt(p, pos2(x, r.top() + 26.0), Align2::CENTER_TOP, *name, 9.5, Color32::WHITE);
-        let base = pos2(x, r.top() + 70.0);
-        p.circle_filled(base, 9.0, Color32::from_rgb(30, 34, 40));
-        let tip = base + vec2(0.0, if *on { -18.0 } else { 14.0 });
-        p.line_segment([base, tip], Stroke::new(5.0_f32, Color32::from_rgb(200, 205, 212)));
-        p.circle_filled(tip, 4.0, Color32::from_rgb(230, 233, 238));
-        txt(p, pos2(x, r.bottom() - 6.0), Align2::CENTER_BOTTOM, *pos, 9.5, if *on { Color32::from_rgb(120, 230, 140) } else { Color32::from_rgb(170, 176, 184) });
-    }
 }
 
 /* ======================= światła pozycyjne ======================= */
@@ -202,7 +181,6 @@ fn nav(c: &Ctx, pr: &Params) {
 
 fn anti(c: &Ctx, pr: &Params) {
     let t = c.app.time as f32;
-    ext_panel(c, &[("STROBE", "AUTO", pr.lair), ("BEACON", "ON", true), ("WING", "OFF", false), ("NAV&LOGO", "ON", true), ("LAND", "OFF", false), ("NOSE", "OFF", false)]);
     let air = pr.lair;
     let mut i = Info::new(&c.p, 390.0);
     i.head(if air { "w powietrzu – stroboskopy błyskają (AUTO)" } else { "na ziemi – STROBE w AUTO czeka na oderwanie kół" }, if air { C_PITCH } else { YELLOW });
@@ -305,8 +283,7 @@ fn land(c: &Ctx) {
         beam(c, lamp, Vec3::new(-1.0, -0.08, 0.0), 40.0, 0.35, WARM, 0.3, false);
         pool(c, Vec3::new(-55.0 - s.h, GROUND + 0.05, 0.0), 26.0, 20.0, WARM, 0.6 / (1.0 + s.h / 10.0));
     }
-    // PFD w doku
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
+    // PFD w kokpicie
     let kt = s.v * 1.944;
     let pf = pfd::Pfd {
         pitch: s.pitch,
@@ -325,7 +302,7 @@ fn land(c: &Ctx) {
         time,
         ..Default::default()
     };
-    pf.draw(&c.p, dock.pfd);
+    super::ckview::put_pfd(c.app, pf);
     let nwhite = lamps.iter().filter(|w| **w).count();
     let mut i = Info::new(&c.p, 390.0);
     i.head(
@@ -375,7 +352,6 @@ fn taxi(c: &Ctx) {
             pool(c, Vec3::new(-55.0, GROUND + 0.04, 30.0 * side), 18.0, 16.0, WARM, 0.55);
         }
     }
-    ext_panel(c, &[("STROBE", "OFF", false), ("BEACON", "ON", true), ("NAV&LOGO", "ON", true), ("RWY TURN OFF", if turnoff { "ON" } else { "OFF" }, turnoff), ("NOSE", "TAXI", true)]);
     let mut i = Info::new(&c.p, 380.0);
     i.head(if turnoff { "zjazd z pasa – reflektory zjazdu oświetlają boki zakrętu" } else { "na drodze kołowania – reflektory zjazdu zgaszone" }, theme::PAPER);
     i.note("Na przedniej goleni świeci reflektor kołowania – szeroka wiązka przed samolotem. Zielone światła wyznaczają oś drogi kołowania, niebieskie – jej krawędzie. Wszystkie reflektory na goleni chowają się razem z podwoziem.");
@@ -463,7 +439,6 @@ fn logo(c: &Ctx) {
             c.p.add(Shape::mesh(mesh));
         }
     }
-    ext_panel(c, &[("STROBE", "OFF", false), ("BEACON", "ON", true), ("NAV&LOGO", if on { "ON" } else { "OFF" }, on), ("LAND", "OFF", false), ("NOSE", "OFF", false)]);
     let mut i = Info::new(&c.p, 380.0);
     i.head(if on { "logo oświetlone – ogon widać z wieży i z innych samolotów" } else { "przełącznik NAV & LOGO na chwilę wyłączony – ogon znika w ciemności" }, theme::PAPER);
     i.note("Światła logo siedzą na górze statecznika poziomego przy kadłubie i świecą w górę. W Airbusach logo świeci tylko na ziemi albo przy wysuniętych klapach.");

@@ -5,7 +5,7 @@
 use eframe::egui::{self, pos2, vec2, Color32, FontId, Rect, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{col, ecam, nd, pfd, Dock};
+use super::cockpit::{col, ecam, nd, pfd};
 use super::theme;
 use crate::app::App;
 use crate::cy::{self, Page, St};
@@ -65,13 +65,12 @@ fn docking(app: &App, p: &egui::Painter, st: &St) {
     p.text(o + vec2(0.0, h * 0.5), egui::Align2::CENTER_CENTER, b, FontId::new(h * 0.6, theme::bold()), col::AMBER);
 }
 
-/// Ekrany kokpitu w prawym górnym rogu; zwraca zajęte prostokąty.
-fn screens(app: &App, p: &egui::Painter, st: &St, seg: usize) -> Vec<Rect> {
-    let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
+/// Ekrany kokpitu (na ekranach w kokpicie 3D); zwraca zajęte prostokąty sceny (żadnych).
+fn screens(app: &App, _p: &egui::Painter, st: &St, seg: usize) -> Vec<Rect> {
     let time = app.time as f32;
     let hdg = (270.0 - st.psi.to_degrees()).rem_euclid(360.0);
     let moving = st.flight || st.ias > 0.3 || matches!(seg, 0 | 10 | 11 | 13 | 14);
-    let mut used = Vec::new();
+    let used = Vec::new();
     if moving {
         let vs = st.vs;
         let pf = pfd::Pfd {
@@ -88,14 +87,11 @@ fn screens(app: &App, p: &egui::Painter, st: &St, seg: usize) -> Vec<Rect> {
             time,
             ..Default::default()
         };
-        pf.draw(p, dock.pfd);
-        used.push(dock.pfd);
+        super::ckview::put_pfd(app, pf);
     }
     if seg == 10 {
         let n = nd::Nd { ac: crate::radar::Ac { x: 0.0, y: 0.0, hdg: 0.0, alt: 0.0 }, base_hdg: hdg, range: 10.0, gs: st.ias, tas: st.ias, wind: (260.0, 8.0), target: "RW27R", ..Default::default() };
-        let r = dock.pfd.translate(vec2(0.0, dock.pfd.height() + 8.0));
-        n.draw(p, r, None);
-        used.push(r);
+        super::ckview::put_nd(app, n, false);
     }
     let on = st.n1 > 5.0;
     let egt = if on { 380.0 + st.n1 * 5.0 } else { 30.0 };
@@ -170,9 +166,7 @@ fn screens(app: &App, p: &egui::Painter, st: &St, seg: usize) -> Vec<Rect> {
         time,
         ..Default::default()
     };
-    let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-    ec.draw(p, r);
-    used.push(r);
+    super::ckview::put_ecam(app, ec);
     used
 }
 

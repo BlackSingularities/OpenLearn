@@ -1,7 +1,6 @@
 //! Ekrany kokpitu Airbusa A350 (PFD, ND, ECAM) rysowane natywnie w egui. Każdy ekran ma własny układ
 //! współrzędnych (np. 360 × 330 jak w samolocie) przeliczany na prostokąt na ekranie – rysunek jest ostry
-//! przy każdej wielkości okna. Dok ekranów stoi zawsze w tym samym miejscu sceny: PFD i ND w prawym górnym
-//! rogu (przy panelu bocznym), ECAM pod nimi.
+//! przy każdej wielkości okna. Obraz trafia na ekrany kokpitu 3D (atlas ekranów, `ck_ui::screens`).
 
 pub mod ecam;
 pub mod mfd;
@@ -237,25 +236,3 @@ pub fn wrap360(d: f32) -> i32 {
     (d.round() as i32).rem_euclid(360)
 }
 
-/// Dok ekranów w scenie: miejsca na PFD, ND (u góry, obok siebie) i ECAM (pod nimi) przy prawej krawędzi sceny.
-pub struct Dock {
-    pub pfd: Rect,
-    pub nd: Rect,
-    pub ecam: Rect,
-    /// Lewy dolny róg sceny – panele sterowania (dźwignie, pokrętła).
-    pub controls: Pos2,
-}
-
-impl Dock {
-    pub fn new(scene: Rect, top: f32) -> Self {
-        let w = (scene.width() * 0.15).clamp(230.0, 330.0);
-        let gap = 8.0;
-        let right = scene.right() - 12.0;
-        let y0 = scene.top() + top + 10.0;
-        let h = w * 330.0 / 360.0;
-        let nd = Rect::from_min_size(pos2(right - w, y0), vec2(w, h));
-        let pfd = Rect::from_min_size(pos2(right - 2.0 * w - gap, y0), vec2(w, h));
-        let ecam = Rect::from_min_size(pos2(right - w, y0 + h + gap), vec2(w, w * 300.0 / 360.0));
-        Self { pfd, nd, ecam, controls: pos2(scene.left() + 16.0, scene.bottom() - 40.0) }
-    }
-}

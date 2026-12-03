@@ -4,7 +4,7 @@
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Shape, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{col, ecam, nd, pfd, Dock};
+use super::cockpit::{col, ecam, nd, pfd};
 use super::theme;
 use super::tl_ui::{f, Ctx, Info, C_PITCH, C_ROLL, C_YAW, CG, ORANGE, PURPLE, SKY, YELLOW};
 use crate::model::a350;
@@ -67,12 +67,11 @@ pub(crate) fn lift(c: &Ctx, pr: &Params) {
     c.tag(Vec3::new(0.0, 4.8 + lh, 0.0), &format!("L = {} kN", f(s.l / 1000.0, 0)), GREEN);
     c.tag(Vec3::new(0.0, -6.6 - sc, 0.0), &format!("Q = {} kN", f(s.w / 1000.0, 0)), C_ROLL);
     // kokpit: PFD z prędkością przyrządową i wysokością, ECAM ze stroną CRUISE (ciśnienie w kabinie)
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
     let ias = s.v * 1.944 * (s.rho / 1.225).sqrt();
     let mut pf = super::tl_ui::pfd_of(c.app, ias, s.h * 3.281, (s.ratio - 1.0).clamp(-1.0, 1.0) * 6000.0, 0.0);
     pf.mach = Some(s.v / 295.0);
     pf.alt_sel = Some((s.h * 3.281 / 1000.0).round() * 1000.0);
-    pf.draw(&c.p, dock.pfd);
+    super::ckview::put_pfd(c.app, pf);
     let sat = wl::isa_t(s.h);
     let cab = s.h.min(1830.0);
     let ff = 2690.0 * (s.m / 230000.0) * (s.v / 250.0).powf(1.2);
@@ -91,8 +90,7 @@ pub(crate) fn lift(c: &Ctx, pr: &Params) {
         time: c.app.time as f32,
         ..Default::default()
     };
-    let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-    ec.draw(&c.p, r);
+    super::ckview::put_ecam(c.app, ec);
     let mut i = Info::new(&c.p, 390.0);
     i.text("L = ½ · ρ · v² · S · CL", 17.0, theme::PAPER, true);
     i.line(format!("ρ = {} kg/m³ (wys. {} m) · v = {} km/h · S = {} m² · CL = {}", f(s.rho, 3), f(s.h, 0), f(s.v * 3.6, 0), f(wl::S, 1), f(s.cl, 2)), theme::PAPER_2);
@@ -151,7 +149,6 @@ pub(crate) fn turn(c: &Ctx, pr: &Params) {
     }
     c.tag_w(cg + Vec3::new(0.0, -15.5, 2.5), "ciężar Q", C_ROLL);
     // kokpit: PFD (przechylenie, prędkość przeciągnięcia w zakręcie) i ND (kurs obraca się z prędkością zakrętu)
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
     let hdg = c.app.tl.hdg;
     let kt = t.v * 1.944;
     let vst = t.vs_t * 1.944;
@@ -174,9 +171,9 @@ pub(crate) fn turn(c: &Ctx, pr: &Params) {
         time: c.app.time as f32,
         ..Default::default()
     };
-    pf.draw(&c.p, dock.pfd);
+    super::ckview::put_pfd(c.app, pf);
     let n = nd::Nd { base_hdg: hdg, range: 10.0, gs: kt, tas: kt, wind: (0.0, 0.0), target: "HDG", ac: crate::radar::Ac { x: 0.0, y: 0.0, hdg: 0.0, alt: 10000.0 }, ..Default::default() };
-    n.draw(&c.p, dock.nd, None);
+    super::ckview::put_nd(c.app, n, false);
     let margin = t.v / t.vs_t;
     let mut i = Info::new(&c.p, 400.0);
     i.line(format!("współczynnik obciążenia n = 1 / cos φ = {} – skrzydła niosą {}× ciężar samolotu", f(t.n, 2), f(t.n, 2)), theme::PAPER);
@@ -263,7 +260,6 @@ pub(crate) fn spoiler(c: &Ctx, pr: &Params) {
     streaks(c, &broken, 150, Color32::from_rgb(229, 231, 235), 18.0, 3.0, 2.0, true);
     streaks(c, &eddies, 90, ORANGE, 4.0, 0.8, 1.6, true);
     streaks(c, &lower, 120, PINK.gamma_multiply(0.8), 22.0, 3.0, 2.0, true);
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
     let ground = u == 1;
     let ec = ecam::Ecam {
         thr_mode: if u == 2 { Some(("CLB", 90.0)) } else { None },
@@ -292,11 +288,10 @@ pub(crate) fn spoiler(c: &Ctx, pr: &Params) {
         time: c.app.time as f32,
         ..Default::default()
     };
-    let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-    ec.draw(&c.p, r);
+    super::ckview::put_ecam(c.app, ec);
     if !ground {
         let pf = super::tl_ui::pfd_of(c.app, if u == 0 { 300.0 } else { 280.0 }, if u == 0 { 18000.0 } else { 35000.0 }, if u == 0 { -2500.0 } else { 0.0 }, 0.0);
-        pf.draw(&c.p, dock.pfd);
+        super::ckview::put_pfd(c.app, pf);
     }
     let mut i = Info::new(&c.p, 400.0);
     i.head(format!("Spojlery: {}", ["hamulce aerodynamiczne (w locie)", "gaszenie siły nośnej (po przyziemieniu)", "pomoc lotkom (przechylanie)"][u]), theme::PAPER);

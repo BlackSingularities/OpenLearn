@@ -92,6 +92,16 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
 
 fn overlays(app: &mut App, ui: &mut egui::Ui) {
     let p = ui.painter().clone();
+    // ekrany kokpitu liczone przez moduły od nowa w każdej klatce
+    *app.sink.borrow_mut() = Default::default();
+    // kamera w kokpicie: nakładki modułów (strzałki, podpisy przy samolocie) liczą się dalej – zasilają ekrany
+    // kokpitu – ale ich nie widać
+    let hidden = app.dir.in_ck;
+    let mut ui = ui.new_child(egui::UiBuilder::new());
+    if hidden {
+        ui.set_clip_rect(egui::Rect::NOTHING);
+    }
+    let ui = &mut ui;
     if app.engine_mode().is_some() {
         super::engine_ui::draw(app, ui);
         // złota zasada: na stronie głównej modułu odnośniki do innych modułów i numery zakładek
@@ -129,10 +139,9 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     if app.tab().tl.is_some() {
         super::tl_ui::draw(app, ui);
     }
-    super::screens::draw(app, ui);
     // poświata świateł (silniejsza nocą)
     let night = app.night;
-    for (pos, rgb, nd) in app.scene.plane.lamps.clone() {
+    for (pos, rgb, nd) in if hidden { Vec::new() } else { app.scene.plane.lamps.clone() } {
         let lit = app.scene.nodes[nd as usize].determinant().abs() > 1e-9;
         if !lit {
             continue;
@@ -261,8 +270,21 @@ fn numbers(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) {
     }
 }
 
-/// Dymek scenariusza.
+/// Dymek scenariusza; w kokpicie – opis czynności załogi.
 fn caption(app: &App, p: &egui::Painter) {
+    if let Some(say) = &app.dir.say {
+        let r = app.scene.rect;
+        let g = p.layout(say.clone(), FontId::new(16.0, theme::bold()), theme::PAPER, (r.width() - 120.0).min(660.0));
+        let b = egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 74.0), g.size() + egui::vec2(40.0, 26.0));
+        p.rect_filled(b, 14.0, theme::GLASS_FILL);
+        p.rect_stroke(b, 14.0, Stroke::new(1.5_f32, theme::BRASS), egui::StrokeKind::Inside);
+        p.galley(b.center() - g.size() / 2.0, g, theme::PAPER);
+        let tag = p.layout_no_wrap("W KOKPICIE".into(), FontId::new(11.0, theme::bold()), theme::BRASS);
+        let tb = egui::Rect::from_center_size(egui::pos2(b.center().x, b.top()), tag.size() + egui::vec2(16.0, 6.0));
+        p.rect_filled(tb, 6.0, theme::GLASS_FILL);
+        p.galley(tb.center() - tag.size() / 2.0, tag, theme::BRASS);
+        return;
+    }
     // dymek scenariusza
     if let Some(c) = app.caption {
         let r = app.scene.rect;

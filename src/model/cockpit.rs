@@ -14,6 +14,7 @@ use glam::{Mat3, Mat4, Vec3};
 
 use super::a350::{fus_pt, fus_theta, fus_theta_z, node, Part, NOSE_X};
 use crate::geom::{Mat, MeshBuilder, Piece, F_EMIT, T_DARK, T_FABRIC, T_FLOOR, T_LIGHT, T_WALL};
+use super::ck_ctl::{self, Ctl, CtlSt, Kind};
 use super::panel_keys::{self, Key};
 use crate::render::tex::{Nak, Panel};
 
@@ -235,6 +236,16 @@ impl Pl {
     }
     /// Kwadratowe przyciski FCU (rodzaj 9) jako wypukłe klawisze w ramce, z wierzchem z tekstury (świecące zielone
     /// paski i napis), i okienka LCD (rodzaj 10) wpuszczone w ramkę.
+    /// Część elementu nazwanego (własny węzeł; zapisuje jego położenie) albo `part` dla elementu bez nazwy.
+    fn tag_part(&self, k: &Key, x: f32, y: f32, w: f32, h: f32, part: u32) -> u32 {
+        match Ctl::from_tag(k.tag) {
+            Some(c) => {
+                ck_ctl::register(c, ck_ctl::Frame { c: self.p(x, y, 0.0), u: self.u, v: self.v, n: self.n, w, h, kind: ck_ctl::kind_of_key(k.kind), group: 255 });
+                (part & 0xffff) | (c.node() << 16)
+            }
+            None => part,
+        }
+    }
     fn raised_keys(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, f: Panel, keys: &[Key], part: u32) {
         for k in keys {
             let (x, y) = (a - w / 2.0 + k.u * w, b + h / 2.0 - k.v * h);
@@ -243,6 +254,7 @@ impl Pl {
                 9 => {
                     let t = kw * 0.07;
                     self.frame(m, x, y, kw, kh, t, 0.003, 0.0, Mat::new(0x2a3036, 0.45), part);
+                    let part = self.tag_part(k, x, y, kw, kh, part);
                     let (cw, ch) = (kw - 2.6 * t, kh - 2.6 * t);
                     self.plate(m, x, y, cw, ch, 0.0045, 0.0, Mat::new(0x0e0e10, 0.5), part);
                     let uv = [k.u - k.w * cw / kw / 2.0, k.v - k.h * ch / kh / 2.0, k.u + k.w * cw / kw / 2.0, k.v + k.h * ch / kh / 2.0];
@@ -275,6 +287,7 @@ impl Pl {
         for k in keys {
             let (x, y) = (a - w / 2.0 + k.u * w, b + h / 2.0 - k.v * h);
             let r = k.w * w / 2.0;
+            let part = self.tag_part(k, x, y, k.w * w, k.h * h, part);
             match k.kind {
                 1 => self.knob(m, x, y, r * 0.82, (r * 1.1).clamp(0.006, 0.016), KNOB, part),
                 5 => self.knob(m, x, y, r * 0.85, (r * 1.0).clamp(0.006, 0.014), DKNOB, part),
@@ -436,14 +449,19 @@ fn main_panel(m: &mut MeshBuilder, p: u32) {
     mid.frame(m, g - 0.008, 0.098, 0.02, 0.02, 0.0025, 0.004, -0.03, frame_mat, p);
     mid.plate(m, g - 0.008, 0.098, 0.015, 0.015, 0.006, -0.03, CAP, p);
     mid.knob(m, g + 0.012, 0.098, 0.007, 0.012, DKNOB, p);
-    mid.knob(m, g, 0.058, 0.009, 0.014, KNOB, p);
+    // pokrętło autobrake nad dźwignią podwozia
+    let abrk = p | (Ctl::Autobrake.node() << 16);
+    ck_ctl::register(Ctl::Autobrake, ck_ctl::Frame { c: mid.p(g, 0.058, -0.03), u: mid.u, v: mid.v, n: mid.n, w: 0.018, h: 0.018, kind: Kind::Knob, group: 255 });
+    mid.knob(m, g, 0.058, 0.009, 0.014, KNOB, abrk);
     mid.frame(m, g, 0.02, 0.02, 0.02, 0.0025, 0.004, -0.03, frame_mat, p);
     mid.plate(m, g, 0.02, 0.015, 0.015, 0.006, -0.03, CAP, p);
     // dźwignia podwozia w ramce: szczelina, trzonek i okrągła rączka; obok strzałki położeń
     mid.frame(m, g, -0.065, 0.05, 0.11, 0.003, 0.003, -0.03, frame_mat, p);
     mid.plate(m, g - 0.01, -0.065, 0.01, 0.085, 0.002, -0.03, BLACK, p);
-    tube(m, mid.p(g - 0.01, -0.085, -0.03), mid.p(g - 0.01, -0.09, 0.02), 0.004, METAL, p);
-    cyl(m, mid.p(g - 0.01, -0.09, 0.026), mid.n, 0.011, 0.014, KNOB, p);
+    let gl = p | (Ctl::GearLever.node() << 16);
+    ck_ctl::register(Ctl::GearLever, ck_ctl::Frame { c: mid.p(g - 0.01, -0.09, 0.026), u: mid.u, v: mid.v, n: mid.n, w: 0.022, h: 0.022, kind: Kind::Slide, group: 255 });
+    tube(m, mid.p(g - 0.01, -0.085, -0.03), mid.p(g - 0.01, -0.09, 0.02), 0.004, METAL, gl);
+    cyl(m, mid.p(g - 0.01, -0.09, 0.026), mid.n, 0.011, 0.014, KNOB, gl);
     mid.plate(m, g + 0.013, -0.04, 0.006, 0.03, 0.001, -0.03, LEGEND, p);
     mid.plate(m, g + 0.013, -0.09, 0.006, 0.03, 0.001, -0.03, Mat::new(0xc0281e, 0.4), p);
     // boczne panele przy burtach: dwa pokrętła oświetlenia i przełącznik, ramka z pokrętłem i przyciskiem, a niżej
@@ -688,11 +706,15 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     let gh = cw / Panel::Eng.aspect();
     let gb = 0.043 - gh / 2.0;
     top.face_keys(m, 0.0, gb, cw, gh, Panel::Eng, &panel_keys::ENG, p);
-    for u in [70.0f32 / 270.0, 200.0 / 270.0] {
+    // dźwignie ENG MASTER zbudowane w położeniu OFF (z tyłu szczeliny); ON – przestawione do przodu
+    for (u, c) in [(70.0f32 / 270.0, Ctl::EngMaster1), (200.0 / 270.0, Ctl::EngMaster2)] {
         let (x, y) = (-cw / 2.0 + u * cw, gb + gh / 2.0 - 60.0 / 118.0 * gh);
         top.plate(m, x, y, 0.016, 0.042, 0.006, 0.0, BLACK, p);
-        tube(m, top.p(x, y + 0.006, 0.004), top.p(x, y + 0.006, 0.03), 0.004, METAL, p);
-        top.plate(m, x, y + 0.006, 0.014, 0.012, 0.016, 0.026, DKNOB, p);
+        let lp = p | (c.node() << 16);
+        let yo = y - 0.012;
+        ck_ctl::register(c, ck_ctl::Frame { c: top.p(x, yo, 0.026), u: top.u, v: top.v, n: top.n, w: 0.016, h: 0.016, kind: Kind::Master, group: 255 });
+        tube(m, top.p(x, yo, 0.004), top.p(x, yo, 0.03), 0.004, METAL, lp);
+        top.plate(m, x, yo, 0.014, 0.012, 0.016, 0.026, DKNOB, lp);
     }
     // pokrętła paneli radiowych
     for a in [-A, A] {
@@ -863,14 +885,28 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
         // osie na licu: v ku tyłowi (góra napisów), normalna w dół, ku pilotom
         let pl = Pl::new(Vec3::new(-hw + key.u * 2.0 * hw, y_at(z) - 0.004, z), Vec3::X, aft);
         let (w, h) = (key.w * 2.0 * hw, key.h * total);
-        let lit = |g: u8| p | (node::CK_LIGHT[g as usize] << 16);
+        // element nazwany (używany w scenach): własna bryła i legenda; bez nazwy – legendy grup
+        let tagged = Ctl::from_tag(key.tag);
+        if let Some(c) = tagged {
+            ck_ctl::register(c, ck_ctl::Frame { c: pl.o, u: pl.u, v: pl.v, n: pl.n, w, h, kind: ck_ctl::kind_of_key(key.kind), group: key.group });
+        }
+        let lit = |g: u8| match tagged {
+            Some(c) => p | (c.lit_node() << 16),
+            None => p | (node::CK_LIGHT[g as usize] << 16),
+        };
+        let p = tagged.map(|c| p | (c.node() << 16)).unwrap_or(p);
+        let pl = &pl;
         match key.kind {
             0 => {
                 // jasna obwódka; czarne lico z legendami FAULT / OFF jest na teksturze, w środku obwódki
                 pl.frame(m, 0.0, 0.0, w, h, w * 0.11, 0.005, 0.0, BEZEL, p);
-                if key.group < 8 {
-                    let n = [Nak::LegOn, Nak::LegAvail, Nak::LegFire, Nak::LegAlign][key.legend.min(3) as usize];
+                if key.group < 8 || tagged.is_some() {
+                    let n = [Nak::LegOn, Nak::LegAvail, Nak::LegFire, Nak::LegAlign][if key.legend < 4 { key.legend } else { 0 } as usize];
                     pl.legend(m, 0.0, -h * 0.2, h * 0.3, n, 0.0015, lit(key.group));
+                    if tagged.is_some() {
+                        // czarne lico przycisku nad teksturą (wciska się razem z obwódką)
+                        pl.plate(m, 0.0, 0.0, w * 0.76, h * 0.76, 0.0012, 0.0, CAP, p);
+                    }
                 }
             }
             4 => {
@@ -882,7 +918,7 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
                 // uchwyt gaszenia pożaru: czerwona rękojeść nad licem, w scenariuszu świeci FIRE
                 pl.frame(m, 0.0, 0.0, w, h, h * 0.1, 0.014, 0.0, Mat::new(0xc22a1f, 0.55), p);
                 pl.plate(m, 0.0, h * 0.35, w * 0.6, h * 0.08, 0.004, 0.014, Mat::new(0xc8c8c4, 0.4), p);
-                if key.group < 8 {
+                if key.group < 8 || tagged.is_some() {
                     pl.legend(m, 0.0, 0.0, h * 0.34, Nak::LegFire, 0.0015, lit(key.group));
                 }
             }
@@ -893,6 +929,10 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
                 cyl(m, pl.p(0.0, 0.0, 0.004), pl.n, r, 0.008, mat, p);
                 pl.plate(m, 0.0, r * 0.5, r * 0.2, r * 0.9, 0.0015, 0.008, if key.kind == 1 { CAP } else { LEGEND }, p);
             }
+            12 => {
+                // okrągły przycisk testu / resetu: czarny grzybek w jasnym pierścieniu z tekstury
+                cyl(m, pl.p(0.0, 0.0, 0.0025), pl.n, w * 0.34, 0.005, Mat::new(0x101113, 0.6), p);
+            }
             _ => {
                 // przełącznik dźwigienkowy: w górę napisów – ON; grupy NAV · BEACON i SEAT BELTS przestawiane w scenariuszu
                 let r = w * 0.5;
@@ -901,12 +941,12 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
                     tube(m, pl.p(0.0, 0.0, 0.002), pl.p(0.0, dir * r * 0.75, r * 2.0), r * 0.17, METAL, part);
                     cyl(m, pl.p(0.0, dir * r * 0.78, r * 2.05), pl.n, r * 0.24, r * 0.25, METAL, part);
                 };
-                match key.group {
-                    5 | 6 => {
-                        lever(m, 1.0, lit(key.group));
-                        lever(m, -1.0, p | (node::CK_UNLIT[key.group as usize - 5] << 16));
-                    }
-                    _ => lever(m, -1.0, p),
+                if tagged.is_some() {
+                    // dźwignia na własnym węźle, zbudowana prosto – obraca ją scena
+                    tube(m, pl.p(0.0, 0.0, 0.002), pl.p(0.0, 0.0, r * 2.1), r * 0.17, METAL, p);
+                    cyl(m, pl.p(0.0, 0.0, r * 2.15), pl.n, r * 0.24, r * 0.25, METAL, p);
+                } else {
+                    lever(m, -1.0, p);
                 }
             }
         }
@@ -990,7 +1030,7 @@ fn levers(m: &mut MeshBuilder, p: u32) {
 }
 
 /// Stan ruchomych części kokpitu.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CkPose {
     /// Drążek: wychylenie w bok (w prawo +) i w przód/tył (do siebie +), −1–1.
     pub stick: (f32, f32),
@@ -1000,6 +1040,14 @@ pub struct CkPose {
     pub spd: f32,
     /// Zapalone grupy legend panelu górnego (BAT, EXT PWR, APU, pompy paliwa, ADIRS, NAV i BEACON, SIGNS, ENG FIRE).
     pub ovh: [bool; 8],
+    /// Elementy sterujące używane w scenach (przyciski, pokrętła, przełączniki, dźwignie podwozia i ENG MASTER).
+    pub ctl: [CtlSt; ck_ctl::N],
+}
+
+impl Default for CkPose {
+    fn default() -> Self {
+        Self { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0, ovh: [false; 8], ctl: [CtlSt::default(); ck_ctl::N] }
+    }
 }
 
 /// Macierze ruchomych części kokpitu.
@@ -1025,6 +1073,14 @@ pub fn pose(out: &mut [Mat4], c: &CkPose) {
     for (k, g) in [5usize, 6].into_iter().enumerate() {
         out[node::CK_UNLIT[k] as usize] = if c.ovh[g] { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
     }
+    // przełączniki grup NAV · BEACON i SEAT BELTS w scenariuszu uruchamiania kokpitu: w górę razem z grupą
+    let mut st = c.ctl;
+    for (ctl, g) in [(Ctl::Beacon, 5usize), (Ctl::Nav, 5), (Ctl::SeatBelts, 6)] {
+        if c.ovh[g] {
+            st[ctl as usize].pos = 1.0;
+        }
+    }
+    ck_ctl::pose(out, &st, &c.ovh);
 }
 
 #[cfg(test)]

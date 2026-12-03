@@ -57,7 +57,7 @@ pub fn elec() -> Module {
 
 Skąd bierze się prąd? W locie dają go **generatory** na silnikach – po dwa na każdym. Na ziemi – **APU** w ogonie albo **zasilanie z lotniska** (wózek z agregatem, nazywany GPU). Do tego są **akumulatory** i awaryjna turbina wiatrowa **RAT**. Prąd płynie do szaf rozdzielczych pod kokpitem, a stamtąd do wszystkich urządzeń.
 
-Samolot stoi na płycie i jest zasilany z wózka GPU. Kliknij podpisy części. Ekran w rogu to strona **ELEC** – taka sama jak w kokpicie: pokazuje źródła prądu i „szyny” (główne linie zasilające). Zielone znaczy: jest prąd.",
+Samolot stoi na płycie i jest zasilany z wózka GPU. Kliknij podpisy części. Strona **ELEC** na ekranie ECAM w kokpicie pokazuje źródła prądu i „szyny” (główne linie zasilające). Zielone znaczy: jest prąd.",
             )
             .elec(EMode::Home)
             .spot([-28.6, -0.8, -1.2]),

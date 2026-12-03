@@ -30,6 +30,7 @@ KEYTXT = (236, 238, 240)
 
 # rodzaje elementów 3D (jak w src/model/panel_keys.rs)
 K_PB, K_KNOB, K_TOGGLE, K_FIRE, K_GUARD, K_DKNOB, K_WINDOW = 0, 1, 2, 3, 4, 5, 6
+K_RESET = 12  # okrągły przycisk resetu / testu (stawiany w 3D tylko z nazwą)
 
 
 def _font(name, px):
@@ -207,35 +208,37 @@ class Face:
         self.pb(x - size / 2, y, size=size, **kw)
         self.pb(x + size / 2, y, size=size, **{k: v for k, v in kw.items() if k != 'tag'})
 
-    def guard(self, x, y, w=13.5, h=14.5, group=255, legend=255):
+    def guard(self, x, y, w=13.5, h=14.5, group=255, legend=255, tag=''):
         """Przycisk pod czerwoną osłoną (klapką) – na osłonie siatka 2 × 2 okienek."""
         b = self.cbox(x, y, w, h)
         self.fill(b, RED, 225, r=1.2)
         for dx in (-1, 1):
             for dy in (-1, 1):
                 self.fill(self.cbox(x + dx * w * 0.21, y + dy * h * 0.2, w * 0.33, h * 0.31), (120, 22, 18), 205, r=0.4)
-        self.key(x, y, w, h, K_GUARD, group, legend)
+        self.key(x, y, w, h, K_GUARD, group, legend, tag)
 
-    def reset(self, x, y, r=3.4, plug=False):
-        # przycisk resetu (okrągły, w jasnym pierścieniu) albo zaślepka
+    def reset(self, x, y, r=3.4, plug=False, tag=''):
+        # przycisk resetu (okrągły, w jasnym pierścieniu) albo zaślepka; z nazwą – także jako element 3D
         if plug:
             self.disc(x, y, r * 0.85, (26, 30, 34), 70)
             return
         self.disc(x, y, r, (150, 138, 120), 180)
         self.disc(x, y, r * 0.72, (16, 16, 18), 60)
+        if tag:
+            self.key(x, y, 2 * r, 2 * r, K_RESET, tag=tag)
 
-    def knob(self, x, y, r=6.5, dark=False):
+    def knob(self, x, y, r=6.5, dark=False, tag=''):
         # podstawa pokrętła; samo pokrętło stawia program
         self.disc(x, y, r * 1.08, (44, 50, 56), 100)
-        self.key(x, y, 2 * r, 2 * r, K_DKNOB if dark else K_KNOB)
+        self.key(x, y, 2 * r, 2 * r, K_DKNOB if dark else K_KNOB, tag=tag)
 
-    def toggle(self, x, y, r=4.6, group=255):
+    def toggle(self, x, y, r=4.6, group=255, tag=''):
         # przełącznik dźwigienkowy: czarna podstawa, dźwignię stawia program
         self.disc(x, y, r, (18, 18, 20), 90, outline=(96, 100, 104), w=0.45)
         self.disc(x, y, r * 0.45, (70, 72, 74), 140)
-        self.key(x, y, 2 * r, 2 * r, K_TOGGLE, group)
+        self.key(x, y, 2 * r, 2 * r, K_TOGGLE, group, tag=tag)
 
-    def fire(self, x, y, w=40.0, h=25.0, group=255, legend=255):
+    def fire(self, x, y, w=40.0, h=25.0, group=255, legend=255, tag=''):
         """Uchwyt gaszenia: czerwona rękojeść z napisem FIRE / PUSH i szarą listwą."""
         b = self.cbox(x, y, w, h)
         self.fill(b, (215, 46, 34), 225, r=1.2)
@@ -245,7 +248,7 @@ class Face:
         self.text(x, y + 6.0, 'PUSH', 1.6, (250, 170, 160), BOLD)
         # języczek pod uchwytem
         self.poly([(x - 3.5, y + h / 2), (x + 3.5, y + h / 2), (x, y + h / 2 + 3.5)], (215, 46, 34), 215)
-        self.key(x, y, w, h, K_FIRE, group, legend)
+        self.key(x, y, w, h, K_FIRE, group, legend, tag)
 
     def window(self, x0, y0, x1, y1, txt='', col=(255, 255, 255), size=4.0, fam=BOLD, emit=False):
         b = self.box(x0, y0, x1, y1)
@@ -317,13 +320,14 @@ def write_rust(faces, path):
         f.write('//! Położenie i wymiary jako ułamki lica (u – w poprzek od lewej, v – od góry obrazu: na panelu górnym od tyłu\n')
         f.write('//! ku szybom, na pulpicie od przodu ku pilotom, na osłonie od góry), rodzaj (0 – przycisk, 1 – jasne pokrętło,\n')
         f.write('//! 2 – przełącznik dźwigienkowy, 3 – uchwyt gaszenia pożaru, 4 – przycisk pod czerwoną osłoną, 5 – ciemne pokrętło,\n')
-        f.write('//! 6 – okienko wyświetlacza, 7 – okrągły przycisk FCU, 8 – metalowe pokrętło FCU, 9 – wypukły przycisk FCU, 10 – okienko LCD FCU w ramce), grupa zapalana w scenariuszu (255 – żadna) i legenda (ON, AVAIL, FIRE, ALIGN).\n\n')
-        f.write('pub struct Key {\n    pub u: f32,\n    pub v: f32,\n    pub w: f32,\n    pub h: f32,\n    pub kind: u8,\n    pub group: u8,\n    pub legend: u8,\n}\n')
+        f.write('//! 6 – okienko wyświetlacza, 7 – okrągły przycisk FCU, 8 – metalowe pokrętło FCU, 9 – wypukły przycisk FCU, 10 – okienko LCD FCU w ramce), grupa zapalana w scenariuszu (255 – żadna) i legenda (ON, AVAIL, FIRE, ALIGN),\n')
+        f.write('//! 12 – okrągły przycisk resetu lub testu; nazwa elementu używanego w scenach (pusta – bez nazwy).\n\n')
+        f.write('pub struct Key {\n    pub u: f32,\n    pub v: f32,\n    pub w: f32,\n    pub h: f32,\n    pub kind: u8,\n    pub group: u8,\n    pub legend: u8,\n    pub tag: &\'static str,\n}\n')
         for name, keys in faces.items():
             if name != 'OVERHEAD':
                 # na pulpicie i osłonie przyciski są tylko na teksturze
-                keys = [k for k in keys if k['kind'] not in (K_PB, K_GUARD)]
+                keys = [k for k in keys if k['kind'] not in (K_PB, K_GUARD) or k['tag']]
             f.write(f'\npub const {name}: [Key; {len(keys)}] = [\n')
             for k in keys:
-                f.write(f"    Key {{ u: {k['u']:.5f}, v: {k['v']:.5f}, w: {k['w']:.5f}, h: {k['h']:.5f}, kind: {k['kind']}, group: {k['group']}, legend: {k['legend']} }},\n")
+                f.write(f"    Key {{ u: {k['u']:.5f}, v: {k['v']:.5f}, w: {k['w']:.5f}, h: {k['h']:.5f}, kind: {k['kind']}, group: {k['group']}, legend: {k['legend']}, tag: \"{k['tag']}\" }},\n")
             f.write('];\n')

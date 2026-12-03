@@ -6,6 +6,7 @@ pub mod ap;
 pub mod app;
 pub mod camera;
 pub mod ck;
+pub mod ckdir;
 pub mod cy;
 pub mod dr;
 pub mod elec;

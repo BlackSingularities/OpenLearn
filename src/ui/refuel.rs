@@ -51,7 +51,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         let e = engine_origin();
         dots(&[Vec3::new(0.0, -1.4, 12.0), Vec3::new(-3.6, -1.9, 10.6), Vec3::new(-4.4, -2.6, 10.6), e + Vec3::new(1.0, 0.0, 0.0)], orange);
     }
-    // paliwo w zbiornikach pokazuje strona FUEL na ECAM (dok ekranów)
+    // paliwo w zbiornikach pokazuje strona FUEL na ECAM (ekran w kokpicie)
     let r = app.scene.rect;
     if running {
         let g = p.layout(caption.to_string(), FontId::new(14.5, theme::bold()), theme::PAPER, 560.0);

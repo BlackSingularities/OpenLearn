@@ -37,16 +37,77 @@ pub struct Camera {
     pub fov: f32,
     /// Kamera we wnętrzu (bliższa płaszczyzna, wolniejszy zoom).
     pub inside: bool,
+    /// Ujęcie przypięte do samolotu (kokpit): oko i cel w układzie samolotu – kamera jedzie razem z nim,
+    /// a „góra” obrazu to góra kabiny.
+    local: Option<Shot>,
+    anchor: Mat4,
+    /// „Góra” obrazu w ujęciu przypiętym (układ samolotu).
+    local_up: Vec3,
+    up_from: Vec3,
+    up_to: Vec3,
+}
+
+/// Ujęcie przeliczone z układu samolotu do świata.
+fn world_of(s: Shot, m: Mat4) -> Shot {
+    Shot { eye: m.transform_point3(s.eye), target: m.transform_point3(s.target) }
 }
 
 impl Camera {
     pub fn new(s: Shot) -> Self {
         let o = Orbit::from_shot(s);
-        Self { cur: o, from: o, to: o, t: 1.0, fov: 38f32.to_radians(), inside: false }
+        Self { cur: o, from: o, to: o, t: 1.0, fov: 38f32.to_radians(), inside: false, local: None, anchor: Mat4::IDENTITY, local_up: Vec3::Y, up_from: Vec3::Y, up_to: Vec3::Y }
     }
 
     /// Przelot do nowego ujęcia (czas zależy od odległości).
     pub fn fly_to(&mut self, s: Shot, inside: bool) {
+        self.up_from = self.up();
+        self.up_to = Vec3::Y;
+        self.local = None;
+        self.start_flight(s, inside);
+    }
+
+    /// Przelot do ujęcia w układzie samolotu (`anchor` – położenie samolotu); potem kamera jedzie z samolotem.
+    pub fn fly_to_local(&mut self, s: Shot, up: Vec3, anchor: Mat4) {
+        self.up_from = self.up();
+        self.anchor = anchor;
+        self.local_up = up;
+        self.up_to = anchor.transform_vector3(up).normalize_or_zero();
+        self.start_flight(world_of(s, anchor), true);
+        self.local = Some(s);
+    }
+
+    /// Nowe położenie samolotu dla ujęcia przypiętego (co klatkę).
+    pub fn track(&mut self, anchor: Mat4) {
+        let Some(s) = self.local else { return };
+        self.anchor = anchor;
+        self.up_to = anchor.transform_vector3(self.local_up).normalize_or_zero();
+        let mut to = Orbit::from_shot(world_of(s, anchor));
+        let tau = std::f32::consts::TAU;
+        let base = if self.t < 1.0 { self.from.yaw } else { self.cur.yaw };
+        while to.yaw - base > std::f32::consts::PI {
+            to.yaw -= tau;
+        }
+        while to.yaw - base < -std::f32::consts::PI {
+            to.yaw += tau;
+        }
+        self.to = to;
+        if self.t >= 1.0 {
+            self.cur = to;
+        }
+    }
+
+    /// Kamera przypięta do samolotu (ujęcie w kokpicie).
+    pub fn anchored(&self) -> bool {
+        self.local.is_some()
+    }
+
+    /// Kierunek „w górę” obrazu.
+    fn up(&self) -> Vec3 {
+        let k = { let x = self.t; x * x * x * (x * (x * 6.0 - 15.0) + 10.0) };
+        self.up_from.lerp(self.up_to, k).normalize_or_zero()
+    }
+
+    fn start_flight(&mut self, s: Shot, inside: bool) {
         self.from = self.cur;
         let mut to = Orbit::from_shot(s);
         // najkrótsza droga dookoła
@@ -64,10 +125,18 @@ impl Camera {
 
     /// Ujęcie od razu, bez przelotu.
     pub fn set(&mut self, s: Shot) {
+        self.local = None;
+        self.up_from = Vec3::Y;
+        self.up_to = Vec3::Y;
         self.cur = Orbit::from_shot(s);
         self.to = self.cur;
         self.t = 1.0;
         self.inside = false;
+    }
+
+    /// Ujęcie docelowe (oko, cel) i czy kamera jest we wnętrzu.
+    pub fn shot(&self) -> (Shot, bool) {
+        (Shot { eye: self.to.eye(), target: self.to.target }, self.inside)
     }
 
     pub fn flying(&self) -> bool {
@@ -95,7 +164,16 @@ impl Camera {
         true
     }
 
+    /// Ręczne sterowanie kamerą odpina ją od samolotu (zostaje w miejscu, z poziomym horyzontem).
+    fn detach(&mut self) {
+        if self.local.take().is_some() {
+            self.up_from = Vec3::Y;
+            self.up_to = Vec3::Y;
+        }
+    }
+
     pub fn orbit(&mut self, dx: f32, dy: f32) {
+        self.detach();
         self.t = 1.0;
         let k = if self.inside { 0.0035 } else { 0.006 };
         self.cur.yaw += dx * k;
@@ -104,6 +182,7 @@ impl Camera {
     }
 
     pub fn zoom(&mut self, steps: f32) {
+        self.detach();
         self.t = 1.0;
         let min = if self.inside { 0.15 } else { 1.5 };
         self.cur.dist = (self.cur.dist * (1.0 - steps * 0.12).clamp(0.5, 1.6)).clamp(min, 400.0);
@@ -111,6 +190,7 @@ impl Camera {
     }
 
     pub fn pan(&mut self, dx: f32, dy: f32, aspect_h: f32) {
+        self.detach();
         self.t = 1.0;
         let eye = self.cur.eye();
         let fwd = (self.cur.target - eye).normalize();
@@ -141,7 +221,9 @@ impl Camera {
         // wąski widok (panel boczny zabiera miejsce): poziomy kąt widzenia nie mniejszy niż 56°
         let fov = self.fov.max(2.0 * ((28f32.to_radians()).tan() / aspect.max(0.2)).atan());
         let proj = Mat4::perspective_infinite_reverse_rh(fov, aspect, near);
-        proj * Mat4::look_at_rh(self.cur.eye(), self.cur.target, Vec3::Y)
+        let up = self.up();
+        let up = if up.length_squared() < 0.5 { Vec3::Y } else { up };
+        proj * Mat4::look_at_rh(self.cur.eye(), self.cur.target, up)
     }
 
     /// Promień z kamery przez punkt ekranu (współrzędne znormalizowane −1…1).

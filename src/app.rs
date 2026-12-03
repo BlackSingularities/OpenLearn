@@ -32,6 +32,13 @@ pub enum Replay {
     Run,
 }
 
+/// Odcinek przelotu kamery czekający na koniec poprzedniego.
+#[derive(Clone, Copy, Debug)]
+enum Leg {
+    Local(Shot, Vec3),
+    Ext(Shot, bool),
+}
+
 /// Uruchomiony scenariusz zakładki.
 pub struct Running {
     pub anim: Anim,
@@ -97,6 +104,15 @@ pub struct App {
     cy_ev: (usize, usize),
     pub cy: Option<crate::cy::St>,
     world_ready: bool,
+    /// Reżyser kokpitu: czynności załogi pokazywane w kokpicie 3D.
+    pub dir: crate::ckdir::Director,
+    /// Ujęcie zewnętrzne, do którego kamera wraca z kokpitu (ostatnie ujęcie modułu).
+    ext_shot: Option<(Shot, bool)>,
+    /// Drugi odcinek przelotu do kokpitu albo z kokpitu (pierwszy prowadzi przed szybę kabiny, żeby kamera nie
+    /// przechodziła przez poszycie).
+    cam_next: Option<Leg>,
+    /// Ekrany kokpitu wyliczone przez moduły w tej klatce (PFD, ND, ECAM).
+    pub sink: ui::ckview::SinkCell,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -159,6 +175,10 @@ impl App {
             cy_ev: (99, 0),
             cy: None,
             world_ready: false,
+            dir: Default::default(),
+            ext_shot: None,
+            cam_next: None,
+            sink: Default::default(),
         }
     }
 
@@ -223,6 +243,9 @@ impl App {
     pub fn go(&mut self, loc: Loc) {
         self.screen = Screen::Lesson;
         self.loc = loc;
+        self.dir.reset();
+        self.ext_shot = None;
+        self.cam_next = None;
         let tab = self.tab();
         let (view, scene, auto) = (tab.view, tab.scene, tab.auto);
         // ujęcia zakładek silnika są zapisane względem silnika – silnik wisi na lewym skrzydle samolotu
@@ -321,6 +344,16 @@ impl App {
         }
     }
 
+    /// Przelot kamery na polecenie modułu. Gdy kamera jest w kokpicie (reżyser pokazuje czynność), ujęcie
+    /// czeka – kamera poleci tam po wyjściu z kokpitu.
+    pub fn fly(&mut self, s: Shot, inside: bool) {
+        if self.dir.in_ck {
+            self.ext_shot = Some((s, inside));
+        } else {
+            self.scene.cam.fly_to(s, inside);
+        }
+    }
+
     pub fn play(&mut self, anim: Anim) {
         self.running = Some(Running { anim, start: self.time, looping: false });
     }
@@ -328,6 +361,15 @@ impl App {
     /// Animacja: scenariusz, dojście stanu do celu, obrót wentylatorów.
     fn tick(&mut self, dt: f32) {
         self.time += dt as f64;
+        // reżyser pokazuje czynność w kokpicie – zegary scen stoją
+        let hold = self.dir.hold;
+        let full_dt = dt;
+        let dt = if hold { 0.0 } else { dt };
+        if hold {
+            if let Some(r) = &mut self.running {
+                r.start += full_dt as f64;
+            }
+        }
         let mut goal = self.target;
         if let Some(r) = &self.running {
             let mut t = (self.time - r.start) as f32;
@@ -388,7 +430,8 @@ impl App {
                 self.story_stage = stage;
                 let v = story.views();
                 if let Some((eye, tgt)) = v.get((stage.max(0) as usize).min(v.len().saturating_sub(1))) {
-                    self.scene.cam.fly_to(Shot { eye: *eye, target: *tgt }, false);
+                    let (eye, target) = (*eye, *tgt);
+                    self.fly(Shot { eye, target }, false);
                 }
             }
             if run && self.story_t > story.total() + 2.0 && self.replay.is_none() {
@@ -411,7 +454,7 @@ impl App {
                 self.ck_t = (self.ck_t + dt).min(dur + 30.0);
             }
             let st = crate::ck::state(m, scn, if run { self.ck_t } else { -1.0 });
-            goal.plane.ck = crate::model::cockpit::CkPose { stick: st.stick, thr: st.thr_lever, flap: st.flaps, spd: st.spoilers, ovh: st.overhead };
+            goal.plane.ck = crate::model::cockpit::CkPose { stick: st.stick, thr: st.thr_lever, flap: st.flaps, spd: st.spoilers, ovh: st.overhead, ..Default::default() };
             goal.plane.air = if st.ground { 0.0 } else { 1.0 };
             goal.plane.gear_up = if st.gear_down { 0.0 } else { 1.0 };
             goal.plane.flaps = st.flaps;
@@ -448,7 +491,7 @@ impl App {
             // ujęcie zależne od ustawień (np. wznios od tyłu, statecznik z góry; ujęcia wirów)
             if !first && prev != self.tl.view_key {
                 if let Some((eye, target)) = crate::tl::view_of(m, self.tl.view_key) {
-                    self.scene.cam.fly_to(Shot { eye, target }, false);
+                    self.fly(Shot { eye, target }, false);
                 }
             }
             let ps = self.tl.pose;
@@ -507,19 +550,69 @@ impl App {
         if let Some(m) = if self.screen == Screen::Lesson { self.tab().cy } else { None } {
             self.tick_cycle(m, &mut goal.plane, dt);
         }
-        self.live.plane.approach(&goal.plane, dt);
+        self.live.plane.approach(&goal.plane, full_dt);
         if self.cy.is_some() {
             // stan jest funkcją czasu cyklu – bez dodatkowej bezwładności (przeskok do etapu od razu)
             self.live.plane = goal.plane;
         }
         self.live.night = goal.night;
         let nt = if goal.night { 1.0 } else { 0.0 };
-        self.night += (nt - self.night) * (dt * 2.5).min(1.0);
+        self.night += (nt - self.night) * (full_dt * 2.5).min(1.0);
         // wentylator: prawdziwe obroty (Trent XWB przy pełnym ciągu ok. 2700/min = 45 obrotów na sekundę)
         let rps = self.live.plane.thrust * 45.0;
         self.fan_omega = rps * std::f32::consts::TAU;
-        self.fan_angle = (self.fan_angle + rps * dt * std::f32::consts::TAU) % std::f32::consts::TAU;
+        self.fan_angle = (self.fan_angle + rps * full_dt * std::f32::consts::TAU) % std::f32::consts::TAU;
+        // kokpit: elementy w stanie od reżysera; poza modułem kokpitu dźwignie i drążek zgadzają się z samolotem
+        if self.screen == Screen::Lesson && self.tab().ck.is_none() {
+            let p = &mut self.live.plane;
+            p.ck.thr = p.thrust.clamp(0.0, 1.0) * 0.8;
+            p.ck.flap = p.flaps;
+            p.ck.spd = p.spoilers;
+            p.ck.stick = (p.roll.clamp(-1.0, 1.0), -p.pitch.clamp(-1.0, 1.0));
+        }
+        let base = crate::ckdir::base(self);
+        let flying = self.scene.cam.flying() || self.cam_next.is_some();
+        self.dir.tick(base, flying, full_dt);
+        self.live.plane.ck.ctl = self.dir.shown();
         self.scene.nodes = self.scene.plane.pose(&self.live.plane, self.time as f32, self.fan_angle).to_vec();
+        let anchor = self.scene.nodes[node::STATIC as usize];
+        let (win, win_up) = crate::ckdir::window_shot();
+        match self.dir.fly.take() {
+            Some(Some((local, up))) => {
+                self.cam_next = None;
+                if self.scene.cam.anchored() {
+                    self.scene.cam.fly_to_local(local, up, anchor);
+                } else {
+                    if self.ext_shot.is_none() {
+                        self.ext_shot = Some(self.scene.cam.shot());
+                    }
+                    self.scene.cam.fly_to_local(win, win_up, anchor);
+                    self.cam_next = Some(Leg::Local(local, up));
+                }
+            }
+            Some(None) => {
+                self.cam_next = None;
+                if let Some((s, inside)) = self.ext_shot.take() {
+                    if self.scene.cam.anchored() {
+                        self.scene.cam.fly_to_local(win, win_up, anchor);
+                        self.cam_next = Some(Leg::Ext(s, inside));
+                    } else {
+                        self.scene.cam.fly_to(s, inside);
+                    }
+                }
+            }
+            None => {}
+        }
+        if !self.scene.cam.flying() {
+            match self.cam_next.take() {
+                Some(Leg::Local(s, up)) => self.scene.cam.fly_to_local(s, up, anchor),
+                Some(Leg::Ext(s, inside)) => self.scene.cam.fly_to(s, inside),
+                None => {}
+            }
+        }
+        if self.scene.cam.anchored() {
+            self.scene.cam.track(self.scene.nodes[node::STATIC as usize]);
+        }
         if let Some(mode) = self.engine_mode() {
             let target = self.target;
             self.eng.update(mode, &target, dt);
@@ -530,14 +623,14 @@ impl App {
                 _ => {}
             }
         } else {
-            self.eng.idle_on_plane(self.live.plane.thrust, self.cy.map(|s| s.rev).unwrap_or(0.0), self.fan_angle, self.fan_omega, dt);
+            self.eng.idle_on_plane(self.live.plane.thrust, self.cy.map(|s| s.rev).unwrap_or(0.0), self.fan_angle, self.fan_omega, full_dt);
         }
         // obracanie widoku (ustawienie z górnego paska) – wokół sceny, nie z miejsca w kokpicie
-        if self.rotate_on && !self.scene.cam.inside {
-            self.scene.cam.orbit(dt * 25.0, 0.0);
+        if self.rotate_on && !self.scene.cam.inside && !self.dir.in_ck {
+            self.scene.cam.orbit(full_dt * 25.0, 0.0);
         }
         crate::ui::particles::set_enabled(self.particles_on);
-        self.scene.cam.update(dt);
+        self.scene.cam.update(full_dt);
     }
 
     /// Cykl pracy samolotu: czas, wybór etapu, stan samolotu i kamera podjeżdżająca do zdarzeń.
@@ -563,7 +656,7 @@ impl App {
                 // ujęcie z chwili za dwie sekundy: kamera dojeżdża tam, gdzie rzecz się właśnie dzieje
                 let soon = cy::state(i, t + 1.5);
                 let (eye, target) = cy::anchor_view(cy::segs()[i].events[k].1, if soon.high == st.high { &soon } else { &st });
-                self.scene.cam.fly_to(Shot { eye, target }, false);
+                self.fly(Shot { eye, target }, false);
             }
             st
         };
@@ -617,7 +710,9 @@ impl App {
         let lesson = self.screen == Screen::Lesson;
         let plane = self.plane_visible();
         let focus = if lesson { self.tab().focus.map(Self::gpu_part).unwrap_or(0) } else { 0 };
-        let cutaway = lesson && self.tab().cutaway;
+        // ujęcie w kokpicie: bez przekrojów modułu (przekrój połowy samolotu przeciąłby też kokpit)
+        let in_ck = self.dir.in_ck;
+        let cutaway = lesson && self.tab().cutaway && !in_ck;
         let mut draws = Vec::new();
         if plane {
             draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1) });
@@ -673,15 +768,15 @@ impl App {
             shadows: if self.live.plane.air > 0.5 { 0.0 } else if self.scene.cam.inside { 0.4 } else { 1.0 },
             cut: cutaway.then_some((axis, 20.0)),
             xray: false,
-            xray_x: (self.live.plane.tail_open && emode.is_none()).then_some(22.5),
+            xray_x: (self.live.plane.tail_open && emode.is_none() && !in_ck).then_some(22.5),
             fill: cutaway || self.scene.cam.inside,
             inside: self.scene.cam.inside,
-            half: if lesson && emode.is_none() { self.tab().half } else { 0.0 },
+            half: if lesson && emode.is_none() && !in_ck { self.tab().half } else { 0.0 },
             cargo: match if lesson { self.tab().story } else { None } {
                 Some(crate::story::Story::Fus(crate::fus::FusMode::Cargo)) => crate::fus::cargo_fill(if self.target.on(crate::lesson::EP::Run) { self.story_t } else { -1.0 }),
                 _ => (100.0, -100.0),
             },
-            slab: if lesson && emode.is_none() && self.tab().tl.is_some_and(crate::tl::TlMode::slice) { Some(crate::wl::SLAB) } else { None },
+            slab: if lesson && emode.is_none() && !in_ck && self.tab().tl.is_some_and(crate::tl::TlMode::slice) { Some(crate::wl::SLAB) } else { None },
             screens: Vec::new(),
             glow: 0,
             studio: false,

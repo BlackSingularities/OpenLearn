@@ -6,7 +6,7 @@
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Pos2, Rect, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{ecam, Dock};
+use super::cockpit::{ecam};
 use super::engine_ui::{panel, txt};
 use super::theme;
 use crate::app::App;
@@ -157,7 +157,6 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         }
     }
     // ECAM DOOR: otwarte drzwi i uzbrojone zjeżdżalnie
-    let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
     let mut open = [false; 8];
     let mut armed = [false; 8];
     for k in 0..8 {
@@ -181,8 +180,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         time,
         ..Default::default()
     };
-    let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-    ec.draw(&p, r);
+    super::ckview::put_ecam(app, ec);
     if mode == DoorMode::Evac && stage >= 3 {
         let te = (t - story::start(stages, 3)).max(0.0);
         let out = ((te / 16.0) * 440.0).min(440.0) as i32;

@@ -1,29 +1,61 @@
-//! Ekrany kokpitu w modułach samolotu (jak w dawnej wersji): każda zakładka pokazuje w doku te ekrany,
-//! które w prawdziwym kokpicie pokazują jej temat – PFD w locie, ECAM ze stroną systemu (F/CTL przy
-//! sterach, WHEEL przy podwoziu, DOOR przy drzwiach, APU, CRUISE przy ciśnieniu w kabinie, FUEL przy
-//! tankowaniu). Wartości pochodzą z bieżącego stanu modelu.
+//! Ekrany kokpitu w każdej zakładce: obraz PFD, ND i ECAM (oraz ekranów pomocniczych) trafia na prawdziwe
+//! wyświetlacze w kokpicie 3D – nie ma osobnych ekranów w rogu sceny. Stan ekranów bierze się ze stanu samolotu
+//! (lot czy postój, silniki, klapy, podwozie, drzwi…) i ze strony ECAM pasującej do modułu; nakładki modułów,
+//! które liczą własne wskazania (APU, rozruch silnika, cykl, radar…), oddają je do „odbiornika” (`put_*`),
+//! a ten nadpisuje obraz w następnej klatce.
 
-use eframe::egui::{self, pos2, vec2, Rect};
+use std::cell::RefCell;
 
-use super::cockpit::{col, ecam, pfd, Dock};
-use super::theme;
+use super::cockpit::{col, ecam, nd, pfd};
 use crate::app::App;
+use crate::ck::{self, CkState};
 use crate::lesson::Anim;
 
-/// Strona ECAM dla zakładki (moduł, numer zakładki, tytuł).
+/// Wskazania oddane przez nakładkę modułu w tej klatce.
+#[derive(Default)]
+pub struct Sink {
+    pub pfd: Option<pfd::Pfd>,
+    pub nd: Option<(nd::Nd, bool)>,
+    pub ecam: Option<ecam::Ecam>,
+}
+
+pub type SinkCell = RefCell<Sink>;
+
+pub fn put_pfd(app: &App, p: pfd::Pfd) {
+    app.sink.borrow_mut().pfd = Some(p);
+}
+pub fn put_nd(app: &App, n: nd::Nd, wx: bool) {
+    app.sink.borrow_mut().nd = Some((n, wx));
+}
+pub fn put_ecam(app: &App, e: ecam::Ecam) {
+    app.sink.borrow_mut().ecam = Some(e);
+}
+
+/// Wszystko, co pokazują ekrany kokpitu w tej chwili.
+pub struct Displays {
+    /// Stan lotu dla ekranów pomocniczych (MEMO, MFD, skrzynka ATC, profil pionowy, mapa, ISIS).
+    pub s: CkState,
+    pub pfd: pfd::Pfd,
+    pub nd: nd::Nd,
+    /// ND z obrazem radaru pogodowego.
+    pub wx: bool,
+    pub ecam: ecam::Ecam,
+}
+
+/// Strona ECAM dla zakładki (moduł, tytuł).
 fn page_for(app: &App, module: &str, title: &str) -> Option<ecam::Page> {
     use ecam::Page as P;
     match module {
         "usterzenie" => Some(P::Fctl),
-        // skrzydło: tylko zakładki, w których ruszają się klapy, sloty, spojlery i lotki (budowa skrzydła,
-        // siła nośna i przekroje profilu nie mają odpowiednika na ekranach)
+        // skrzydło: zakładki, w których ruszają się klapy, sloty, spojlery i lotki
         "skrzydlo" if matches!(title, "Klapy i sloty" | "Spojlery" | "Lotki i przechylanie" | "Siły w zakręcie") => Some(P::Fctl),
-        // podwozie: wskaźniki położenia, temperatury hamulców i sterowanie kołem – nie przy budowie i amortyzatorze
-        "podwozie" if !matches!(title, "Podwozie z bliska" | "Amortyzator") => Some(P::Wheel),
+        "podwozie" => Some(P::Wheel),
         "drzwi" => Some(P::Door),
         "apu" => Some(P::Apu),
         "silnik" if app.tab().refuel => Some(P::Fuel),
+        "silnik" => Some(P::Eng),
         "elektryka" => Some(P::Elec),
+        "kadlub" => Some(P::Cruise),
         _ => None,
     }
 }
@@ -90,7 +122,11 @@ fn sd(app: &App, page: ecam::Page) -> ecam::SdPage {
             let (_, t) = super::refuel::stage(app.refuel_t);
             ecam::SdPage::Fuel(ecam::Fuel { l: t[0] * 1000.0, c: t[1] * 1000.0, r: t[2] * 1000.0, fu: (0.0, 0.0), block: None, pumps: true, temps: (15.0, 15.0), all_ff: 0.0 })
         }
-        ecam::Page::Eng => ecam::SdPage::Eng([ecam::EngData::default(); 2]),
+        ecam::Page::Eng => {
+            let n1 = n1_of(app);
+            let e = if n1 > 0.0 { ecam::EngData { ff: 600.0 + 25.0 * n1, n2: 60.0 + 0.38 * n1, n3: 68.0 + 0.3 * n1, oil_q: 18.5, oil_t: 90.0, oil_p: 48.0, vib: [0.3, 0.2, 0.2] } } else { ecam::EngData { ff: 0.0, n2: 0.0, n3: 0.0, oil_q: 18.5, oil_t: 18.0, oil_p: 0.0, vib: [0.0; 3] } };
+            ecam::SdPage::Eng([e, e])
+        }
         ecam::Page::Elec => match super::elec_ui::elec_state(app) {
             Some((_, s)) => ecam::SdPage::Elec(ecam::Elec { gen: [s.g1, s.g1, s.g2, s.g2], gen_fault: [s.g1f, s.g1f && s.g2f, s.g2f, s.g1f && s.g2f], apu: s.apu, ext: s.ext, rat: s.rat, bat: s.bat, ac1: s.ac1, ac2: s.ac2, ac_ess: s.ac_ess, dc1: s.dc1, dc2: s.dc2, dc_ess: s.dc_ess, shed: s.shed }),
             None => ecam::SdPage::Elec(ecam::Elec { gen: [air; 4], gen_fault: [false; 4], apu: !air, ext: false, rat: false, bat: true, ac1: true, ac2: true, ac_ess: true, dc1: true, dc2: true, dc_ess: true, shed: false }),
@@ -110,80 +146,103 @@ fn n1_of(app: &App) -> f32 {
     }
 }
 
-pub fn draw(app: &mut App, ui: &egui::Ui) {
-    if app.screen != crate::app::Screen::Lesson || app.tab().radar.is_some() || app.tab().tl.is_some() || matches!(app.tab().story, Some(crate::story::Story::Door(_))) {
-        return;
+/// Stan lotu z modelu: w powietrzu – przelot (klapy, podwozie i położenie samolotu z modelu), na ziemi – postój.
+fn state_of(app: &App) -> CkState {
+    let p = &app.live.plane;
+    let n1 = n1_of(app);
+    let mut s = if p.air > 0.5 { ck::cruise() } else { ck::ground_state() };
+    s.n1 = n1;
+    s.n2 = if n1 > 0.0 { 60.0 + 0.38 * n1 } else { 0.0 };
+    s.egt = if n1 > 0.0 { 400.0 + 3.4 * n1 } else { 20.0 };
+    s.flaps = p.flaps;
+    s.conf = ["CONF 0", "CONF 1", "CONF 2", "CONF 3", "FULL"][((p.flaps * 4.0).round() as usize).min(4)];
+    s.spoilers = p.spoilers;
+    s.gear_down = p.gear_up < 0.5;
+    s.thr_lever = p.ck.thr;
+    if p.air > 0.5 {
+        s.pitch = p.att_pitch.to_degrees() + 2.5;
+        s.bank = p.bank.to_degrees();
+        s.hdg = 84.0 + p.att_yaw.to_degrees();
+        if s.flaps > 0.1 || s.gear_down {
+            // klapy albo podwozie wypuszczone – samolot nisko i wolno
+            s.alt = 2000.0;
+            s.alt_sel = 5000.0;
+            s.ias = 165.0;
+            s.spd_sel = 165.0;
+            s.mach = None;
+            s.fma = ["SPEED", "CLB", "NAV", "", "AP1\n1FD2\nA/THR"];
+            s.nd_range = 20.0;
+        }
+    } else if n1 <= 0.0 {
+        s.screens_on = 1.0;
     }
-    let Some(m) = app.loc.module else { return };
-    let module = app.topic().modules[m].id;
-    let title = app.tab().title;
-    let page = page_for(app, module, title);
+    s
+}
+
+/// Ekrany kokpitu w tej chwili (None – poza lekcją albo bez samolotu).
+pub fn displays(app: &App) -> Option<Displays> {
+    if app.screen != crate::app::Screen::Lesson {
+        return None;
+    }
+    let time = app.time as f32;
+    if let Some((_, _, s, _)) = super::ck_ui::ck_state(app) {
+        let (pf, ndd, ec) = (super::ck_ui::pfd_of(&s, time), super::ck_ui::nd_of(&s), super::ck_ui::ecam_of(&s, time));
+        return Some(Displays { s, pfd: pf, nd: ndd, wx: false, ecam: ec });
+    }
+    let s = state_of(app);
+    let mut pf = super::ck_ui::pfd_of(&s, time);
+    let mut ndd = super::ck_ui::nd_of(&s);
+    let mut ec = super::ck_ui::ecam_of(&s, time);
+    if s.ground {
+        ndd.range = 10.0;
+        ndd.target = "RW27R";
+        ndd.route = Vec::new();
+        ndd.wpts = Vec::new();
+        ec.thr_mode = None;
+    }
+    // strona ECAM tematu zakładki
     let p = &app.live.plane;
     let air = p.air > 0.5;
-    let show_pfd = air && page.is_some() && matches!(module, "usterzenie" | "skrzydlo" | "podwozie");
-    if page.is_none() && !show_pfd {
-        return;
+    let page = app.loc.module.and_then(|m| page_for(app, app.topic().modules[m].id, app.tab().title));
+    let page = page.unwrap_or(if air { ecam::Page::Cruise } else { ecam::Page::Door });
+    ec.page = Some(sd(app, page));
+    let mut memo = Vec::new();
+    if !air && app.loc.module.is_some_and(|m| app.topic().modules[m].id == "podwozie") {
+        memo.push(("AUTO BRK MED".to_string(), col::GREEN));
     }
-    let painter = ui.painter().clone();
-    let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
-    if show_pfd {
-        let hdg = 84.0 + p.att_yaw.to_degrees();
-        let gear_flight = module == "podwozie";
-        let pf = pfd::Pfd {
-            pitch: p.att_pitch.to_degrees() + 2.5,
-            bank: p.bank.to_degrees(),
-            ias: if gear_flight { 165.0 } else { 270.0 },
-            ias_target: Some(if gear_flight { 165.0 } else { 270.0 }),
-            mach: (!gear_flight).then_some(0.82),
-            vls: Some(if gear_flight { 150.0 } else { 210.0 }),
-            vmax: Some(if gear_flight { 250.0 } else { 340.0 }),
-            alt: if gear_flight { 2000.0 } else { 35000.0 },
-            alt_sel: Some(if gear_flight { 5000.0 } else { 35000.0 }),
-            heading: hdg,
-            track: Some(hdg),
-            slip: -p.yaw * 0.6,
-            fma: if gear_flight { ["SPEED", "CLB", "NAV", "", "AP1\n1FD2\nA/THR"] } else { ["SPEED", "ALT CRZ", "NAV", "", "AP1\n1FD2\nA/THR"] },
-            time: app.time as f32,
-            ..Default::default()
-        };
-        pf.draw(&painter, dock.pfd);
+    if p.spoilers > 0.3 && !air {
+        memo.push(("GND SPLRS".to_string(), col::GREEN));
     }
-    if let Some(pg) = page {
-        let n1 = n1_of(app);
-        let egt = if n1 > 0.0 { 400.0 + 3.4 * n1 } else { 20.0 };
-        let mut memo = Vec::new();
-        if module == "podwozie" && !air {
-            memo.push(("AUTO BRK MED".to_string(), col::GREEN));
+    if !air && s.n1 <= 0.0 {
+        memo.push(("PARK BRK".to_string(), col::GREEN));
+    }
+    ec.memo = memo;
+    ec.page = ec.page.or(Some(sd(app, ecam::Page::Eng)));
+    if app.tab().refuel {
+        ec.fob = Some(super::refuel::stage(app.refuel_t).1.iter().sum::<f32>() * 1000.0);
+    }
+    // wskazania policzone przez nakładkę modułu
+    let mut wx = false;
+    {
+        let k = app.sink.borrow();
+        if let Some(x) = &k.pfd {
+            pf = x.clone();
         }
-        if p.spoilers > 0.3 && !air {
-            memo.push(("GND SPLRS".to_string(), col::GREEN));
+        if let Some((x, w)) = &k.nd {
+            ndd = x.clone();
+            wx = *w;
         }
-        let ec = ecam::Ecam {
-            thr_mode: if air { Some(("CLB", 92.4)) } else { None },
-            n1: (n1, n1),
-            egt: (egt, egt + 4.0),
-            memo,
-            page: Some(sd(app, pg)),
-            tat: if air { -36.0 } else { 18.0 },
-            sat: if air { -66.0 } else { 18.0 },
-            isa: 3.0,
-            flt: if air { "02:14".into() } else { "00:00".into() },
-            gw: Some(310000.0),
-            gwcg: Some(29.1),
-            fob: Some(if module == "silnik" { super::refuel::stage(app.refuel_t).1.iter().sum::<f32>() * 1000.0 } else { 98000.0 }),
-            time: app.time as f32,
-            ..Default::default()
-        };
-        let r = if show_pfd { dock.ecam } else { dock.nd };
-        let r = Rect::from_min_size(r.min, vec2(r.width(), r.width() * ec.height() / ecam::W));
-        ec.draw(&painter, r);
+        if let Some(x) = &k.ecam {
+            ec = x.clone();
+        }
     }
-    let _ = pos2;
+    pf.time = time;
+    ec.time = time;
+    Some(Displays { s, pfd: pf, nd: ndd, wx, ecam: ec })
 }
 
 /// ECAM silników w zakładkach rozruchu i awarii (EWD z N1 i EGT, strona ENG, alarm z procedurą).
-pub fn engine_ecam(app: &App, p: &egui::Painter, g: &crate::sim::Gauges, fail: bool) {
-    let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
+pub fn engine_ecam(app: &App, g: &crate::sim::Gauges, fail: bool) {
     let e = ecam::EngData { ff: g.ff, n2: g.n2 * 0.93, n3: g.n2, oil_q: if fail && g.oil_p < 25.0 { 3.2 } else { 18.5 }, oil_t: g.oil_t, oil_p: g.oil_p, vib: [g.vib.min(10.0), g.vib * 0.6, g.vib * 0.4] };
     let idle = ecam::EngData { ff: 850.0, n2: 64.0, n3: 72.0, oil_q: 18.5, oil_t: 85.0, oil_p: 48.0, vib: [0.3, 0.2, 0.2] };
     let mut memo = Vec::new();
@@ -223,6 +282,5 @@ pub fn engine_ecam(app: &App, p: &egui::Painter, g: &crate::sim::Gauges, fail: b
         time: app.time as f32,
         ..Default::default()
     };
-    let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-    ec.draw(p, r);
+    put_ecam(app, ec);
 }

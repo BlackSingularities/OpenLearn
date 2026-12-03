@@ -592,11 +592,11 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
             let Some(g) = app.eng.gauges.as_ref() else { return };
             let fail = mode == EMode::Failures;
             // prawdziwy ECAM: N1, EGT, strona ENG i alarm z procedurą
-            super::screens::engine_ecam(app, p, g, fail);
+            super::ckview::engine_ecam(app, g, fail);
             if !fail {
-                let r = panel(app, p, 400.0, 74.0, "Rozruch – przełączniki");
+                let r = panel(app, p, 400.0, 74.0, "Rozruch – stan silnika");
                 let sw = |on: bool, name: &str| format!("{} {name}", if on { "●" } else { "○" });
-                txt(p, r.min, Align2::LEFT_TOP, format!("{}   {}   {}   {}", sw(g.starter, "rozrusznik"), sw(g.ign, "zapłon"), sw(g.fuel_on, "paliwo"), sw(g.flame, "płomień")), 12.0, grey);
+                txt(p, r.min, Align2::LEFT_TOP, format!("{}   {}   {}   {}", sw(g.starter, "rozrusznik kręci"), sw(g.ign, "iskra"), sw(g.fuel_on, "paliwo płynie"), sw(g.flame, "płomień")), 12.0, grey);
                 txt(p, r.min + vec2(0.0, 20.0), Align2::LEFT_TOP, format!("scenariusz: {}", match scenario_of(t.e(EP::Scenario)) { "hot" => "gorący start", "hung" => "zawis", "wet" => "mokry start", _ => "prawidłowy rozruch" }), 11.5, theme::PAPER_3);
             }
             if !g.caption.is_empty() && t.on(EP::Run) {

@@ -4,7 +4,7 @@
 use eframe::egui::{self, pos2, vec2, Align2, Color32, Rect, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{col, ecam, Dock};
+use super::cockpit::{col, ecam};
 use super::engine_ui::{bold, panel, txt};
 use super::theme;
 use crate::app::App;
@@ -35,7 +35,6 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         let all = stage >= stages.len() as i32;
         flow(app, &p, &path, Color32::from_rgb(c[0], c[1], c[2]), all || s == stage);
     }
-    let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
     let time = app.time as f32;
     match mode {
         FusMode::Decomp => {
@@ -58,8 +57,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
                 time,
                 ..Default::default()
             };
-            let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-            ec.draw(&p, r);
+            super::ckview::put_ecam(app, ec);
             let fr = panel(app, &p, 340.0, 120.0, "Dekompresja");
             let line = |i: usize, k: &str, v: String, c: Color32| {
                 let y = fr.top() + i as f32 * 19.0;
@@ -120,8 +118,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
                     time,
                     ..Default::default()
                 };
-                let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-                ec.draw(&p, r);
+                super::ckview::put_ecam(app, ec);
             }
         }
         FusMode::Press => {
@@ -133,8 +130,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
                 time,
                 ..Default::default()
             };
-            let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-            ec.draw(&p, r);
+            super::ckview::put_ecam(app, ec);
         }
         FusMode::Cargo => {
             // kontener w drodze: z wózka przez podnośnik do drzwi ładowni (prawa burta)

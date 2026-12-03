@@ -35,7 +35,7 @@ struct Globals {
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
 struct NodeBlock {
-    m: array<mat4x4<f32>, 112>,
+    m: array<mat4x4<f32>, 240>,
     extra: vec4<f32>,
     // rozmycie ruchu wirników: numer próbki (x) z ilu (y)
     blur: vec4<f32>,
@@ -78,7 +78,7 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
 
 @vertex
 fn vs_mesh(v: VIn) -> VOut {
-    let m = nb.m[min((v.part >> 16u) & 127u, 111u)];
+    let m = nb.m[min((v.part >> 16u) & 255u, 239u)];
     let w = m * vec4<f32>(v.pos, 1.0);
     var o: VOut;
     o.clip = g.view_proj * w;
@@ -135,7 +135,7 @@ fn triplanar_nrm(layer: i32, p: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3
 @vertex
 fn vs_shadow(v: VIn) -> @builtin(position) vec4<f32> {
     // bez przekroju w cieniu – i tak niewiele zmienia, a przekrój działa z każdej strony
-    let m = nb.m[min((v.part >> 16u) & 127u, 111u)];
+    let m = nb.m[min((v.part >> 16u) & 255u, 239u)];
     return g.light_vp * (m * vec4<f32>(v.pos, 1.0));
 }
 
@@ -423,7 +423,7 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
         let nl = i32(g.tex_par[i].z + 0.5) - 1;
         if (nl >= 0) {
             let on = triplanar_nrm(nl, tp * sc, normalize(f.onrm), tdx * sc, tdy * sc, g.tex_par[i].w);
-            let m = nb.m[min((f.part >> 16u) & 127u, 111u)];
+            let m = nb.m[min((f.part >> 16u) & 255u, 239u)];
             nrm = (m * vec4<f32>(on, 0.0)).xyz;
         }
     }

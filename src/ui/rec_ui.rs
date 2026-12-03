@@ -5,7 +5,7 @@
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{col, Dock};
+use super::cockpit::{col};
 use super::theme;
 use crate::app::App;
 use crate::rec::{self, RecMode};
@@ -145,18 +145,15 @@ pub fn draw(app: &App, ui: &egui::Ui) {
             }
         }
     }
-    // panel w doku i panel RCDR
-    let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
-    let panel = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * 1.0));
+    // ilustracja zapisu (wykresy rejestratora, budowa, testy, poszukiwania); przyciski RCDR wciska załoga
+    // w kokpicie 3D
+    let sr = app.scene.rect;
+    let w = (sr.width() * 0.15).clamp(230.0, 330.0);
+    let panel = Rect::from_min_size(pos2(sr.right() - 12.0 - w, sr.top() + theme::TOP_BAR_H + 10.0), vec2(w, w));
     match mode {
         RecMode::Data => data_screen(&p, panel, t.max(0.0), st.stage),
         RecMode::Voice => {
             voice_screen(&p, panel, t.max(0.0), st.stage);
-            let pressing = st.stage == 4 && {
-                let s0 = t - story::start(rec::stages(RecMode::Voice), 4);
-                s0 % 4.0 > 1.5 && s0 % 4.0 < 2.3
-            };
-            rcdr(&p, Rect::from_min_size(pos2(dock.pfd.left(), dock.pfd.top()), vec2(dock.pfd.width(), 92.0)), pressing);
         }
         RecMode::Build => build_screen(&p, panel, st.stage),
         RecMode::Tests => tests_screen(&p, panel, &st),
@@ -256,26 +253,6 @@ fn voice_screen(p: &Painter, r: Rect, t: f32, st: i32) {
     }
     if st >= 3 {
         loop_bar(p, Rect::from_min_size(pos2(inner.left(), inner.bottom() - 22.0), vec2(inner.width(), 20.0)), (t * 0.05) % 1.0, Color32::from_rgb(167, 139, 250));
-    }
-}
-
-/// Panel RCDR nad głowami pilotów: GND CTL, CVR ERASE (wciśnięty w etapie kasowania), CVR TEST.
-fn rcdr(p: &Painter, r: Rect, pressing: bool) {
-    p.rect_filled(r, 6.0, Color32::from_rgb(52, 57, 64));
-    p.text(pos2(r.left() + 10.0, r.top() + 8.0), Align2::LEFT_TOP, "RCDR", FontId::monospace(10.0), Color32::from_rgb(230, 232, 235));
-    let w = r.width() / 3.0;
-    for (i, (label, lit)) in [("GND CTL", false), ("CVR ERASE", pressing), ("CVR TEST", false)].iter().enumerate() {
-        let c = pos2(r.left() + w * (i as f32 + 0.5), r.top() + 52.0);
-        let b = Rect::from_center_size(c, vec2(40.0, 34.0));
-        p.rect_filled(b, 3.0, if *lit { Color32::from_rgb(70, 75, 82) } else { Color32::from_rgb(28, 31, 35) });
-        p.rect_stroke(b, 3.0, Stroke::new(1.0_f32, Color32::from_rgb(110, 116, 124)), egui::StrokeKind::Inside);
-        if i == 0 {
-            p.text(b.center() + vec2(0.0, 8.0), Align2::CENTER_CENTER, "ON", FontId::monospace(8.5), col::CYAN.gamma_multiply(0.4));
-        }
-        if *lit {
-            p.rect_stroke(b.shrink(4.0), 2.0, Stroke::new(1.5_f32, Color32::WHITE), egui::StrokeKind::Inside);
-        }
-        p.text(pos2(c.x, b.top() - 7.0), Align2::CENTER_CENTER, *label, FontId::monospace(8.0), Color32::from_rgb(220, 224, 228));
     }
 }
 

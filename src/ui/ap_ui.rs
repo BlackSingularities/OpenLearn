@@ -1,12 +1,13 @@
 //! Nakładka APU: przepływ powietrza i spalin przez APU (wspólne cząstki), żar komory spalania, prądnica,
 //! liczby ciśnienia i temperatury w stacjach, prąd i powietrze płynące do samolotu, pożar i środek gaśniczy,
-//! przyciski panelu górnego (wciskany podświetlony), ECAM ze stroną APU i alarmami, ramka z wykresem N i EGT.
+//! ECAM ze stroną APU i alarmami (na ekranie w kokpicie 3D), ramka z wykresem N i EGT. Przyciski panelu górnego
+//! wciska załoga w kokpicie 3D (reżyser kokpitu).
 
-use eframe::egui::{self, pos2, vec2, Align2, Color32, Pos2, Rect, Shape, Stroke};
+use eframe::egui::{pos2, vec2, Align2, Color32, Pos2, Shape, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{col, ecam, Dock};
-use super::engine_ui::{bold, txt};
+use super::cockpit::{col, ecam};
+use super::engine_ui::txt;
 use super::particles::{along, pipe, Look};
 use super::theme;
 use super::tl_ui::{f, Ctx, Info, C_PITCH, C_ROLL, ORANGE, SKY, YELLOW};
@@ -102,59 +103,12 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
         }
         _ => {}
     }
-    overhead(c, s, am);
     apu_ecam(c, s);
     info(c, s, am, pr);
 }
 
-/// Przyciski panelu górnego (APU, BLEED, PACK, rozruch silnika, gaszenie); wciskany jest podświetlony.
-fn overhead(c: &Ctx, s: &ApuSim, am: ApMode) {
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
-    let r = Rect::from_min_size(dock.pfd.min, vec2(dock.pfd.width(), 150.0));
-    let p = &c.p;
-    p.rect_filled(r, 6.0, Color32::from_rgb(58, 66, 76));
-    bold(p, r.left_top() + vec2(10.0, 6.0), Align2::LEFT_TOP, "APU · AIR COND · ENG", 10.5, Color32::WHITE);
-    let btn = |k: usize, name: &str, lo: Option<(&str, Color32)>, hi: Option<(&str, Color32)>, act: bool| {
-        let cols = 4;
-        let w = (r.width() - 20.0) / cols as f32;
-        let x = r.left() + 10.0 + w * (k % cols) as f32;
-        let y = r.top() + 26.0 + 60.0 * (k / cols) as f32;
-        txt(p, pos2(x + w / 2.0, y), Align2::CENTER_TOP, name, 9.0, Color32::WHITE);
-        let b = Rect::from_min_size(pos2(x + 8.0, y + 13.0), vec2(w - 16.0, 36.0));
-        p.rect_filled(b, 3.0, Color32::from_rgb(28, 31, 36));
-        if let Some((t, col)) = hi {
-            bold(p, pos2(b.center().x, b.top() + 9.0), Align2::CENTER_CENTER, t, 10.0, col);
-        }
-        if let Some((t, col)) = lo {
-            bold(p, pos2(b.center().x, b.bottom() - 9.0), Align2::CENTER_CENTER, t, 10.0, col);
-        }
-        if act {
-            p.rect_stroke(b.expand(3.0), 4.0, Stroke::new(2.5_f32, YELLOW), egui::StrokeKind::Outside);
-        }
-    };
-    let blue = Color32::from_rgb(80, 180, 255);
-    let amber = Color32::from_rgb(255, 176, 0);
-    let green = Color32::from_rgb(70, 230, 110);
-    btn(0, "MASTER SW", s.master.then_some(("ON", blue)), s.master_fault.then_some(("FAULT", amber)), s.acting("MASTER SW"));
-    btn(1, "START", s.start_req.then_some(("ON", blue)), s.avail.then_some(("AVAIL", green)), s.acting("START"));
-    btn(2, "APU BLEED", s.bleed_sw.then_some(("ON", blue)), None, s.acting("APU BLEED"));
-    btn(3, "APU FIRE", s.fire_pb.then_some(("PUSHED", Color32::WHITE)), s.fire.then_some(("FIRE", HOT)), s.acting("APU FIRE"));
-    btn(4, "PACK 1", s.packs[0].then_some(("ON", blue)), None, s.acting("PACK 1"));
-    btn(5, "PACK 2", s.packs[1].then_some(("ON", blue)), None, s.acting("PACK 2"));
-    btn(6, "ENG 1 START", (s.eng_start > 0.0).then_some(("ON", blue)), None, s.acting("ENG 1 START"));
-    btn(
-        7,
-        "AGENT",
-        (s.agent == Some(Agent::Disch)).then_some(("DISCH", amber)),
-        (s.agent == Some(Agent::Armed)).then_some(("SQUIB", Color32::WHITE)),
-        false,
-    );
-    let _ = am;
-}
-
 /// ECAM: silniki stoją, strona APU, alarmy pożaru i samoczynnego wyłączenia.
 fn apu_ecam(c: &Ctx, s: &ApuSim) {
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
     let warning = if s.fire || s.agent == Some(Agent::Disch) && s.agent_t < 6.0 {
         let mut lines = Vec::new();
         if !s.fire_pb {
@@ -203,8 +157,7 @@ fn apu_ecam(c: &Ctx, s: &ApuSim) {
         time: c.app.time as f32,
         ..Default::default()
     };
-    let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-    ec.draw(&c.p, r);
+    super::ckview::put_ecam(c.app, ec);
 }
 
 fn info(c: &Ctx, s: &ApuSim, am: ApMode, pr: &Params) {

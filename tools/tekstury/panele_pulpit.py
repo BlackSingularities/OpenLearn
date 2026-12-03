@@ -233,7 +233,7 @@ def eng():
         f.text(x - 34, 177, 'FIRE', 2.4, (120, 40, 30), BOLD)
         f.text(x - 34, 187, 'FAULT', 2.2, (120, 86, 40), BOLD)
     f.text(135, 150, 'ENG START', 3.0)
-    f.knob(135, 182, 12)
+    f.knob(135, 182, 12, tag='ENG_MODE')
     f.text(116, 168, 'CRANK', 2.6)
     f.text(135, 162, 'NORM', 2.6)
     f.text(156, 168, 'IGN\nSTART', 2.4)
@@ -286,7 +286,7 @@ def gs_face(wu, hu, s):
     return f
 
 
-def gs_key(f, x, y, w, h, txt='', sym=None, bars='top', size=9.0, bez=5.0):
+def gs_key(f, x, y, w, h, txt='', sym=None, bars='top', size=9.0, bez=5.0, tag=''):
     """Kwadratowy przycisk: ciemna obwódka, czarny wierzch, trzy zielone paski, napis lub strzałka."""
     f.fill(f.cbox(x, y, w + bez, h + bez), (40, 46, 53), 120, r=2.2)
     f.fill(f.cbox(x, y, w, h), (17, 18, 20), 200, r=1.6)
@@ -301,7 +301,7 @@ def gs_key(f, x, y, w, h, txt='', sym=None, bars='top', size=9.0, bez=5.0):
         f.line([(x - w * 0.2, ty - d * h * 0.1), (x, ty + d * h * 0.1), (x + w * 0.2, ty - d * h * 0.1)], SEG, max(0.9, h * 0.05))
     elif txt:
         f.text(x, ty, txt, size, SEG, REGULAR)
-    f.key(x, y, w + bez, h + bez, 9)
+    f.key(x, y, w + bez, h + bez, 9, tag=tag)
 
 
 def gs_lcd(f, x0, y0, x1, y1):
@@ -314,9 +314,9 @@ def gs_round(f, x, y, r):
     f.key(x, y, 2 * r, 2 * r, 7)
 
 
-def gs_knob(f, x, y, r, kind=8):
+def gs_knob(f, x, y, r, kind=8, tag=''):
     f.disc(x, y, r * 1.08, (50, 58, 66), 120)
-    f.key(x, y, 2 * r, 2 * r, kind)
+    f.key(x, y, 2 * r, 2 * r, kind, tag=tag)
 
 
 def tri(f, x, y, ang, s=4.5):
@@ -359,35 +359,35 @@ def fcu():
     for i in range(4):
         f.fill(f.cbox(612 + i * 20, 103, 12, 3), SEG)
     # pokrętła SPD i HDG (z gwiaździstym kołnierzem), LOC
-    gs_knob(f, 98, 182, 30)
+    gs_knob(f, 98, 182, 30, tag='FCU_SPD')
     pts = []
     for i in range(24):
         a = math.pi * 2 * i / 24
         r = 46 if i % 2 == 0 else 37
         pts.append((246 + r * math.cos(a), 182 + r * math.sin(a)))
     f.poly(pts, (50, 58, 66), 120)
-    f.key(246, 182, 60, 60, 11)
+    f.key(246, 182, 60, 60, 11, tag='FCU_HDG')
     gs_key(f, 246, 262, 32, 22, 'LOC', bars='top', size=7.5)
     # FD, AP1, AP2, A/THR
     gs_key(f, 368, 136, 30, 26, 'FD', size=7.5)
-    gs_key(f, 334, 188, 30, 26, 'AP1', size=7.5)
+    gs_key(f, 334, 188, 30, 26, 'AP1', size=7.5, tag='AP1')
     gs_key(f, 401, 188, 30, 26, 'AP2', size=7.5)
-    gs_key(f, 368, 242, 30, 26, 'A/THR', size=7.0)
+    gs_key(f, 368, 242, 30, 26, 'A/THR', size=7.0, tag='ATHR')
     # pokrętło ALT z podziałką 100 / 1000, przycisk ALT
     f.text(452, 136, '100', LBL, INK, REGULAR)
     f.text(538, 136, '1000', LBL, INK, REGULAR)
     for ang in (-112, -68):
         a = math.radians(ang)
         f.line([(492 + 34 * math.cos(a), 182 + 34 * math.sin(a)), (492 + 44 * math.cos(a), 182 + 44 * math.sin(a))], INK, 1.6)
-    gs_knob(f, 492, 182, 30)
+    gs_knob(f, 492, 182, 30, tag='FCU_ALT')
     gs_key(f, 504, 262, 32, 22, 'ALT', size=7.5)
     # pokrętło V/S z UP / DN, APPR
     f.text(616, 129, 'UP', LBL, INK, REGULAR)
     f.text(616, 238, 'DN', LBL, INK, REGULAR)
     f.d.arc(f.cbox(652, 182, 88, 88), 200, 238, fill=INK, width=int(1.4 * f.k))
     f.d.arc(f.cbox(652, 182, 88, 88), 122, 160, fill=INK, width=int(1.4 * f.k))
-    gs_knob(f, 652, 182, 30)
-    gs_key(f, 652, 262, 32, 22, 'APPR', size=7.0)
+    gs_knob(f, 652, 182, 30, tag='FCU_VS')
+    gs_key(f, 652, 262, 32, 22, 'APPR', size=7.0, tag='APPR')
     return f.result()
 
 
@@ -456,7 +456,7 @@ def efis(right=False):
     for ang in (180, 225, 270, 315, 0):
         a = math.radians(ang)
         tri(f, mx + 50 * math.cos(a), 350 + 50 * math.sin(a), ang + 180, 5.5)
-    gs_knob(f, mx, 350, 36)
+    gs_knob(f, mx, 350, 36, tag='' if right else 'ND_MODE')
     # pokrętło zasięgu ND: 10 … 640, ZOOM
     zx = X(632)
     for dx, dy, t in [(-85, 3, '10'), (-69, -45, '20'), (-31, -73, '40'), (27, -73, '80'), (73, -45, '160'), (87, 3, '320'), (75, 42, '640'), (-92, 42, 'ZOOM')]:
@@ -465,5 +465,5 @@ def efis(right=False):
         a = math.radians(ang)
         tri(f, zx + 50 * math.cos(a), 350 + 50 * math.sin(a), ang + 180, 5.5)
     f.fill(f.cbox(zx - 48, 387, 9, 9), TRI)
-    gs_knob(f, zx, 350, 36)
+    gs_knob(f, zx, 350, 36, tag='' if right else 'ND_RANGE')
     return f.result()

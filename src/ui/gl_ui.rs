@@ -5,7 +5,7 @@
 use eframe::egui::{self, pos2, vec2, Color32, Pos2, Rect, Shape, Stroke};
 use glam::Vec3;
 
-use super::cockpit::{ecam, pfd, Dock};
+use super::cockpit::{ecam, pfd};
 use super::theme;
 use super::tl_ui::{f, Ctx, Info, C_PITCH, C_ROLL, C_YAW, ORANGE, PURPLE, SKY, YELLOW};
 use crate::gl;
@@ -21,9 +21,8 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
     }
 }
 
-/// Ekran kół (WHEEL) z temperaturą hamulców, w doku.
+/// Ekran kół (WHEEL) z temperaturą hamulców – na ekranie ECAM w kokpicie.
 fn wheel_ecam(c: &Ctx, temp: f32, steer: bool) {
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
     let ec = ecam::Ecam {
         thr_mode: None,
         n1: (21.0, 21.0),
@@ -39,12 +38,10 @@ fn wheel_ecam(c: &Ctx, temp: f32, steer: bool) {
         time: c.app.time as f32,
         ..Default::default()
     };
-    let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-    ec.draw(&c.p, r);
+    super::ckview::put_ecam(c.app, ec);
 }
 
 fn pfd_ground(c: &Ctx, v: f32, h: f32, pitch: f32) {
-    let dock = Dock::new(c.app.scene.rect, theme::TOP_BAR_H);
     let kt = v * 1.944;
     let pf = pfd::Pfd {
         pitch,
@@ -63,7 +60,7 @@ fn pfd_ground(c: &Ctx, v: f32, h: f32, pitch: f32) {
         time: c.app.time as f32,
         ..Default::default()
     };
-    pf.draw(&c.p, dock.pfd);
+    super::ckview::put_pfd(c.app, pf);
 }
 
 /* ======================= amortyzator ======================= */

@@ -564,7 +564,7 @@ Pod nosem stoi **podwozie przednie** z dwoma kołami. Można nim skręcać, gdy 
 
 Olej przeciska się przy tym przez małe otwory i stawia opór – zamienia energię uderzenia w ciepło. Dzięki temu samolot po przyziemieniu nie podskakuje, tylko łagodnie siada. **Nożyce** z przodu goleni pozwalają tłoczysku wsuwać się i wysuwać, ale nie obracać.
 
-Animacja pokazuje przyziemienie: koła zbliżają się do pasa z wysuniętymi amortyzatorami, dotykają go, tłoczyska wsuwają się głęboko, a po kilku gasnących wahaniach goleń przyjmuje ciężar samolotu. Potem pilot opuszcza nos, aż przednie koło dotknie pasa. Na ekranie lotu w rogu widać pochylenie i wysokość nad pasem.
+Animacja pokazuje przyziemienie: koła zbliżają się do pasa z wysuniętymi amortyzatorami, dotykają go, tłoczyska wsuwają się głęboko, a po kilku gasnących wahaniach goleń przyjmuje ciężar samolotu. Potem pilot opuszcza nos, aż przednie koło dotknie pasa. Na ekranie lotu (PFD) w kokpicie widać pochylenie i wysokość nad pasem.
 
 Po wyłączeniu animacji suwak zmienia obciążenie: 0% – koła ledwo dotykają pasa (np. tuż przed oderwaniem), 100% – postój, 200% – twarde lądowanie.",
             )
@@ -759,7 +759,7 @@ Patrzysz z kokpitu innego samolotu, nocą. Widzisz **czerwone**? To jego lewy bo
 
 Białe **stroboskopy** na końcach skrzydeł błyskają podwójnie, a na ogonie – pojedynczo. Są tak jasne, że na ziemi oślepiałyby innych, więc świecą dopiero na pasie startowym i w powietrzu. W położeniu **AUTO** zapalają się same, gdy koła oderwą się od ziemi – wyłącz „Samolot w powietrzu” i zobacz.
 
-Wykres w ramce pokazuje rytm błysków, a ustawienie przełączników – panel świateł w rogu ekranu.",
+Wykres w ramce pokazuje rytm błysków, a przełączniki świateł są na panelu nad głowami pilotów w kokpicie.",
             )
             .focus(Part::Lights)
             .night()
@@ -873,7 +873,7 @@ Daje dwie rzeczy: **prąd** z własnej prądnicy i **sprężone powietrze** – 
             ap_tab(
                 "Rozruch APU",
                 view([39.2, 0.23, -7.4], [34.4, 0.33, -0.2]),
-                "Samolot stoi na płycie bez zasilania z lotniska. Zobacz, jak załoga uruchamia APU – przyciski **panelu nad głowami pilotów** przestawiają się same, a wciskany jest podświetlony. Najpierw **MASTER SW** (główny wyłącznik APU): komputer APU włącza pompę paliwa i otwiera **klapkę wlotu powietrza** (trwa to ok. 20 s). Potem **START**: rozrusznik zasilany z akumulatorów zaczyna kręcić wirnikiem APU.
+                "Samolot stoi na płycie bez zasilania z lotniska. Zobacz, jak załoga uruchamia APU – kamera zagląda do kokpitu, a pilot wciska przyciski **panelu nad głowami pilotów**. Najpierw **MASTER SW** (główny wyłącznik APU): komputer APU włącza pompę paliwa i otwiera **klapkę wlotu powietrza** (trwa to ok. 20 s). Potem **START**: rozrusznik zasilany z akumulatorów zaczyna kręcić wirnikiem APU.
 
 Przy ok. **7% obrotów** świece dają iskrę i do komory trafia paliwo. Na ekranie APU rośnie **EGT** – temperatura spalin. Na chwilę skacze wysoko, bo powietrza jest jeszcze mało. Od ok. **55%** obrotów rozrusznik się odłącza, a APU samo rozpędza się do pełnych obrotów.
 
@@ -914,7 +914,7 @@ Zobacz, jak każde obciążenie podnosi temperaturę spalin (**EGT**) i zużycie
 
 Komputer APU pilnuje go przez cały czas. Gdy APU kręci się za szybko, przegrzewa się albo traci ciśnienie oleju, komputer sam je wyłącza, a na przycisku MASTER SW zapala się FAULT (usterka). Przy **pożarze** na ziemi APU wyłącza się samo, a po ok. 3 sekundach butla wypuszcza środek gaśniczy. W locie robi to pilot: wciska przycisk **APU FIRE**, a potem **AGENT**, który uruchamia gaśnicę.
 
-Wybierz scenariusz. Przy usterce załoga postępuje według listy na ekranie ECAM – wciskany przycisk jest podświetlony.",
+Wybierz scenariusz. Przy usterce załoga postępuje według listy na ekranie ECAM, a kamera pokazuje w kokpicie każdy wciskany przycisk.",
                 TlMode::ApStop,
                 true,
             )

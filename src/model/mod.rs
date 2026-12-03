@@ -3,6 +3,7 @@
 pub mod a350;
 pub mod apu;
 pub mod cabin;
+pub mod ck_ctl;
 pub mod cockpit;
 pub mod engine;
 pub mod gear;
@@ -35,7 +36,7 @@ impl Picker {
             if v.part & F_EMIT != 0 {
                 continue;
             }
-            let key = (v.part & 0xff, ((v.part >> 16) & 127) as usize);
+            let key = (v.part & 0xff, ((v.part >> 16) & 255) as usize);
             map.entry(key).or_default().push([0, 1, 2].map(|k| Vec3::from(m.verts[t[k] as usize].pos)));
         }
         let groups = map
