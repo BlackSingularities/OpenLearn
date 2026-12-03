@@ -6,7 +6,8 @@ use glam::Vec3;
 
 use super::theme;
 use crate::app::App;
-use crate::engine_scene::{failure_of, layout_of, scenario_of, stream_r, EngScene};
+use crate::engine_scene::{failure_of, layout_of, scenario_of, stream_r, EngScene, HOT};
+use super::particles::{Dot, DotLook};
 use crate::lesson::{EMode, EP};
 use crate::model::engine::{EPart, Layout};
 use crate::sim;
@@ -96,41 +97,48 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         let q = t.e(EP::Q).round() as i32;
         let cyc = &app.eng.cycle;
         let rev = mode == EMode::Reverser && t.e(EP::Deploy) > 0.4;
-        for pt in &app.eng.particles {
-            if mode == EMode::AirPath && ((stream == 1 && !pt.hot) || (stream == 2 && pt.hot)) {
-                continue;
+        let eng = &app.eng;
+        let x0 = eng.jet_x0();
+        let blue = Color32::from_rgb(110, 190, 255);
+        // wspólny rój cząstek: przed wlotem całe powietrze jest jednym, niebieskim strumieniem zasysanym z szerokiego
+        // obszaru; w silniku dzieli się na rdzeń i obejście; za dyszą struga rozszerza się, zwalnia, stygnie i gaśnie
+        let pos = |d: &Dot, x: f32| {
+            let hot = d.kind == HOT;
+            let th = -0.15 + d.a * 2.4;
+            let r = eng.flow_r(hot, x, d.b - 0.5);
+            // strumień zawrócony wylatuje skośnie do przodu przez kratki
+            if rev && !hot && x > 380.0 {
+                let k = (x - 380.0) / 30.0;
+                f.p(380.0 - k * 60.0, r + k * 90.0, th)
+            } else {
+                f.p(x, r, th)
             }
-            if !cfg.has_fan() && !pt.hot {
-                continue;
+        };
+        let look = |d: &Dot| {
+            let hot = d.kind == HOT;
+            if (mode == EMode::AirPath && ((stream == 1 && !hot) || (stream == 2 && hot))) || (!cfg.has_fan() && !hot) {
+                return None;
             }
-            // położenie cząstki w miejscu x (strumień zawrócony wylatuje skośnie do przodu przez kratki)
-            let at = |x: f32| {
-                let r = stream_r(&cfg, pt.hot, x) + pt.r * if pt.hot { 14.0 } else { 26.0 };
-                if rev && !pt.hot && x > 380.0 {
-                    let k = (x - 380.0) / 30.0;
-                    f.p(380.0 - k * 60.0, r + k * 90.0, pt.th)
-                } else {
-                    f.p(x, r, pt.th)
-                }
-            };
-            // wspólny model cząsteczek: wstęga od miejsca sprzed chwili do bieżącego (dłuższa, gdzie strumień szybszy)
-            let (_, _, v_here) = cyc.at(pt.x);
-            let tail = (6.0 + 10.0 * (v_here / cyc.v_core.max(300.0)).min(1.5)).min(pt.x - 100.0).max(0.0);
-            let pts: Vec<Pos2> = (0..5).filter_map(|j| app.project_e(at(pt.x - tail * (1.0 - j as f32 / 4.0)))).collect();
-            if pts.is_empty() {
-                continue;
-            }
-            let (pp, tt, vv) = cyc.at(pt.x);
+            let x = d.s;
+            let v = eng.flow_v(hot, x);
+            let (pp, tt, _) = cyc.at(x.clamp(0.0, x0));
+            let tt = if x > x0 && hot { eng.jet_t(x) } else { tt };
             let col = match (mode, q) {
                 (EMode::Stations, 0) => heat((pp / cyc.st[3].p.max(1.0)).powf(0.6)),
-                (EMode::Stations, 2) => heat(vv / cyc.v_core.max(300.0)),
+                (EMode::Stations, 2) => heat(v / cyc.v_core.max(300.0)),
                 (EMode::Stations, _) => heat((tt - 250.0) / 1500.0),
-                _ if pt.hot => heat(((tt - 250.0) / 1400.0).max(0.45)),
-                _ => Color32::from_rgb(110, 190, 255),
+                _ if hot => heat(((tt - 250.0) / 1400.0).max(0.45)),
+                _ => blue,
             };
-            let col = if !pt.hot && mode == EMode::Stations { heat(0.1) } else { col };
-            super::particles::ribbon(&p, &pts, col, 2.4, 1.0);
-        }
+            let col = if !hot && mode == EMode::Stations { heat(0.1) } else { col };
+            // przed wlotem i daleko za dyszą to już zwykłe powietrze – kolor przechodzi w niebieski
+            let air = if mode == EMode::Stations { 0.0 } else { sm01((60.0 - x) / 120.0).max(if hot { sm01((x - x0 - 600.0) / 900.0) } else { 0.0 }) };
+            let color = col.lerp_to_gamma(blue, air);
+            // ogon dłuższy, gdzie strumień szybszy
+            let tail = 6.0 + 10.0 * (v / cyc.v_core.max(300.0)).min(1.5);
+            Some(DotLook { color, width: 2.4, tail })
+        };
+        eng.particles.draw(&p, &|q| app.project_e(q), pos, look, |d| if rev && d.kind != HOT { 410.0 } else { f32::MAX });
     }
 
     // ---- porcja powietrza śledzona przez silnik
@@ -648,4 +656,9 @@ pub(crate) fn spread_labels(rs: &mut [&mut Rect]) {
             break;
         }
     }
+}
+
+fn sm01(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }

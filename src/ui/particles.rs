@@ -1,7 +1,10 @@
 //! Wspólny model cząsteczek dla wszystkich wizualizacji (jak `lib/streaks` w dawnej wersji): każda cząstka
 //! to wstęga z jasną głową i zanikającym ogonem, wygięta razem z torem, po którym płynie.
 //!
-//! Trzy źródła ruchu, jeden wygląd:
+//! Cztery źródła ruchu, jeden wygląd:
+//! - [`Swarm`] – rój cząstek ze stanem, konfigurowany zakresem ([`Span`]: skąd wylatują, dokąd lecą, jak
+//!   pojawiają się i gasną) oraz funkcjami prędkości, toru i wyglądu (strumień przez silnik od powietrza daleko
+//!   przed wlotem do strugi daleko za dyszą, wydech, opływ),
 //! - [`along`] – cząstki płynące po zadanych torach (smugi wiatru, wiry, opływ za spojlerami, linie prądu),
 //! - [`pipe`] – przewód z płynącymi cząstkami (prąd, dane z czujników, powietrze w instalacjach, woda),
 //! - [`ribbon`] – wstęga z gotowych punktów, np. ślad cząstki unoszonej w polu prędkości (opływ profilu,
@@ -110,4 +113,88 @@ pub fn pipe(p: &Painter, proj: &dyn Fn(Vec3) -> Option<Pos2>, path: &[Vec3], col
     let n = ((screen / 30.0) as usize).clamp(4, 80);
     let look = Look::new(color.gamma_multiply(a), if bright { 3.4 } else { 2.2 }, speed, len / n as f32 * 0.6);
     along(p, proj, &[path.to_vec()], n, look, time);
+}
+
+/// Cząstka roju: położenie `s` wzdłuż strumienia (jednostki dowolne, jak w funkcjach roju), rodzaj `kind`
+/// (np. strumień gorący i zimny) i dwie stałe liczby losowe 0–1 (`a`, `b`) do rozrzutu w przekroju strumienia.
+#[derive(Clone, Copy, Debug)]
+pub struct Dot {
+    pub s: f32,
+    pub kind: u8,
+    pub a: f32,
+    pub b: f32,
+}
+
+/// Zakres roju: cząstki rodzą się przy `start` i giną przy `end` (albo wcześniej – przy końcu podanym w kroku);
+/// na pierwszych `fade_in` i ostatnich `fade_out` jednostkach drogi pojawiają się i gasną płynnie.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Span {
+    pub start: f32,
+    pub end: f32,
+    pub fade_in: f32,
+    pub fade_out: f32,
+}
+
+/// Wygląd jednej cząstki roju: kolor, grubość wstęgi (px), długość ogona (w jednostkach `s`).
+#[derive(Clone, Copy, Debug)]
+pub struct DotLook {
+    pub color: Color32,
+    pub width: f32,
+    pub tail: f32,
+}
+
+/// Rój cząstek ze stanem – wspólny dla wszystkich strumieni: ruch daje [`Swarm::step`] (prędkość w miejscu
+/// cząstki), kształt toru i wygląd – [`Swarm::draw`].
+#[derive(Clone, Debug, Default)]
+pub struct Swarm {
+    pub dots: Vec<Dot>,
+    pub span: Span,
+}
+
+impl Swarm {
+    /// `n` cząstek rozłożonych równomiernie po całym zakresie; `kind(i)` – rodzaj i-tej.
+    pub fn new(n: usize, span: Span, kind: impl Fn(usize) -> u8) -> Self {
+        let dots = (0..n)
+            .map(|i| {
+                let h = (i as f32 * 0.618_034).fract();
+                Dot { s: span.start + h * (span.end - span.start), kind: kind(i), a: (i as f32 * 0.371).fract(), b: (i as f32 * 0.7713).fract() }
+            })
+            .collect();
+        Self { dots, span }
+    }
+
+    /// Krok ruchu: `speed(d)` – prędkość w miejscu cząstki (jednostki `s` na sekundę), `end(d)` – gdzie ginie
+    /// (najdalej `span.end`). Zginęła – rodzi się na nowo przy `start` (z małym rozrzutem, żeby nie leciały falą).
+    pub fn step(&mut self, dt: f32, speed: impl Fn(&Dot) -> f32, end: impl Fn(&Dot) -> f32) {
+        let sp = self.span;
+        for d in &mut self.dots {
+            d.s += speed(d) * dt;
+            if d.s > end(d).min(sp.end) {
+                d.s = sp.start + (d.a * 97.0 + d.b * 13.0).fract() * sp.fade_in * 0.5;
+            }
+        }
+    }
+
+    /// Jasność cząstki przy wejściu na zakres i przy końcu (`end` – koniec tej cząstki).
+    pub fn fade(&self, d: &Dot, end: f32) -> f32 {
+        let sp = self.span;
+        let a = ((d.s - sp.start) / sp.fade_in.max(1e-3)).clamp(0.0, 1.0);
+        let b = ((end.min(sp.end) - d.s) / sp.fade_out.max(1e-3)).clamp(0.0, 1.0);
+        a * a * (3.0 - 2.0 * a) * b * b * (3.0 - 2.0 * b)
+    }
+
+    /// Rysuje rój: `pos(d, s)` – punkt toru cząstki w miejscu `s`, `look(d)` – wygląd (`None` – niewidoczna),
+    /// `end(d)` – koniec jej drogi (do wygaszania), `proj` – rzut na ekran.
+    pub fn draw(&self, p: &Painter, proj: &dyn Fn(Vec3) -> Option<Pos2>, pos: impl Fn(&Dot, f32) -> Vec3, look: impl Fn(&Dot) -> Option<DotLook>, end: impl Fn(&Dot) -> f32) {
+        for d in &self.dots {
+            let Some(l) = look(d) else { continue };
+            let fade = self.fade(d, end(d));
+            if fade < 0.01 {
+                continue;
+            }
+            let tail = l.tail.min(d.s - self.span.start).max(0.0);
+            let pts: Vec<Pos2> = (0..6).filter_map(|j| proj(pos(d, d.s - tail * (1.0 - j as f32 / 5.0)))).collect();
+            ribbon(p, &pts, l.color, l.width, fade);
+        }
+    }
 }

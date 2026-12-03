@@ -8,13 +8,16 @@ use crate::model::engine::{self, EPart, Engine, EngineCfg, EnginePose, Frame, La
 use crate::model::Picker;
 use crate::sim::{self, Cycle, Gauges};
 
-/// Cząstka powietrza: strumień (0 – gorący, 1 – zimny), położenie x (j. tablicowe), kąt.
-#[derive(Clone, Copy)]
-pub struct Particle {
-    pub hot: bool,
-    pub x: f32,
-    pub th: f32,
-    pub r: f32,
+use crate::ui::particles::{Span, Swarm};
+
+/// Cząstki powietrza (wspólny rój): rodzą się daleko przed wlotem (j. tablicowe, 100 ≈ 0,9 m) i lecą daleko za dyszę.
+const FLOW_START: f32 = -700.0;
+/// Rodzaj cząstki roju: strumień gorący (przez rdzeń) i zimny (obejściem).
+pub const HOT: u8 = 1;
+
+fn sm(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
 }
 
 /// Obroty wałów Trenta XWB przy 100 % (obroty na sekundę): NP (wentylator), PP, WP.
@@ -35,7 +38,8 @@ pub struct EngScene {
     /// Czas scenariusza (s) i czy trwa.
     pub run_t: f32,
     run_prev: bool,
-    pub particles: Vec<Particle>,
+    /// Cząstki powietrza – wspólny rój (położenie `s` = x przekroju silnika, `kind` – [`HOT`] albo zimny).
+    pub particles: Swarm,
     /// Śledzona porcja powietrza: położenie x i ślad.
     pub parcel: f32,
     pub trail: Vec<f32>,
@@ -110,12 +114,7 @@ impl EngScene {
     pub fn new() -> Self {
         let engine = Engine::build(Self::plane_cfg());
         let picker = Picker::new(&engine.mesh);
-        let mut particles = Vec::new();
-        for i in 0..260 {
-            let hot = i % 4 == 0;
-            let h = (i as f32 * 0.618_034).fract();
-            particles.push(Particle { hot, x: 60.0 + h * 840.0, th: 0.12 + (i as f32 * 0.371).fract() * 1.3, r: (i as f32 * 0.7713).fract() - 0.5 });
-        }
+        let particles = Swarm::new(900, Span { start: FLOW_START, end: 2600.0, fade_in: 220.0, fade_out: 800.0 }, |i| if i % 4 == 0 { HOT } else { 0 });
         Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, flame: 0.8, omega: [0.0; 4], mode: None, last_choice: (0.0, 0.0), spread_part: 0, spread_t: 0.0 }
     }
 
@@ -359,16 +358,13 @@ impl EngScene {
         let flowing = self.n1 > 0.03 || self.n2 > 0.1;
         let rev_on = mode == EMode::Reverser && deploy > 0.4;
         let end = if self.engine.cfg.layout == Layout::Military { 1150.0 } else { 920.0 };
-        for p in &mut self.particles {
-            if !flowing {
-                break;
-            }
-            let v = if p.hot { cyc.at(p.x).2 } else if p.x < 200.0 { 170.0 } else { 170.0 + (cyc.v_bypass - 170.0) * ((p.x - 200.0) / 500.0).clamp(0.0, 1.0) };
-            p.x += v * vis * dt * (0.35 + 0.65 * self.n1.max(0.3));
-            let limit = if !p.hot && rev_on { 410.0 } else { end };
-            if p.x > limit {
-                p.x = 40.0 + (p.th * 97.0).fract() * 30.0;
-            }
+        let _ = cyc;
+        self.particles.span.end = self.jet_end();
+        if flowing {
+            let mut sw = std::mem::take(&mut self.particles);
+            let k = vis * (0.35 + 0.65 * self.n1.max(0.3));
+            sw.step(dt, |d| self.flow_v(d.kind == HOT, d.s) * k, |d| if d.kind != HOT && rev_on { 410.0 } else { f32::MAX });
+            self.particles = sw;
         }
         // śledzona porcja
         if s.on(EP::Follow) && mode == EMode::AirPath {
@@ -388,6 +384,56 @@ impl EngScene {
                 self.trail.clear();
             }
         }
+    }
+
+    /// Gdzie kończy się silnik i zaczyna struga za nim (x przekroju).
+    pub fn jet_x0(&self) -> f32 {
+        if self.engine.cfg.layout == Layout::Military { 1150.0 } else { 900.0 }
+    }
+
+    /// Dokąd lecą cząstki za silnikiem (struga widoczna ok. 15 m za dyszą).
+    pub fn jet_end(&self) -> f32 {
+        self.jet_x0() + 1700.0
+    }
+
+    /// Prędkość strumienia (m/s) w miejscu x: przed wlotem powietrze przyspiesza od prędkości lotu do prędkości
+    /// we wlocie, w silniku – z punktu pracy, za dyszą struga miesza się z otoczeniem i zwalnia.
+    pub fn flow_v(&self, hot: bool, x: f32) -> f32 {
+        let cyc = &self.cycle;
+        let v0 = cyc.v0.max(35.0);
+        let inside = |x: f32| if hot { cyc.at(x).2 } else if x < 200.0 { 170.0 } else { 170.0 + (cyc.v_bypass - 170.0) * ((x - 200.0) / 500.0).clamp(0.0, 1.0) };
+        let x0 = self.jet_x0();
+        if x < 60.0 {
+            v0 + (inside(60.0) - v0) * sm((x - FLOW_START) / (60.0 - FLOW_START))
+        } else if x <= x0 {
+            inside(x)
+        } else {
+            let ve = inside(x0);
+            ve + (v0 - ve) * 0.85 * sm((x - x0) / 1500.0)
+        }
+    }
+
+    /// Promień toru cząstki w miejscu x (`off` – rozrzut w przekroju, −0,5–0,5). Przed wlotem strumień zasysany
+    /// jest szerszy od wlotu (na postoju – dużo, w przelocie – węższy), za dyszą struga rozszerza się.
+    pub fn flow_r(&self, hot: bool, x: f32, off: f32) -> f32 {
+        let cfg = &self.engine.cfg;
+        let spread = off * if hot { 14.0 } else { 26.0 };
+        let x0 = self.jet_x0();
+        if x < 60.0 {
+            let w = 1.9 - 1.05 * (self.cycle.v0 / 230.0).min(1.0);
+            (stream_r(cfg, hot, 60.0) + spread) * (1.0 + (w - 1.0) * sm((60.0 - x) / (60.0 - FLOW_START)))
+        } else if x <= x0 {
+            stream_r(cfg, hot, x) + spread
+        } else {
+            let dx = x - x0;
+            stream_r(cfg, hot, x0) + spread * (1.0 + dx / 900.0) + dx * if hot { 0.05 } else { 0.04 }
+        }
+    }
+
+    /// Temperatura strugi gorącej za dyszą (K): stygnie, mieszając się z otoczeniem.
+    pub fn jet_t(&self, x: f32) -> f32 {
+        let te = self.cycle.at(self.jet_x0()).1;
+        te + (self.cycle.t_amb - te) * sm((x - self.jet_x0()) / 1300.0)
     }
 
     pub fn frame(&self) -> Frame {
