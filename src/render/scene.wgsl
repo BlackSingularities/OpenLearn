@@ -37,6 +37,8 @@ struct Globals {
 struct NodeBlock {
     m: array<mat4x4<f32>, 112>,
     extra: vec4<f32>,
+    // rozmycie ruchu wirników: numer próbki (x) z ilu (y)
+    blur: vec4<f32>,
 };
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -298,8 +300,34 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u
     return c;
 }
 
+struct MOut {
+    @location(0) c: vec4<f32>,
+    @builtin(sample_mask) mask: u32,
+};
+
 @fragment
-fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f32> {
+fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> MOut {
+    // rozmycie ruchu: wirnik rysowany kilka razy w ułamkach klatki, każda próbka na innych podpróbkach MSAA
+    // (rozrzuconych szumem) – po uśrednieniu pikseli zlewa się w smugę szybko kręcących się łopatek
+    var mask = 0xffffffffu;
+    if (nb.blur.y > 1.5) {
+        mask = 0u;
+        let q = floor(f.clip.xy) * 2.0;
+        for (var s = 0u; s < 4u; s++) {
+            let p = q + vec2<f32>(f32(s & 1u), f32(s >> 1u));
+            let h = fract(52.9829189 * fract(dot(p, vec2<f32>(0.06711056, 0.00583715))));
+            if (u32(h * nb.blur.y) == u32(nb.blur.x)) {
+                mask |= 1u << s;
+            }
+        }
+        if (mask == 0u) {
+            discard;
+        }
+    }
+    return MOut(shade_mesh(f, facing0), mask);
+}
+
+fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     // pochodne do faktur liczone na początku (przed odrzucaniem pikseli)
     let tp = f.obj;
     let tdx = dpdx(tp);
@@ -328,12 +356,14 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     if ((flags & 64u) != 0u && ((f.world.x < -5.0 && f.world.x > g.p3.x) || (f.world.x > -5.0 && f.world.x < g.p3.y))) {
         discard;
     }
-    // przekrój: ćwiartka poszycia lewego silnika (góra, strona zewnętrzna) znika
+    // przekrój: wycinek poszycia lewego silnika od 11:30 do 4:30 (patrząc od przodu, strona zewnętrzna) znika
     if (cut_on && (flags & 8u) != 0u) {
         let d = f.world - g.cut.xyz;
-        // ćwiartka (góra, strona kamery) albo – przy osprzęcie – cała dolna połowa
+        // kąt od góry ku stronie kamery: 11:30 = −15°, 4:30 = 135°
+        let ang = atan2(d.z, d.y);
+        // wycinek (góra, strona kamery) albo – przy osprzęcie – cała dolna połowa
         let lower_half = g.misc.w < 0.0 && d.y < 0.0;
-        if ((lower_half || (g.misc.w > 0.0 && d.y > 0.0 && d.z > 0.0)) && abs(d.x) < g.cut.w) {
+        if ((lower_half || (g.misc.w > 0.0 && ang > -0.2618 && ang < 2.3562)) && abs(d.x) < g.cut.w) {
             discard;
         }
     }
@@ -413,7 +443,10 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
         c += base * 0.35;
     }
     // wnętrze przekroju doświetlone (inaczej ginie w cieniu gondoli i skrzydła)
-    if (cut_on && length((f.world - g.cut.xyz).yz) < 1.9 && f.world.z > g.cut.z - 0.1) {
+    // (tylko w wycinku 11:30–4:30 – poza nim ściana kanału świeciłaby jak jasna płyta za łopatkami)
+    let dc = f.world - g.cut.xyz;
+    let ac = atan2(dc.z, dc.y);
+    if (cut_on && length(dc.yz) < 1.9 && ac > -0.2618 && ac < 2.3562) {
         c += base * 0.55;
     }
     // wyróżnienie części: chłodna poświata na krawędziach i lekkie rozjaśnienie

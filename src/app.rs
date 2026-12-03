@@ -64,6 +64,8 @@ pub struct App {
     pub palette: Option<ui::palette::Palette>,
     pub time: f64,
     pub fan_angle: f32,
+    /// Prędkość kątowa wentylatora samolotu (rad/s).
+    pub fan_omega: f32,
     pub help: bool,
     pub update: crate::updater::Shared,
     /// Scena samego silnika (zakładki modułu silnika).
@@ -128,6 +130,7 @@ impl App {
             palette: None,
             time: 0.0,
             fan_angle: 0.0,
+            fan_omega: 0.0,
             help: false,
             update,
             eng: crate::engine_scene::EngScene::new(),
@@ -502,8 +505,9 @@ impl App {
         self.live.night = goal.night;
         let nt = if goal.night { 1.0 } else { 0.0 };
         self.night += (nt - self.night) * (dt * 2.5).min(1.0);
-        // wentylator: bieg jałowy ok. 1/5 obrotu na sekundę na ekranie, pełny ciąg – szybko
-        let rps = self.live.plane.thrust * 9.0;
+        // wentylator: prawdziwe obroty (Trent XWB przy pełnym ciągu ok. 2700/min = 45 obrotów na sekundę)
+        let rps = self.live.plane.thrust * 45.0;
+        self.fan_omega = rps * std::f32::consts::TAU;
         self.fan_angle = (self.fan_angle + rps * dt * std::f32::consts::TAU) % std::f32::consts::TAU;
         self.scene.nodes = self.scene.plane.pose(&self.live.plane, self.time as f32, self.fan_angle).to_vec();
         if let Some(mode) = self.engine_mode() {
@@ -519,7 +523,7 @@ impl App {
                 self.scene.cam.orbit(dt * 25.0, 0.0);
             }
         } else {
-            self.eng.idle_on_plane(self.live.plane.thrust, self.cy.map(|s| s.rev).unwrap_or(0.0), self.fan_angle, dt);
+            self.eng.idle_on_plane(self.live.plane.thrust, self.cy.map(|s| s.rev).unwrap_or(0.0), self.fan_angle, self.fan_omega, dt);
         }
         self.scene.cam.update(dt);
     }
@@ -604,12 +608,27 @@ impl App {
         let cutaway = lesson && self.tab().cutaway;
         let mut draws = Vec::new();
         if plane {
-            draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0 });
+            draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1) });
         }
         // silniki: ten sam szczegółowy model na obu skrzydłach (lewy – z przekrojem, prawy – lustrzany)
-        draws.push(crate::render::Draw { mesh: 1, nodes: self.eng_nodes(true), mirror: false, part_base: ENG_BASE, cut: true, flame: self.eng.flame });
-        if plane {
-            draws.push(crate::render::Draw { mesh: 1, nodes: self.eng_nodes(false), mirror: true, part_base: ENG_BASE, cut: false, flame: self.eng.flame });
+        // kręcące się wirniki rozmyte jak w oku: kilka próbek w czasie naświetlania 1/120 s, każda na swoich pikselach
+        const BLUR_K: usize = 8;
+        let blur = self.eng.blur_nodes(1.0 / 120.0, BLUR_K);
+        for left in [true, false] {
+            if !left && !plane {
+                continue;
+            }
+            let mount = self.scene.nodes[node::STATIC as usize] * crate::model::a350::engine_mount(left);
+            let d = |nodes: &[glam::Mat4], blur: (u32, u32)| crate::render::Draw { mesh: 1, nodes: nodes.iter().map(|n| mount * *n).collect(), mirror: !left, part_base: ENG_BASE, cut: left, flame: self.eng.flame, blur };
+            match &blur {
+                None => draws.push(d(&self.eng.nodes, (0, 1))),
+                Some((base, samples)) => {
+                    draws.push(d(base, (0, 1)));
+                    for (i, s) in samples.iter().enumerate() {
+                        draws.push(d(s, (i as u32, BLUR_K as u32)));
+                    }
+                }
+            }
         }
         // lotnisko, pojazdy i ludzie (siatki wysyłane na kartę przy pierwszym użyciu)
         if let Some(st) = self.cy {
@@ -622,7 +641,7 @@ impl App {
                 }
             }
             if st.airport() {
-                let d = |mesh: usize, nodes: Vec<glam::Mat4>| crate::render::Draw { mesh, nodes, mirror: false, part_base: 0, cut: false, flame: 0.0 };
+                let d = |mesh: usize, nodes: Vec<glam::Mat4>| crate::render::Draw { mesh, nodes, mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1) };
                 draws.push(d(2, crate::model::world::pose(&st, self.time as f32)));
                 if let Some(n) = crate::model::world::pose_cargo(&st) {
                     draws.push(d(3, n));

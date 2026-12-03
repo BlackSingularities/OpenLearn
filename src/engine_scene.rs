@@ -17,6 +17,11 @@ pub struct Particle {
     pub r: f32,
 }
 
+/// Obroty wałów Trenta XWB przy 100 % (obroty na sekundę): NP (wentylator), PP, WP.
+const LP_RPS: f32 = 45.0;
+const IP_RPS: f32 = 133.0;
+const HP_RPS: f32 = 208.0;
+
 pub struct EngScene {
     pub engine: Engine,
     pub picker: Picker,
@@ -42,6 +47,8 @@ pub struct EngScene {
     pub n2: f32,
     /// Jasność płomieni (komora spalania, w silniku wojskowym – dopalacz): 0 – zgaszone, 1 – pełna moc.
     pub flame: f32,
+    /// Prędkości kątowe (rad/s) wentylatora, wału NP, PP i WP – do rozmycia ruchu.
+    pub omega: [f32; 4],
     mode: Option<EMode>,
     /// Rozkład drugiego stopnia: zespół i postęp 0–1.
     spread_part: u32,
@@ -109,7 +116,7 @@ impl EngScene {
             let h = (i as f32 * 0.618_034).fract();
             particles.push(Particle { hot, x: 60.0 + h * 840.0, th: 0.12 + (i as f32 * 0.371).fract() * 1.3, r: (i as f32 * 0.7713).fract() - 0.5 });
         }
-        Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, flame: 0.8, mode: None, last_choice: (0.0, 0.0), spread_part: 0, spread_t: 0.0 }
+        Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, flame: 0.8, omega: [0.0; 4], mode: None, last_choice: (0.0, 0.0), spread_part: 0, spread_t: 0.0 }
     }
 
     /// Konfiguracja silnika wynikająca z zakładki i parametrów.
@@ -167,7 +174,7 @@ impl EngScene {
 
     /// Poza zakładkami silnika: silnik samolotu kręci się z ciągiem samolotu (`fan_angle` – kąt wentylatora).
     /// `rev` – wysunięcie odwracaczy ciągu (0–1).
-    pub fn idle_on_plane(&mut self, thrust: f32, rev: f32, fan_angle: f32, dt: f32) {
+    pub fn idle_on_plane(&mut self, thrust: f32, rev: f32, fan_angle: f32, fan_omega: f32, dt: f32) {
         if self.mode.is_some() {
             self.mode = None;
             self.selected = None;
@@ -184,13 +191,48 @@ impl EngScene {
         self.n2 = 0.55 + 0.45 * thrust;
         self.pose.a_fan = fan_angle;
         self.pose.a_n1 = fan_angle;
-        self.pose.a_n2 = (self.pose.a_n2 + self.n2 * 9.0 * tau * dt * thrust.min(1.0).max(0.0).sqrt()) % tau;
-        self.pose.a_ip = (self.pose.a_ip + self.n2 * 7.0 * tau * dt * thrust.min(1.0).max(0.0).sqrt()) % tau;
+        let on = thrust.clamp(0.0, 1.0).sqrt();
+        self.omega = [fan_omega, fan_omega, self.n2 * IP_RPS * tau * on, self.n2 * HP_RPS * tau * on];
+        self.pose.a_ip = (self.pose.a_ip + self.omega[2] * dt) % tau;
+        self.pose.a_n2 = (self.pose.a_n2 + self.omega[3] * dt) % tau;
         self.pose.explode += (0.0 - self.pose.explode) * (dt * 3.0).min(1.0);
         self.pose.sleeve = rev;
         self.pose.rev = 0.0;
         self.flame = 0.6 + 0.4 * thrust.clamp(0.0, 1.0);
         self.nodes = engine::pose(&self.engine, &self.pose);
+    }
+
+    /// Rozmycie ruchu wirników: węzły bez wirników (wirniki zwinięte do punktu) i `k` zestawów samych wirników
+    /// w chwilach rozłożonych na czas naświetlania `shutter` (s). `None` – wirniki stoją.
+    pub fn blur_nodes(&self, shutter: f32, k: usize) -> Option<(Vec<Mat4>, Vec<Vec<Mat4>>)> {
+        if self.omega.iter().all(|w| w.abs() * shutter < 0.002) {
+            return None;
+        }
+        let tau = std::f32::consts::TAU;
+        let at = |s: f32| {
+            let mut p = self.pose.clone();
+            p.a_fan = (p.a_fan - self.omega[0] * s).rem_euclid(tau);
+            p.a_n1 = (p.a_n1 - self.omega[1] * s).rem_euclid(tau);
+            p.a_ip = (p.a_ip - self.omega[2] * s).rem_euclid(tau);
+            p.a_n2 = (p.a_n2 - self.omega[3] * s).rem_euclid(tau);
+            p
+        };
+        // węzły wirników: te, które zmieniają się przy obrocie wałów
+        let mut q = self.pose.clone();
+        q.a_fan += 1.0;
+        q.a_n1 += 1.0;
+        q.a_ip += 1.0;
+        q.a_n2 += 1.0;
+        let turned = engine::pose(&self.engine, &q);
+        let rotor: Vec<bool> = self.nodes.iter().zip(&turned).map(|(a, b)| !a.abs_diff_eq(*b, 1e-4)).collect();
+        let base = self.nodes.iter().zip(&rotor).map(|(m, &r)| if r { Mat4::ZERO } else { *m }).collect();
+        let samples = (0..k)
+            .map(|i| {
+                let n = engine::pose(&self.engine, &at(shutter * (i as f32 + 0.5) / k as f32));
+                n.iter().zip(&rotor).map(|(m, &r)| if r { *m } else { Mat4::ZERO }).collect()
+            })
+            .collect();
+        Some((base, samples))
     }
 
     pub fn reset_run(&mut self) {
@@ -278,10 +320,14 @@ impl EngScene {
         self.n2 += (n2 - self.n2) * (dt * 1.5).min(1.0);
         let tau = std::f32::consts::TAU;
         let geared = self.engine.cfg.geared();
-        self.pose.a_n1 = (self.pose.a_n1 + self.n1 * 5.0 * tau * dt) % tau;
-        self.pose.a_n2 = (self.pose.a_n2 + self.n2 * 9.0 * tau * dt) % tau;
-        self.pose.a_ip = (self.pose.a_ip + self.n2 * 7.0 * tau * dt) % tau;
-        self.pose.a_fan = if geared { (self.pose.a_fan + self.n1 * 1.7 * tau * dt) % tau } else { self.pose.a_n1 };
+        // prawdziwe obroty Trenta XWB przy 100 %: wał NP ok. 2700/min, PP ok. 8000/min, WP ok. 12 500/min
+        // (wentylator z przekładnią – ok. 3 razy wolniej od swojej turbiny)
+        let w1 = self.n1 * LP_RPS * tau;
+        self.omega = [if geared { w1 / 3.0 } else { w1 }, w1, self.n2 * IP_RPS * tau, self.n2 * HP_RPS * tau];
+        self.pose.a_n1 = (self.pose.a_n1 + self.omega[1] * dt) % tau;
+        self.pose.a_ip = (self.pose.a_ip + self.omega[2] * dt) % tau;
+        self.pose.a_n2 = (self.pose.a_n2 + self.omega[3] * dt) % tau;
+        self.pose.a_fan = if geared { (self.pose.a_fan + self.omega[0] * dt) % tau } else { self.pose.a_n1 };
         let explode = match mode {
             EMode::View3d => s.e(EP::Explode),
             _ => 0.0,

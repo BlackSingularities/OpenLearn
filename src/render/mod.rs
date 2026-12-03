@@ -53,12 +53,14 @@ struct Globals {
 struct NodeBlock {
     m: [[f32; 16]; MAX_NODES],
     extra: [f32; 4],
+    /// Rozmycie ruchu: numer próbki (x) z ilu (y) – próbka rysuje tylko swoje piksele.
+    blur: [f32; 4],
 }
 
 /// Odstęp kolejnych bloków węzłów w buforze (wyrównanie przesunięć dynamicznych).
 const BLOCK_STRIDE: u64 = 7424;
 /// Ile modeli można narysować w jednej klatce.
-pub const MAX_DRAWS: usize = 6;
+pub const MAX_DRAWS: usize = 24;
 
 /// Jeden model w klatce: siatka z gniazda `mesh` w położeniu węzłów `nodes`.
 #[derive(Clone)]
@@ -73,6 +75,8 @@ pub struct Draw {
     pub cut: bool,
     /// Jasność płomieni tej siatki (0 – zgaszone, 1 – pełna moc).
     pub flame: f32,
+    /// Rozmycie ruchu wirników: (numer próbki, liczba próbek); (0, 1) – bez rozmycia.
+    pub blur: (u32, u32),
 }
 
 /// Wszystko, co zmienia się z klatki na klatkę.
@@ -394,7 +398,7 @@ impl Renderer {
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
         let draws: Vec<&Draw> = f.draws.iter().filter(|d| d.mesh < self.meshes.len()).take(MAX_DRAWS).collect();
         for (k, d) in draws.iter().enumerate() {
-            let mut b = NodeBlock { m: [Mat4::IDENTITY.to_cols_array(); MAX_NODES], extra: [if d.mirror { 1.0 } else { 0.0 }, d.part_base as f32, if d.cut { 1.0 } else { 0.0 }, d.flame] };
+            let mut b = NodeBlock { m: [Mat4::IDENTITY.to_cols_array(); MAX_NODES], extra: [if d.mirror { 1.0 } else { 0.0 }, d.part_base as f32, if d.cut { 1.0 } else { 0.0 }, d.flame], blur: [d.blur.0 as f32, d.blur.1 as f32, 0.0, 0.0] };
             for (i, m) in d.nodes.iter().take(MAX_NODES).enumerate() {
                 b.m[i] = m.to_cols_array();
             }
@@ -420,7 +424,8 @@ impl Renderer {
             });
             if f.shadows > 0.0 {
                 pass.set_pipeline(&self.shadow_pipe);
-                for (k, d) in draws.iter().enumerate() {
+                // cień wirnika – z jednej próbki rozmycia
+                for (k, d) in draws.iter().enumerate().filter(|(_, d)| d.blur.0 == 0) {
                     pass.set_bind_group(0, &self.shadow_bind, &[(k as u64 * BLOCK_STRIDE) as u32]);
                     let m = &self.meshes[d.mesh];
                     pass.set_vertex_buffer(0, m.vbuf.slice(..));
