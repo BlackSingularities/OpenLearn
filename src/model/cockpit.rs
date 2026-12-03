@@ -559,6 +559,13 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
     }
     // spód kończy się nad górną krawędzią ekranów, żeby nie zasłaniał ich z miejsca pilota
     obox(m, Vec3::new(0.0, 0.975, -0.635), rx(-0.75), Vec3::new(hw0.min(0.98), 0.012, 0.075), DARK, p);
+    // gruby, zaokrąglony daszek nad pasem paneli (jak w A350): biegnie wzdłuż górnej krawędzi czoła razem z garbem,
+    // wystaje ku pilotom i rzuca cień na EFIS-y i FCU; przekrój (nad krawędzią, odsunięcie ku pilotowi)
+    let prof: [(f32, f32); 9] = [(0.006, -0.012), (0.014, 0.006), (0.017, 0.026), (0.012, 0.045), (0.002, 0.056), (-0.008, 0.053), (-0.013, 0.04), (-0.014, 0.02), (-0.013, 0.0)];
+    let lx: Vec<f32> = (0..=120).map(|i| -hw0 + 2.0 * hw0 * i as f32 / 120.0).collect();
+    let edge = |x: f32| bot + wing_h + GLARE_DROP * glare_hump(x);
+    let lip: Vec<Vec<Vec3>> = prof.iter().map(|&(db, l)| lx.iter().map(|&x| ckv(face.p(x, edge(x) + db, l))).collect()).collect();
+    m.add(&strip(&lip), GLARE, p);
     // FCU: lico w kolorze paneli, przyciski, pokrętła i okienka – bryły 3D
     let fw = ph * Panel::Fcu.aspect();
     face.plate(m, 0.0, 0.0, fw + 0.004, ph + 0.004, 0.004, 0.0, DARK, p);
