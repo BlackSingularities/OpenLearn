@@ -582,12 +582,25 @@ fn page_fuel(s: &Scr, f: &Fuel) {
     t(s, 36.0, y0 + 23.0, "FUEL", 14.0, wh, 0);
     t(s, 206.0, y0 + 21.0, "(FOB + FU) − BLOCK =", 10.0, wh, 0);
     t(s, 326.0, y0 + 21.0, f0(diff), 12.0, if diff.abs() > 1000.0 { col::AMBER } else { g }, 1);
-    t(s, 330.0, y0 + 21.0, "KG", 8.0, c, -1);
+    t(s, 330.0, y0 + 21.0, "KG", 10.0, if diff.abs() > 1000.0 { col::AMBER } else { g }, -1);
     for (k, x) in eng_x.iter().enumerate() {
-        s.rect(x - 13.0, eng_y - 20.0, 26.0, 36.0, Color32::from_rgb(180, 186, 192));
-        s.circle(*x, eng_y - 4.0, 7.0, 1.6, g);
-        s.poly(&[(x - 4.0, eng_y - 2.0), (*x, eng_y - 8.0), (x + 4.0, eng_y - 2.0)], 1.4, g, false);
-        t(s, x - 18.0, eng_y - 4.0, k + 1, 11.0, wh, 1);
+        // silnik jak na A350: srebrna gondola widziana z góry (jasny środek, ciemniejsze brzegi, zaokrąglony wlot,
+        // zwężenie ku dyszy, ciemny stożek wylotu), na niej zawór odcinający LP – kółko z pionową kreską (otwarty)
+        let n = 16;
+        for i in 0..n {
+            let (u0, u1) = (i as f32 / n as f32 * 2.0 - 1.0, (i + 1) as f32 / n as f32 * 2.0 - 1.0);
+            let um = (u0 + u1) / 2.0;
+            let shade = (0.38 + 0.62 * (1.0 - um * um).max(0.0).powf(0.6)) * (1.0 + 0.18 * (-(um + 0.3).powi(2) * 9.0).exp());
+            let v = (205.0 * shade).min(245.0) as u8;
+            let top = |u: f32| eng_y - 22.0 + 4.0 * (1.0 - (1.0 - u * u).max(0.0).sqrt());
+            s.fill(&[(x + u0 * 13.0, top(u0)), (x + u1 * 13.0, top(u1)), (x + u1 * 10.0, eng_y + 17.0), (x + u0 * 10.0, eng_y + 17.0)], Color32::from_rgb(v, v.saturating_add(3), v.saturating_add(8)));
+        }
+        // ciemny pas wlotu u góry i stożek wylotu
+        s.line(x - 11.0, eng_y - 19.5, x + 11.0, eng_y - 19.5, 1.0, Color32::from_rgb(110, 116, 124));
+        s.fill(&[(x - 3.2, eng_y + 1.0), (x + 3.2, eng_y + 1.0), (x + 1.4, eng_y + 17.0), (x - 1.4, eng_y + 17.0)], Color32::from_rgb(34, 38, 44));
+        s.circle(*x, eng_y - 4.0, 7.5, 1.6, g);
+        s.line(*x, eng_y - 11.5, *x, eng_y + 3.5, 1.6, g);
+        t(s, x - 15.0, eng_y - 8.0, k + 1, 11.0, wh, 1);
         t(s, *x, y0 + 34.0, "FU", 10.0, wh, 0);
         t(s, *x, y0 + 47.0, f0(if k == 0 { f.fu.0 } else { f.fu.1 }), 13.0, g, 0);
     }

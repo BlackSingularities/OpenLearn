@@ -11,6 +11,7 @@ use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece, F_SKIN
 
 mod fus;
 mod tail;
+mod truck;
 mod wing;
 
 pub const GROUND: f32 = -6.13;
@@ -1223,31 +1224,12 @@ impl Plane {
             let tp = node::TRUCK << 16;
             let zc = -17.0;
             let g = GROUND;
-            let body = Mat::new(0xd9dde2, 0.4);
-            let cab = Mat::new(0xc0392b, 0.5);
-            m.add_all(&Piece::cuboid(Vec3::new(-6.2, g + 1.55, zc), Vec3::new(1.2, 1.15, 1.25)), cab, tp);
-            m.add_all(&Piece::cuboid(Vec3::new(-6.9, g + 2.0, zc), Vec3::new(0.5, 0.45, 1.15)), Mat::glass(0x1d2a39), tp);
-            m.add(&Piece::cylinder(Vec3::new(-0.6, g + 2.0, zc), Vec3::X, 1.3, 9.0, 32), body, tp);
-            m.add_all(&Piece::cuboid(Vec3::new(-0.6, g + 0.75, zc), Vec3::new(5.4, 0.25, 1.0)), DARK, tp);
-            for x in [-6.2f32, -1.5, 0.5, 2.8] {
-                for s2 in [-1.0f32, 1.0] {
-                    m.add(&Piece::cylinder(Vec3::new(x, g + 0.5, zc + s2 * 1.05), Vec3::Z, 0.5, 0.35, 20), TYRE, tp);
-                }
-            }
-            // podnoszona platforma i wąż do złącza pod skrzydłem
-            m.add_all(&Piece::cuboid(Vec3::new(-2.0, g + 3.55, zc + 1.0), Vec3::new(1.0, 0.08, 0.8)), Mat::new(0xf1c40f, 0.4), tp);
-            // podpory platformy: od ramy z boku i od grzbietu zbiornika, barierka
-            for x in [-2.85f32, -1.15] {
-                m.add(&Piece::tube(Vec3::new(x, g + 0.8, zc + 1.65), Vec3::new(x, g + 3.5, zc + 1.65), 0.06, 10), STEEL, tp);
-                m.add(&Piece::tube(Vec3::new(x, g + 3.2, zc + 0.35), Vec3::new(x, g + 3.5, zc + 0.35), 0.06, 10), STEEL, tp);
-                m.add(&Piece::tube(Vec3::new(x, g + 0.85, zc + 0.9), Vec3::new(x, g + 0.85, zc + 1.7), 0.07, 10), DARK, tp);
-                m.add(&Piece::tube(Vec3::new(x, g + 3.6, zc + 0.25), Vec3::new(x, g + 4.6, zc + 0.25), 0.03, 8), Mat::new(0xf1c40f, 0.4), tp);
-            }
-            m.add(&Piece::tube(Vec3::new(-2.85, g + 4.6, zc + 0.25), Vec3::new(-1.15, g + 4.6, zc + 0.25), 0.03, 8), Mat::new(0xf1c40f, 0.4), tp);
+            truck::build(&mut m, tp, g, zc);
+            // wąż z platformy do złącza pod skrzydłem
             let coupler = Surf::Wing.pt(14.5, 0.25, false) * Vec3::new(1.0, 1.0, -1.0);
             m.add(&Piece::tube(Vec3::new(-2.0, g + 3.65, zc + 1.4), coupler + Vec3::new(0.0, -0.05, 0.0), 0.07, 10), Mat::new(0x1b1e22, 0.2), node::HOSE << 16);
             // przewód uziemiający
-            m.add(&Piece::tube(Vec3::new(-3.6, g + 1.0, zc + 1.3), Vec3::new(-3.0, g + 0.02, zc + 4.5), 0.02, 6), Mat::new(0x2ecc71, 0.3), node::HOSE << 16);
+            m.add(&Piece::tube(Vec3::new(-0.4, g + 1.0, zc + 1.33), Vec3::new(0.2, g + 0.02, zc + 4.5), 0.02, 6), Mat::new(0x2ecc71, 0.3), node::HOSE << 16);
         }
 
         // ---- zawiasy powierzchni ruchomych
@@ -1368,7 +1350,7 @@ impl Plane {
         out[node::MASKS as usize] = if st.masks <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(0.0, -0.55 * smooth(0.0, 1.0, st.masks), 0.0)) };
         let rh = crate::elec::rat_hinge();
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
-        out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(-70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
+        out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
         out[node::HOSE as usize] = if st.hose && st.truck > 0.99 { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
         crate::model::gear::pose(&mut out, &crate::model::gear::GearPose { up: st.gear_up, stroke: st.stroke, stroke_nose: st.stroke_nose, air: st.air, steer: st.steer });
         // światła: wyłączone = zerowa skala (znikają), błyski stroboskopów i obrotowego beaconu
