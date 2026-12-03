@@ -2,6 +2,7 @@
 //! indukowany. Same obliczenia – położenie samolotu ustawia `tl::Sim`, a rysunki `ui::wl_ui`.
 
 use crate::tl::{Params, G0};
+use crate::ui::particles::{Drift, Mote, Rng};
 
 /// Airbus A350-1000: powierzchnia skrzydeł (m²), masa startowa (kg), rozpiętość (m).
 pub const S: f32 = 464.3;
@@ -327,35 +328,24 @@ pub const FX0: f32 = -3.4;
 pub const FX1: f32 = 4.6;
 pub const FY: f32 = 1.9;
 
-#[derive(Clone, Debug, Default)]
-pub struct Particle {
-    pub x: f32,
-    pub y: f32,
-    pub z: f32,
-    pub trail: Vec<(f32, f32)>,
-}
-
 /// Opływ: cząstki ze smugami albo linie czasu (punkty wypuszczone razem).
 #[derive(Clone, Debug, Default)]
 pub struct Flow {
-    pub ps: Vec<Particle>,
+    /// Cząstki opływu – wspólny rój cząstek swobodnych.
+    pub ps: Drift,
     pub lines: Vec<Vec<Option<(f32, f32)>>>,
     pub last: f32,
     t: f32,
-    seed: u32,
     key: (i32, bool),
 }
 
 impl Flow {
-    fn rnd(&mut self) -> f32 {
-        self.seed = ((self.seed.max(1) as u64 * 16807) % 2147483647) as u32;
-        self.seed as f32 / 2147483647.0
-    }
-    fn spawn(&mut self, anywhere: bool) -> Particle {
-        let x = if anywhere { FX0 + self.rnd() * (FX1 - FX0) } else { FX0 - self.rnd() * 0.4 };
-        let y = (self.rnd() * 2.0 - 1.0) * FY;
-        let z = SLAB.0 - 0.9 + self.rnd() * (SLAB.1 - SLAB.0 + 1.8);
-        Particle { x, y, z, trail: Vec::new() }
+    /// Nowa cząstka: w dowolnym miejscu pola albo tuż przed nim, w płaszczyźnie przy plastrze skrzydła.
+    fn spawn(r: &mut Rng, anywhere: bool) -> Mote {
+        let x = if anywhere { FX0 + r.next() * (FX1 - FX0) } else { FX0 - r.next() * 0.4 };
+        let y = (r.next() * 2.0 - 1.0) * FY;
+        let z = SLAB.0 - 0.9 + r.next() * (SLAB.1 - SLAB.0 + 1.8);
+        Mote { x, y, z, trail: Vec::new() }
     }
     fn adv(af: &Airfoil, alpha: f32, g: f32, x: &mut f32, y: &mut f32, d: f32) -> bool {
         let Some((u1, v1)) = af.world_vel(*x, *y, alpha, g) else { return true };
@@ -379,23 +369,7 @@ impl Flow {
         let dt = dt.min(0.05) * 1.3;
         self.t += dt;
         if !time_lines {
-            while self.ps.len() < 300 {
-                let p = self.spawn(true);
-                self.ps.push(p);
-            }
-            for i in 0..self.ps.len() {
-                let mut p = std::mem::take(&mut self.ps[i]);
-                let dead = Self::adv(&af, alpha, g, &mut p.x, &mut p.y, dt);
-                if dead || p.x > FX1 + 0.6 {
-                    p = self.spawn(false);
-                } else {
-                    p.trail.push((p.x, p.y));
-                    if p.trail.len() > 14 {
-                        p.trail.remove(0);
-                    }
-                }
-                self.ps[i] = p;
-            }
+            self.ps.step(300, 14, Self::spawn, |x, y| Self::adv(&af, alpha, g, x, y, dt), |m| m.x > FX1 + 0.6);
         } else {
             if self.t - self.last > 1.7 {
                 self.last = self.t;

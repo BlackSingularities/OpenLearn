@@ -1,7 +1,9 @@
 //! Wspólny model cząsteczek dla wszystkich wizualizacji (jak `lib/streaks` w dawnej wersji): każda cząstka
 //! to wstęga z jasną głową i zanikającym ogonem, wygięta razem z torem, po którym płynie.
 //!
-//! Cztery źródła ruchu, jeden wygląd:
+//! Pięć źródeł ruchu, jeden wygląd:
+//! - [`Drift`] – rój cząstek swobodnych w polu prędkości (2D, np. opływ profilu), każda ze śladem ostatnich
+//!   położeń; pole, miejsce narodzin i wygaszanie podaje użytkownik,
 //! - [`Swarm`] – rój cząstek ze stanem, konfigurowany zakresem ([`Span`]: skąd wylatują, dokąd lecą, jak
 //!   pojawiają się i gasną) oraz funkcjami prędkości, toru i wyglądu (strumień przez silnik od powietrza daleko
 //!   przed wlotem do strugi daleko za dyszą, wydech, opływ),
@@ -195,6 +197,74 @@ impl Swarm {
             let tail = l.tail.min(d.s - self.span.start).max(0.0);
             let pts: Vec<Pos2> = (0..6).filter_map(|j| proj(pos(d, d.s - tail * (1.0 - j as f32 / 5.0)))).collect();
             ribbon(p, &pts, l.color, l.width, fade);
+        }
+    }
+}
+
+/// Prosty generator liczb losowych (powtarzalny – ten sam rój przy każdym uruchomieniu).
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Rng(pub u32);
+
+impl Rng {
+    /// Liczba z przedziału 0–1.
+    pub fn next(&mut self) -> f32 {
+        self.0 = ((self.0.max(1) as u64 * 16807) % 2147483647) as u32;
+        self.0 as f32 / 2147483647.0
+    }
+}
+
+/// Cząstka swobodna: położenie w płaszczyźnie pola (x, y), stała współrzędna z (np. płaszczyzna rysowania)
+/// i ślad ostatnich położeń (od najstarszego).
+#[derive(Clone, Debug, Default)]
+pub struct Mote {
+    pub x: f32,
+    pub y: f32,
+    pub z: f32,
+    pub trail: Vec<(f32, f32)>,
+}
+
+/// Rój cząstek swobodnych w polu prędkości – wspólny dla opływów: [`Drift::step`] przesuwa je krokiem pola,
+/// zapisuje ślad i odradza te, które zginęły albo wyleciały z pola; [`Drift::draw`] rysuje ślady jako wstęgi.
+#[derive(Clone, Debug, Default)]
+pub struct Drift {
+    pub motes: Vec<Mote>,
+    pub rng: Rng,
+}
+
+impl Drift {
+    /// Usuwa wszystkie cząstki (np. po zmianie pola – rój zapełni się na nowo w całym polu).
+    pub fn clear(&mut self) {
+        self.motes.clear();
+    }
+
+    /// Krok roju: dopełnia do `count` cząstek (`spawn(rng, true)` – w dowolnym miejscu pola), każdą przesuwa
+    /// `adv(x, y)` (zwraca `true`, gdy cząstka zginęła, np. weszła w profil); zginęła albo `gone(m)` – rodzi się
+    /// na nowo (`spawn(rng, false)` – na wlocie pola), inaczej do śladu dochodzi punkt (najwyżej `trail` punktów).
+    pub fn step(&mut self, count: usize, trail: usize, spawn: impl Fn(&mut Rng, bool) -> Mote, adv: impl Fn(&mut f32, &mut f32) -> bool, gone: impl Fn(&Mote) -> bool) {
+        while self.motes.len() < count {
+            let m = spawn(&mut self.rng, true);
+            self.motes.push(m);
+        }
+        for i in 0..self.motes.len() {
+            let mut m = std::mem::take(&mut self.motes[i]);
+            let dead = adv(&mut m.x, &mut m.y);
+            if dead || gone(&m) {
+                m = spawn(&mut self.rng, false);
+            } else {
+                m.trail.push((m.x, m.y));
+                if m.trail.len() > trail {
+                    m.trail.remove(0);
+                }
+            }
+            self.motes[i] = m;
+        }
+    }
+
+    /// Rysuje ślady cząstek: `proj(m, (x, y))` – punkt śladu na ekranie, `fade(m)` – jasność (np. przy brzegach pola).
+    pub fn draw(&self, p: &Painter, proj: impl Fn(&Mote, (f32, f32)) -> Option<Pos2>, color: Color32, width: f32, fade: impl Fn(&Mote) -> f32) {
+        for m in &self.motes {
+            let pts: Vec<Pos2> = m.trail.iter().filter_map(|&q| proj(m, q)).collect();
+            ribbon(p, &pts, color, width, fade(m));
         }
     }
 }

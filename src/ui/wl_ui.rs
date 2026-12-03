@@ -447,11 +447,8 @@ fn slice_cap(c: &Ctx, sec: &wl::Section) {
 
 /// Smugi cząstek opływu (cząstki w układzie profilu, płaszczyzny po obu stronach plastra).
 fn particle_flow(c: &Ctx, m: &wl::Map, flow: &wl::Flow, col: Color32) {
-    for p in &flow.ps {
-        let edge = ((p.x - wl::FX0) / 0.5).min((wl::FX1 + 0.6 - p.x) / 0.8).clamp(0.0, 1.0);
-        let pts: Vec<Pos2> = p.trail.iter().filter_map(|&(x, y)| c.pw(m.scene(x, y, p.z))).collect();
-        super::particles::ribbon(&c.p, &pts, col, 2.4, edge);
-    }
+    // wspólny rój cząstek swobodnych; przy brzegach pola smugi gasną
+    flow.ps.draw(&c.p, |p, (x, y)| c.pw(m.scene(x, y, p.z)), col, 2.4, |p| ((p.x - wl::FX0) / 0.5).min((wl::FX1 + 0.6 - p.x) / 0.8).clamp(0.0, 1.0));
 }
 
 /// Pole ciśnienia za plastrem: niebieskie – podciśnienie, czerwone – nadciśnienie.
