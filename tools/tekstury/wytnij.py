@@ -1,8 +1,15 @@
-# Wycina z tekstur kokpitu fragmenty używane w programie: faktury materiałów (kwadraty 1024 px) i naklejki
-# (ułożone w jeden atlas 2048 × 512). Wynik (PNG) trafia do folderu podanego jako drugi argument,
-# skąd pakuje go program z tools/tekstury (kompresja BC7 z mipmapami do assets/kokpit.tex).
+# Wycina z tekstur kokpitu fragmenty używane w programie i zapisuje je w tools/tekstury/wycinki
+# (wycinki są w repozytorium, więc plik tekstur da się przebudować bez źródeł):
+#   mat_*.png     – faktury materiałów, kwadraty 1024 px (kładzione w programie rzutem z trzech osi),
+#   naklejki.png  – atlas naklejek z przezroczystością, 2048 × 512,
+#   panele.png    – atlas lic paneli (panel górny), 2048 × 2048,
+#   opis.json     – średnie kolory faktur i prostokąty naklejek oraz paneli w atlasach.
+# Potem program z tools/tekstury pakuje je do assets/kokpit.tex (BC7 z mipmapami).
 #
-#   python wytnij.py <folder z teksturami .dds> <folder wyjściowy>
+#   python wytnij.py <folder z teksturami> [folder wycinków]
+#
+# Każdy pakiet tekstur jest wycinany tylko wtedy, gdy jego pliki są w folderze źródłowym – inaczej zostają
+# wycinki zapisane wcześniej.
 
 import json
 import os
@@ -10,29 +17,32 @@ import sys
 
 from PIL import Image
 
-SRC, OUT = sys.argv[1], sys.argv[2]
+SRC = sys.argv[1]
+OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), 'wycinki')
 os.makedirs(OUT, exist_ok=True)
+
+
+def have(name):
+    return os.path.exists(os.path.join(SRC, name))
 
 
 def load(name):
     return Image.open(os.path.join(SRC, name)).convert('RGBA')
 
 
-# faktury: (plik wyjściowy, źródło, wycinek w ułamkach szerokości/wysokości)
-MATS = [
-    ('mat_0_jasny.png', 'A350_INT_SIDEPANELS_ALBD.PNG.dds', (0.020, 0.590, 0.272, 0.842)),
-    ('mat_1_ciemny.png', 'A350_INT_UNDERGLARE_ALBD.PNG.DDS', (0.295, 0.710, 0.520, 0.935)),
-]
-means = []
-for out, src, (x0, y0, x1, y1) in MATS:
-    im = load(src)
+def mat(out, im, box, frac=False):
     w, h = im.size
-    c = im.crop((int(x0 * w), int(y0 * h), int(x1 * w), int(y1 * h))).convert('RGB').resize((1024, 1024), Image.LANCZOS)
-    c.save(os.path.join(OUT, out))
-    px = list(c.resize((1, 1), Image.BOX).getdata())[0]
-    means.append(px)
+    if frac:
+        box = (int(box[0] * w), int(box[1] * h), int(box[2] * w), int(box[3] * h))
+    im.crop(box).convert('RGB').resize((1024, 1024), Image.LANCZOS).save(os.path.join(OUT, out))
 
-# naklejki: (nazwa, wycinek w pikselach arkusza 2048 × 2048)
+
+# ---- pakiet 1: lakier paneli, ciemna osłona, naklejki z napisami
+if have('A350_INT_SIDEPANELS_ALBD.PNG.dds'):
+    mat('mat_0_jasny.png', load('A350_INT_SIDEPANELS_ALBD.PNG.dds'), (0.020, 0.590, 0.272, 0.842), True)
+    mat('mat_1_ciemny.png', load('A350_INT_UNDERGLARE_ALBD.PNG.DDS'), (0.295, 0.710, 0.520, 0.935), True)
+
+# naklejki pakietu 1: (nazwa, wycinek w pikselach arkusza 2048 × 2048)
 STICKERS = [
     ('OXYGEN_MASK', (16, 1820, 760, 1920)),
     ('FLASHLIGHT', (16, 874, 536, 938)),
@@ -50,21 +60,53 @@ STICKERS = [
     ('MAX_LOAD', (490, 1220, 740, 1314)),
     ('NO_STOWAGE', (16, 1376, 410, 1432)),
 ]
-sheet = load('A350_INT_STICKERSMAIN_ALBD.PNG.dds')
 AW, AH, PAD = 2048, 512, 8
-atlas = Image.new('RGBA', (AW, AH), (0, 0, 0, 0))
-rects = {}
-x = y = row = PAD
-items = sorted(STICKERS, key=lambda s: -(s[1][3] - s[1][1]))
-for name, (x0, y0, x1, y1) in items:
-    w, h = x1 - x0, y1 - y0
-    if x + w + PAD > AW:
-        x, y = PAD, row
-    atlas.paste(sheet.crop((x0, y0, x1, y1)), (x, y))
-    rects[name] = [x / AW, y / AH, (x + w) / AW, (y + h) / AH]
-    row = max(row, y + h + 2 * PAD)
-    x += w + 2 * PAD
-assert row <= AH, 'naklejki nie mieszczą się w atlasie'
+base_png = os.path.join(OUT, 'naklejki_baza.png')
+base_json = os.path.join(OUT, 'opis_baza.json')
+if have('A350_INT_STICKERSMAIN_ALBD.PNG.dds'):
+    sheet = load('A350_INT_STICKERSMAIN_ALBD.PNG.dds')
+    atlas = Image.new('RGBA', (AW, AH), (0, 0, 0, 0))
+    rects = {}
+    x = y = row = PAD
+    for name, (x0, y0, x1, y1) in sorted(STICKERS, key=lambda s: -(s[1][3] - s[1][1])):
+        w, h = x1 - x0, y1 - y0
+        if x + w + PAD > AW:
+            x, y = PAD, row
+        atlas.paste(sheet.crop((x0, y0, x1, y1)), (x, y))
+        rects[name] = [x / AW, y / AH, (x + w) / AW, (y + h) / AH]
+        row = max(row, y + h + 2 * PAD)
+        x += w + 2 * PAD
+    assert row <= AH, 'naklejki nie mieszczą się w atlasie'
+    atlas.save(base_png)
+    json.dump({'rects': rects}, open(base_json, 'w'), indent=1)
+atlas = Image.open(base_png).convert('RGBA')
+rects = json.load(open(base_json))['rects']
+
+# ---- pakiet 2: tkanina foteli, wyściółka ścian, wykładzina, apteczka, lico panelu górnego
+panel_rects = {}
+if have('walls.png'):
+    walls = load('walls.png')
+    mat('mat_2_tkanina.png', walls, (960, 1455, 1150, 1645))
+    mat('mat_3_sciana.png', walls, (3660, 540, 4020, 900))
+    mat('mat_4_wykladzina.png', walls, (2075, 3270, 2210, 3405))
+    # apteczka w wolnym miejscu pierwszego rzędu atlasu naklejek (po prawej od istniejących)
+    aid = walls.crop((1752, 3953, 1829, 4015)).resize((150, 121), Image.LANCZOS)
+    atlas.paste(aid, (1380, 8))
+    rects['FIRST_AID'] = [1380 / AW, 8 / AH, 1530 / AW, 129 / AH]
+if have('panels.png'):
+    panels = load('panels.png')
+    pa = Image.new('RGB', (2048, 2048), (154, 168, 182))
+    ovh = panels.crop((0, 0, 2064, 2916)).convert('RGB').resize((1450, 2048), Image.LANCZOS)
+    pa.paste(ovh, (0, 0))
+    pa.save(os.path.join(OUT, 'panele.png'))
+    panel_rects['OVERHEAD'] = [0.0, 0.0, 1450 / 2048, 1.0]
 atlas.save(os.path.join(OUT, 'naklejki.png'))
-json.dump({'means': means, 'rects': rects}, open(os.path.join(OUT, 'opis.json'), 'w'), indent=1)
-print(json.dumps({'means': means, 'rects': rects}, indent=1))
+
+# średnie kolory faktur (sRGB) – do ustawienia kolorów materiałów w modelu
+means = {}
+for n in sorted(os.listdir(OUT)):
+    if n.startswith('mat_') and n.endswith('.png'):
+        means[n] = list(Image.open(os.path.join(OUT, n)).convert('RGB').resize((1, 1), Image.BOX).getpixel((0, 0)))
+opis = {'means': means, 'rects': rects, 'panels': panel_rects}
+json.dump(opis, open(os.path.join(OUT, 'opis.json'), 'w'), indent=1)
+print(json.dumps(opis, indent=1))

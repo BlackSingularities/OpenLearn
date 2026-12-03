@@ -41,6 +41,10 @@ struct Globals {
     tex_mean: [[f32; 4]; tex::MAX_LAYERS],
     /// Prostokąty naklejek w atlasie.
     stick: [[f32; 4]; 16],
+    /// Prostokąty lic paneli w atlasie paneli.
+    prect: [[f32; 4]; 4],
+    /// Warstwy faktur: powtórzenia na metr (x), siła (y).
+    tex_par: [[f32; 4]; tex::MAX_LAYERS],
 }
 
 /// Blok węzłów jednego modelu w klatce: macierze i ustawienia (odbicie lustrzane, przesunięcie numerów części, przekrój).
@@ -221,6 +225,7 @@ impl Renderer {
                 wgpu::BindGroupLayoutEntry { binding: 4, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 5, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 6, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
+                wgpu::BindGroupLayoutEntry { binding: 7, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
             ],
         });
         let tx = tex::load(device, &rs.queue);
@@ -236,6 +241,7 @@ impl Renderer {
                     wgpu::BindGroupEntry { binding: 4, resource: wgpu::BindingResource::TextureView(&tx.mats) },
                     wgpu::BindGroupEntry { binding: 5, resource: wgpu::BindingResource::TextureView(&tx.stickers) },
                     wgpu::BindGroupEntry { binding: 6, resource: wgpu::BindingResource::Sampler(&tx.sampler) },
+                    wgpu::BindGroupEntry { binding: 7, resource: wgpu::BindingResource::TextureView(&tx.panels) },
                 ],
             })
         };
@@ -376,6 +382,8 @@ impl Renderer {
             apt: f.airport.map(|a| [a[0], a[1], a[2], 1.0]).unwrap_or([0.0; 4]),
             tex_mean: self.tex_mean,
             stick: std::array::from_fn(|i| tex::RECTS.get(i).copied().unwrap_or([0.0; 4])),
+            prect: std::array::from_fn(|i| tex::PANEL_RECTS.get(i).copied().unwrap_or([0.0; 4])),
+            tex_par: tex::LAYER_PARAMS.map(|p| [p[0], p[1], 0.0, 0.0]),
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

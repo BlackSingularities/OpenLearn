@@ -1,6 +1,6 @@
 //! Pakuje tekstury kokpitu do jednego pliku `assets/kokpit.tex`, który program wszywa w siebie.
 //!
-//! Wejście: folder z wynikiem `wytnij.py` (faktury `mat_*.png` 1024 × 1024 i atlas `naklejki.png`).
+//! Wejście: folder z wynikiem `wytnij.py` (faktury `mat_*.png` 1024 × 1024, atlas `naklejki.png`, atlas `panele.png`).
 //! Każda tekstura jest zmniejszana na kolejne poziomy mipmap (filtr pudełkowy w przestrzeni liniowej,
 //! naklejki ważone przezroczystością) i kompresowana do BC7 – karta graficzna czyta ją bez rozpakowywania.
 //!
@@ -119,22 +119,10 @@ fn mips_bc7(img: &image::RgbaImage, alpha: bool) -> (Vec<u8>, u32, [f32; 3]) {
     (out, levels, mean)
 }
 
-fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let (dir, out_path) = (std::path::Path::new(&args[1]), &args[2]);
-    let load = |name: &str| image::open(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}")).to_rgba8();
-    let mut mats: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("mat_") && n.ends_with(".png")).collect();
-    mats.sort();
-    let mut f = Vec::new();
-    f.extend_from_slice(b"OLTX");
-    f.extend_from_slice(&2u32.to_le_bytes());
-    // faktury materiałów: tablica warstw
-    let layers: Vec<_> = mats.iter().map(|n| {
-        println!("faktura {n}");
-        mips_bc7(&load(n), false)
-    }).collect();
-    let first = load(&mats[0]);
-    for v in [first.width(), first.height(), layers.len() as u32, layers[0].1] {
+/// Zapisuje jedną teksturę (warstwy jednakowej wielkości) w formacie OLTX.
+fn write_tex(f: &mut Vec<u8>, imgs: &[image::RgbaImage], alpha: bool) {
+    let layers: Vec<_> = imgs.iter().map(|im| mips_bc7(im, alpha)).collect();
+    for v in [imgs[0].width(), imgs[0].height(), imgs.len() as u32, layers[0].1] {
         f.extend_from_slice(&v.to_le_bytes());
     }
     for l in &layers {
@@ -145,17 +133,24 @@ fn main() {
     for l in &layers {
         f.extend_from_slice(&l.0);
     }
-    // naklejki: jeden atlas z przezroczystością
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let (dir, out_path) = (std::path::Path::new(&args[1]), &args[2]);
+    let load = |name: &str| image::open(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}")).to_rgba8();
+    let mut mats: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("mat_") && n.ends_with(".png")).collect();
+    mats.sort();
+    let mut f = Vec::new();
+    f.extend_from_slice(b"OLTX");
+    f.extend_from_slice(&3u32.to_le_bytes());
+    // faktury materiałów (tablica warstw), atlas naklejek (z przezroczystością), atlas lic paneli
+    println!("faktury: {}", mats.join(", "));
+    write_tex(&mut f, &mats.iter().map(|n| load(n)).collect::<Vec<_>>(), false);
     println!("naklejki");
-    let st = load("naklejki.png");
-    let (data, levels, mean) = mips_bc7(&st, true);
-    for v in [st.width(), st.height(), 1, levels] {
-        f.extend_from_slice(&v.to_le_bytes());
-    }
-    for c in mean {
-        f.extend_from_slice(&c.to_le_bytes());
-    }
-    f.extend_from_slice(&data);
+    write_tex(&mut f, &[load("naklejki.png")], true);
+    println!("panele");
+    write_tex(&mut f, &[load("panele.png")], false);
     std::fs::File::create(out_path).unwrap().write_all(&f).unwrap();
     println!("zapisano {out_path}: {} kB", f.len() / 1024);
 }

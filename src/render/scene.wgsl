@@ -24,9 +24,13 @@ struct Globals {
     // lotnisko: położenie samolotu (u, v), kurs, włączone (w > 0.5)
     apt: vec4<f32>,
     // średni kolor warstw faktur (liniowo)
-    tex_mean: array<vec4<f32>, 4>,
+    tex_mean: array<vec4<f32>, 8>,
     // prostokąty naklejek w atlasie (u0, v0, u1, v1)
     stick: array<vec4<f32>, 16>,
+    // prostokąty lic paneli w atlasie paneli
+    prect: array<vec4<f32>, 4>,
+    // warstwy faktur: powtórzenia na metr (x), siła (y)
+    tex_par: array<vec4<f32>, 8>,
 };
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
@@ -43,6 +47,7 @@ struct NodeBlock {
 @group(0) @binding(4) var mats: texture_2d_array<f32>;
 @group(0) @binding(5) var stickers: texture_2d<f32>;
 @group(0) @binding(6) var tex_samp: sampler;
+@group(0) @binding(7) var panels: texture_2d<f32>;
 
 struct VIn {
     @location(0) pos: vec3<f32>,
@@ -80,9 +85,6 @@ fn vs_mesh(v: VIn) -> VOut {
     o.onrm = v.nrm;
     return o;
 }
-
-/// Ile powtórzeń faktury na metr.
-const TEX_SCALE: f32 = 1.8;
 
 /// Faktura rzutem z trzech osi (bez współrzędnych tekstury w wierzchołkach): trzy próbki ważone normalną.
 fn triplanar(layer: i32, p: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3<f32>) -> vec3<f32> {
@@ -272,7 +274,7 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u
 @fragment
 fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f32> {
     // pochodne do faktur liczone na początku (przed odrzucaniem pikseli)
-    let tp = f.obj * TEX_SCALE;
+    let tp = f.obj;
     let tdx = dpdx(tp);
     let tdy = dpdy(tp);
     let duv = vec4<f32>(dpdx(f.col.rg), dpdy(f.col.rg));
@@ -326,21 +328,29 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     var base = srgb_to_linear(f.col.rgb);
     var gloss = f.col.a;
     let tex = (f.part >> 24u) & 15u;
-    if (tex == 15u) {
-        // naklejka: położenie w naklejce z koloru wierzchołka, jej numer w kanale niebieskim
-        let r = g.stick[min(u32(f.col.b * 255.0 + 0.5), 15u)];
+    if (tex >= 14u) {
+        // naklejka (15) albo lico panelu (14): położenie z koloru wierzchołka, numer w kanale niebieskim
+        let id = u32(f.col.b * 255.0 + 0.5);
+        let r = select(g.prect[min(id, 3u)], g.stick[min(id, 15u)], tex == 15u);
         let k = r.zw - r.xy;
         let uv = r.xy + vec2<f32>(f.col.r, 1.0 - f.col.g) * k;
-        let s = textureSampleGrad(stickers, tex_samp, uv, duv.xy * vec2<f32>(k.x, -k.y), duv.zw * vec2<f32>(k.x, -k.y));
-        if (s.a < 0.5) {
-            discard;
+        let ga = duv.xy * vec2<f32>(k.x, -k.y);
+        let gb = duv.zw * vec2<f32>(k.x, -k.y);
+        if (tex == 15u) {
+            let s = textureSampleGrad(stickers, tex_samp, uv, ga, gb);
+            if (s.a < 0.5) {
+                discard;
+            }
+            base = s.rgb;
+        } else {
+            base = textureSampleGrad(panels, tex_samp, uv, ga, gb).rgb;
         }
-        base = s.rgb;
     } else if (tex > 0u) {
-        let i = min(tex - 1u, 3u);
+        let i = min(tex - 1u, 7u);
         // faktura zmienia jasność wokół koloru materiału (szczegóły wzmocnione, żeby było je widać z fotela)
-        let d = triplanar(i32(i), tp, normalize(f.onrm), tdx, tdy) / max(g.tex_mean[i].rgb, vec3<f32>(1e-3));
-        base = base * clamp(1.0 + (d - 1.0) * 1.8, vec3<f32>(0.25), vec3<f32>(2.0));
+        let sc = g.tex_par[i].x;
+        let d = triplanar(i32(i), tp * sc, normalize(f.onrm), tdx * sc, tdy * sc) / max(g.tex_mean[i].rgb, vec3<f32>(1e-3));
+        base = base * clamp(1.0 + (d - 1.0) * g.tex_par[i].y, vec3<f32>(0.25), vec3<f32>(2.0));
     }
     if ((flags & 2u) != 0u) {
         // światło: jasny rdzeń (w nocy prześwietlony do bieli)
@@ -353,6 +363,10 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
         return vec4<f32>(tonemap(cap), 1.0);
     }
     var c = shade(f.world, f.nrm, base, gloss, flags, facing);
+    // lico panelu (np. górnego, patrzącego w dół) doświetlone lampami kokpitu
+    if (tex == 14u) {
+        c += base * 0.35;
+    }
     // wnętrze przekroju doświetlone (inaczej ginie w cieniu gondoli i skrzydła)
     if (cut_on && length((f.world - g.cut.xyz).yz) < 1.9 && f.world.z > g.cut.z - 0.1) {
         c += base * 0.55;

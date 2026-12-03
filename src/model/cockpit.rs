@@ -1,8 +1,8 @@
 //! Kokpit A350 budowany w kodzie: panel główny z sześcioma ekranami w ramkach, osłona przeciwsłoneczna
 //! z panelem autopilota (FCU), panelami EFIS i lampkami MASTER WARN / MASTER CAUT, pulpit środkowy
 //! (klawiatury z kulką, dźwignie ciągu, panele radiowe, ENG MASTER, dźwignie klap i hamulców aerodynamicznych),
-//! konsole boczne z drążkami i kierownicą przedniego koła, fotele z pasami, pedały, panel górny z przyciskami
-//! i uchwytami gaszenia pożaru oraz tylna ściana z drzwiami.
+//! konsole boczne z drążkami i kierownicą przedniego koła, fotele z pasami, pedały, panel górny z licem
+//! z tekstury (bloki przełączników) oraz tylna ściana z drzwiami; tekstury i naklejki – patrz `render::tex`.
 //!
 //! Układ kokpitu (metry): x – w prawo, y – w górę od podłogi stanowiska, −z – do przodu; oczy kapitana
 //! w (−0,53; ok. 1,1; 0). `ck` przelicza go na układ samolotu. Wszystko mieści się w poszyciu nosa –
@@ -11,8 +11,8 @@
 use glam::{Mat3, Mat4, Vec3};
 
 use super::a350::{fus_pt, fus_theta, fus_theta_z, node, Part, NOSE_X};
-use crate::geom::{Mat, MeshBuilder, Piece, T_DARK, T_LIGHT};
-use crate::render::tex::Nak;
+use crate::geom::{Mat, MeshBuilder, Piece, T_DARK, T_FABRIC, T_FLOOR, T_LIGHT, T_WALL};
+use crate::render::tex::{Nak, Panel};
 
 /// Oczy pilotów (x samolotu) i podłoga stanowiska (y samolotu) – według dokumentacji Airbusa.
 pub const EYE_X: f32 = NOSE_X + 3.04;
@@ -91,12 +91,13 @@ const WARN: Mat = Mat::new(0x5a1a16, 0.5);
 const CAUT: Mat = Mat::new(0x5a4212, 0.5);
 const AMBER: Mat = Mat::emit(0x6a4410);
 const GREEN: Mat = Mat::emit(0x14502a);
-const CARPET: Mat = Mat::new(0x343a41, 0.1).tex(T_DARK);
-const SEAT: Mat = Mat::new(0x3e444d, 0.3).tex(T_DARK);
+const CARPET: Mat = Mat::new(0x343a41, 0.1).tex(T_FLOOR);
+// tkanina foteli w swoim kolorze (średnia barwa faktury)
+const SEAT: Mat = Mat::new(0x505b6b, 0.15).tex(T_FABRIC);
 const FLEECE: Mat = Mat::new(0x9ba1a9, 0.1);
 const STRAP: Mat = Mat::new(0x23272c, 0.2);
 const METAL: Mat = Mat::metal(0xaab2bb, 0.6);
-const WALL: Mat = Mat::new(0x9aa3ad, 0.2).tex(T_LIGHT);
+const WALL: Mat = Mat::new(0x9aa3ad, 0.2).tex(T_WALL);
 
 /* ------------------------------------------------------------------ poszycie */
 
@@ -265,6 +266,7 @@ fn placards(m: &mut MeshBuilder, p: u32) {
         }
         wall.decal(m, a, 0.78, 0.05, Nak::FireExting, 0.0, p);
     }
+    wall.decal(m, 0.72, 0.56, 0.09, Nak::FirstAid, 0.0, p);
     let door = Pl::new(Vec3::new(0.0, 0.0, 1.05 - 0.029), -Vec3::X, Vec3::Y);
     door.decal(m, 0.0, 1.45, 0.035, Nak::NoSmoking, 0.0, p);
     for s in [-1.0f32, 1.0] {
@@ -572,52 +574,37 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
     let zs: Vec<f32> = (0..=26).map(|i| -0.58 + 1.3 * i as f32 / 26.0).collect();
     let rows: Vec<Vec<Vec3>> = zs.iter().map(|&z| { let y = y_at(z); vec![ck(-HW, y, z), ck(HW, y, z)] }).collect();
     m.add(&strip(&rows), DARK, p);
-    // lokalna płaszczyzna panelu w stacji z (b rośnie do tyłu, wzdłuż pochylenia)
+    // lico z tekstury: trzy kolumny bloków z przełącznikami (ELEC, APU, AIR, FUEL, ANTI ICE, ENG FIRE, światła),
+    // na całej długości panelu; przód obrazu ku szybom, szerokość z proporcji lica
+    let mut len = vec![0.0f32];
+    for w in zs.windows(2) {
+        let (a, b) = (Vec3::new(0.0, y_at(w[0]), w[0]), Vec3::new(0.0, y_at(w[1]), w[1]));
+        len.push(len.last().unwrap() + a.distance(b));
+    }
+    let total = *len.last().unwrap();
+    let hw = (total * Panel::Overhead.aspect() / 2.0).min(HW - 0.07);
+    let mut face = Piece::default();
+    let mut cols = Vec::new();
+    for (k, &z) in zs.iter().enumerate() {
+        let y = y_at(z) - 0.004;
+        for (u, x) in [(0.0f32, -hw), (1.0, hw)] {
+            face.pos.push(ck(x, y, z));
+            cols.push(Mat::panel(Panel::Overhead as u8, u, 1.0 - len[k] / total, 0.3));
+        }
+    }
+    for k in 0..zs.len() as u32 - 1 {
+        let (a, b) = (2 * k, 2 * k + 2);
+        face.idx.extend_from_slice(&[a, b, a + 1, a + 1, b, b + 1]);
+    }
+    face.cols = Some(cols.clone());
+    m.add(&face, cols[0], p);
+    // kratki wentylacji po bokach
     let at = |z: f32| -> Pl {
         let (y0, y1) = (y_at(z - 0.02), y_at(z + 0.02));
         let v = Vec3::new(0.0, y1 - y0, 0.04).normalize();
         // normalna w dół, ku pilotom
         Pl::new(Vec3::new(0.0, y_at(z) - 0.006, z), Vec3::X, v)
     };
-    // przednia część: trzy kolumny paneli z przyciskami i pokrętłami
-    let cols: [(f32, f32); 3] = [(-0.39, 0.36), (0.0, 0.36), (0.39, 0.36)];
-    let mut z = -0.55;
-    let mut row = 0;
-    while z < 0.02 {
-        let len = if row % 2 == 0 { 0.16 } else { 0.12 };
-        let pl = at(z + len / 2.0);
-        for (ci, (c, w)) in cols.iter().enumerate() {
-            pl.plate(m, *c, 0.0, w - 0.012, len - 0.012, 0.01, 0.0, FACE, p);
-            let pl = pl.up(0.01);
-            let n = if ci == 1 { 8 } else { 7 };
-            let pitch = (w - 0.06) / (n - 1) as f32;
-            pl.keys(m, c - (w - 0.06) / 2.0, len / 2.0 - 0.035, n, if len > 0.14 { 2 } else { 1 }, pitch, 0.045, 0.024, p);
-            if row % 2 == 1 {
-                pl.knob(m, c - w / 2.0 + 0.05, -0.03, 0.013, 0.02, KNOB, p);
-                pl.knob(m, c + w / 2.0 - 0.05, -0.03, 0.013, 0.02, KNOB, p);
-            }
-        }
-        z += len;
-        row += 1;
-    }
-    // tylna część: jasne pokrywy ze śrubami, pośrodku trzy uchwyty gaszenia pożaru (silnik 1, APU, silnik 2)
-    let mut z = 0.04;
-    while z < 0.68 {
-        let pl = at(z + 0.08);
-        for (c, w) in cols {
-            pl.plate(m, c, 0.0, w - 0.012, 0.15, 0.008, 0.0, LIGHT, p);
-            for (a, b) in [(-1.0f32, -1.0f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
-                cyl(m, pl.p(c + a * (w / 2.0 - 0.03), b * 0.06, 0.009), pl.n, 0.006, 0.003, DARK, p);
-            }
-        }
-        z += 0.16;
-    }
-    let fire = at(0.2);
-    for a in [-0.12f32, 0.0, 0.12] {
-        fire.plate(m, a, 0.0, 0.085, 0.06, 0.03, 0.008, RED, p);
-        fire.plate(m, a, -0.04, 0.07, 0.012, 0.004, 0.008, Mat::new(0x3a1212, 0.3), p);
-    }
-    // kratki wentylacji po bokach
     for s in [-1.0f32, 1.0] {
         let pl = at(-0.2);
         for k in 0..6 {

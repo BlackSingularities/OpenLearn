@@ -1,5 +1,5 @@
 //! Tekstury kokpitu wszyte w program (`assets/kokpit.tex`, przygotowane narzędziem z `tools/tekstury`):
-//! faktury materiałów (tablica warstw) i atlas naklejek, skompresowane do BC7, z gotowymi mipmapami.
+//! faktury materiałów (tablica warstw), atlas naklejek i atlas lic paneli, skompresowane do BC7, z gotowymi mipmapami.
 //! Karta czyta BC7 bez rozpakowywania (4× mniej pamięci niż zwykły obraz). Gdy karta nie zna BC7,
 //! faktury są neutralne (jednolity kolor jak dotąd), a naklejek nie widać.
 
@@ -22,10 +22,11 @@ pub enum Nak {
     NoSmoking,
     BreathingHood,
     NoStowage,
+    FirstAid,
 }
 
 /// Prostokąty naklejek w atlasie (u0, v0, u1, v1) – wynik `tools/tekstury/wytnij.py`.
-pub const RECTS: [[f32; 4]; 15] = [
+pub const RECTS: [[f32; 4]; 16] = [
     [0.003906, 0.015625, 0.184570, 0.386719],
     [0.192383, 0.015625, 0.347656, 0.375000],
     [0.355469, 0.015625, 0.525391, 0.332031],
@@ -41,7 +42,27 @@ pub const RECTS: [[f32; 4]; 15] = [
     [0.265625, 0.824219, 0.482422, 0.945312],
     [0.490234, 0.824219, 0.795898, 0.945312],
     [0.803711, 0.824219, 0.996094, 0.933594],
+    [0.673828, 0.015625, 0.747070, 0.251953],
 ];
+
+/// Lica paneli w atlasie paneli (kolejność = numer w kolorze wierzchołka).
+#[derive(Clone, Copy, Debug)]
+#[repr(u8)]
+pub enum Panel {
+    /// Panel górny w całości (trzy kolumny bloków z przełącznikami).
+    Overhead,
+}
+
+/// Prostokąty lic paneli w atlasie (u0, v0, u1, v1).
+pub const PANEL_RECTS: [[f32; 4]; 1] = [[0.0, 0.0, 0.708008, 1.0]];
+
+impl Panel {
+    /// Proporcje lica (szerokość / długość) – atlas ma 2048 × 2048 px.
+    pub fn aspect(self) -> f32 {
+        let r = PANEL_RECTS[self as usize];
+        (r[2] - r[0]) / (r[3] - r[1])
+    }
+}
 
 impl Nak {
     /// Proporcje naklejki (szerokość / wysokość) – atlas ma 2048 × 512 px.
@@ -51,11 +72,16 @@ impl Nak {
     }
 }
 
-pub const MAX_LAYERS: usize = 4;
+pub const MAX_LAYERS: usize = 8;
+
+/// Każda warstwa faktur: ile powtórzeń na metr i jak mocno faktura zmienia jasność (1 – jak w oryginale).
+/// Kolejność jak pliki `mat_*` (lakier, ciemna osłona, tkanina foteli, wyściółka ścian, wykładzina).
+pub const LAYER_PARAMS: [[f32; 2]; MAX_LAYERS] = [[1.8, 1.8], [1.8, 1.8], [6.5, 1.0], [1.5, 1.4], [8.0, 1.0], [1.0, 1.0], [1.0, 1.0], [1.0, 1.0]];
 
 pub struct Tex {
     pub mats: wgpu::TextureView,
     pub stickers: wgpu::TextureView,
+    pub panels: wgpu::TextureView,
     pub sampler: wgpu::Sampler,
     /// Średni kolor każdej warstwy faktur (liniowo) – shader dzieli przez niego, więc faktura zmienia
     /// tylko jasność wokół koloru materiału, a nie sam kolor.
@@ -165,17 +191,19 @@ pub fn load(device: &wgpu::Device, queue: &wgpu::Queue) -> Tex {
     let mut means = [[1.0; 4]; MAX_LAYERS];
     let imgs = device.features().contains(wgpu::Features::TEXTURE_COMPRESSION_BC).then(|| parse(include_bytes!("../../assets/kokpit.tex"))).flatten();
     match imgs {
-        Some(imgs) if imgs.len() == 2 => {
+        Some(imgs) if imgs.len() == 3 => {
             for (k, m) in imgs[0].means.iter().take(MAX_LAYERS).enumerate() {
                 means[k] = [m[0], m[1], m[2], 1.0];
             }
             let mats = upload(device, queue, &imgs[0], "faktury", true);
             let stickers = upload(device, queue, &imgs[1], "naklejki", false);
-            Tex { mats, stickers, sampler, means }
+            let panels = upload(device, queue, &imgs[2], "panele", false);
+            Tex { mats, stickers, panels, sampler, means }
         }
         _ => {
             log::warn!("karta bez kompresji BC7 – kokpit bez faktur i naklejek");
-            Tex { mats: plain(device, queue, [255; 4], true), stickers: plain(device, queue, [0; 4], false), sampler, means }
+            // lica paneli w kolorze lakieru
+            Tex { mats: plain(device, queue, [255; 4], true), stickers: plain(device, queue, [0; 4], false), panels: plain(device, queue, [154, 168, 182, 255], false), sampler, means }
         }
     }
 }
@@ -185,7 +213,7 @@ mod tests {
     #[test]
     fn atlas_parses() {
         let imgs = super::parse(include_bytes!("../../assets/kokpit.tex")).expect("kokpit.tex");
-        assert_eq!(imgs.len(), 2);
+        assert_eq!(imgs.len(), 3);
         assert!(imgs[0].layers as usize <= super::MAX_LAYERS);
         assert_eq!((imgs[1].w, imgs[1].h), (2048, 512));
     }

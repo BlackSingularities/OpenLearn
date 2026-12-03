@@ -40,6 +40,14 @@ pub const T_SHIFT: u32 = 24;
 pub const T_LIGHT: u32 = 1 << T_SHIFT;
 /// Ciemna, matowa osłona (rysy, przetarcia).
 pub const T_DARK: u32 = 2 << T_SHIFT;
+/// Tkanina foteli (niebieska, w gwiazdki).
+pub const T_FABRIC: u32 = 3 << T_SHIFT;
+/// Szara wyściółka ścian.
+pub const T_WALL: u32 = 4 << T_SHIFT;
+/// Wykładzina podłogi.
+pub const T_FLOOR: u32 = 5 << T_SHIFT;
+/// Lico panelu z atlasu paneli: kolor wierzchołka niesie położenie na licu (r, g: 0–255) i jego numer (b).
+pub const T_PANEL: u32 = 14 << T_SHIFT;
 /// Naklejka: kolor wierzchołka niesie położenie w naklejce (r, g: 0 albo 255) i jej numer w atlasie (b).
 pub const T_DECAL: u32 = 15 << T_SHIFT;
 
@@ -71,6 +79,11 @@ impl Mat {
     /// Wierzchołek naklejki `id` w jej rogu (u, v ∈ {0, 1}), z połyskiem `gloss`.
     pub const fn decal(id: u8, u: bool, v: bool, gloss: f32) -> Self {
         Self { rgb: [if u { 255 } else { 0 }, if v { 255 } else { 0 }, id], gloss, flags: T_DECAL }
+    }
+    /// Wierzchołek lica panelu `id` w punkcie (u, v) ∈ [0, 1]² (v = 1 – górna krawędź obrazu).
+    pub fn panel(id: u8, u: f32, v: f32, gloss: f32) -> Self {
+        let q = |t: f32| (t.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+        Self { rgb: [q(u), q(v), id], gloss, flags: T_PANEL }
     }
     fn col(&self) -> [u8; 4] {
         [self.rgb[0], self.rgb[1], self.rgb[2], (self.gloss.clamp(0.0, 1.0) * 255.0) as u8]
