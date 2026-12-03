@@ -9,6 +9,7 @@ use glam::{Mat4, Quat, Vec3};
 
 use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece};
 
+mod fus;
 mod wing;
 
 pub const GROUND: f32 = -6.13;
@@ -868,6 +869,9 @@ impl Plane {
             .collect();
         m.add(&Piece::loft(&rows, true), BELLY, p(Part::Fuselage));
 
+        // drobne elementy poszycia kadłuba i malowanie (nazwa, znaki rejestracyjne, logo na stateczniku)
+        fus::details(&mut m, p(Part::Fuselage));
+        fus::livery(&mut m, p(Part::Fuselage), p(Part::Tail));
         // okna kabiny (obie burty) – poza drzwiami
         let mut x = -28.9;
         while x < 21.6 {
