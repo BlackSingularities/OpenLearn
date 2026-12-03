@@ -7,9 +7,10 @@
 
 use glam::{Mat4, Quat, Vec3};
 
-use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece};
+use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece, F_SKIN};
 
 mod fus;
+mod tail;
 mod wing;
 
 pub const GROUND: f32 = -6.13;
@@ -161,7 +162,13 @@ pub mod node {
     pub const DROOP: [u32; 2] = [94, 95];
     /// Zdejmowany panel górnego poszycia lewego skrzydła (pod nim keson).
     pub const WING_PANEL: u32 = 96;
-    pub const COUNT: usize = 97;
+    /// Przestawiany statecznik poziomy (trym) – stery wysokości obracają się razem z nim.
+    pub const HTP: u32 = 97;
+    /// Oś obrotu i śruba trymera statecznika, siłowniki sterów (widoczne przy otwartym usterzeniu).
+    pub const TAIL_MECH: u32 = 98;
+    pub const RUDDER_ACT: u32 = 99;
+    pub const ELEV_ACT: u32 = 100;
+    pub const COUNT: usize = 101;
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -235,11 +242,15 @@ pub struct PlaneState {
     pub slides: [f32; 8],
     /// Zdjęty panel górnego poszycia lewego skrzydła – widać keson.
     pub wing_open: bool,
+    /// Usterzenie „otwarte”: poszycie ogona prześwietlone, widać siłowniki, oś obrotu i śrubę trymera.
+    pub tail_open: bool,
+    /// Kąt przestawienia statecznika poziomego (rad, dodatnie – krawędź natarcia w dół, czyli trym „nos w górę”).
+    pub trim: f32,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose { stick: (0.0, 0.0), thr: 0.0, flap: 0.0, spd: 0.0 }, masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, trim: 0.0 }
     }
 }
 
@@ -280,6 +291,8 @@ impl PlaneState {
         self.doors = to.doors;
         self.slides = to.slides;
         self.wing_open = to.wing_open;
+        self.tail_open = to.tail_open;
+        self.trim += (to.trim - self.trim) * (3.0 * dt).min(1.0);
         self.lift += (to.lift - self.lift) * (6.0 * dt).min(1.0);
         self.nav = to.nav;
         self.beacon = to.beacon;
@@ -618,6 +631,22 @@ pub fn vtp_pt(r: f32, s: f32) -> Vec3 {
     Surf::Vtp.pt(r, s, true)
 }
 
+/// Środek grubości statecznika poziomego (lewy) i pionowego – siłowniki, zawiasy.
+pub fn htp_mid(r: f32, s: f32) -> Vec3 {
+    Surf::Htp.mid(r, s)
+}
+pub fn vtp_mid(r: f32, s: f32) -> Vec3 {
+    Surf::Vtp.mid(r, s)
+}
+
+/// Oś obrotu statecznika poziomego i nakrętka śruby trymera.
+pub fn ths_pivot() -> Vec3 {
+    tail::ths_pivot()
+}
+pub fn ths_jack() -> Vec3 {
+    tail::ths_jack()
+}
+
 /// Przegub anteny radaru (na grodzi pod owiewką), ramię i promień płyty anteny.
 pub const RADAR_ARM: f32 = 0.3;
 pub const RADAR_R: f32 = 0.38;
@@ -846,7 +875,8 @@ impl Plane {
         }
 
         let body_x = refine(&[-30.5, -15.0, 6.0 + PA, 33.6], 0.45);
-        m.add(&Piece::grid(&body_x, &th_coarse, surf, None), PAINT, p(Part::Fuselage));
+        // poszycie prześwietlane przy otwartym usterzeniu (tylko za grodzią, patrz `Frame::xray_x`)
+        m.add(&Piece::grid(&body_x, &th_coarse, surf, None), PAINT, p(Part::Fuselage) | F_SKIN);
         let cone_x = refine(&[33.6, TAIL_X], 0.2);
         m.add(&Piece::grid(&cone_x, &th_coarse, surf, None), PAINT, p(Part::Apu));
         // wylot APU na końcu stożka
@@ -871,7 +901,7 @@ impl Plane {
 
         // drobne elementy poszycia kadłuba i malowanie (nazwa, znaki rejestracyjne, logo na stateczniku)
         fus::details(&mut m, p(Part::Fuselage));
-        fus::livery(&mut m, p(Part::Fuselage), p(Part::Tail));
+        fus::livery(&mut m, p(Part::Fuselage), p(Part::Tail) | F_SKIN);
         // okna kabiny (obie burty) – poza drzwiami
         let mut x = -28.9;
         while x < 21.6 {
@@ -990,26 +1020,29 @@ impl Plane {
         }
 
         // ---- usterzenie poziome i pionowe
-        let elev = (2.1f32, 9.0f32);
+        let elev = tail::ELEV;
+        let htp_p = p(Part::Tail) | (node::HTP << 16) | F_SKIN;
         for (r0, r1, mov) in [(0.6, elev.0, false), (elev.0, elev.1, true), (elev.1, HTP_TIP, false)] {
-            let main_end = if mov { 0.72 } else { 1.0 };
+            let main_end = if mov { tail::HTP_END } else { 1.0 };
             let g = surf_piece(Surf::Htp, r0, r1, 0.0, main_end, 0.5);
-            m.add(&g, PAINT, p(Part::Tail));
-            m.add(&g.mirrored_z(), PAINT, p(Part::Tail));
+            m.add(&g, PAINT, htp_p);
+            m.add(&g.mirrored_z(), PAINT, htp_p);
             if mov {
-                let e = surf_piece(Surf::Htp, r0 + 0.03, r1, 0.72, 1.0, 0.5);
+                let e = surf_piece(Surf::Htp, r0 + 0.03, r1, tail::HTP_END, 1.0, 0.5);
                 m.add(&e, WING_MOV, p(Part::Tail) | (node::ELEV[0] << 16));
                 m.add(&e.mirrored_z(), WING_MOV, p(Part::Tail) | (node::ELEV[1] << 16));
             }
         }
-        let rud = (2.9f32, 10.55f32);
+        let rud = tail::RUDDER;
         for (r0, r1, mov) in [(0.8, rud.0, false), (rud.0, rud.1, true), (rud.1, VTP_TIP, false)] {
-            let main_end = if mov { 0.7 } else { 1.0 };
-            m.add(&surf_piece(Surf::Vtp, r0, r1, 0.0, main_end, 0.5), PAINT, p(Part::Tail));
+            let main_end = if mov { tail::VTP_END } else { 1.0 };
+            m.add(&surf_piece(Surf::Vtp, r0, r1, 0.0, main_end, 0.5), PAINT, p(Part::Tail) | F_SKIN);
             if mov {
-                m.add(&surf_piece(Surf::Vtp, r0 + 0.03, r1 - 0.03, 0.7, 1.0, 0.5), WING_MOV, p(Part::Tail) | (node::RUDDER << 16));
+                m.add(&surf_piece(Surf::Vtp, r0 + 0.03, r1 - 0.03, tail::VTP_END, 1.0, 0.5), WING_MOV, p(Part::Tail) | (node::RUDDER << 16));
             }
         }
+        let tn = |n: u32| p(Part::Tail) | (n << 16);
+        tail::build(&mut m, &tail::Parts { fin: p(Part::Tail) | F_SKIN, htp: htp_p, elev: [tn(node::ELEV[0]), tn(node::ELEV[1])], rudder: tn(node::RUDDER), rudder_act: tn(node::RUDDER_ACT), elev_act: tn(node::ELEV_ACT), mech: tn(node::TAIL_MECH) });
 
         // ---- silniki: szczegółowy model Trenta XWB (model/engine.rs) rysowany osobno w miejscu `engine_mount`
 
@@ -1204,6 +1237,14 @@ impl Plane {
         // cały samolot w locie obraca się wokół środka ciężkości
         let cg = st.pivot;
         let world = Mat4::from_translation(cg + Vec3::new(st.slide.0, st.lift, st.slide.1)) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
+        // statecznik poziomy przestawiany wokół osi na tylnym dźwigarze (trym); stery wysokości jadą razem z nim
+        let pv = tail::ths_pivot();
+        let ths = Mat4::from_translation(pv) * Mat4::from_rotation_z(st.trim) * Mat4::from_translation(-pv);
+        let open = |m: Mat4| if st.tail_open { m } else { Mat4::from_scale(Vec3::ZERO) };
+        out[node::HTP as usize] = ths;
+        out[node::ELEV_ACT as usize] = open(ths);
+        out[node::RUDDER_ACT as usize] = open(Mat4::IDENTITY);
+        out[node::TAIL_MECH as usize] = open(Mat4::IDENTITY);
         // sloty: obrót wokół osi daleko za nimi (jak po łukowych szynach) – do przodu i w dół; nosek przy kadłubie
         // opada bez szczeliny; klapy na opuszczonym zawiasie: do tyłu i w dół
         for i in 0..2 {
@@ -1221,7 +1262,7 @@ impl Plane {
             let droop = 0.1 * f.min(1.0) * (1.0 - sp);
             out[node::SPOIL_IN[i] as usize] = self.spoil_in[i].rot(d(-50.0) * sp + droop);
             out[node::SPOIL_OUT[i] as usize] = self.spoil_out[i].rot(d(-50.0) * sp + droop);
-            out[node::ELEV[i] as usize] = self.elev[i].rot(d(-25.0) * st.pitch);
+            out[node::ELEV[i] as usize] = ths * self.elev[i].rot(d(-25.0) * st.pitch);
         }
         out[node::RUDDER as usize] = self.rudder.rot(d(30.0) * st.yaw);
         for k in 0..8 {
@@ -1464,6 +1505,20 @@ fn surface_patch(flat: &[[f32; 2]], f: impl Fn(f32, f32) -> Vec3) -> Piece {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn trim_tilts_whole_htp_with_elevators() {
+        let p = Plane::build();
+        let st = PlaneState { trim: 0.05, ..Default::default() };
+        let pose = p.pose(&st, 0.0, 0.0);
+        let le = Surf::Htp.pt(4.0, 0.0, true);
+        let te = Surf::Htp.pt(4.0, 1.0, true);
+        // krawędź natarcia w dół, ster wysokości (za osią) w górę – razem ze statecznikiem
+        assert!(pose[node::HTP as usize].transform_point3(le).y < le.y - 0.05);
+        assert!(pose[node::ELEV[0] as usize].transform_point3(te).y > te.y);
+        // mechanizm schowany, dopóki usterzenie nie jest otwarte
+        assert_eq!(pose[node::TAIL_MECH as usize].transform_point3(le), Vec3::ZERO);
+    }
 
     #[test]
     fn engine_sits_under_wing() {

@@ -642,6 +642,7 @@ impl App {
             shadows: if self.live.plane.air > 0.5 { 0.0 } else if self.scene.cam.inside { 0.4 } else { 1.0 },
             cut: cutaway.then_some((axis, 20.0)),
             xray: false,
+            xray_x: (self.live.plane.tail_open && emode.is_none()).then_some(22.5),
             fill: cutaway || self.scene.cam.inside,
             inside: self.scene.cam.inside,
             half: if lesson && emode.is_none() { self.tab().half } else { 0.0 },

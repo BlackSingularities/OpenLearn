@@ -35,6 +35,8 @@ impl Anim {
         let t = t.min(self.duration());
         let caption = match self {
             Anim::ControlsCycle => {
+                // statecznik poziomy przestawia się powoli przez cały cykl (trym, ok. ±2,5°)
+                p.trim = 0.045 * (t / self.duration() * std::f32::consts::TAU).sin();
                 let k = (t / 4.0) as u32;
                 let w = (t % 4.0) / 4.0 * std::f32::consts::TAU;
                 let v = w.sin();

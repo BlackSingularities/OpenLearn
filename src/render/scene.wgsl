@@ -237,7 +237,10 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
         }
     }
     // rentgen: poszycie rysowane rzadkim rastrem (przezroczystość bez sortowania)
-    if (g.misc.x > 0.5 && (flags & 8u) != 0u) {
+    // 1 – obudowy silnika (osobna siatka), 2 – poszycie samolotu za x = p2.w (otwarte usterzenie)
+    let engine_mesh = nb.extra.y > 0.5;
+    let xr = (g.misc.x > 0.5 && g.misc.x < 1.5 && engine_mesh) || (g.misc.x > 1.5 && !engine_mesh && f.world.x > g.p2.w);
+    if (xr && (flags & 8u) != 0u) {
         let q = vec2<u32>(f.clip.xy);
         if (((q.x + q.y * 2u) % 4u) != 0u) {
             discard;

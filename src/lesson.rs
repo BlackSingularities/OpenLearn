@@ -23,6 +23,8 @@ pub enum Field {
     Taxi,
     Night,
     Door,
+    /// Przestawienie statecznika poziomego: −1…1 (±5°).
+    Trim,
     E(EP),
 }
 
@@ -164,6 +166,9 @@ impl SceneState {
     }
 }
 
+/// Największe przestawienie statecznika poziomego na suwaku (5°).
+pub const TRIM_MAX: f32 = 5.0 * std::f32::consts::PI / 180.0;
+
 impl Field {
     pub fn get(self, s: &SceneState) -> f32 {
         let b = |v: bool| if v { 1.0 } else { 0.0 };
@@ -183,6 +188,7 @@ impl Field {
             Field::Taxi => b(p.taxi),
             Field::Night => b(s.night),
             Field::Door => p.door,
+            Field::Trim => p.trim / TRIM_MAX,
             Field::E(k) => s.eng[k as usize],
         }
     }
@@ -204,6 +210,7 @@ impl Field {
             Field::Taxi => p.taxi = on,
             Field::Night => s.night = on,
             Field::Door => p.door = v,
+            Field::Trim => p.trim = v * TRIM_MAX,
             Field::E(k) => s.eng[k as usize] = v,
         }
     }

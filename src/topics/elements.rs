@@ -40,6 +40,12 @@ pub fn tail() -> Vec<Element> {
         el("ster kierunku", "Ruchoma tylna część statecznika pionowego – obraca nos w lewo i w prawo.", m::vtp_pt(6.5, 0.88)),
         el("statecznik poziomy", "Małe skrzydło na ogonie – utrzymuje samolot w równowadze; zmienia kąt, żeby wyważyć samolot.", m::htp_pt(4.5, 0.3)),
         el("ster wysokości", "Ruchoma tylna część statecznika poziomego – podnosi albo opuszcza nos.", m::htp_pt(5.0, 0.88)),
+        el("płetwa grzbietowa", "Opływowe przejście grzbietu kadłuba w przednią krawędź statecznika pionowego. Poprawia opływ statecznika, gdy samolot leci mocno bokiem (np. po awarii silnika), i łagodnie przenosi obciążenia ze statecznika na kadłub.", fus_pt(22.5, 0.0, 0.7)),
+        el("siłowniki steru kierunku", "Trzy siłowniki hydrauliczne w środku statecznika, przy zawiasach steru (pokazane jak na prześwietleniu). Jednym końcem są przymocowane do statecznika, drugim do steru. Każdy ma inne źródło zasilania, więc ster działa nawet po awarii jednej instalacji.", m::vtp_mid(6.4, 0.6)),
+        el("siłowniki sterów wysokości", "Po dwa siłowniki na każdy ster, w środku statecznika poziomego. Mają różne źródła zasilania: gdy jeden zawiedzie, drugi przejmuje pracę, a pierwszy tylko tłumi ruchy steru, żeby nie trzepotał.", m::htp_mid(6.8, 0.6)),
+        el("oś obrotu statecznika", "Okucia, na których obraca się statecznik poziomy – jak na zawiasie. Są w środku ogona, przy tylnej belce statecznika. Przednią krawędź statecznika podnosi i opuszcza śruba.", m::ths_pivot() + Vec3::new(0.0, 0.0, 1.2)),
+        el("śruba trymera statecznika", "Długa śruba z nakrętką przymocowaną do przedniej belki statecznika. Kręcą nią silniki przez przekładnię na dole: obrót śruby podnosi albo opuszcza przednią krawędź statecznika. Gdy napęd stanie, statecznik zostaje tam, gdzie był.", m::ths_jack() - Vec3::new(0.0, 0.9, 0.0)),
+        el("wyładowniki statyczne", "Cienkie pręciki na tylnych krawędziach sterów (i skrzydeł). W locie samolot elektryzuje się od tarcia o powietrze, krople i kryształki lodu. Pręciki oddają ten ładunek do powietrza po trochu i z dala od anten, żeby iskrzenie nie zakłócało łączności radiowej.", m::vtp_mid(10.0, 1.0) + Vec3::new(0.25, 0.0, 0.0)),
     ]
 }
 

@@ -364,12 +364,15 @@ fn tail() -> Module {
 
 **lotki** na skrzydłach – przechylanie na boki, **ster wysokości** na usterzeniu poziomym – nos w górę i w dół, **ster kierunku** na stateczniku pionowym – nos w lewo i w prawo.
 
-Animacja pokazuje wszystkie po kolei. W A350 pilot nie porusza nimi linkami: ruch bocznego drążka trafia do komputerów, a te sterują siłownikami (to tzw. **fly-by-wire**, czyli sterowanie „po kablu”).",
+Animacja pokazuje wszystkie po kolei. W A350 pilot nie porusza nimi linkami: ruch bocznego drążka trafia do komputerów, a te sterują siłownikami (to tzw. **fly-by-wire**, czyli sterowanie „po kablu”).
+
+Poszycie ogona jest tu prześwietlone. W środku widać **siłowniki** sterów (fioletowe) oraz **oś obrotu** i **śrubę trymera**, którymi przestawia się cały statecznik poziomy. W animacji statecznik przez cały czas powoli się przestawia.",
             )
             .focus(Part::Tail)
             .plane(|p| {
                 p.air = 1.0;
                 p.gear_up = 1.0;
+                p.tail_open = true;
             })
             .auto(Anim::ControlsCycle)
             .spot([30.0, 6.0, 0.0]),
@@ -413,13 +416,15 @@ Konstruktorzy zmniejszają ten efekt: lotki wychylają się w górę bardziej ni
                 view([46.0, 12.0, 20.0], [30.0, 1.0, 4.0]),
                 "Środek ciężkości samolotu leży przed miejscem, w którym działa siła nośna skrzydeł, więc samolot ma naturalną skłonność do opadania nosem. **Statecznik poziomy** z tyłu lekko dociska ogon w dół i równoważy tę skłonność – jak ciężarek na drugim końcu huśtawki.
 
-Cały statecznik może się powoli przestawiać (tzw. trymowanie), żeby utrzymać równowagę, gdy zmienia się rozkład masy – np. ubywa paliwa. **Ster wysokości** na jego tylnej krawędzi służy do szybkich zmian.",
+Cały statecznik może się powoli przestawiać (tzw. trymowanie), żeby utrzymać równowagę, gdy zmienia się rozkład masy – np. ubywa paliwa. Obraca się na osi przy tylnej belce, a przednią krawędź podnosi albo opuszcza długa **śruba** z silnikiem na dole (widać ją przez prześwietlone poszycie). **Ster wysokości** na jego tylnej krawędzi służy do szybkich zmian i obraca się razem ze statecznikiem.",
             )
             .focus(Part::Tail)
             .plane(|p| {
                 p.air = 1.0;
                 p.gear_up = 1.0;
+                p.tail_open = true;
             })
+            .ctl(Ctl::Slider { field: Field::Trim, label: "Przestawienie statecznika (nos w górę +)", min: -1.0, max: 1.0, unit: "°", scale: 5.0 })
             .ctl(Ctl::Slider { field: Field::Pitch, label: "Ster wysokości (nos w górę +)", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
             .spot([32.0, 1.6, 5.0]),
             Tab::new(
