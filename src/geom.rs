@@ -28,9 +28,6 @@ pub const F_ONESIDE: u32 = 32 << 8;
 pub const F_CARGO: u32 = 64 << 8;
 /// Półprzezroczyste rastrem (paliwo w zbiorniku – widać przez nie dno kesonu).
 pub const F_SHEER: u32 = 128 << 8;
-/// Pozostałe poszycie samolotu (skrzydło, owiewki, szyby, okna, drzwi, pylon): znika razem z F_SKIN,
-/// gdy obudowa jest wyłączona, ale nie w przekroju silnika.
-pub const F_SHELL: u32 = 1 << 28;
 /// Płomień (świeci i jest przezroczysty): rysowany osobno, addytywnie, z językami ognia w shaderze.
 /// Kolor wierzchołka niesie: r – położenie wzdłuż płomienia (0 nasada, 1 koniec), g/b – cos/sin kąta wokół osi,
 /// alfa – ziarno animacji (do 0,5) plus 0,5 dla wewnętrznego, białego rdzenia.

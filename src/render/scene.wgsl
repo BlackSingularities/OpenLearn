@@ -370,11 +370,7 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     // rentgen: poszycie rysowane rzadkim rastrem (przezroczystość bez sortowania)
     // 1 – obudowy silnika (osobna siatka), 2 – poszycie samolotu za x = p2.w (otwarte usterzenie)
     let engine_mesh = nb.extra.y > 0.5;
-    // obudowa wyłączona (górny pasek): poszycie samolotu i silników znika, widać to, co pod nim
-    if (g.misc.x > 2.5 && ((flags & 8u) != 0u || (f.part & 0x10000000u) != 0u)) {
-        discard;
-    }
-    let xr = (g.misc.x > 0.5 && g.misc.x < 1.5 && engine_mesh) || (g.misc.x > 1.5 && g.misc.x < 2.5 && !engine_mesh && f.world.x > g.p2.w);
+    let xr = (g.misc.x > 0.5 && g.misc.x < 1.5 && engine_mesh) || (g.misc.x > 1.5 && !engine_mesh && f.world.x > g.p2.w);
     if (xr && (flags & 8u) != 0u) {
         let q = vec2<u32>(f.clip.xy);
         if (((q.x + q.y * 2u) % 4u) != 0u) {

@@ -62,7 +62,7 @@ Wirniki Trenta XWB są osadzone na **trzech wałach**, które kręcą się z ró
 
 Dla porównania: wentylator silnika Boeinga 737 ma ok. 1,5 m średnicy, a największego dziś silnika (z Boeinga 777X) – 3,4 m. Małe wentylatory mają wiele wąskich łopat z tytanu, duże – kilkanaście szerokich z kompozytu. Duży wentylator musi kręcić się wolniej, bo końce jego łopat nie mogą pędzić dużo szybciej niż dźwięk.
 
-W górnym pasku możesz wyłączyć **obudowę** (zobaczysz, co jest pod poszyciem całego samolotu), wyłączyć **cząsteczki** przepływu albo włączyć **obracanie** widoku.",
+W górnym pasku możesz wyłączyć **cząsteczki** przepływu albo włączyć **obracanie** widoku.",
             )
             .engine(EMode::View3d)
             .e(EP::Throttle, 0.4)

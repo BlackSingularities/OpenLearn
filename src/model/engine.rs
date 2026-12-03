@@ -8,7 +8,7 @@
 
 use glam::{Mat4, Vec3};
 
-use crate::geom::{lerp_table, lin, smooth, Mat, MeshBuilder, Piece, F_FLAME, F_SHELL, F_SKIN, F_SOLID};
+use crate::geom::{lerp_table, lin, smooth, Mat, MeshBuilder, Piece, F_FLAME, F_SKIN, F_SOLID};
 
 /* ------------------------------------------------------------------ części */
 
@@ -1195,7 +1195,7 @@ impl Engine {
                     Vec3::new(f.x(x), f.r(y), f.r(z))
                 }).collect()
             }).collect();
-            m.add(&Piece::loft(&rows, true), PAINT, node_part(EPart::Pylon, en::NACELLE, F_SHELL));
+            m.add(&Piece::loft(&rows, true), PAINT, node_part(EPart::Pylon, en::NACELLE, 0));
             labels.push((EPart::Pylon.id(), Vec3::new(f.x(420.0), f.r(top_r + 40.0), f.r(18.0))));
             // osłona cieplna pod tylną częścią pylonu (nad strumieniem spalin) i kratka wylotu chłodnicy upustu
             let py = |x: f32| {
