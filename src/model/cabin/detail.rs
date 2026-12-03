@@ -290,15 +290,16 @@ fn economy(k: &mut K) {
         let bin_z = half_w(x, fl + 1.85) - 0.4;
         for sg in [1.0f32, -1.0] {
             let pz = bin_z * sg;
-            k.b(0xe5e7eb, [x, y, pz], [0.6, 0.04, 1.05]);
-            k.b(0xd6d1c4, [x + 0.12, y - 0.025, pz], [0.3, 0.01, 0.95]); // klapka masek
-            for dz in [-0.32f32, 0.0, 0.32] {
-                k.cyl(0xfff2cc, [x - 0.16, y - 0.03, pz + dz - 0.07], Vec3::Y, 0.07, 0.02, true); // lampka
-                k.cyl(0x9ca3af, [x - 0.16, y - 0.035, pz + dz + 0.07], Vec3::Y, 0.06, 0.03, false); // nawiew
+            // szerokość jak schowek nad nim (szerszy panel wychodził przez poszycie nad oknami)
+            k.b(0xe5e7eb, [x, y, pz], [0.6, 0.04, 0.54]);
+            k.b(0xd6d1c4, [x + 0.12, y - 0.025, pz], [0.3, 0.01, 0.48]); // klapka masek
+            for dz in [-0.17f32, 0.0, 0.17] {
+                k.cyl(0xfff2cc, [x - 0.16, y - 0.03, pz + dz - 0.04], Vec3::Y, 0.05, 0.02, true); // lampka
+                k.cyl(0x9ca3af, [x - 0.16, y - 0.035, pz + dz + 0.04], Vec3::Y, 0.04, 0.03, false); // nawiew
                 k.e(0x3b82f6, [x - 0.24, y - 0.025, pz + dz], [0.03, 0.01, 0.03]); // wezwanie personelu
             }
-            k.e(0xf59e0b, [x + 0.2, y - 0.025, pz - 0.15], [0.08, 0.008, 0.12]); // „zapiąć pasy”
-            k.e(0xf59e0b, [x + 0.2, y - 0.025, pz + 0.15], [0.08, 0.008, 0.12]); // „zakaz palenia”
+            k.e(0xf59e0b, [x + 0.2, y - 0.025, pz - 0.1], [0.08, 0.008, 0.1]); // „zapiąć pasy”
+            k.e(0xf59e0b, [x + 0.2, y - 0.025, pz + 0.1], [0.08, 0.008, 0.1]); // „zakaz palenia”
             // uchwyty klap schowków: bocznych od przejścia i środkowych z obu stron
             k.b(0x475569, [x, fl + 1.72, (bin_z - 0.29) * sg], [0.28, 0.035, 0.04]);
             if !(x > CREW_REST_AFT[0] - 0.85 && x < CREW_REST_AFT[1] + 0.85) {

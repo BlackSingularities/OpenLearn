@@ -40,7 +40,34 @@ fn container(m: &mut MeshBuilder, x: f32, side: f32, part: u32) {
     m.add(&shell, Mat::new(0xb9c0c8, 0.45), part | F_CARGO);
 }
 
+/// Jak daleko punkt jest od osi przekroju kadłuba w x (1 – na poszyciu, mniej – w środku).
+fn skin_s(x: f32, y: f32, z: f32) -> f32 {
+    let (yc, h, w) = fus_sec(x);
+    ((y - yc) / h).abs().powf(2.2) + (z / w).abs().powf(2.2)
+}
+
+/// Wnętrze nigdzie nie wychodzi przez poszycie: punkt za poszyciem dociągnięty do jego wewnętrznej strony
+/// (np. pasy podłogi i krawędź grodzi przy zwężeniu ogona).
+fn keep_inside(m: &mut MeshBuilder, from: usize) {
+    const LIM: f32 = 0.985;
+    for v in &mut m.verts[from..] {
+        let [x, y, z] = v.pos;
+        let s = skin_s(x, y, z);
+        if s > LIM {
+            let (yc, _, _) = fus_sec(x);
+            let k = (LIM / s).powf(1.0 / 2.2);
+            v.pos = [x, yc + (y - yc) * k, z * k];
+        }
+    }
+}
+
 pub fn build(m: &mut MeshBuilder) {
+    let from = m.verts.len();
+    build_parts(m);
+    keep_inside(m, from);
+}
+
+fn build_parts(m: &mut MeshBuilder) {
     let p = Part::Fuselage.id();
     let floor_m = Mat::new(0x6b7078, 0.2);
     let carpet = Mat::new(0x3b4a63, 0.1);
@@ -130,5 +157,19 @@ pub fn build(m: &mut MeshBuilder) {
             bx(m, Vec3::new(x + 0.1, FLOOR + 1.62, z), Vec3::new(0.05, 0.035, 0.05), Mat::new(0xf2c94c, 0.4), mp);
         }
         x += 0.81;
+    }
+}
+
+
+#[cfg(test)]
+mod tests {
+    /// Nic z wnętrza kabiny nie przebija poszycia kadłuba (wcześniej panele nad fotelami, podłoga i gródź
+    /// wystawały na zewnątrz).
+    #[test]
+    fn interior_inside_skin() {
+        let mut m = crate::geom::MeshBuilder::default();
+        super::build(&mut m);
+        let worst = m.verts.iter().map(|v| super::skin_s(v.pos[0], v.pos[1], v.pos[2])).fold(0.0f32, f32::max);
+        assert!(worst <= 0.99, "wnętrze wychodzi przez poszycie: {worst}");
     }
 }

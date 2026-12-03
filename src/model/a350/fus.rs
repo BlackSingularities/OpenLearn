@@ -414,24 +414,23 @@ pub fn details(m: &mut MeshBuilder, part: u32) {
         let b = fus_pt(x, th, 0.0);
         m.add(&mast(b - n * 0.01 + ex * 0.04, b + n * 0.09 + ex * 0.08, ex, (0.09, 0.04), (0.012, 0.007)), ANT, part);
     }
-    // anteny łopatkowe na grzbiecie i pod kadłubem (pochylone do tyłu)
-    let blade = |m: &mut MeshBuilder, c: Vec3, size: Vec3, a: f32| {
-        let (s, co) = a.sin_cos();
-        m.add_all(&obox(c, Vec3::new(co, s, 0.0), Vec3::new(-s, co, 0.0), Vec3::Z, size / 2.0), ANT, part);
+    // anteny łopatkowe na grzbiecie i pod kadłubem: opływowe płetwy wyrastające z poszycia, odchylone do tyłu
+    // (wcześniej obrócone prostopadłościany – pod kadłubem wyglądały jak wiszące ciemne kwadraty)
+    let fin = |m: &mut MeshBuilder, x: f32, th: f32, hgt: f32, chord: (f32, f32), thick: (f32, f32), mat: Mat| {
+        let base = fus_pt(x, th, 0.0);
+        let n = fus_n(x, th);
+        let top = base + n * hgt + Vec3::X * hgt * 0.45;
+        m.add(&mast(base - n * 0.02, top, Vec3::X, chord, thick), mat, part);
     };
     for x in [-21.5 - PF, -9.5, 0.5, 13.0 + PA] {
-        let (yc, h, _) = fus_sec(x);
-        blade(m, Vec3::new(x, yc + h + 0.13, 0.0), Vec3::new(0.42, 0.3, 0.035), -0.35);
+        fin(m, x, 0.0, 0.3, (0.22, 0.12), (0.02, 0.011), ANT);
     }
     for x in [-24.0 - PF, -20.5 - PF, 13.5 + PA] {
-        let (yc, h, _) = fus_sec(x);
-        blade(m, Vec3::new(x, yc - h - 0.11, 0.0), Vec3::new(0.38, 0.26, 0.035), 0.35);
+        fin(m, x, std::f32::consts::PI, 0.26, (0.2, 0.11), (0.02, 0.011), ANT);
     }
-    // maszty odpływowe: małe płetwy pod kadłubem, pochylone do tyłu
+    // maszty odpływowe: małe płetwy pod kadłubem, mocniej odchylone do tyłu
     for x in [-19.5 - PF, 12.6 + PA] {
-        let p = fus_pt(x, std::f32::consts::PI, 0.0);
-        let (s, co) = (-0.55f32).sin_cos();
-        m.add_all(&obox(Vec3::new(p.x + 0.05, p.y - 0.09, 0.0), Vec3::new(co, s, 0.0), Vec3::new(-s, co, 0.0), Vec3::Z, Vec3::new(0.13, 0.1, 0.015)), MAST, part);
+        fin(m, x, std::f32::consts::PI, 0.16, (0.12, 0.06), (0.016, 0.009), MAST);
     }
     // wloty powietrza do pakietów klimatyzacji: płaskie, zagłębione wloty pod owiewką centropłata
     for z in [0.95f32, -0.95] {
