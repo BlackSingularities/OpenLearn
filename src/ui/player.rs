@@ -63,7 +63,10 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
     }
     if app.module_home() && !resp.dragged() {
         if let Some(pos) = resp.hover_pos() {
-            app.hover = app.pick(pos);
+            // części otwartego modułu nie podświetlają się pod kursorem – i tak już tu jesteśmy
+            let here = app.loc.module;
+            let part = app.pick(pos).filter(|&p| here.is_none() || app.topic().module_of(p) != here);
+            app.hover = part;
         }
     }
     if let Some(part) = app.hover {

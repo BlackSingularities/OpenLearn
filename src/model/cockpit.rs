@@ -71,8 +71,8 @@ pub fn du_point(d: &Du, u: f32, v: f32, lift: f32) -> Vec3 {
 /// Przegub drążka (lewy, prawy), dźwigni ciągu, klap i hamulców aerodynamicznych (układ kokpitu).
 pub const STICK: [[f32; 3]; 2] = [[-0.894, 0.546, -0.37], [0.894, 0.546, -0.37]];
 pub const THR: [[f32; 3]; 2] = [[-0.03, 0.4, -0.3], [0.03, 0.4, -0.3]];
-pub const FLAP_LEVER: [f32; 3] = [0.115, 0.4, -0.1];
-pub const SPD_LEVER: [f32; 3] = [-0.096, 0.4, -0.05];
+pub const FLAP_LEVER: [f32; 3] = [0.112, 0.4, -0.24];
+pub const SPD_LEVER: [f32; 3] = [-0.112, 0.4, -0.28];
 
 /* ------------------------------------------------------------------ barwy */
 
@@ -427,20 +427,22 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     // blat: lica paneli z ciemnymi szczelinami między nimi; po bokach od przodu klawiatura z podpórką dłoni (KCCU),
     // panel radiowy i panel tylny, w środku dźwignie ciągu, ENG MASTER i tył pulpitu – lica z tekstury
     let top = Pl::new(Vec3::new(0.0, 0.392, 0.0), Vec3::X, -Vec3::Z);
-    const W: f32 = 0.22;
+    // boki 0,2 m, środek 0,27 m – obok osłony dźwigni ciągu mieszczą się dźwignie hamulców (z lewej) i klap (z prawej)
+    const W: f32 = 0.2;
+    const A: f32 = 0.235;
     // granice rzędów po bokach (b): KCCU, panel radiowy, panel tylny – długości z proporcji lic
     let b1 = 0.47 - W / Panel::KccuL.aspect();
     let b2 = b1 - W / Panel::Rmp.aspect();
     let cells: [(f32, f32, f32, f32); 9] = [
-        (-0.225, (0.47 + b1) / 2.0, W, 0.47 - b1),
-        (0.225, (0.47 + b1) / 2.0, W, 0.47 - b1),
-        (0.0, 0.37, 0.2, 0.2), // dźwignie ciągu
-        (-0.225, (b1 + b2) / 2.0, W, b1 - b2),
-        (0.225, (b1 + b2) / 2.0, W, b1 - b2),
-        (0.0, 0.15, 0.2, 0.24), // ENG MASTER, ECP
-        (-0.225, (b2 - 0.31) / 2.0, W, b2 + 0.31),
-        (0.225, (b2 - 0.31) / 2.0, W, b2 + 0.31),
-        (0.0, -0.14, 0.2, 0.34),
+        (-A, (0.47 + b1) / 2.0, W, 0.47 - b1),
+        (A, (0.47 + b1) / 2.0, W, 0.47 - b1),
+        (0.0, 0.37, 0.27, 0.2), // dźwignie ciągu, hamulców i klap
+        (-A, (b1 + b2) / 2.0, W, b1 - b2),
+        (A, (b1 + b2) / 2.0, W, b1 - b2),
+        (0.0, 0.15, 0.27, 0.24), // ENG MASTER, ECP
+        (-A, (b2 - 0.31) / 2.0, W, b2 + 0.31),
+        (A, (b2 - 0.31) / 2.0, W, b2 + 0.31),
+        (0.0, -0.14, 0.27, 0.34),
     ];
     for (a, b, w, h) in cells {
         top.plate(m, a, b, w, h, 0.008, 0.0, FACE, p);
@@ -449,13 +451,15 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     for (k, (a, b, w, h)) in cells.into_iter().enumerate() {
         let f = [Some(Panel::KccuL), Some(Panel::KccuR), None, Some(Panel::Rmp), Some(Panel::Rmp), None, Some(Panel::Rear), Some(Panel::Rear), Some(Panel::Center)][k];
         if let Some(f) = f {
+            // tył środka: lico w swoich proporcjach, po bokach gładki lakier
+            let w = if k == 8 { 0.2 } else { w };
             top.face(m, a, b, w - 0.006, h - 0.006, f, 0.0005, p);
         }
     }
     // podpórki dłoni z kulką nad czarnym polem lica KCCU (kapitan – pole bliżej burty, pierwszy oficer – bliżej środka)
     let rest = Mat::new(0x2e3338, 0.25).tex(T_DARK);
     for (s, u) in [(-1.0f32, 0.35f32), (1.0, 0.62)] {
-        let (a, b) = (s * 0.225 + (u - 0.5) * W, 0.47 - 0.7 * (0.47 - b1));
+        let (a, b) = (s * A + (u - 0.5) * W, 0.47 - 0.7 * (0.47 - b1));
         pillow(m, top.p(a, b, 0.018), Vec3::new(0.05, 0.022, 0.06), 0.55, Mat3::IDENTITY, rest, p);
         cyl(m, top.p(a, b + 0.035, 0.04), Vec3::Y, 0.012, 0.006, BLACK, p);
     }
@@ -484,12 +488,12 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
         top.plate(m, s * 0.04, 0.19, 0.012, 0.025, 0.02, 0.02, KNOB, p);
     }
     top.keys(m, -0.075, 0.1, 6, 2, 0.03, 0.03, 0.022, p);
-    // prowadnice dźwigni klap (białe ząbki) i hamulców aerodynamicznych
+    // prowadnice dźwigni klap (białe ząbki położeń 0, 1, 2, 3, FULL od strony burty) i hamulców aerodynamicznych
     for k in 0..5 {
-        top.plate(m, FLAP_LEVER[0] + 0.03, -FLAP_LEVER[2] + 0.06 - k as f32 * 0.03, 0.012, 0.006, 0.01, 0.008, KNOB, p);
+        top.plate(m, FLAP_LEVER[0] + 0.017, -FLAP_LEVER[2] + 0.06 - k as f32 * 0.03, 0.008, 0.005, 0.004, 0.0, KNOB, p);
     }
-    top.plate(m, FLAP_LEVER[0], -FLAP_LEVER[2] + 0.0, 0.012, 0.14, 0.004, 0.008, BLACK, p);
-    top.plate(m, SPD_LEVER[0], -SPD_LEVER[2] + 0.0, 0.012, 0.12, 0.004, 0.008, BLACK, p);
+    top.plate(m, FLAP_LEVER[0], -FLAP_LEVER[2], 0.012, 0.14, 0.004, 0.0, BLACK, p);
+    top.plate(m, SPD_LEVER[0], -SPD_LEVER[2], 0.012, 0.12, 0.004, 0.0, BLACK, p);
 }
 
 fn consoles(m: &mut MeshBuilder, p: u32) {
@@ -710,7 +714,7 @@ fn levers(m: &mut MeshBuilder, p: u32) {
     let sp = p | (node::CK_SPD << 16);
     let s = Vec3::from_array(SPD_LEVER);
     tube(m, s, s + Vec3::Y * 0.06, 0.006, METAL, sp);
-    pillow(m, s + Vec3::new(0.0, 0.068, 0.0), Vec3::new(0.025, 0.01, 0.014), 0.4, Mat3::IDENTITY, Mat::new(0x8a939c, 0.4), sp);
+    pillow(m, s + Vec3::new(0.0, 0.068, 0.0), Vec3::new(0.02, 0.01, 0.014), 0.4, Mat3::IDENTITY, Mat::new(0x8a939c, 0.4), sp);
 }
 
 /// Stan ruchomych części kokpitu.
