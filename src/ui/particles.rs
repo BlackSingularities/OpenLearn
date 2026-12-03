@@ -12,7 +12,17 @@
 //! - [`ribbon`] – wstęga z gotowych punktów, np. ślad cząstki unoszonej w polu prędkości (opływ profilu,
 //!   strumień w silniku).
 
+use std::sync::atomic::{AtomicBool, Ordering};
+
 use eframe::egui::{Color32, Painter, Pos2, Shape, Stroke};
+
+/// Globalny wyłącznik cząsteczek (ustawienie w górnym pasku): wyłączone – żadna wstęga nie jest rysowana.
+static ENABLED: AtomicBool = AtomicBool::new(true);
+
+/// Włącza albo wyłącza rysowanie wszystkich cząsteczek w aplikacji.
+pub fn set_enabled(on: bool) {
+    ENABLED.store(on, Ordering::Relaxed);
+}
 use glam::Vec3;
 
 /// Tor cząstek: łamana w przestrzeni z długościami narastającymi.
@@ -64,7 +74,7 @@ impl Look {
 /// Wstęga od ogona (pierwszy punkt) do głowy (ostatni): ogon cienki i przezroczysty, głowa jasna.
 pub fn ribbon(p: &Painter, pts: &[Pos2], color: Color32, width: f32, fade: f32) {
     let n = pts.len();
-    if n < 2 || fade <= 0.01 {
+    if n < 2 || fade <= 0.01 || !ENABLED.load(Ordering::Relaxed) {
         return;
     }
     for (k, w) in pts.windows(2).enumerate() {

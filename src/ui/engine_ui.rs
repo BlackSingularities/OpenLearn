@@ -86,7 +86,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
 
     // ---- cząstki powietrza
     let show_flow = match mode {
-        EMode::View3d | EMode::Thrust | EMode::Bypass | EMode::Reverser | EMode::Afterburner => t.on(EP::Flow) || mode != EMode::View3d,
+        EMode::View3d | EMode::Thrust | EMode::Bypass | EMode::Reverser | EMode::Afterburner => true,
         EMode::AirPath | EMode::Stations => true,
         EMode::Start => app.eng.n1 > 0.05,
         EMode::Failures => app.eng.n1 > 0.05,
@@ -379,16 +379,12 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
     };
     match mode {
         EMode::View3d => {
-            let d = t.e(EP::Diam);
-            let xwb = (d - 3.0).abs() < 0.03;
-            let blades = if d < 2.0 { 36 } else if d < 2.6 { 24 } else { 22 };
-            let mass = 7.55 * (d / 3.0).powf(2.3);
-            let to = 431.0 * (d / 3.0).powf(2.0);
+            let to = 431.0;
             let thrust = to * c.thrust / sim::cycle(1.0, 0.0, 0.0, 9.3).thrust.max(1.0);
-            let r = panel(app, p, 330.0, 190.0, if xwb { "Rolls-Royce Trent XWB-97" } else { "Silnik w liczbach (wariant)" });
-            line(p, r, 0, "średnica wentylatora", format!("{d:.2} m"));
-            line(p, r, 1, "łopaty wentylatora", format!("{blades} ({})", if d < 2.0 { "tytan" } else { "kompozyt / tytan" }));
-            line(p, r, 2, "masa silnika (ok.)", format!("{mass:.1} t"));
+            let r = panel(app, p, 330.0, 190.0, "Rolls-Royce Trent XWB-97");
+            line(p, r, 0, "średnica wentylatora", "3.00 m".to_string());
+            line(p, r, 1, "łopaty wentylatora", "22 (kompozyt / tytan)".to_string());
+            line(p, r, 2, "masa silnika (ok.)", "7.6 t".to_string());
             line(p, r, 3, "ciąg startowy", format!("{to:.0} kN"));
             line(p, r, 4, "ciąg przy tej dźwigni", format!("{thrust:.0} kN"));
             line(p, r, 5, "wały / spręż / obejście", "3 · ok. 50 : 1 · ok. 9 : 1".to_string());

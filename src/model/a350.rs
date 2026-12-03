@@ -7,7 +7,7 @@
 
 use glam::{Mat4, Quat, Vec3};
 
-use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece, F_SKIN};
+use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece, F_SHELL, F_SKIN};
 
 mod fus;
 mod tail;
@@ -821,7 +821,7 @@ impl Plane {
         }
         th_dense.push(pi);
         let surf = |x: f32, th: f32| fus_pt(x, th, 0.0);
-        m.add(&Piece::grid(&refine(&[NOSE_X, NOSE_X + 0.004, NOSE_X + 0.015, NOSE_X + 0.04, NOSE_X + 0.09, RADOME_X], 0.06), &th_dense, surf, None), RADOME, p(Part::Radar) | (node::RADOME << 16));
+        m.add(&Piece::grid(&refine(&[NOSE_X, NOSE_X + 0.004, NOSE_X + 0.015, NOSE_X + 0.04, NOSE_X + 0.09, RADOME_X], 0.06), &th_dense, surf, None), RADOME, p(Part::Radar) | F_SHELL | (node::RADOME << 16));
         // ---- radar pogodowy pod owiewką: gródź, antena na przegubie z napędem, dwa nadajniki-odbiorniki
         {
             let (yc, _, _) = fus_sec(RADOME_X);
@@ -860,7 +860,7 @@ impl Plane {
             let r = 0.02;
             [(0.0f32, 0.0f32), (r, 0.0), (-r, 0.0), (0.0, r), (0.0, -r), (r, r), (-r, -r), (r, -r), (-r, r)].iter().any(|(dx, da)| panes.iter().any(|pn| in_poly([x + dx, a + da], pn)))
         };
-        m.add(&Piece::grid(&nose_x, &th_dense, surf, Some(&in_pane)), PAINT, p(Part::Fuselage));
+        m.add(&Piece::grid(&nose_x, &th_dense, surf, Some(&in_pane)), PAINT, p(Part::Fuselage) | F_SHELL);
         // czarna maska wokół szyb: gładka nakładka na poszyciu (obie burty), widoczna tylko z zewnątrz
         // jak w A350: wąska czarna ramka (ok. 10 cm) dookoła każdej szyby, słupki między szybami – suma obrysów
         // szyb odsuniętych na zewnątrz, z zaokrąglonymi narożnikami
@@ -878,7 +878,7 @@ impl Plane {
             let a_max = panes.iter().flatten().map(|q| q[1]).fold(0.0f32, f32::max) + 0.2;
             let as_ = refine(&[-a_max, a_max], 0.012);
             let g = fus::decal(&xs, &as_, &|x, a| 0.095 - sd(x, a), &|x, a| fus_pt(x, a / CK_R, 0.008));
-            m.add(&g, MASK, p(Part::Cockpit) | crate::geom::F_ONESIDE);
+            m.add(&g, MASK, p(Part::Cockpit) | crate::geom::F_ONESIDE | F_SHELL);
         }
         // ramy okien kokpitu od środka: pasy wzdłuż obrysu każdej szyby zakrywają brzegi otworów w poszyciu
         {
@@ -919,7 +919,7 @@ impl Plane {
                     for i in 0..n as u32 {
                         idx.extend_from_slice(&[i, i + m1, i + 1, i + 1, i + m1, i + m1 + 1]);
                     }
-                    m.add(&Piece { pos, idx, cols: None }, frame, p(Part::Cockpit));
+                    m.add(&Piece { pos, idx, cols: None }, frame, p(Part::Cockpit) | F_SHELL);
                 }
             }
         }
@@ -931,7 +931,7 @@ impl Plane {
         for pane in &panes {
             for side in [1.0f32, -1.0] {
                 let g = surface_patch(pane, |x, a| fus_pt(x, side * a / CK_R, 0.013));
-                m.add(&g, CK_GLASS, p(Part::Cockpit));
+                m.add(&g, CK_GLASS, p(Part::Cockpit) | F_SHELL);
             }
         }
 
@@ -939,12 +939,12 @@ impl Plane {
         // poszycie prześwietlane przy otwartym usterzeniu (tylko za grodzią, patrz `Frame::xray_x`)
         m.add(&Piece::grid(&body_x, &th_coarse, surf, None), PAINT, p(Part::Fuselage) | F_SKIN);
         let cone_x = refine(&[33.6, TAIL_X], 0.2);
-        m.add(&Piece::grid(&cone_x, &th_coarse, surf, None), PAINT, p(Part::Apu));
+        m.add(&Piece::grid(&cone_x, &th_coarse, surf, None), PAINT, p(Part::Apu) | F_SHELL);
         // wylot APU na końcu stożka
         let (yc, h, w) = fus_sec(TAIL_X);
         let ring: Vec<Vec3> = th_coarse.iter().map(|&t| Vec3::new(TAIL_X, yc + h * 0.9 * se(t.cos(), FUS_N), w * 0.9 * se(t.sin(), FUS_N))).collect();
         let back: Vec<Vec3> = ring.iter().map(|q| *q - Vec3::X * 0.35).collect();
-        m.add(&Piece::loft(&[ring, back], true), NOZZLE, p(Part::Apu));
+        m.add(&Piece::loft(&[ring, back], true), NOZZLE, p(Part::Apu) | F_SHELL);
 
         // owiewka centropłata
         let fx = refine(&[-15.5, 10.5], 0.4);
@@ -958,17 +958,17 @@ impl Plane {
                 }).collect()
             })
             .collect();
-        m.add(&Piece::loft(&rows, true), BELLY, p(Part::Fuselage));
+        m.add(&Piece::loft(&rows, true), BELLY, p(Part::Fuselage) | F_SHELL);
 
         // drobne elementy poszycia kadłuba i malowanie (nazwa, znaki rejestracyjne, logo na stateczniku)
-        fus::details(&mut m, p(Part::Fuselage));
-        fus::livery(&mut m, p(Part::Fuselage), p(Part::Tail) | F_SKIN);
+        fus::details(&mut m, p(Part::Fuselage) | F_SHELL);
+        fus::livery(&mut m, p(Part::Fuselage) | F_SHELL, p(Part::Tail) | F_SKIN);
         // okna kabiny (obie burty) – poza drzwiami
         let mut x = -28.9;
         while x < 21.6 {
             if PAX_DOORS.iter().all(|d| (x - d).abs() > 1.0) {
                 for side in [1.0f32, -1.0] {
-                    m.add(&window(x, WIN_Y, 0.16, 0.235, side), WINDOW, p(Part::Fuselage));
+                    m.add(&window(x, WIN_Y, 0.16, 0.235, side), WINDOW, p(Part::Fuselage) | F_SHELL);
                 }
             }
             x += 0.533;
@@ -981,18 +981,18 @@ impl Plane {
                 let nd = node::PAX_DOOR[k] << 16;
                 slide(&mut m, dx, side, p(Part::Doors) | (node::SLIDE[k] << 16));
                 {
-                    m.add(&side_rect(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.0, side, 0.004), Mat::new(0x0c0e12, 0.1), p(Part::Doors));
+                    m.add(&side_rect(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.0, side, 0.004), Mat::new(0x0c0e12, 0.1), p(Part::Doors) | F_SHELL);
                     // grubość skrzydła drzwi: druga warstwa od środka
-                    m.add(&side_rect(dx, DOOR_YB + 0.02, DOOR_YT - 0.02, DOOR_HW - 0.02, 0.18, 0.0, side, -0.09), Mat::new(0xd9d4c8, 0.3), p(Part::Doors) | nd);
+                    m.add(&side_rect(dx, DOOR_YB + 0.02, DOOR_YT - 0.02, DOOR_HW - 0.02, 0.18, 0.0, side, -0.09), Mat::new(0xd9d4c8, 0.3), p(Part::Doors) | F_SHELL | nd);
                 }
-                m.add(&side_rect(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.0, side, 0.007), PAINT, p(Part::Doors) | nd);
-                m.add(&side_outline(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.028, side), SEAM, p(Part::Doors) | nd);
-                m.add(&window(dx, 0.35, 0.12, 0.17, side), WINDOW, p(Part::Doors) | nd);
+                m.add(&side_rect(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.0, side, 0.007), PAINT, p(Part::Doors) | F_SHELL | nd);
+                m.add(&side_outline(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.028, side), SEAM, p(Part::Doors) | F_SHELL | nd);
+                m.add(&window(dx, 0.35, 0.12, 0.17, side), WINDOW, p(Part::Doors) | F_SHELL | nd);
             }
         }
         // drzwi ładowni (prawa burta)
         for dx in [-19.6f32, 10.6] {
-            m.add(&side_outline(dx, -3.06, -1.36, 1.35, 0.12, 0.025, -1.0), SEAM, p(Part::Fuselage));
+            m.add(&side_outline(dx, -3.06, -1.36, 1.35, 0.12, 0.025, -1.0), SEAM, p(Part::Fuselage) | F_SHELL);
         }
 
         // ---- skrzydła z mechanizacją (lewe + odbicie)
@@ -1007,6 +1007,11 @@ impl Plane {
         let add_wing = |m: &mut MeshBuilder, piece: Piece, mat: Mat, nd: [u32; 2]| {
             m.add(&piece, mat, p(Part::Wing) | (nd[0] << 16));
             m.add(&piece.mirrored_z(), mat, p(Part::Wing) | (nd[1] << 16));
+        };
+        // ruchome powierzchnie (klapy, spojlery, lotki, sloty) też są poszyciem – znikają z obudową
+        let add_surf = |m: &mut MeshBuilder, piece: Piece, nd: [u32; 2]| {
+            m.add(&piece, WING_MOV, p(Part::Wing) | F_SHELL | (nd[0] << 16));
+            m.add(&piece.mirrored_z(), WING_MOV, p(Part::Wing) | F_SHELL | (nd[1] << 16));
         };
         // część stała: zaokrąglony nosek za slotem (albo pełny profil), koniec przed spojlerem albo lotką;
         // na lewym skrzydle otwór zdjętego panelu
@@ -1025,32 +1030,32 @@ impl Plane {
             let cap1 = i + 1 == segs.len() || prof(&segs[i + 1]) != prof(g);
             let (left, panel) = wing::body(*g, true, cap0, cap1);
             for pc in &left {
-                m.add(pc, WING, p(Part::Wing));
+                m.add(pc, WING, p(Part::Wing) | F_SHELL);
             }
             if let Some(pn) = panel {
-                m.add(&pn, WING, p(Part::Wing) | (node::WING_PANEL << 16));
+                m.add(&pn, WING, p(Part::Wing) | F_SHELL | (node::WING_PANEL << 16));
                 for pc in &wing::body(*g, false, cap0, cap1).0 {
-                    m.add(&pc.mirrored_z(), WING, p(Part::Wing));
+                    m.add(&pc.mirrored_z(), WING, p(Part::Wing) | F_SHELL);
                 }
             } else {
                 for pc in &left {
-                    m.add(&pc.mirrored_z(), WING, p(Part::Wing));
+                    m.add(&pc.mirrored_z(), WING, p(Part::Wing) | F_SHELL);
                 }
             }
             let (r0, r1) = (g.r0, g.r1);
             let rm = (r0 + r1) / 2.0;
             if inside(rm, flap_in) || inside(rm, flap_out) {
                 let (sp, fl) = if inside(rm, flap_in) { (node::SPOIL_IN, node::FLAP_IN) } else { (node::SPOIL_OUT, node::FLAP_OUT) };
-                add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.64, 0.775, 0.6), WING_MOV, sp);
-                add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.03, r1 - 0.03, 0.775, 1.0, 0.6), WING_MOV, fl);
+                add_surf(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.64, 0.775, 0.6), sp);
+                add_surf(&mut m, surf_piece(Surf::Wing, r0 + 0.03, r1 - 0.03, 0.775, 1.0, 0.6), fl);
             } else if inside(rm, ail) {
-                add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.75, 1.0, 0.6), WING_MOV, node::AIL);
+                add_surf(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.75, 1.0, 0.6), node::AIL);
             }
         }
         // nosek opuszczany i sześć slotów na łukowych szynach
-        add_wing(&mut m, wing::slat(droop.0, droop.1, true), WING_MOV, node::DROOP);
+        add_surf(&mut m, wing::slat(droop.0, droop.1, true), node::DROOP);
         for (a, b) in wing::slats() {
-            add_wing(&mut m, wing::slat(a, b, false), WING_MOV, node::SLAT);
+            add_surf(&mut m, wing::slat(a, b, false), node::SLAT);
             for t in wing::slat_tracks(a, b) {
                 add_wing(&mut m, t, STEEL, node::SLAT);
             }
@@ -1058,19 +1063,20 @@ impl Plane {
         // keson lewego skrzydła pod zdjętym panelem, brzeg otworu i drobne elementy poszycia
         wing::wing_box(&mut m, p(Part::Wing));
         for e in wing::hole_edges() {
-            m.add(&e, WING, p(Part::Wing));
+            m.add(&e, WING, p(Part::Wing) | F_SHELL);
         }
-        wing::details(&mut m, p(Part::Wing), p(Part::Wing) | (node::WING_PANEL << 16));
+        wing::details(&mut m, p(Part::Wing) | F_SHELL, p(Part::Wing) | F_SHELL | (node::WING_PANEL << 16));
         // winglet
-        add_wing(&mut m, surf_piece(Surf::Wing, W_TIP, W_REND, 0.0, 1.0, 0.15), WING, [0, 0]);
+        m.add_sym(&surf_piece(Surf::Wing, W_TIP, W_REND, 0.0, 1.0, 0.15), WING, p(Part::Wing) | F_SHELL);
         // owiewki prowadnic klap („kajaki”, jak w A350): smukłe, głębokie (mieszczą opuszczony zawias klapy),
         // z ogonem odchylonym w dół; część przednia stała, tylna z wspornikami obraca się razem z klapą
         for r in W_CANOES {
             let nd = if inside(r, flap_in) { node::FLAP_IN } else { node::FLAP_OUT };
             let (fwd, aft, ring) = canoe(r);
-            m.add_sym(&fwd, WING, p(Part::Wing));
-            m.add_sym(&ring, Mat::new(0x8d96a0, 0.35), p(Part::Wing));
-            add_wing(&mut m, aft, WING, nd);
+            m.add_sym(&fwd, WING, p(Part::Wing) | F_SHELL);
+            m.add_sym(&ring, Mat::new(0x8d96a0, 0.35), p(Part::Wing) | F_SHELL);
+            m.add(&aft, WING, p(Part::Wing) | F_SHELL | (nd[0] << 16));
+            m.add(&aft.mirrored_z(), WING, p(Part::Wing) | F_SHELL | (nd[1] << 16));
             // wsporniki: od zawiasu do spodu klapy, w całości wewnątrz tylnej części owiewki
             let h = wing_lo(r, 0.79, -0.35);
             let f1 = wing_lo(r, 0.81, 0.02);
@@ -1091,8 +1097,8 @@ impl Plane {
             m.add(&g.mirrored_z(), PAINT, htp_p);
             if mov {
                 let e = surf_piece(Surf::Htp, r0 + 0.03, r1, tail::HTP_END, 1.0, 0.5);
-                m.add(&e, WING_MOV, p(Part::Tail) | (node::ELEV[0] << 16));
-                m.add(&e.mirrored_z(), WING_MOV, p(Part::Tail) | (node::ELEV[1] << 16));
+                m.add(&e, WING_MOV, p(Part::Tail) | F_SHELL | (node::ELEV[0] << 16));
+                m.add(&e.mirrored_z(), WING_MOV, p(Part::Tail) | F_SHELL | (node::ELEV[1] << 16));
             }
         }
         let rud = tail::RUDDER;
@@ -1100,11 +1106,11 @@ impl Plane {
             let main_end = if mov { tail::VTP_END } else { 1.0 };
             m.add(&surf_piece(Surf::Vtp, r0, r1, 0.0, main_end, 0.5), PAINT, p(Part::Tail) | F_SKIN);
             if mov {
-                m.add(&surf_piece(Surf::Vtp, r0 + 0.03, r1 - 0.03, tail::VTP_END, 1.0, 0.5), WING_MOV, p(Part::Tail) | (node::RUDDER << 16));
+                m.add(&surf_piece(Surf::Vtp, r0 + 0.03, r1 - 0.03, tail::VTP_END, 1.0, 0.5), WING_MOV, p(Part::Tail) | F_SHELL | (node::RUDDER << 16));
             }
         }
         let tn = |n: u32| p(Part::Tail) | (n << 16);
-        tail::build(&mut m, &tail::Parts { fin: p(Part::Tail) | F_SKIN, htp: htp_p, elev: [tn(node::ELEV[0]), tn(node::ELEV[1])], rudder: tn(node::RUDDER), rudder_act: tn(node::RUDDER_ACT), elev_act: tn(node::ELEV_ACT), mech: tn(node::TAIL_MECH) });
+        tail::build(&mut m, &tail::Parts { fin: p(Part::Tail) | F_SKIN, htp: htp_p, elev: [tn(node::ELEV[0]) | F_SHELL, tn(node::ELEV[1]) | F_SHELL], rudder: tn(node::RUDDER) | F_SHELL, rudder_act: tn(node::RUDDER_ACT), elev_act: tn(node::ELEV_ACT), mech: tn(node::TAIL_MECH) });
 
         // ---- silniki: szczegółowy model Trenta XWB (model/engine.rs) rysowany osobno w miejscu `engine_mount`
 
@@ -1173,7 +1179,7 @@ impl Plane {
                 m.add_all(&Piece::cuboid(tip + Vec3::new(-0.27, sgn * 0.36, 0.0), Vec3::new(0.015, 0.32, 0.05)), Mat::new(0x30353c, 0.4), rp);
             }
             // klapa schowka RAT w owiewce
-            m.add_all(&Piece::cuboid(Vec3::new(crate::elec::RAT_X + 0.75, h.y - 0.04, crate::elec::RAT_Z), Vec3::new(0.8, 0.02, 0.2)), BELLY, p(Part::Fuselage));
+            m.add_all(&Piece::cuboid(Vec3::new(crate::elec::RAT_X + 0.75, h.y - 0.04, crate::elec::RAT_Z), Vec3::new(0.8, 0.02, 0.2)), BELLY, p(Part::Fuselage) | F_SHELL);
         }
 
         // ---- czarne skrzynki: rejestratory w ogonie, nadajnik ELT z anteną, stół z rejestratorem przy ogonie

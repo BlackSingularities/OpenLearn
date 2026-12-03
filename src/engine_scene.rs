@@ -123,7 +123,6 @@ impl EngScene {
         // silnik wisi na pylonie prawdziwego skrzydła samolotu – bez własnego wycinka skrzydła
         let mut c = Self::plane_cfg();
         match mode {
-            EMode::View3d => c.fan_d = s.e(EP::Diam),
             EMode::Compressor => {
                 c.hpc_stages = s.e(EP::Stages).round().clamp(1.0, 14.0) as u32;
                 if s.on(EP::CExplode) {
@@ -470,10 +469,10 @@ mod tests {
     fn rebuilds_when_config_changes() {
         let mut e = EngScene::new();
         let mut s = SceneState { plane: Default::default(), night: false, eng: crate::lesson::eng_defaults() };
-        e.update(EMode::View3d, &s, 0.016);
+        e.update(EMode::Compressor, &s, 0.016);
         e.dirty = false;
-        s.eng[EP::Diam as usize] = 2.0;
-        e.update(EMode::View3d, &s, 0.016);
+        s.eng[EP::Stages as usize] = 9.0;
+        e.update(EMode::Compressor, &s, 0.016);
         assert!(e.dirty);
         s.eng[EP::Run as usize] = 1.0;
         for _ in 0..100 {

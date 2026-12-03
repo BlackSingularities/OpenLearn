@@ -52,18 +52,23 @@ pub fn engine() -> Module {
             Tab::new(
                 "Turbowentylator na skrzydle",
                 view([1.1, 3.9, 14.0], [0.2, 0.3, 0.0]),
-                "Silnik „ożył”: jego osłona jest przecięta, a w środku kręcą się wirniki. To **Rolls-Royce Trent XWB-97** – silnik Airbusa A350-1000. Jest turbowentylatorowy, jak niemal każdy współczesny silnik pasażerski: wentylator ma **3,0 m** średnicy i **22 łopaty**, silnik waży ok. **7,5 t** i daje przy starcie ok. **431 kN** ciągu (97 000 funtów – stąd „97” w nazwie). Obróć model, zajrzyj do środka przez wycięcie i **kliknij dowolną część** albo jej podpis, żeby przeczytać, do czego służy.
+                "Silnik „ożył”: jego osłona jest przecięta, a w środku kręcą się wirniki. To **Rolls-Royce Trent XWB-97** – silnik Airbusa A350-1000. Jest turbowentylatorowy, jak niemal każdy współczesny silnik pasażerski: wentylator ma **3,0 m** średnicy i **22 łopaty**, silnik waży ok. **7,5 t** i daje przy starcie ok. **431 kN** ciągu (97 000 funtów – stąd „97” w nazwie). Obracaj model myszą, zajrzyj do środka przez wycięcie i **kliknij dowolną część** albo jej podpis, żeby przeczytać, do czego służy.
 
-Z przodu wielki **wentylator** zasysa ogromną ilość powietrza. Większość tego powietrza omija środek silnika i od razu wylatuje z tyłu – to ono daje większą część siły ciągu. Tylko niewielka część wpada do **rdzenia**: tam jest ściskana w **sprężarce**, ogrzewana spalaniem paliwa w **komorze spalania**, a potem obraca **turbinę**, która napędza wentylator i sprężarkę.
+Z przodu wielki **wentylator** zasysa ogromną ilość powietrza. Większość tego powietrza omija środek silnika i od razu wylatuje z tyłu – to ono daje większą część siły ciągu. Tylko niewielka część wpada do **rdzenia**: tam jest ściskana w **sprężarce**, ogrzewana spalaniem paliwa w **komorze spalania**, a potem obraca **turbinę**, która napędza wentylator i sprężarkę. Przesuń **dźwignię ciągu**: wirniki przyspieszają, a w ramce rośnie siła ciągu.
 
-Silnik wisi na **pylonie**, który przenosi jego ciężar i siłę ciągu na skrzydło. Naciśnij **„Rozłóż silnik”**: osłona uniesie się, a części silnika rozsuną się wzdłuż osi jak na rysunku technicznym.
+Silnik wisi na **pylonie**, który przenosi jego ciężar i siłę ciągu na skrzydło. Naciśnij **„Rozłóż silnik”**: osłona uniesie się, a główne zespoły rozsuną się wzdłuż osi jak na rysunku technicznym. Każdy z nich też można kliknąć.
 
-Wirniki Trenta XWB są osadzone na **trzech wałach**, które kręcą się z różną prędkością. W kokpicie ich obroty nazywa się N1 (wentylator), N2 (sprężarka pośrednia) i N3 (sprężarka wysokiego ciśnienia). **Jasna łopatka** na każdym wirniku pozwala zobaczyć, że wewnętrzny wał kręci się szybciej niż wentylator.",
+Wirniki Trenta XWB są osadzone na **trzech wałach**, które kręcą się z różną prędkością. W kokpicie ich obroty nazywa się N1, N2 i N3. Wał N1 obraca wielki wentylator z przodu (napędza go sześciostopniowa turbina niskiego ciśnienia), N2 – ośmiostopniową sprężarkę pośrednią, a N3 – sześciostopniową sprężarkę wysokiego ciśnienia. Wały w środku kręcą się dużo szybciej niż wentylator.
+
+Dla porównania: wentylator silnika Boeinga 737 ma ok. 1,5 m średnicy, a największego dziś silnika (z Boeinga 777X) – 3,4 m. Małe wentylatory mają wiele wąskich łopat z tytanu, duże – kilkanaście szerokich z kompozytu. Duży wentylator musi kręcić się wolniej, bo końce jego łopat nie mogą pędzić dużo szybciej niż dźwięk.
+
+W górnym pasku możesz wyłączyć **obudowę** (zobaczysz, co jest pod poszyciem całego samolotu), wyłączyć **cząsteczki** przepływu albo włączyć **obracanie** widoku.",
             )
             .engine(EMode::View3d)
             .e(EP::Throttle, 0.4)
-            .e(EP::Flow, 0.0)
+            .ctl(slider(EP::Throttle, "Dźwignia ciągu", 0.0, 1.0, "%", 100.0))
             .ctl(Ctl::Run { field: e(EP::Explode), label: "Rozłóż silnik", label_on: "Złóż silnik" })
+            .ctl(toggle(EP::Cut, "Przekrój (wycięcie)"))
             .spot(espot(420.0, 2.25, 0.3)),
             Tab::new(
                 "Paliwo: od cysterny do silnika",
@@ -80,29 +85,6 @@ Potem zobaczysz drogę paliwa do silnika. **Pompy** na dnie zbiornika tłoczą j
             .refuel()
             .ctl(run("Rozpocznij"))
             .spot([-6.0, -1.0, 12.0]),
-            Tab::new(
-                "Turbowentylator w 3D",
-                view([0.8, 3.0, 11.5], [0.0, 0.2, 0.0]),
-                "Obracaj model myszą, zajrzyj do środka przez wycięcie i kliknij dowolną część, żeby przeczytać, do czego służy.
-
-Przesuń suwak **„Rozłożenie silnika”**. Osłona się uniesie, a główne zespoły rozsuną się wzdłuż osi, jak na rysunku technicznym. Każdy zespół też można kliknąć.
-
-Wirniki Trenta XWB siedzą na trzech niezależnych **wałach**, które kręcą się z różną prędkością. Wał N1 obraca wielki wentylator z przodu (napędza go sześciostopniowa turbina NP), N2 – ośmiostopniową sprężarkę pośrednią, a N3 – sześciostopniową sprężarkę wysokiego ciśnienia. Jasna łopatka na każdym wirniku pozwala zobaczyć, że wały w środku kręcą się dużo szybciej.
-
-Zmień **średnicę wentylatora** – od 1,5 m (silnik Boeinga 737) przez 3,0 m (Trent XWB) do 3,4 m (największy dziś silnik, z Boeinga 777X). W ramce zobaczysz, jak zmieniają się masa, siła ciągu i liczba łopat: małe wentylatory mają wiele wąskich łopat z tytanu, duże – kilkanaście szerokich z kompozytu. Duży wentylator musi kręcić się wolniej, bo końce jego łopat nie mogą pędzić dużo szybciej niż dźwięk.
-
-**Rentgen** pokazuje wnętrze bez wycinania, a **obracanie** pozwala obejrzeć silnik ze wszystkich stron.",
-            )
-            .engine(EMode::View3d)
-            .ctl(slider(EP::Throttle, "Dźwignia ciągu", 0.0, 1.0, "%", 100.0))
-            .ctl(slider(EP::Diam, "Średnica wentylatora", 1.5, 3.4, "m", 1.0))
-            .ctl(slider(EP::Explode, "Rozłożenie silnika", 0.0, 1.0, "%", 100.0))
-            .ctl(toggle(EP::Cut, "Przekrój (wycięcie)"))
-            .ctl(toggle(EP::Flow, "Pokaż przepływ"))
-            .ctl(toggle(EP::Labels, "Podpisy"))
-            .ctl(toggle(EP::Xray, "Rentgen (przezroczyste obudowy)"))
-            .ctl(toggle(EP::Rotate, "Obracaj model"))
-            .spot(espot(240.0, 1.95, 0.4)),
             Tab::new(
                 "Skąd się bierze ciąg",
                 view([-2.0, 2.5, 14.7], [-0.6, 0.0, 0.0]),

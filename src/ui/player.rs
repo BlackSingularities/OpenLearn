@@ -308,6 +308,16 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
                 if theme::icon_button(ui, icon::QUESTION, app.help, "Pomoc (F1)").clicked() {
                     app.help = !app.help;
                 }
+                // ustawienia widoku wspólne dla całej aplikacji
+                if theme::icon_button(ui, icon::CUBE_TRANSPARENT, !app.skin_on, if app.skin_on { "Wyłącz obudowę – zobacz, co jest pod poszyciem samolotu" } else { "Włącz obudowę" }).clicked() {
+                    app.skin_on = !app.skin_on;
+                }
+                if theme::icon_button(ui, icon::ARROW_CLOCKWISE, app.rotate_on, if app.rotate_on { "Wyłącz obracanie widoku" } else { "Włącz obracanie widoku" }).clicked() {
+                    app.rotate_on = !app.rotate_on;
+                }
+                if theme::icon_button(ui, icon::WIND, app.particles_on, if app.particles_on { "Wyłącz cząsteczki (przepływy)" } else { "Włącz cząsteczki (przepływy)" }).clicked() {
+                    app.particles_on = !app.particles_on;
+                }
                 super::update_badge(app, ui);
                 if app.replay.is_some() && ui.add(theme::primary(&format!("{}  Jeszcze raz", icon::ARROW_COUNTER_CLOCKWISE))).clicked() {
                     app.do_replay();

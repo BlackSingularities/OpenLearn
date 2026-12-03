@@ -67,6 +67,11 @@ pub struct App {
     /// Prędkość kątowa wentylatora samolotu (rad/s).
     pub fan_omega: f32,
     pub help: bool,
+    /// Ustawienia widoku z górnego paska (wspólne dla całej aplikacji, zapamiętywane): cząsteczki,
+    /// obracanie widoku, obudowa (poszycie samolotu i silników).
+    pub particles_on: bool,
+    pub rotate_on: bool,
+    pub skin_on: bool,
     pub update: crate::updater::Shared,
     /// Scena samego silnika (zakładki modułu silnika).
     pub eng: crate::engine_scene::EngScene,
@@ -96,6 +101,7 @@ pub struct App {
 }
 
 const STORE_KEY: &str = "miejsce";
+const VIEW_KEY: &str = "widok";
 
 /// Przesunięcie numerów części silnika (siatka silnika) względem części samolotu – w shaderze i podświetlaniu.
 pub const ENG_BASE: u32 = 100;
@@ -108,6 +114,9 @@ impl App {
         let picker = Picker::new(&plane.mesh);
         let renderer = cc.wgpu_render_state.as_ref().map(|rs| Renderer::new(rs, &plane.mesh.verts, &plane.mesh.idx));
         let saved: Option<Loc> = cc.storage.and_then(|s| eframe::get_value(s, STORE_KEY));
+        let view: (bool, bool, bool) = cc.storage.and_then(|s| eframe::get_value(s, VIEW_KEY)).unwrap_or((true, false, true));
+        // OPENLEARN_VIEW=cząsteczki,obracanie,obudowa (0/1) – ustawienia widoku do zrzutu
+        let view = std::env::var("OPENLEARN_VIEW").ok().map(|v| v.split(',').map(|x| x.trim() == "1").collect::<Vec<_>>()).filter(|v| v.len() == 3).map(|v| (v[0], v[1], v[2])).unwrap_or(view);
         let loc = saved.filter(|l| l.topic < topics.len() && topics[l.topic].tabs(l.module).len() > l.tab && l.module.is_none_or(|m| m < topics[l.topic].modules.len())).unwrap_or(Loc { topic: 0, module: None, tab: 0 });
         let first = &topics[0].tour[0];
         let cam = Camera::new(Shot { eye: first.view.eye * 1.25, target: first.view.target });
@@ -132,6 +141,9 @@ impl App {
             fan_angle: 0.0,
             fan_omega: 0.0,
             help: false,
+            particles_on: view.0,
+            rotate_on: view.1,
+            skin_on: view.2,
             update,
             eng: crate::engine_scene::EngScene::new(),
             refuel_t: 0.0,
@@ -519,12 +531,14 @@ impl App {
                 Some(false) if self.replay == Some(Replay::Run) => self.replay = None,
                 _ => {}
             }
-            if target.on(crate::lesson::EP::Rotate) {
-                self.scene.cam.orbit(dt * 25.0, 0.0);
-            }
         } else {
             self.eng.idle_on_plane(self.live.plane.thrust, self.cy.map(|s| s.rev).unwrap_or(0.0), self.fan_angle, self.fan_omega, dt);
         }
+        // obracanie widoku (ustawienie z górnego paska) – wokół sceny, nie z miejsca w kokpicie
+        if self.rotate_on && !self.scene.cam.inside {
+            self.scene.cam.orbit(dt * 25.0, 0.0);
+        }
+        crate::ui::particles::set_enabled(self.particles_on);
         self.scene.cam.update(dt);
     }
 
@@ -661,6 +675,7 @@ impl App {
             shadows: if self.live.plane.air > 0.5 { 0.0 } else if self.scene.cam.inside { 0.4 } else { 1.0 },
             cut: cutaway.then_some((axis, 20.0)),
             xray: false,
+            skin: self.skin_on,
             xray_x: (self.live.plane.tail_open && emode.is_none()).then_some(22.5),
             fill: cutaway || self.scene.cam.inside,
             inside: self.scene.cam.inside,
@@ -687,7 +702,6 @@ impl App {
             f.hover = self.eng.hover.map(|p| p + ENG_BASE).unwrap_or(0);
             f.focus = self.eng.selected.map(|p| p + ENG_BASE).unwrap_or(0);
             f.cut = (t.on(EP::Cut) || mode == crate::lesson::EMode::Accessories).then_some((axis, 20.0));
-            f.xray = t.on(EP::Xray);
             f.fill = true;
             f.cut_lower = mode == crate::lesson::EMode::Accessories;
             // silnik pokazany osobno (inny układ, rozkład) – w studiu; na samolocie – na płycie lotniska
@@ -856,5 +870,6 @@ impl eframe::App for App {
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
         eframe::set_value(storage, STORE_KEY, &self.loc);
+        eframe::set_value(storage, VIEW_KEY, &(self.particles_on, self.rotate_on, self.skin_on));
     }
 }
