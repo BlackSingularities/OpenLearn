@@ -68,7 +68,6 @@ W górnym pasku możesz wyłączyć **cząsteczki** przepływu albo włączyć *
             .e(EP::Throttle, 0.4)
             .ctl(slider(EP::Throttle, "Dźwignia ciągu", 0.0, 1.0, "%", 100.0))
             .ctl(Ctl::Run { field: e(EP::Explode), label: "Rozłóż silnik", label_on: "Złóż silnik" })
-            .ctl(toggle(EP::Cut, "Przekrój (wycięcie)"))
             .spot(espot(420.0, 2.25, 0.3)),
             Tab::new(
                 "Paliwo: od cysterny do silnika",
