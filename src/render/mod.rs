@@ -42,7 +42,7 @@ struct Globals {
     /// Prostokąty naklejek w atlasie.
     stick: [[f32; 4]; 16],
     /// Prostokąty lic paneli w atlasie paneli.
-    prect: [[f32; 4]; 4],
+    prect: [[f32; 4]; tex::MAX_PANELS],
     /// Warstwy faktur: powtórzenia na metr (x), siła (y), numer mapy normalnych + 1 (z), siła wypukłości (w).
     tex_par: [[f32; 4]; tex::MAX_LAYERS],
 }

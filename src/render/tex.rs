@@ -52,16 +52,44 @@ pub const RECTS: [[f32; 4]; 16] = [
 pub enum Panel {
     /// Panel górny w całości (trzy kolumny bloków z przełącznikami).
     Overhead,
+    /// Klawiatury z kulką i podpórką dłoni (KCCU) kapitana i pierwszego oficera.
+    KccuL,
+    KccuR,
+    /// Panel radiowy z wyświetlaczem.
+    Rmp,
+    /// Tylne panele pulpitu po bokach.
+    Rear,
+    /// Tył środka pulpitu.
+    Center,
+    /// Płyta drążka z gumową osłoną na konsoli bocznej.
+    Stick,
+    /// Stolik na konsoli bocznej.
+    Table,
+    /// Panel z przyciskami na konsoli bocznej.
+    SideKeys,
 }
 
 /// Prostokąty lic paneli w atlasie (u0, v0, u1, v1).
-pub const PANEL_RECTS: [[f32; 4]; 1] = [[0.0, 0.0, 0.708008, 1.0]];
+pub const PANEL_RECTS: [[f32; 4]; 9] = [
+    [0.0, 0.0, 0.354004, 1.0],
+    [0.35791, 0.003906, 0.502441, 0.361328],
+    [0.506348, 0.003906, 0.650879, 0.365234],
+    [0.654785, 0.003906, 0.769531, 0.313965],
+    [0.773438, 0.003906, 0.94873, 0.290527],
+    [0.35791, 0.373047, 0.476562, 0.767578],
+    [0.480469, 0.373047, 0.641602, 0.832031],
+    [0.645508, 0.373047, 0.80542, 0.832031],
+    [0.809326, 0.373047, 0.97168, 0.832031],
+];
+
+/// Najwięcej lic paneli (rozmiar tablicy w shaderze).
+pub const MAX_PANELS: usize = 12;
 
 impl Panel {
-    /// Proporcje lica (szerokość / długość) – atlas ma 2048 × 2048 px.
+    /// Proporcje lica (szerokość / długość) – atlas ma 4096 × 2048 px.
     pub fn aspect(self) -> f32 {
         let r = PANEL_RECTS[self as usize];
-        (r[2] - r[0]) / (r[3] - r[1])
+        2.0 * (r[2] - r[0]) / (r[3] - r[1])
     }
 }
 
@@ -253,5 +281,8 @@ mod tests {
         assert_eq!(imgs.len(), 5);
         assert!(imgs[0].layers as usize <= super::MAX_LAYERS);
         assert_eq!((imgs[1].w, imgs[1].h), (2048, 512));
+        assert_eq!((imgs[2].w, imgs[2].h), (4096, 2048));
+        assert_eq!((imgs[4].w, imgs[4].h), (4096, 2048));
+        assert!(PANEL_RECTS.len() <= MAX_PANELS);
     }
 }

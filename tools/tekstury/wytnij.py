@@ -2,7 +2,7 @@
 # (wycinki są w repozytorium, więc plik tekstur da się przebudować bez źródeł):
 #   mat_*.png     – faktury materiałów, kwadraty 1024 px (kładzione w programie rzutem z trzech osi),
 #   naklejki.png  – atlas naklejek z przezroczystością, 2048 × 512,
-#   panele.png    – atlas lic paneli (panel górny), 2048 × 2048,
+#   panele.png    – atlas lic paneli (panel górny, pulpit środkowy, konsole boczne), 4096 × 2048,
 #   nrm_*.png     – mapy normalnych (R, G) do faktur o tym samym numerze i do atlasu paneli (nrm_panele.png);
 #                   faktura bez mapy jest płaska,
 #   opis.json     – średnie kolory faktur i prostokąty naklejek oraz paneli w atlasach.
@@ -104,17 +104,43 @@ if have('walls.png'):
     aid = walls.crop((1752, 3953, 1829, 4015)).resize((150, 121), Image.LANCZOS)
     atlas.paste(aid, (1380, 8))
     rects['FIRST_AID'] = [1380 / AW, 8 / AH, 1530 / AW, 129 / AH]
+# lica pulpitu środkowego i konsoli bocznych: (nazwa, wycinek arkusza paneli 4096 × 4096), w kolejności
+# z programu (enum Panel po panelu górnym)
+FACES = [
+    ('KCCU_L', (2056, 8, 2648, 740)),       # klawiatura z podpórką dłoni, kapitan
+    ('KCCU_R', (2056, 760, 2648, 1500)),    # to samo, pierwszy oficer
+    ('RMP', (3610, 675, 4080, 1310)),       # panel radiowy z wyświetlaczem
+    ('REAR', (3369, 2450, 4087, 3037)),     # tylne panele pulpitu
+    ('CENTER', (2055, 1500, 2541, 2308)),   # tył środka pulpitu (kulka i klawisze)
+    ('STICK', (10, 2925, 670, 3865)),       # płyta drążka z gumową osłoną
+    ('TABLE', (685, 2925, 1340, 3865)),     # stolik
+    ('SIDE_KEYS', (1360, 2925, 2025, 3865)),  # panel z przyciskami na konsoli
+]
+PW, PH = 4096, 2048
 if have('panels.png'):
-    panels = load('panels.png')
-    pa = Image.new('RGB', (2048, 2048), (154, 168, 182))
-    ovh = panels.crop((0, 0, 2064, 2916)).convert('RGB').resize((1450, 2048), Image.LANCZOS)
-    pa.paste(ovh, (0, 0))
-    pa.save(os.path.join(OUT, 'panele.png'))
-    if have('panels_NML.png'):
-        na = Image.new('RGB', (2048, 2048), (128, 128, 0))
-        na.paste(rg(load('panels_NML.png').crop((0, 0, 2064, 2916)).resize((1450, 2048), Image.LANCZOS)), (0, 0))
-        na.save(os.path.join(OUT, 'nrm_panele.png'))
-    panel_rects['OVERHEAD'] = [0.0, 0.0, 1450 / 2048, 1.0]
+    srcs = [load('panels.png')] + ([load('panels_NML.png')] if have('panels_NML.png') else [])
+    outs = [Image.new('RGB', (PW, PH), (154, 168, 182)), Image.new('RGB', (PW, PH), (128, 128, 0))]
+    for k, src in enumerate(srcs):
+        conv = (lambda im: im.convert('RGB')) if k == 0 else rg
+        outs[k].paste(conv(src.crop((0, 0, 2064, 2916)).resize((1450, 2048), Image.LANCZOS)), (0, 0))
+    panel_rects['OVERHEAD'] = [0.0, 0.0, 1450 / PW, 1.0]
+    x = y = row = None
+    x0 = 1450 + 2 * PAD
+    x, y, row = x0, PAD, PAD
+    for name, (a0, b0, a1, b1) in FACES:
+        w, h = a1 - a0, b1 - b0
+        if x + w + PAD > PW:
+            x, y = x0, row
+        for k, src in enumerate(srcs):
+            conv = (lambda im: im.convert('RGB')) if k == 0 else rg
+            outs[k].paste(conv(src.crop((a0, b0, a1, b1))), (x, y))
+        panel_rects[name] = [x / PW, y / PH, (x + w) / PW, (y + h) / PH]
+        row = max(row, y + h + 2 * PAD)
+        x += w + 2 * PAD
+    assert row <= PH, 'lica nie mieszczą się w atlasie'
+    outs[0].save(os.path.join(OUT, 'panele.png'))
+    if len(srcs) > 1:
+        outs[1].save(os.path.join(OUT, 'nrm_panele.png'))
 atlas.save(os.path.join(OUT, 'naklejki.png'))
 
 # średnie kolory faktur (sRGB) – do ustawienia kolorów materiałów w modelu

@@ -84,7 +84,6 @@ const BLACK: Mat = Mat::new(0x0c0e11, 0.6);
 const GLARE: Mat = Mat::new(0x2c2f33, 0.1).tex(T_DARK);
 const KNOB: Mat = Mat::new(0xe3e6e9, 0.45);
 const CAP: Mat = Mat::new(0x1d2024, 0.5);
-const KEY: Mat = Mat::new(0xa9b1b9, 0.35);
 const LEGEND: Mat = Mat::new(0xdfe5ea, 0.3);
 const RED: Mat = Mat::new(0xb3261e, 0.45);
 const WARN: Mat = Mat::new(0x5a1a16, 0.5);
@@ -203,19 +202,17 @@ impl Pl {
             }
         }
     }
-    /// Klawiatura z jasnymi klawiszami.
-    fn keypad(&self, m: &mut MeshBuilder, a0: f32, b0: f32, cols: usize, rows: usize, p: f32, s: f32, part: u32) {
-        for i in 0..cols {
-            for j in 0..rows {
-                self.plate(m, a0 + i as f32 * p, b0 - j as f32 * p, s, s * 0.8, 0.006, 0.0, KEY, part);
-            }
-        }
-    }
     /// Naklejka `n` o wysokości `h` (szerokość z proporcji naklejki), środek w (a, b), odsunięta o `lift`.
     fn decal(&self, m: &mut MeshBuilder, a: f32, b: f32, h: f32, n: Nak, lift: f32, part: u32) {
         let (w, id) = (h * n.aspect(), n as u8);
         let pos = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(su, sv)| ckv(self.p(a + su * w / 2.0, b + sv * h / 2.0, lift)));
         let cols = [(false, false), (true, false), (true, true), (false, true)].map(|(u, v)| Mat::decal(id, u, v, 0.35));
+        m.add(&Piece { pos: pos.to_vec(), idx: vec![0, 1, 2, 0, 2, 3], cols: Some(cols.to_vec()) }, cols[0], part);
+    }
+    /// Lico panelu `f` z atlasu paneli: prostokąt w × h (górna krawędź obrazu ku +b), środek w (a, b), odsunięty o `lift`.
+    fn face(&self, m: &mut MeshBuilder, a: f32, b: f32, w: f32, h: f32, f: Panel, lift: f32, part: u32) {
+        let pos = [(-1.0f32, -1.0f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)].map(|(su, sv)| ckv(self.p(a + su * w / 2.0, b + sv * h / 2.0, lift)));
+        let cols = [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].map(|(u, v)| Mat::panel(f as u8, u, v, 0.3));
         m.add(&Piece { pos: pos.to_vec(), idx: vec![0, 1, 2, 0, 2, 3], cols: Some(cols.to_vec()) }, cols[0], part);
     }
     /// Okienko wyświetlacza z cyframi (ciemne tło, świecące kreski).
@@ -427,37 +424,40 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     bx(m, [0.0, 0.22, -0.58], [0.27, 0.22, 0.07], PANEL, p);
     bx(m, [0.0, 0.195, -0.06], [0.34, 0.195, 0.45], PANEL, p);
     bx(m, [0.0, 0.1, 0.5], [0.3, 0.1, 0.12], DARK, p);
-    // blat: jaśniejsze lica paneli z ciemnymi szczelinami między nimi
+    // blat: lica paneli z ciemnymi szczelinami między nimi; po bokach od przodu klawiatura z podpórką dłoni (KCCU),
+    // panel radiowy i panel tylny, w środku dźwignie ciągu, ENG MASTER i tył pulpitu – lica z tekstury
     let top = Pl::new(Vec3::new(0.0, 0.392, 0.0), Vec3::X, -Vec3::Z);
+    const W: f32 = 0.22;
+    // granice rzędów po bokach (b): KCCU, panel radiowy, panel tylny – długości z proporcji lic
+    let b1 = 0.47 - W / Panel::KccuL.aspect();
+    let b2 = b1 - W / Panel::Rmp.aspect();
     let cells: [(f32, f32, f32, f32); 9] = [
-        (-0.225, 0.37, 0.22, 0.2),  // KCCU lewe
-        (0.225, 0.37, 0.22, 0.2),   // KCCU prawe
-        (0.0, 0.37, 0.2, 0.2),      // dźwignie ciągu
-        (-0.225, 0.14, 0.22, 0.22), // panel radiowy lewy
-        (0.225, 0.14, 0.22, 0.22),  // panel radiowy prawy
-        (0.0, 0.14, 0.2, 0.22),     // ENG MASTER, ECP
-        (-0.225, -0.15, 0.22, 0.32),
-        (0.225, -0.15, 0.22, 0.32),
-        (0.0, -0.15, 0.2, 0.32),
+        (-0.225, (0.47 + b1) / 2.0, W, 0.47 - b1),
+        (0.225, (0.47 + b1) / 2.0, W, 0.47 - b1),
+        (0.0, 0.37, 0.2, 0.2), // dźwignie ciągu
+        (-0.225, (b1 + b2) / 2.0, W, b1 - b2),
+        (0.225, (b1 + b2) / 2.0, W, b1 - b2),
+        (0.0, 0.15, 0.2, 0.24), // ENG MASTER, ECP
+        (-0.225, (b2 - 0.31) / 2.0, W, b2 + 0.31),
+        (0.225, (b2 - 0.31) / 2.0, W, b2 + 0.31),
+        (0.0, -0.14, 0.2, 0.34),
     ];
     for (a, b, w, h) in cells {
         top.plate(m, a, b, w, h, 0.008, 0.0, FACE, p);
     }
     let top = top.up(0.008);
-    for s in [-1.0f32, 1.0] {
-        let a = s * 0.225;
-        // KCCU: klawiatura i kulka z podpórką dłoni
-        top.keypad(m, a - 0.085, 0.45, 8, 4, 0.024, 0.019, p);
-        pillow(m, top.p(a, 0.31, 0.02), Vec3::new(0.065, 0.03, 0.05), 0.5, Mat3::IDENTITY, LIGHT, p);
-        cyl(m, top.p(a - 0.07 * s, 0.31, 0.01), Vec3::Y, 0.016, 0.02, BLACK, p);
-        // panel radiowy (RMP) z ekranem i przyciskami
-        top.display(m, a, 0.19, 0.12, 0.06, GREEN, p);
-        top.keys(m, a - 0.087, 0.12, 7, 2, 0.029, 0.03, 0.021, p);
-        // tylne panele: ekran, przyciski, pokrętła
-        top.plate(m, a, -0.04, 0.12, 0.08, 0.004, 0.008, BLACK, p);
-        top.keys(m, a - 0.087, -0.12, 7, 3, 0.029, 0.03, 0.021, p);
-        top.knob(m, a - 0.06, -0.24, 0.014, 0.02, KNOB, p);
-        top.knob(m, a + 0.06, -0.24, 0.014, 0.02, KNOB, p);
+    for (k, (a, b, w, h)) in cells.into_iter().enumerate() {
+        let f = [Some(Panel::KccuL), Some(Panel::KccuR), None, Some(Panel::Rmp), Some(Panel::Rmp), None, Some(Panel::Rear), Some(Panel::Rear), Some(Panel::Center)][k];
+        if let Some(f) = f {
+            top.face(m, a, b, w - 0.006, h - 0.006, f, 0.0005, p);
+        }
+    }
+    // podpórki dłoni z kulką nad czarnym polem lica KCCU (kapitan – pole bliżej burty, pierwszy oficer – bliżej środka)
+    let rest = Mat::new(0x2e3338, 0.25).tex(T_DARK);
+    for (s, u) in [(-1.0f32, 0.35f32), (1.0, 0.62)] {
+        let (a, b) = (s * 0.225 + (u - 0.5) * W, 0.47 - 0.7 * (0.47 - b1));
+        pillow(m, top.p(a, b, 0.018), Vec3::new(0.05, 0.022, 0.06), 0.55, Mat3::IDENTITY, rest, p);
+        cyl(m, top.p(a, b + 0.035, 0.04), Vec3::Y, 0.012, 0.006, BLACK, p);
     }
     // obudowa dźwigni ciągu: łukowa osłona z dwiema szczelinami
     let (pz, py) = (THR[0][2], THR[0][1]);
@@ -490,12 +490,6 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     }
     top.plate(m, FLAP_LEVER[0], -FLAP_LEVER[2] + 0.0, 0.012, 0.14, 0.004, 0.008, BLACK, p);
     top.plate(m, SPD_LEVER[0], -SPD_LEVER[2] + 0.0, 0.012, 0.12, 0.004, 0.008, BLACK, p);
-    // tył pulpitu: czarne panele z pokrętłami (trym steru kierunku, hamulec postojowy)
-    top.plate(m, 0.0, -0.18, 0.18, 0.22, 0.004, 0.008, BLACK, p);
-    for (a, b) in [(-0.04f32, -0.12f32), (0.04, -0.12), (0.0, -0.2), (-0.05, -0.26), (0.05, -0.26)] {
-        top.knob(m, a, b, 0.012, 0.018, KNOB, p);
-    }
-    top.plate(m, 0.0, -0.08, 0.06, 0.03, 0.025, 0.0, DARK, p);
 }
 
 fn consoles(m: &mut MeshBuilder, p: u32) {
@@ -512,24 +506,67 @@ fn consoles(m: &mut MeshBuilder, p: u32) {
         let rows = if s > 0.0 { rows.into_iter().map(|r| r.into_iter().rev().collect()).collect() } else { rows };
         m.add(&Piece::loft(&rows, true), PANEL, p);
         let top = Pl::new(Vec3::new(s * 0.86, 0.552, -0.2), Vec3::X, -Vec3::Z);
-        // drążek: ciemna płyta z gumową osłoną
+        // drążek: płyta z czarną gumową osłoną (lico z tekstury, osłona mniej więcej pod osią drążka)
         let st = STICK[if s < 0.0 { 0 } else { 1 }];
-        top.plate(m, st[0] - s * 0.86, -st[2] - 0.2, 0.12, 0.16, 0.008, 0.0, DARK, p);
-        cyl(m, Vec3::new(st[0], 0.565, st[2]), Vec3::Y, 0.04, 0.02, BLACK, p);
+        let (sa, sb) = (st[0] - s * 0.86 + 0.006, -st[2] - 0.2 + 0.005);
+        let sl = 0.125 / Panel::Stick.aspect();
+        top.plate(m, sa, sb, 0.13, sl + 0.008, 0.008, 0.0, DARK, p);
+        top.face(m, sa, sb, 0.125, sl, Panel::Stick, 0.0085, p);
         // podłokietnik za drążkiem
         pillow(m, Vec3::new(s * 0.86, 0.6, -0.12), Vec3::new(0.05, 0.035, 0.16), 0.35, Mat3::IDENTITY, SEAT, p);
-        // kierownica przedniego koła (tiller) przy burcie
-        let tl = Vec3::new(s * 0.97, 0.58, -0.55);
-        cyl(m, tl, Vec3::Y, 0.03, 0.03, DARK, p);
-        tube(m, tl + Vec3::Y * 0.015, tl + Vec3::new(-s * 0.06, 0.03, -0.02), 0.012, BLACK, p);
-        cyl(m, tl + Vec3::new(-s * 0.07, 0.035, -0.02), Vec3::Y, 0.014, 0.04, BLACK, p);
-        // stolik (wysuwany blat) i panel z przyciskami z tyłu konsoli
-        top.plate(m, 0.0, -0.18, 0.2, 0.26, 0.01, 0.003, LIGHT, p);
-        top.keys(m, -0.06 * s - 0.03, 0.1, 3, 2, 0.03, 0.03, 0.022, p);
+        // panel z przyciskami przed drążkiem, od strony pulpitu
+        let kl = 0.1 / Panel::SideKeys.aspect();
+        top.plate(m, -s * 0.02, 0.27 + kl / 2.0, 0.106, kl + 0.006, 0.006, 0.0, DARK, p);
+        top.face(m, -s * 0.02, 0.27 + kl / 2.0, 0.1, kl, Panel::SideKeys, 0.0065, p);
+        // kierownica przedniego koła (tiller) przed drążkiem, przy burcie
+        tiller(m, Vec3::new(s * 0.95, 0.552, -0.52), p);
+        // stolik (wysuwany blat) z tyłu konsoli
+        let tlen = 0.2 / Panel::Table.aspect();
+        top.plate(m, 0.0, -0.18, 0.206, tlen + 0.006, 0.01, 0.003, LIGHT, p);
+        top.face(m, 0.0, -0.18, 0.2, tlen, Panel::Table, 0.0135, p);
         // skrzynka maski tlenowej
         bx(m, [s * 1.0, 0.62, 0.15], [0.07, 0.07, 0.1], Mat::new(0x58616b, 0.3).tex(T_DARK), p);
         bx(m, [s * 0.93, 0.66, 0.15], [0.002, 0.03, 0.05], Mat::new(0xe9ecef, 0.3), p);
     }
+}
+
+/// Tiller: zagłębienie w pulpicie, nieruchoma podstawa z pomarańczową podziałką skrętu (co 5° do 75° w obie
+/// strony, biała kreska w środku), na niej piasta z wygiętą rączką zakończoną pionową gałką i przycisk
+/// odłączenia pedałów pośrodku. `c` – środek na wierzchu konsoli.
+fn tiller(m: &mut MeshBuilder, c: Vec3, p: u32) {
+    let amber = Mat::new(0xf5a524, 0.4);
+    let base = Mat::new(0x22262b, 0.35);
+    // zagłębienie (ciemny pierścień) i podstawa
+    cyl(m, c + Vec3::Y * 0.002, Vec3::Y, 0.062, 0.004, BLACK, p);
+    cyl(m, c + Vec3::Y * 0.006, Vec3::Y, 0.055, 0.008, base, p);
+    let ytop = 0.0101;
+    for i in 0..31 {
+        let deg = -75.0 + 5.0 * i as f32;
+        let big = deg as i32 % 10 == 0 || deg.abs() > 74.0;
+        let a = deg.to_radians();
+        // 0° – do przodu (−z), w prawo dodatnie
+        let dir = Vec3::new(a.sin(), 0.0, -a.cos());
+        let (r0, r1) = (if big { 0.04 } else { 0.044 }, 0.051);
+        let r = Mat3::from_rotation_y(-a);
+        let mat = if i == 15 { Mat::new(0xf2f4f6, 0.4) } else { amber };
+        obox(m, c + dir * ((r0 + r1) / 2.0) + Vec3::Y * ytop, r, Vec3::new(if big { 0.0012 } else { 0.0008 }, 0.0006, (r1 - r0) / 2.0), mat, p);
+    }
+    // piasta z białym wskaźnikiem
+    let knob = Mat::new(0x1d2125, 0.45);
+    cyl(m, c + Vec3::Y * 0.018, Vec3::Y, 0.019, 0.016, knob, p);
+    obox(m, c + Vec3::new(0.0, 0.0265, -0.016), Mat3::IDENTITY, Vec3::new(0.0012, 0.0006, 0.003), Mat::new(0xf2f4f6, 0.4), p);
+    // rączka: od piasty wygięta do przodu i w lewo, zwęża się ku gałce
+    let pts = [Vec3::new(0.0, 0.02, -0.008), Vec3::new(-0.011, 0.022, -0.022), Vec3::new(-0.008, 0.024, -0.034), Vec3::new(0.0, 0.025, -0.041)];
+    for (k, w) in pts.windows(2).enumerate() {
+        tube(m, c + w[0], c + w[1], 0.0075 - 0.0012 * k as f32, knob, p);
+    }
+    // gałka do kręcenia jedną ręką
+    let g = c + Vec3::new(0.002, 0.042, -0.041);
+    cyl(m, g, Vec3::Y, 0.0075, 0.036, knob, p);
+    cyl(m, g + Vec3::Y * 0.018, Vec3::Y, 0.0065, 0.003, Mat::new(0x3a4047, 0.6), p);
+    // przycisk odłączenia pedałów (nie obraca się z piastą)
+    cyl(m, c + Vec3::Y * 0.028, Vec3::Y, 0.011, 0.004, Mat::new(0x121417, 0.5), p);
+    cyl(m, c + Vec3::Y * 0.0305, Vec3::Y, 0.009, 0.002, Mat::new(0x2a2e33, 0.5), p);
 }
 
 fn seat(m: &mut MeshBuilder, x: f32, p: u32) {
@@ -634,12 +671,26 @@ fn levers(m: &mut MeshBuilder, p: u32) {
         let part = p | (node::CK_STICK[i] << 16);
         let o = Vec3::from_array(*s);
         let k = if i == 0 { 1.0 } else { -1.0 };
-        tube(m, o, o + Vec3::new(0.0, 0.06, -0.005), 0.012, DARK, part);
-        pillow(m, o + Vec3::new(0.0, 0.035, 0.0), Vec3::new(0.035, 0.025, 0.035), 0.8, Mat3::IDENTITY, BLACK, part);
-        let grip = Mat3::from_rotation_x(-0.25) * Mat3::from_rotation_z(0.12 * k);
-        pillow(m, o + Vec3::new(0.0, 0.12, -0.02), Vec3::new(0.025, 0.06, 0.032), 0.6, grip, BLACK, part);
-        pillow(m, o + Vec3::new(k * 0.004, 0.175, -0.035), Vec3::new(0.022, 0.018, 0.03), 0.7, grip, BLACK, part);
-        cyl(m, o + Vec3::new(-k * 0.012, 0.19, -0.03), Vec3::Y, 0.007, 0.006, RED, part);
+        // pierścień w płycie i gumowa harmonijka (cztery fałdy zwężające się ku górze)
+        let rubber = Mat::new(0x16181b, 0.15);
+        let grip_m = Mat::new(0x1e2226, 0.35);
+        cyl(m, o + Vec3::Y * 0.016, Vec3::Y, 0.042, 0.004, DARK, part);
+        for (j, (r, h)) in [(0.035f32, 0.011f32), (0.03, 0.01), (0.025, 0.009), (0.019, 0.008)].into_iter().enumerate() {
+            let y = 0.018 + [0.0055, 0.016, 0.0255, 0.034][j];
+            pillow(m, o + Vec3::Y * y, Vec3::new(r, h / 2.0, r), 0.9, Mat3::IDENTITY, rubber, part);
+        }
+        // trzon i uchwyt profilowany pod dłoń: wąski u dołu, szerszy u góry, pochylony lekko do przodu
+        tube(m, o + Vec3::Y * 0.04, o + Vec3::new(0.0, 0.085, -0.005), 0.012, grip_m, part);
+        let lean = Mat3::from_rotation_x(-0.2) * Mat3::from_rotation_z(0.08 * k);
+        pillow(m, o + Vec3::new(0.0, 0.1, -0.008), Vec3::new(0.017, 0.028, 0.022), 0.7, lean, grip_m, part);
+        pillow(m, o + Vec3::new(0.0, 0.138, -0.017), Vec3::new(0.024, 0.03, 0.03), 0.75, lean, grip_m, part);
+        // podparcie dłoni z tyłu uchwytu
+        pillow(m, o + Vec3::new(0.0, 0.122, 0.006), Vec3::new(0.02, 0.026, 0.014), 0.8, lean, grip_m, part);
+        // głowica z czerwonym przyciskiem przejęcia sterowania (od strony burty) i spust radia z przodu
+        pillow(m, o + Vec3::new(0.0, 0.166, -0.026), Vec3::new(0.025, 0.012, 0.031), 0.8, lean, grip_m, part);
+        let top = lean * Vec3::Y;
+        cyl(m, o + Vec3::new(-k * 0.009, 0.178, -0.03), top, 0.0085, 0.004, RED, part);
+        obox(m, o + Vec3::new(0.0, 0.128, -0.048), lean, Vec3::new(0.006, 0.011, 0.005), Mat::new(0x0d0f11, 0.4), part);
     }
     // dźwignie ciągu: płaskie ramię i czarna rękojeść
     for (i, t) in THR.iter().enumerate() {
