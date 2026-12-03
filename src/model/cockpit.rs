@@ -537,7 +537,9 @@ fn seat(m: &mut MeshBuilder, x: f32, p: u32) {
     }
     // słup fotela wyższy o 1,5 wysokości podłokietnika – siedzisko i wszystko nad nim podniesione o tyle samo
     let h = 0.09;
-    bx(m, [x, 0.16 + h / 2.0, -0.08], [0.14, 0.14 + h / 2.0, 0.18], DARK, p);
+    // obudowa podstawy wypełnia całą przestrzeń między pulpitem (0,34 m od osi) a konsolą (0,79 m) – bez szpar
+    let (x0, x1) = (0.345 * x.signum(), 0.785 * x.signum());
+    bx(m, [(x0 + x1) / 2.0, 0.16 + h / 2.0, -0.08], [(x1 - x0).abs() / 2.0, 0.14 + h / 2.0, 0.2], DARK, p);
     // siedzisko i oparcie z futrzanymi pokrowcami
     pillow(m, Vec3::new(x, 0.4 + h, -0.1), Vec3::new(0.205, 0.07, 0.24), 0.3, Mat3::IDENTITY, SEAT, p);
     pillow(m, Vec3::new(x, 0.47 + h, -0.11), Vec3::new(0.175, 0.025, 0.21), 0.35, Mat3::IDENTITY, FLEECE, p);
