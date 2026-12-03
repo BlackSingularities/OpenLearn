@@ -3,11 +3,12 @@
 
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Stroke};
 
-use super::cockpit::{col, ecam, nd, pfd, Dock, Scr};
+use super::cockpit::{col, ecam, mfd, nd, pfd, Dock, Scr};
 use super::theme;
 use crate::app::App;
 use crate::ck::{self, CkMode, CkState};
-use crate::model::cockpit::{du_corners, DUS};
+use crate::model::cockpit::{du_point, DUS};
+use crate::render::screens::{Quad, ATLAS};
 
 pub fn ck_state(app: &App) -> Option<(CkMode, i32, CkState, f32)> {
     let m = app.tab().ck?;
@@ -80,19 +81,140 @@ pub fn ecam_of(s: &CkState, time: f32) -> ecam::Ecam {
     }
 }
 
-/// Prostokąt ekranu w kokpicie na obrazie (otaczający rzut narożników).
-fn du_rect(app: &App, i: usize) -> Option<Rect> {
-    let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
-    let pts: Option<Vec<Pos2>> = du_corners(&DUS[i]).iter().map(|q| app.project(world.transform_point3(*q))).collect();
-    let pts = pts?;
-    let mut r = Rect::from_min_max(pts[0], pts[0]);
-    for q in &pts {
-        r.extend_with(*q);
-    }
-    (r.width() > 4.0 && r.height() > 4.0).then_some(r)
+/// Format ekranu: miejsce w atlasie (piksele) – rozmiary jak kanwy w dawnej wersji.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Fmt {
+    Pfd,
+    Nd,
+    Ecam,
+    Memo,
+    Fpln,
+    Mfd,
+    Mbx,
+    Vd,
+    Oit,
+    Map,
+    Isis,
 }
 
-/// Ekran tekstowy (OIT, MEMO): tytuł i wiersze.
+impl Fmt {
+    fn rect(self) -> [f32; 4] {
+        match self {
+            Fmt::Pfd => [0.0, 0.0, 720.0, 660.0],
+            Fmt::Nd => [720.0, 0.0, 720.0, 660.0],
+            Fmt::Ecam => [1440.0, 0.0, 720.0, 960.0],
+            Fmt::Memo => [2160.0, 0.0, 360.0, 480.0],
+            Fmt::Fpln => [2160.0, 480.0, 360.0, 480.0],
+            Fmt::Mfd => [2160.0, 960.0, 360.0, 480.0],
+            Fmt::Mbx => [0.0, 664.0, 520.0, 230.0],
+            Fmt::Vd => [524.0, 664.0, 520.0, 230.0],
+            Fmt::Oit => [0.0, 964.0, 760.0, 480.0],
+            Fmt::Map => [764.0, 964.0, 760.0, 480.0],
+            Fmt::Isis => [1528.0, 964.0, 200.0, 200.0],
+        }
+    }
+    fn r(self) -> Rect {
+        let q = self.rect();
+        Rect::from_min_size(pos2(q[0], q[1]), vec2(q[2], q[3]))
+    }
+}
+
+/// Wycinek ekranu w kokpicie: który format, środek i rozmiar na szybie DU (m) – jak w dawnej wersji: ekran
+/// 0,372 × 0,214 m dzielony na dwa formaty obok siebie, u pilotów pod nimi pasy dolnych sekcji.
+struct Part {
+    du: usize,
+    fmt: Fmt,
+    c: (f32, f32),
+    s: (f32, f32),
+    id: &'static str,
+}
+
+fn layout() -> Vec<Part> {
+    const W: f32 = 0.184;
+    const X: f32 = 0.094;
+    let mut v = Vec::new();
+    let mut split = |du: usize, l: (Fmt, &'static str), r: (Fmt, &'static str), lo: Option<[(Fmt, &'static str); 2]>| {
+        if let Some(lo) = lo {
+            v.push(Part { du, fmt: l.0, c: (-X, 0.036), s: (W, 0.142), id: l.1 });
+            v.push(Part { du, fmt: r.0, c: (X, 0.036), s: (W, 0.142), id: r.1 });
+            v.push(Part { du, fmt: lo[0].0, c: (-X, -0.073), s: (W, 0.068), id: lo[0].1 });
+            v.push(Part { du, fmt: lo[1].0, c: (X, -0.073), s: (W, 0.068), id: lo[1].1 });
+        } else {
+            v.push(Part { du, fmt: l.0, c: (-X, 0.0), s: (W, 0.214), id: l.1 });
+            v.push(Part { du, fmt: r.0, c: (X, 0.0), s: (W, 0.214), id: r.1 });
+        }
+    };
+    // kapitan: PFD i ND, pod nimi skrzynka ATC i profil pionowy; środek: ECAM i MEMO; pierwszy oficer: ND i PFD
+    split(1, (Fmt::Pfd, "pfd"), (Fmt::Nd, "nd"), Some([(Fmt::Mbx, "mbx"), (Fmt::Vd, "vd")]));
+    split(2, (Fmt::Ecam, "ewd"), (Fmt::Memo, "memo"), None);
+    split(3, (Fmt::Nd, "nd"), (Fmt::Pfd, "pfd"), Some([(Fmt::Vd, "vd"), (Fmt::Mbx, "mbx")]));
+    // skrajne OIT: z lewej plan lotu i strona komputera, z prawej mapa lotniska; dolny ekran – mapa z pogodą
+    split(0, (Fmt::Fpln, "oit"), (Fmt::Mfd, "oit"), None);
+    v.push(Part { du: 4, fmt: Fmt::Oit, c: (0.0, 0.0), s: (0.372, 0.214), id: "oit" });
+    v.push(Part { du: 5, fmt: Fmt::Map, c: (0.0, 0.0), s: (0.372, 0.214), id: "map" });
+    v
+}
+
+/// Narożniki wycinka w układzie świata (lewy górny, prawy górny, prawy dolny, lewy dolny).
+fn corners(app: &App, p: &Part) -> [glam::Vec3; 4] {
+    let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
+    let d = &DUS[p.du];
+    let (hx, hy) = (p.s.0 / 2.0, p.s.1 / 2.0);
+    [(-hx, hy), (hx, hy), (hx, -hy), (-hx, -hy)].map(|(u, v)| world.transform_point3(du_point(d, p.c.0 + u, p.c.1 + v, 0.0015)))
+}
+
+/// Rysuje dany format w prostokącie `r` (obraz jak na ekranie w kokpicie).
+fn draw_fmt(p: &Painter, r: Rect, f: Fmt, s: &CkState, pf: &pfd::Pfd, ndd: &nd::Nd, ec: &ecam::Ecam) {
+    let scr = |w: f32, h: f32| Scr::new(p, r, w, h);
+    match f {
+        Fmt::Pfd => pf.draw(p, r),
+        Fmt::Nd => ndd.draw(p, r, None),
+        Fmt::Ecam => {
+            // jak w dawnej wersji: obraz wyrównany do góry
+            let h = (r.width() * ec.height() / ecam::W).min(r.height());
+            ec.draw(p, Rect::from_min_size(r.min, vec2(h * ecam::W / ec.height(), h)));
+        }
+        Fmt::Memo => mfd::memo(&scr(360.0, 480.0), s),
+        Fmt::Fpln => mfd::fpln(&scr(360.0, 480.0)),
+        Fmt::Mfd => mfd::mfd(&scr(360.0, 480.0), s),
+        Fmt::Mbx => mfd::mailbox(&scr(520.0, 230.0), s),
+        Fmt::Vd => mfd::vd(&scr(520.0, 230.0), s, ndd.target),
+        Fmt::Oit => mfd::oit(&scr(760.0, 480.0)),
+        Fmt::Map => mfd::map(&scr(760.0, 480.0), s),
+        Fmt::Isis => mfd::isis(&scr(200.0, 200.0), s),
+    }
+}
+
+/// Obraz ekranów kokpitu do atlasu (prymitywy egui) i ich czworokąty w scenie. None – poza zakładkami kokpitu.
+pub fn screens(app: &App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedPrimitive>, Vec<Quad>)> {
+    let (_, _, s, _) = ck_state(app)?;
+    let time = app.time as f32;
+    let (pf, ndd, ec) = (pfd_of(&s, time), nd_of(&s), ecam_of(&s, time));
+    let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("ekrany kokpitu"));
+    let p = Painter::new(ctx.clone(), layer, Rect::from_min_size(Pos2::ZERO, vec2(ATLAS[0] as f32, ATLAS[1] as f32)));
+    for f in [Fmt::Pfd, Fmt::Nd, Fmt::Ecam, Fmt::Memo, Fmt::Fpln, Fmt::Mfd, Fmt::Mbx, Fmt::Vd, Fmt::Oit, Fmt::Map, Fmt::Isis] {
+        let r = f.r();
+        p.rect_filled(r, 0.0, col::BG);
+        draw_fmt(&p.with_clip_rect(r), r, f, &s, &pf, &ndd, &ec);
+    }
+    let shapes: Vec<egui::epaint::ClippedShape> = ctx.graphics_mut(|g| {
+        let l = g.entry(layer);
+        let v = l.all_entries().cloned().collect();
+        *l = Default::default();
+        v
+    });
+    let prims = ctx.tessellate(shapes, 1.0);
+    let quads = layout()
+        .iter()
+        .map(|part| {
+            let q = part.fmt.rect();
+            Quad { corners: corners(app, part), uv: [q[0], q[1], q[0] + q[2], q[1] + q[3]], bright: s.screens_on }
+        })
+        .collect();
+    Some((prims, quads))
+}
+
+/// Ekran tekstowy (do powiększenia w doku): tytuł i wiersze.
 fn text_screen(p: &Painter, r: Rect, title: &str, lines: &[(&str, Color32)]) {
     let s = Scr::new(p, r, 360.0, 330.0);
     s.text(12.0, 16.0, title, 16.0, col::WHITE, Align2::LEFT_CENTER);
@@ -100,11 +222,6 @@ fn text_screen(p: &Painter, r: Rect, title: &str, lines: &[(&str, Color32)]) {
     for (i, (l, c)) in lines.iter().enumerate() {
         s.text(14.0, 50.0 + i as f32 * 22.0, *l, 14.0, *c, Align2::LEFT_CENTER);
     }
-}
-
-fn halves(r: Rect) -> (Rect, Rect) {
-    let mid = r.center().x;
-    (Rect::from_min_max(r.min, pos2(mid, r.bottom())), Rect::from_min_max(pos2(mid, r.top()), r.max))
 }
 
 /// Element ekranu podświetlany w zakładce „Sześć ekranów”.
@@ -117,93 +234,38 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     let pf = pfd_of(&s, time);
     let mut ndd = nd_of(&s);
     let ec = ecam_of(&s, time);
-    // ---- ekrany w kokpicie
-    let lit = s.screens_on;
-    for i in 0..6 {
-        let Some(r) = du_rect(app, i) else { continue };
-        match i {
-            0 | 4 => text_screen(&p, r, "OIT – FLT OPS", &[("CHECKLISTS", col::CYAN), ("PERFORMANCE", col::CYAN), ("MEL / CDL", col::CYAN), ("eLOGBOOK", col::CYAN)]),
-            1 => {
-                let (a, b) = halves(r);
-                pf.draw(&p, a);
-                ndd.draw(&p, b, None);
-            }
-            2 => {
-                let (a, b) = halves(r);
-                ec.draw(&p, a);
-                text_screen(&p, b, "MEMO", &[("SEAT BELTS", col::GREEN), ("NO SMOKING", col::GREEN), ("LDG LT", col::GREEN), ("ENG A-ICE", col::GREEN)]);
-            }
-            3 => {
-                let (a, b) = halves(r);
-                ndd.draw(&p, a, None);
-                pf.draw(&p, b);
-            }
-            _ => {
-                let mut map = nd_of(&s);
-                map.range = 160.0;
-                map.draw(&p, r, None);
-            }
-        }
-        if lit < 0.99 {
-            p.rect_filled(r, 0.0, Color32::from_black_alpha(((1.0 - lit) * 255.0) as u8));
-        }
-    }
-    // ---- zakładka „Sześć ekranów”: wyróżniony element
+    let _ = &text_screen;
+    // ---- zakładka „Sześć ekranów”: wyróżniony element – obwódka na ekranie w kokpicie i powiększenie w doku
     let dock = Dock::new(app.scene.rect, theme::TOP_BAR_H);
     if mode == CkMode::Screens {
         let item = if scn == 0 { ITEMS[((time / 5.0) as usize) % ITEMS.len()] } else { ITEMS[((scn - 1) as usize).min(ITEMS.len() - 1)] };
-        let hl = |r: Rect| {
-            p.rect_stroke(r.expand(3.0), 4.0, Stroke::new(3.0_f32, col::CYAN), egui::StrokeKind::Outside);
+        let key = match item {
+            "sd" => "ewd",
+            k => k,
         };
-        let du = |i: usize| du_rect(app, i);
+        for part in layout().iter().filter(|q| q.id == key) {
+            let pts: Option<Vec<Pos2>> = corners(app, part).iter().map(|c| app.project(*c)).collect();
+            if let Some(pts) = pts {
+                p.add(egui::Shape::closed_line(pts, Stroke::new(3.0_f32, col::CYAN)));
+            }
+        }
+        let big = |f: Fmt| {
+            let q = f.rect();
+            let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * q[3] / q[2]));
+            draw_fmt(&p, r, f, &s, &pf, &ndd, &ec);
+        };
         match item {
-            "pfd" => {
-                if let Some(r) = du(1) {
-                    hl(halves(r).0);
-                }
-                pf.draw(&p, dock.nd);
-            }
-            "nd" | "vd" => {
-                if let Some(r) = du(1) {
-                    hl(halves(r).1);
-                }
-                ndd.draw(&p, dock.nd, None);
-            }
-            "mbx" => {
-                if let Some(r) = du(1) {
-                    hl(Rect::from_min_max(pos2(r.left(), r.bottom() - r.height() * 0.2), pos2(r.center().x, r.bottom())));
-                }
-                text_screen(&p, dock.nd, "ATC MAILBOX", &[("CLIMB TO FL390", col::CYAN), ("WILCO  UNABLE  STBY", col::WHITE)]);
-            }
-            "ewd" | "sd" => {
-                if let Some(r) = du(2) {
-                    hl(halves(r).0);
-                }
-                let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width(), dock.nd.width() * ec.height() / ecam::W));
-                ec.draw(&p, r);
-            }
-            "memo" => {
-                if let Some(r) = du(2) {
-                    hl(halves(r).1);
-                }
-                text_screen(&p, dock.nd, "MEMO", &[("SEAT BELTS", col::GREEN), ("NO SMOKING", col::GREEN), ("LDG LT", col::GREEN), ("ENG A-ICE", col::GREEN)]);
-            }
-            "map" => {
-                if let Some(r) = du(5) {
-                    hl(r);
-                }
-                let mut map = nd_of(&s);
-                map.range = 160.0;
-                map.draw(&p, dock.nd, None);
-            }
-            "oit" => {
-                if let Some(r) = du(0) {
-                    hl(r);
-                }
-                text_screen(&p, dock.nd, "OIT – FLT OPS", &[("CHECKLISTS", col::CYAN), ("PERFORMANCE", col::CYAN), ("MEL / CDL", col::CYAN), ("eLOGBOOK", col::CYAN)]);
-            }
+            "pfd" => big(Fmt::Pfd),
+            "nd" => big(Fmt::Nd),
+            "vd" => big(Fmt::Vd),
+            "mbx" => big(Fmt::Mbx),
+            "ewd" | "sd" => big(Fmt::Ecam),
+            "memo" => big(Fmt::Memo),
+            "map" => big(Fmt::Map),
+            "oit" => big(Fmt::Oit),
             _ => {
-                text_screen(&p, dock.nd, "ISIS – przyrządy zapasowe", &[("prędkość, wysokość i horyzont", col::WHITE), ("na osobnym zasilaniu", col::WHITE)]);
+                let r = Rect::from_min_size(dock.nd.min, vec2(dock.nd.width() * 0.6, dock.nd.width() * 0.6));
+                draw_fmt(&p, r, Fmt::Isis, &s, &pf, &ndd, &ec);
             }
         }
     }

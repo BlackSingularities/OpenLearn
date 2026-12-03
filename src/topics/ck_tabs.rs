@@ -105,8 +105,8 @@ Podświetlony ekran jest też powiększony w prawym górnym rogu. Pokazuje lot w
             .spot(sp(0.0, 0.79, -0.75)),
             tab(
                 "PFD – główny ekran lotu",
-                [-0.53, 1.17, -0.05],
-                [-0.533, 0.76, -0.77],
+                [-0.533, 1.0, 0.02],
+                [-0.533, 0.79, -0.785],
                 "**PFD** (Primary Flight Display) to ekran, na który pilot patrzy najczęściej. Na środku jest **sztuczny horyzont**: niebieskie niebo i brązowa ziemia. Żółty znaczek pośrodku to samolot – gdy nos idzie w górę, horyzont schodzi w dół, a gdy samolot się przechyla, horyzont się pochyla.
 
 Po lewej jest pionowa taśma **prędkości** (w węzłach – 100 węzłów to ok. 185 km/h), po prawej – taśma **wysokości** (w stopach – 1000 stóp to ok. 300 m) i wskaźnik wznoszenia. Na dole – **kurs**, czyli kierunek lotu. U góry pasek **FMA** mówi, co w tej chwili robi autopilot i autociąg.
@@ -119,8 +119,8 @@ Wybierz scenariusz – przebieg rusza sam. Ten sam obraz jest na ekranie w kokpi
             .spot(sp(-0.533, 0.76, -0.75)),
             tab(
                 "ND – ekran nawigacyjny",
-                [-0.35, 1.15, -0.05],
-                [-0.345, 0.76, -0.77],
+                [-0.345, 1.0, 0.02],
+                [-0.345, 0.79, -0.785],
                 "**ND** (Navigation Display) to mapa widziana z góry. Na dole ekranu jest symbol samolotu, a przed nim wycinek mapy: **zaplanowana trasa** (zielona), punkty, przez które przelatuje, i odległości. W rogach – prędkość względem ziemi i **wiatr** (skąd wieje i jak mocno).
 
 Pokrętłem na panelu EFIS pilot zmienia **zasięg** mapy – od kilku do kilkuset mil morskich (1 mila morska to 1852 m). Na tym samym ekranie można włączyć obraz **radaru pogodowego** i inne samoloty w pobliżu. Na ziemi ND pokazuje plan lotniska: drogi kołowania i pasy.

@@ -4,6 +4,7 @@
 //! rogu (przy panelu bocznym), ECAM pod nimi.
 
 pub mod ecam;
+pub mod mfd;
 pub mod nd;
 pub mod pfd;
 
@@ -118,6 +119,30 @@ impl Scr {
     /// Napis czcionką ekranów (wąska, techniczna); `size` w pikselach wirtualnych.
     pub fn text(&self, x: f32, y: f32, s: impl ToString, size: f32, c: Color32, align: Align2) -> Rect {
         self.p.text(self.pt(x, y), align, s.to_string(), FontId::new(size * self.k, FontFamily::Monospace), c)
+    }
+    /// Napis jak w SVG: `y` to linia bazowa, `anchor` – początek, środek albo koniec (−1, 0, 1).
+    pub fn tb(&self, x: f32, y: f32, s: impl ToString, size: f32, c: Color32, anchor: i32) {
+        let al = match anchor {
+            a if a < 0 => Align2::LEFT_CENTER,
+            0 => Align2::CENTER_CENTER,
+            _ => Align2::RIGHT_CENTER,
+        };
+        self.text(x, y - size * 0.36, s, size, c, al);
+    }
+    /// Prostokąt z zaokrąglonymi narożnikami (wypełnienie i opcjonalna obwódka).
+    pub fn rrect(&self, x: f32, y: f32, w: f32, h: f32, r: f32, fill: Color32, stroke: Option<Color32>) {
+        let rr = self.r(x, y, w, h);
+        self.p.rect_filled(rr, r * self.k, fill);
+        if let Some(c) = stroke {
+            self.p.rect_stroke(rr, r * self.k, Stroke::new(self.k, c), egui::StrokeKind::Middle);
+        }
+    }
+    /// Pole pod krzywą (dowolny kształt): pionowe paski od krzywej do `bottom`.
+    pub fn fill_under(&self, pts: &[(f32, f32)], bottom: f32, c: Color32) {
+        for w in pts.windows(2) {
+            let (a, b) = (w[0], w[1]);
+            self.fill(&[(a.0, a.1), (b.0, b.1), (b.0, bottom), (a.0, bottom)], c);
+        }
     }
     /// Napis z czarną obwódką (na tle obrazu radaru).
     pub fn text_halo(&self, x: f32, y: f32, s: impl ToString, size: f32, c: Color32, align: Align2) {

@@ -60,6 +60,13 @@ pub fn du_corners(d: &Du) -> [Vec3; 4] {
     [c - hx + hy, c + hx + hy, c + hx - hy, c - hx - hy].map(ckv)
 }
 
+/// Punkt na ekranie w układzie samolotu: `u`, `v` – metry od środka (w prawo, w górę), `lift` – odsunięcie
+/// od szyby w stronę pilota (obraz nad czarnym licem ekranu).
+pub fn du_point(d: &Du, u: f32, v: f32, lift: f32) -> Vec3 {
+    let (c, x, y) = (Vec3::from_array(d.c), Vec3::from_array(d.x), Vec3::from_array(d.y));
+    ckv(c + x * u + y * v + x.cross(y).normalize() * lift)
+}
+
 /// Przegub drążka (lewy, prawy), dźwigni ciągu, klap i hamulców aerodynamicznych (układ kokpitu).
 pub const STICK: [[f32; 3]; 2] = [[-0.894, 0.546, -0.37], [0.894, 0.546, -0.37]];
 pub const THR: [[f32; 3]; 2] = [[-0.03, 0.4, -0.3], [0.03, 0.4, -0.3]];
@@ -327,7 +334,8 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
     let hw0 = (skin_hw(-0.57, 1.0) - GAP).min(1.06);
     let face = Pl::new(Vec3::new(0.0, 1.04, -0.565), Vec3::X, Vec3::new(0.0, 1.0, -0.12));
     face.plate(m, 0.0, 0.0, hw0 * 2.0, 0.13, 0.02, -0.02, DARK, p);
-    obox(m, Vec3::new(0.0, 0.93, -0.67), rx(-0.75), Vec3::new(hw0.min(0.98), 0.012, 0.12), DARK, p);
+    // spód kończy się nad górną krawędzią ekranów, żeby nie zasłaniał ich z miejsca pilota
+    obox(m, Vec3::new(0.0, 0.975, -0.635), rx(-0.75), Vec3::new(hw0.min(0.98), 0.012, 0.075), DARK, p);
     // FCU: jasny panel z czterema okienkami (prędkość, kurs, wysokość, prędkość pionowa) i pokrętłami pod nimi
     face.plate(m, 0.0, 0.0, 0.7, 0.115, 0.012, 0.0, FACE, p);
     let fcu = face.up(0.012);

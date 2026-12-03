@@ -651,6 +651,7 @@ impl App {
                 _ => (100.0, -100.0),
             },
             slab: if lesson && emode.is_none() && self.tab().tl.is_some_and(crate::tl::TlMode::slice) { Some(crate::wl::SLAB) } else { None },
+            screens: Vec::new(),
             glow: 0,
             studio: false,
             cut_lower: false,
@@ -681,7 +682,13 @@ impl App {
                 _ => 0,
             };
         }
+        // ekrany kokpitu: obraz malowany do atlasu i nakładany na szybki ekranów w scenie
+        let screens = if lesson { crate::ui::ck_ui::screens(self, ui.ctx()) } else { None };
         if let Some(r) = self.scene.renderer.as_mut() {
+            if let Some((prims, quads)) = screens {
+                r.paint_screens(rs, &prims);
+                f.screens = quads;
+            }
             let id = r.render(rs, size, &f);
             ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
         }
@@ -741,6 +748,9 @@ impl App {
         let Ok(path) = std::env::var("OPENLEARN_SHOT") else { return };
         let frame = ctx.cumulative_frame_nr();
         if frame == 2 {
+            // okno zrzutu zawsze pełnej wielkości (system potrafi otworzyć je zminimalizowane)
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(1480.0, 920.0)));
             let at = std::env::var("OPENLEARN_AT").unwrap_or_else(|_| "-:0".into());
             if at != "home" {
                 let (m, t) = at.split_once(':').unwrap_or((at.as_str(), "0"));

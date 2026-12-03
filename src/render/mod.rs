@@ -2,6 +2,8 @@
 //! (dokładność także z bliska, np. w kokpicie), niebo, płyta lotniska, szyby z przezroczystością.
 //! Obraz trafia do tekstury, którą egui rysuje jak zwykły obrazek pod interfejsem.
 
+pub mod screens;
+
 use std::num::NonZeroU64;
 
 use eframe::egui;
@@ -99,6 +101,8 @@ pub struct Frame {
     pub studio: bool,
     /// Lotnisko zamiast płyty postojowej: położenie samolotu (u, v), kurs (rad) i wysokość (m).
     pub airport: Option<[f32; 4]>,
+    /// Ekrany kokpitu: wycinki atlasu na szybkach (puste – ekrany nie są rysowane).
+    pub screens: Vec<screens::Quad>,
     /// Wyróżniona część poświatą ciągłą (np. część, w której jest porcja powietrza).
     pub glow: u32,
 }
@@ -161,6 +165,8 @@ pub struct Renderer {
     shadow_view: wgpu::TextureView,
     meshes: Vec<Mesh>,
     target: Option<Target>,
+    /// Ekrany kokpitu (atlas obrazu), tworzone przy pierwszym użyciu.
+    screens: Option<screens::Screens>,
 }
 
 impl Renderer {
@@ -273,7 +279,7 @@ impl Renderer {
 
         let meshes = vec![upload(device, verts, idx)];
         log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), idx.len() / 3);
-        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None }
+        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None, screens: None }
     }
 
     /// Wstawia albo podmienia siatkę w gnieździe `slot` (np. silnik przebudowany po zmianie parametrów).
@@ -321,6 +327,11 @@ impl Renderer {
         id
     }
 
+    /// Maluje obraz ekranów kokpitu (prymitywy egui we współrzędnych atlasu) do atlasu.
+    pub fn paint_screens(&mut self, rs: &RenderState, prims: &[egui::ClippedPrimitive]) {
+        self.screens.get_or_insert_with(|| screens::Screens::new(rs)).paint(rs, prims);
+    }
+
     /// Rysuje klatkę do tekstury o rozmiarze `size` (piksele) i zwraca jej identyfikator w egui.
     pub fn render(&mut self, rs: &RenderState, size: [u32; 2], f: &Frame) -> egui::TextureId {
         let size = [size[0].clamp(1, 8192), size[1].clamp(1, 8192)];
@@ -362,6 +373,9 @@ impl Renderer {
             queue.write_buffer(&self.nodes, k as u64 * BLOCK_STRIDE, bytemuck::bytes_of(&b));
         }
 
+        if let Some(sc) = self.screens.as_mut() {
+            sc.set(queue, f.view_proj, &f.screens);
+        }
         let t = self.target.as_ref().expect("cel renderowania");
         let mut enc = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("klatka") });
         {
@@ -419,6 +433,10 @@ impl Renderer {
                 pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(0..m.opaque, 0, 0..1);
             }
+            // obraz ekranów kokpitu (przed szybami: widać go przez okna i szyby)
+            if let Some(sc) = self.screens.as_ref() {
+                sc.draw(&mut pass);
+            }
             // szyby na końcu (przezroczyste, bez zapisu głębi)
             pass.set_pipeline(&self.glass_pipe);
             for (k, d) in draws.iter().enumerate() {
@@ -452,6 +470,10 @@ impl Renderer {
 mod tests {
     #[test]
     fn shader_validates() {
+        for src in [include_str!("screens.wgsl"), include_str!("mips.wgsl")] {
+            let m = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(src)));
+            naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&m).unwrap_or_else(|e| panic!("{e:?}"));
+        }
         let src = include_str!("scene.wgsl");
         let m = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(src)));
         naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&m).unwrap_or_else(|e| panic!("{e:?}"));
