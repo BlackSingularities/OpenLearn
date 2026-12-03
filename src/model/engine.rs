@@ -8,7 +8,7 @@
 
 use glam::{Mat4, Vec3};
 
-use crate::geom::{lerp_table, lin, smooth, Mat, MeshBuilder, Piece, F_SKIN, F_SOLID};
+use crate::geom::{lerp_table, lin, smooth, Mat, MeshBuilder, Piece, F_FLAME, F_SKIN, F_SOLID};
 
 /* ------------------------------------------------------------------ części */
 
@@ -449,6 +449,42 @@ fn rotor_disk(f: &Frame, x: f32, r_rim: f32, w: f32) -> Piece {
     rev(f, &[(x - w * 0.6, 12.0), (x - w * 0.6, 16.0), (x - w * 0.15, 18.0), (x - w * 0.15, r_rim - 4.0), (x - w * 0.6, r_rim - 2.0), (x - w * 0.6, r_rim), (x + w * 0.6, r_rim), (x + w * 0.6, r_rim - 2.0), (x + w * 0.15, r_rim - 4.0), (x + w * 0.15, 18.0), (x + w * 0.6, 16.0), (x + w * 0.6, 12.0)], 48)
 }
 
+/// Płomień wzdłuż `dir` od nasady `base` (kształt łzy jak w dawnej wersji: wąska nasada, pękaty przód, ostry
+/// koniec): zewnętrzna powłoka i wewnętrzny rdzeń (połowa promienia, 0,6 długości). `u`, `v` – półosie przekroju
+/// (długości mnożone przez `r`), `seed` – przesunięcie animacji (0–0,5). Wygląd liczy shader (`fs_flame`).
+fn flame(base: Vec3, dir: Vec3, u: Vec3, v: Vec3, len: f32, r: f32, seed: f32) -> [Piece; 2] {
+    let shell = |len: f32, r: f32, core: bool| {
+        const SEG: usize = 24;
+        const N: usize = 28;
+        let rows: Vec<Vec<Vec3>> = (0..=N)
+            .map(|i| {
+                let t = i as f32 / N as f32;
+                let rr = (std::f32::consts::PI * t.powf(0.55)).sin().max(0.0).powf(0.85) * (1.0 - 0.15 * t) + if i == 0 { 0.18 } else { 0.0 };
+                let c = base + dir * len * t;
+                (0..SEG).map(|j| {
+                    let ang = j as f32 / SEG as f32 * std::f32::consts::TAU;
+                    c + (u * ang.cos() + v * ang.sin()) * r * rr.max(0.0005)
+                }).collect()
+            })
+            .collect();
+        let mut p = Piece::loft(&rows, false);
+        let a = (seed.fract() * 0.5 + if core { 0.5 } else { 0.0 }).min(1.0);
+        p.cols = Some(
+            (0..=N)
+                .flat_map(|i| {
+                    (0..SEG).map(move |j| {
+                        let ang = j as f32 / SEG as f32 * std::f32::consts::TAU;
+                        let b = |x: f32| (x.clamp(0.0, 1.0) * 255.0).round() as u8;
+                        Mat { rgb: [b(i as f32 / N as f32), b(ang.cos() * 0.5 + 0.5), b(ang.sin() * 0.5 + 0.5)], gloss: a, flags: 0 }
+                    })
+                })
+                .collect(),
+        );
+        p
+    };
+    [shell(len, r, false), shell(len * 0.6, r * 0.5, true)]
+}
+
 fn node_part(part: EPart, node: u32, flags: u32) -> u32 {
     part.id() | flags | (node << 16)
 }
@@ -739,31 +775,10 @@ impl Engine {
             m.add(&mv(Piece::tube(f.p(449.0, 94.0, a), f.p(449.0, 56.0, a), f.r(1.9), 10), -24.0, 40.0), STEEL, cp);
             m.add(&mv(Piece::tube(f.p(449.0, 56.5, a), f.p(452.0, 50.5, a), f.r(1.8), 10), -24.0, 40.0), STEEL, cp);
             m.add(&mv(Piece::tube(f.p(452.0, 50.5, a), f.p(457.6, 48.0, a), f.r(1.5), 10), -24.0, 40.0), STEEL, cp);
-            // płomień: jasny rdzeń za zawirowywaczem w strefie pierwotnej (świeci przez wycięcie)
-            let flame: Vec<Vec<Vec3>> = (0..=8)
-                .map(|j| {
-                    let u = j as f32 / 8.0;
-                    let x = 459.5 + u * 18.0;
-                    let w = 0.6 + 3.0 * (u * std::f32::consts::PI).sin() * (1.0 - 0.4 * u);
-                    (0..12).map(|i| {
-                        let t = i as f32 / 12.0 * std::f32::consts::TAU;
-                        f.p(x, 48.0 - 2.0 * u, a) + (radial * t.cos() * 1.25 + tang * t.sin()) * f.r(w)
-                    }).collect()
-                })
-                .collect();
-            // kolor od jasnożółtego przy zawirowywaczu przez pomarańczowy do ciemnej czerwieni na końcu
-            let mut fp = Piece::loft(&flame, true);
-            let nv = fp.pos.len();
-            let fcol = |u: f32| {
-                let stops = [(0.0f32, [0xb0u8, 0x90, 0x48]), (0.35, [0xa0, 0x52, 0x14]), (0.75, [0x78, 0x24, 0x08]), (1.0, [0x40, 0x10, 0x06])];
-                let i = stops.iter().rposition(|s| s.0 <= u).unwrap_or(0).min(2);
-                let (a, b) = (stops[i], stops[i + 1]);
-                let t = ((u - a.0) / (b.0 - a.0)).clamp(0.0, 1.0);
-                let ch = |k: usize| (a.1[k] as f32 + (b.1[k] as f32 - a.1[k] as f32) * t) as u32;
-                Mat::new((ch(0) << 16) | (ch(1) << 8) | ch(2), 0.0)
-            };
-            fp.cols = Some((0..nv).map(|v| fcol(((v / 12) as f32 / 8.0).min(1.0))).collect());
-            m.add(&fp, Mat::new(0x9a3a0c, 0.0), node_part(EPart::Comb, en::COMB, crate::geom::F_EMIT));
+            // płomień za zawirowywaczem w strefie pierwotnej (świeci przez wycięcie): powłoka i biały rdzeń
+            for fp in flame(f.p(459.0, 48.0, a), Vec3::X, radial * 1.25, tang, f.r(40.0), f.r(4.2), k as f32 * 0.137) {
+                m.add(&fp, Mat::new(0, 0.0), node_part(EPart::Comb, en::COMB, F_FLAME));
+            }
             // otwory: pierwotne (po dwa na wtryskiwacz) i rozcieńczające (większe, między nimi), z obrzeżem
             for (x, rr, n, off) in [(480.0f32, 1.5f32, 2usize, 0.25f32), (503.0, 2.3, 1, 0.5), (515.0, 1.2, 2, 0.0)] {
                 for j in 0..n {
@@ -1098,6 +1113,16 @@ impl Engine {
         }
         for (x, r) in [(830.0f32, 30.0f32), (830.0, 56.0), (830.0, 76.0)] {
             m.add(&rev(&f, &[(x - 6.0, r), (x + 4.0, r + 5.0), (x + 4.0, r - 5.0)], 48), STEEL, node_part(EPart::Ab, en::AB, 0));
+        }
+        // płomienie dopalacza: tuż za stabilizatorami (tam strumień zwalnia i wiruje), aż do dyszy
+        for (rc, n, len, r) in [(56.0f32, 14usize, 260.0f32, 7.5f32), (30.0, 8, 230.0, 6.5)] {
+            for k in 0..n {
+                let a = (k as f32 + 0.5 * (rc < 40.0) as u8 as f32) / n as f32 * std::f32::consts::TAU;
+                let (radial, tang) = (Vec3::new(0.0, a.cos(), a.sin()), Vec3::new(0.0, -a.sin(), a.cos()));
+                for fp in flame(f.p(836.0, rc, a), Vec3::X, radial, tang, f.r(len), f.r(r), k as f32 * 0.173 + rc * 0.01) {
+                    m.add(&fp, Mat::new(0, 0.0), node_part(EPart::Ab, en::AB, F_FLAME));
+                }
+            }
         }
         m.add(&rev(&f, &[(690.0, 40.0), (740.0, 42.0), (770.0, 30.0), (800.0, 0.0)], 32), NOZZLE, node_part(EPart::Nozzle, en::NOZZLE, 0));
         // dysza zbieżno-rozbieżna z płatków (promień zmienia węzeł AB_NOZ)

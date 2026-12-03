@@ -9,7 +9,7 @@ use eframe::egui_wgpu::RenderState;
 use glam::{Mat4, Vec3, Vec4};
 use wgpu::util::DeviceExt;
 
-use crate::geom::{Vertex, F_GLASS};
+use crate::geom::{Vertex, F_FLAME, F_GLASS};
 
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
@@ -60,6 +60,8 @@ pub struct Draw {
     pub part_base: u32,
     /// Przekrój (ćwiartka albo dolna połowa) dotyczy tej siatki.
     pub cut: bool,
+    /// Jasność płomieni tej siatki (0 – zgaszone, 1 – pełna moc).
+    pub flame: f32,
 }
 
 /// Wszystko, co zmienia się z klatki na klatkę.
@@ -106,24 +108,35 @@ struct Mesh {
     ibuf: wgpu::Buffer,
     opaque: u32,
     glass: u32,
+    flame: u32,
 }
 
 fn upload(device: &wgpu::Device, verts: &[Vertex], idx: &[u32]) -> Mesh {
     let mut opaque_idx = Vec::with_capacity(idx.len());
     let mut glass_idx = Vec::new();
+    let mut flame_idx = Vec::new();
     for t in idx.chunks(3) {
-        if verts[t[0] as usize].part & F_GLASS != 0 { glass_idx.extend_from_slice(t) } else { opaque_idx.extend_from_slice(t) }
+        let fl = verts[t[0] as usize].part & F_FLAME;
+        if fl == F_FLAME {
+            flame_idx.extend_from_slice(t)
+        } else if fl & F_GLASS != 0 {
+            glass_idx.extend_from_slice(t)
+        } else {
+            opaque_idx.extend_from_slice(t)
+        }
     }
     let opaque = opaque_idx.len() as u32;
     let glass = glass_idx.len() as u32;
+    let flame = flame_idx.len() as u32;
     opaque_idx.extend(glass_idx);
+    opaque_idx.extend(flame_idx);
     if opaque_idx.is_empty() {
         opaque_idx.extend_from_slice(&[0, 0, 0]);
     }
     let vb: &[u8] = if verts.is_empty() { &[0u8; std::mem::size_of::<Vertex>()] } else { bytemuck::cast_slice(verts) };
     let vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("wierzchołki"), contents: vb, usage: wgpu::BufferUsages::VERTEX });
     let ibuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("indeksy"), contents: bytemuck::cast_slice(&opaque_idx), usage: wgpu::BufferUsages::INDEX });
-    Mesh { vbuf, ibuf, opaque, glass }
+    Mesh { vbuf, ibuf, opaque, glass, flame }
 }
 
 struct Target {
@@ -137,6 +150,7 @@ struct Target {
 pub struct Renderer {
     mesh_pipe: wgpu::RenderPipeline,
     glass_pipe: wgpu::RenderPipeline,
+    flame_pipe: wgpu::RenderPipeline,
     shadow_pipe: wgpu::RenderPipeline,
     ground_pipe: wgpu::RenderPipeline,
     sky_pipe: wgpu::RenderPipeline,
@@ -234,6 +248,9 @@ impl Renderer {
         };
         let mesh_pipe = pipe("siatki", "vs_mesh", "fs_mesh", std::slice::from_ref(&vlayout), None, depth_main(true));
         let glass_pipe = pipe("szyby", "vs_mesh", "fs_mesh", std::slice::from_ref(&vlayout), Some(wgpu::BlendState::ALPHA_BLENDING), depth_main(false));
+        // płomienie: dodawane do obrazu (świecą), bez zapisu głębi – zasłania je tylko to, co stoi przed nimi
+        let add = wgpu::BlendComponent { src_factor: wgpu::BlendFactor::One, dst_factor: wgpu::BlendFactor::One, operation: wgpu::BlendOperation::Add };
+        let flame_pipe = pipe("płomienie", "vs_mesh", "fs_flame", std::slice::from_ref(&vlayout), Some(wgpu::BlendState { color: add, alpha: add }), depth_main(false));
         let ground_pipe = pipe("płyta", "vs_ground", "fs_ground", &[], None, depth_main(true));
         let sky_pipe = pipe("niebo", "vs_sky", "fs_sky", &[], None, depth_main(false));
         let shadow_pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -256,7 +273,7 @@ impl Renderer {
 
         let meshes = vec![upload(device, verts, idx)];
         log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), idx.len() / 3);
-        Self { mesh_pipe, glass_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None }
+        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None }
     }
 
     /// Wstawia albo podmienia siatkę w gnieździe `slot` (np. silnik przebudowany po zmianie parametrów).
@@ -338,7 +355,7 @@ impl Renderer {
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
         let draws: Vec<&Draw> = f.draws.iter().filter(|d| d.mesh < self.meshes.len()).take(MAX_DRAWS).collect();
         for (k, d) in draws.iter().enumerate() {
-            let mut b = NodeBlock { m: [Mat4::IDENTITY.to_cols_array(); MAX_NODES], extra: [if d.mirror { 1.0 } else { 0.0 }, d.part_base as f32, if d.cut { 1.0 } else { 0.0 }, 0.0] };
+            let mut b = NodeBlock { m: [Mat4::IDENTITY.to_cols_array(); MAX_NODES], extra: [if d.mirror { 1.0 } else { 0.0 }, d.part_base as f32, if d.cut { 1.0 } else { 0.0 }, d.flame] };
             for (i, m) in d.nodes.iter().take(MAX_NODES).enumerate() {
                 b.m[i] = m.to_cols_array();
             }
@@ -411,6 +428,17 @@ impl Renderer {
                     pass.set_vertex_buffer(0, m.vbuf.slice(..));
                     pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(m.opaque..m.opaque + m.glass, 0, 0..1);
+                }
+            }
+            pass.set_pipeline(&self.flame_pipe);
+            for (k, d) in draws.iter().enumerate() {
+                let m = &self.meshes[d.mesh];
+                if m.flame > 0 && d.flame > 0.01 {
+                    pass.set_bind_group(0, &self.bind, &[(k as u64 * BLOCK_STRIDE) as u32]);
+                    pass.set_vertex_buffer(0, m.vbuf.slice(..));
+                    pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                    let s = m.opaque + m.glass;
+                    pass.draw_indexed(s..s + m.flame, 0, 0..1);
                 }
             }
         }

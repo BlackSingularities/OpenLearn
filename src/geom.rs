@@ -28,6 +28,10 @@ pub const F_ONESIDE: u32 = 32 << 8;
 pub const F_CARGO: u32 = 64 << 8;
 /// Półprzezroczyste rastrem (paliwo w zbiorniku – widać przez nie dno kesonu).
 pub const F_SHEER: u32 = 128 << 8;
+/// Płomień (świeci i jest przezroczysty): rysowany osobno, addytywnie, z językami ognia w shaderze.
+/// Kolor wierzchołka niesie: r – położenie wzdłuż płomienia (0 nasada, 1 koniec), g/b – cos/sin kąta wokół osi,
+/// alfa – ziarno animacji (do 0,5) plus 0,5 dla wewnętrznego, białego rdzenia.
+pub const F_FLAME: u32 = F_EMIT | F_GLASS;
 
 /// Materiał: kolor sRGB, połysk 0–1 i flagi.
 #[derive(Clone, Copy, Debug)]

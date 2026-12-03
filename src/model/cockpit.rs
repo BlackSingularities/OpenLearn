@@ -238,6 +238,13 @@ pub fn build(m: &mut MeshBuilder) {
     levers(m, p);
 }
 
+/// Otwarty pas przez kolejne rzędy punktów (`Piece::loft` zamyka pierścień, co przy pasach dubluje ścianki).
+fn strip(rows: &[Vec<Vec3>]) -> Piece {
+    let us: Vec<f32> = (0..rows.len()).map(|i| i as f32).collect();
+    let vs: Vec<f32> = (0..rows[0].len()).map(|i| i as f32).collect();
+    Piece::grid(&us, &vs, |u, v| rows[u as usize][v as usize], None)
+}
+
 fn floor_and_pedals(m: &mut MeshBuilder, p: u32) {
     // podłoga stanowiska (zwęża się ku przodowi razem z nosem)
     let rows: Vec<Vec<Vec3>> = (0..=12)
@@ -247,7 +254,7 @@ fn floor_and_pedals(m: &mut MeshBuilder, p: u32) {
             vec![ck(-hw, 0.0, z), ck(hw, 0.0, z)]
         })
         .collect();
-    m.add(&Piece::loft(&rows, false), CARPET, p);
+    m.add(&strip(&rows), CARPET, p);
     // pedały: po dwa przed każdym pilotem, na wspólnym wsporniku
     for s in [-1.0f32, 1.0] {
         let x0 = s * 0.53;
@@ -315,7 +322,7 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
             }).collect()
         })
         .collect();
-    m.add(&Piece::loft(&rows, false), GLARE, p);
+    m.add(&strip(&rows), GLARE, p);
     // czoło osłony (pionowy pas nad ekranami) i spód schodzący do panelu
     let hw0 = (skin_hw(-0.57, 1.0) - GAP).min(1.06);
     let face = Pl::new(Vec3::new(0.0, 1.04, -0.565), Vec3::X, Vec3::new(0.0, 1.0, -0.12));
@@ -398,29 +405,22 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     }
     // obudowa dźwigni ciągu: łukowa osłona z dwiema szczelinami
     let (pz, py) = (THR[0][2], THR[0][1]);
-    let arc: Vec<Vec<Vec3>> = (0..=14)
-        .map(|i| {
-            let a = std::f32::consts::PI * i as f32 / 14.0;
-            let (sn, cs) = a.sin_cos();
-            let (z, y) = (pz + 0.13 * cs, py + 0.11 * sn);
-            vec![ck(-0.085, y, z), ck(0.085, y, z)]
-        })
-        .collect();
-    m.add(&Piece::loft(&arc, false), Mat::new(0x3d434b, 0.05), p);
+    let arc_pt = |i: usize, r: (f32, f32)| {
+        let a = std::f32::consts::PI * i as f32 / 14.0;
+        (pz + r.0 * a.cos(), py + r.1 * a.sin())
+    };
+    let band = |w0: f32, w1: f32, r: (f32, f32), i0: usize, i1: usize| -> Vec<Vec<Vec3>> {
+        (i0..=i1).map(|i| { let (z, y) = arc_pt(i, r); vec![ck(w0, y, z), ck(w1, y, z)] }).collect()
+    };
+    m.add(&strip(&band(-0.085, 0.085, (0.13, 0.11), 0, 14)), Mat::new(0x3d434b, 0.25), p);
     // szczeliny dźwigni w osłonie
     for t in THR {
-        let slot: Vec<Vec<Vec3>> = (2..=12).map(|i| {
-            let a = std::f32::consts::PI * i as f32 / 14.0;
-            let (sn, cs) = a.sin_cos();
-            let (z, y) = (pz + 0.134 * cs, py + 0.114 * sn);
-            vec![ck(t[0] - 0.011, y, z), ck(t[0] + 0.011, y, z)]
-        }).collect();
-        m.add(&Piece::loft(&slot, false), Mat::new(0x0c0e11, 0.05), p);
+        m.add(&strip(&band(t[0] - 0.011, t[0] + 0.011, (0.1315, 0.1115), 2, 12)), Mat::new(0x0c0e11, 0.05), p);
     }
     for s in [-1.0f32, 1.0] {
         let side: Vec<Vec3> = (0..=14).map(|i| { let a = std::f32::consts::PI * i as f32 / 14.0; let (sn, cs) = a.sin_cos(); ck(s * 0.085, py + 0.11 * sn, pz + 0.13 * cs) }).collect();
         let base: Vec<Vec3> = side.iter().map(|q| Vec3::new(q.x, FLOOR + 0.392, q.z)).collect();
-        m.add(&Piece::loft(&[side, base], false), Mat::new(0x3d434b, 0.05), p);
+        m.add(&strip(&[side, base]), Mat::new(0x3d434b, 0.05), p);
     }
     // ENG MASTER (czerwone osłony) i panel sterowania ECAM
     for s in [-1.0f32, 1.0] {
@@ -513,7 +513,7 @@ fn overhead(m: &mut MeshBuilder, p: u32) {
     let y_at = |z: f32| (1.4 + (z + 0.58) * 0.44).min(skin_top(z, HW + 0.02) - GAP);
     let zs: Vec<f32> = (0..=26).map(|i| -0.58 + 1.3 * i as f32 / 26.0).collect();
     let rows: Vec<Vec<Vec3>> = zs.iter().map(|&z| { let y = y_at(z); vec![ck(-HW, y, z), ck(HW, y, z)] }).collect();
-    m.add(&Piece::loft(&rows, false), DARK, p);
+    m.add(&strip(&rows), DARK, p);
     // lokalna płaszczyzna panelu w stacji z (b rośnie do tyłu, wzdłuż pochylenia)
     let at = |z: f32| -> Pl {
         let (y0, y1) = (y_at(z - 0.02), y_at(z + 0.02));
@@ -576,7 +576,7 @@ fn rear_wall(m: &mut MeshBuilder, p: u32) {
     for s in [-1.0f32, 1.0] {
         let rim: Vec<Vec3> = (0..=24).map(|i| { let q = fus_pt(x, th_floor * i as f32 / 24.0, -0.03); Vec3::new(q.x, q.y, q.z * s) }).collect();
         let foot: Vec<Vec3> = rim.iter().map(|q| Vec3::new(q.x, FLOOR, q.z)).collect();
-        m.add(&Piece::loft(&[rim, foot], false), WALL, p);
+        m.add(&strip(&[rim, foot]), WALL, p);
     }
     bx(m, [0.0, 0.98, z - 0.022], [0.38, 0.96, 0.006], Mat::new(0x6d747d, 0.3), p);
     bx(m, [0.3, 1.0, z - 0.03], [0.012, 0.03, 0.01], METAL, p);

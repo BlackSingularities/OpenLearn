@@ -311,7 +311,7 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
                     app.do_replay();
                 }
                 // pole wyszukiwania otwiera paletę
-                let (r, resp) = ui.allocate_exact_size(egui::vec2(300.0f32.min(ui.available_width() - 20.0), 36.0), Sense::click());
+                let (r, resp) = ui.allocate_exact_size(egui::vec2(300.0f32.min(ui.available_width() - 20.0).max(0.0), 36.0), Sense::click());
                 let p = ui.painter();
                 p.rect_filled(r, 10.0, if resp.hovered() { Color32::from_white_alpha(22) } else { Color32::from_white_alpha(12) });
                 p.text(r.left_center() + egui::vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, format!("{}   Szukaj w lekcjach…", icon::MAGNIFYING_GLASS), FontId::proportional(14.0), theme::PAPER_3);
@@ -338,8 +338,8 @@ fn sidebar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
         ui.painter().line_segment([rect.left_top(), rect.left_bottom()], Stroke::new(1.0_f32, theme::GLASS_EDGE));
         let inner = rect.shrink2(egui::vec2(20.0, 16.0));
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
-            ui.set_width(inner.width());
-            ui.set_height(inner.height());
+            ui.set_width(inner.width().max(0.0));
+            ui.set_height(inner.height().max(0.0));
             header(app, ui);
             ui.add_space(8.0);
             tab_strip(app, ui);

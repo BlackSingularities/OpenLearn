@@ -159,7 +159,24 @@ fn tonemap(c: vec3<f32>) -> vec3<f32> {
     return clamp((a * (2.51 * a + 0.03)) / (a * (2.43 * a + 0.59) + 0.14), vec3<f32>(0.0), vec3<f32>(1.0));
 }
 
-fn shade(world: vec3<f32>, n0: vec3<f32>, base: vec3<f32>, gloss: f32, flags: u32, facing: bool) -> vec3<f32> {
+/// Odbicie światła słońca (mikrościanki GGX, Smith, Fresnel Schlicka) – razem z cosinusem padania.
+fn ggx(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32, f0: vec3<f32>) -> vec3<f32> {
+    let h = normalize(l + v);
+    let nl = max(dot(n, l), 0.0);
+    let nv = max(dot(n, v), 0.001);
+    let nh = max(dot(n, h), 0.0);
+    let vh = max(dot(v, h), 0.0);
+    let a = rough * rough;
+    let a2 = a * a;
+    let dd = nh * nh * (a2 - 1.0) + 1.0;
+    let d = a2 / (3.14159265 * dd * dd);
+    let k = (rough + 1.0) * (rough + 1.0) / 8.0;
+    let gg = nv / (nv * (1.0 - k) + k) * nl / (nl * (1.0 - k) + k);
+    let f = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - vh, 5.0);
+    return min(d * gg / (4.0 * nv * nl + 0.0001), 60.0) * f * nl;
+}
+
+fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u32, facing: bool) -> vec3<f32> {
     var n = normalize(n0);
     let v = normalize(g.eye.xyz - world);
     if (!facing) {
@@ -167,38 +184,53 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base: vec3<f32>, gloss: f32, flags: u3
     }
     let l = normalize(g.sun.xyz);
     let metal = (flags & 1u) != 0u;
+    let studio = g.misc.z > 0.5;
+    // chropowatość z połysku; metal ma drobną fakturę (szlif, przebarwienia), żeby nie wyglądał jak plastik
+    var rough = clamp(1.0 - gloss, 0.06, 1.0);
+    var base = base0;
+    if (metal) {
+        let q = world * 23.0;
+        let nz = vnoise(q.xy + q.zz * 0.7) * 0.6 + vnoise(q.zy * 3.1) * 0.4;
+        rough = clamp(rough + (nz - 0.5) * 0.16, 0.06, 1.0);
+        base *= 0.93 + 0.14 * nz;
+    }
     let sh = mix(1.0, shadow(world, n), g.p1.x);
     let ndl = max(dot(n, l), 0.0);
+    let ndv = max(dot(n, v), 0.0);
     // otoczenie: niebo z góry, odbita ziemia z dołu
     var hemi = mix(vec3<f32>(0.32, 0.30, 0.28), g.sky_top.rgb * 0.9 + vec3<f32>(0.1), n.y * 0.5 + 0.5);
-    if (g.misc.z > 0.5) {
+    if (studio) {
         hemi = mix(vec3<f32>(0.22, 0.22, 0.24), vec3<f32>(0.85, 0.86, 0.9), n.y * 0.5 + 0.5);
     }
     let night = g.p0.w;
     let amb = hemi * mix(0.55, 0.2, night) + vec3<f32>(0.03, 0.04, 0.07) * night;
-    let diff_col = select(base, base * 0.35, metal);
-    var c = diff_col * (amb + vec3<f32>(1.0, 0.96, 0.9) * ndl * sh * g.sun.w * (1.0 - night * 0.92));
-    // połysk: rozbłysk słońca i odbicie nieba (Fresnel)
-    let hv = normalize(l + v);
-    let spec_pow = exp2(2.0 + gloss * 9.0);
     let f0 = select(vec3<f32>(0.04), base, metal);
-    let fres = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - max(dot(n, v), 0.0), 5.0);
-    let spec = pow(max(dot(n, hv), 0.0), spec_pow) * (spec_pow + 8.0) / 50.0;
-    c += fres * spec * sh * g.sun.w * gloss * (1.0 - night);
+    // Fresnel z uwzględnieniem chropowatości (matowe powierzchnie nie lśnią na brzegach)
+    let fr = f0 + (max(vec3<f32>(1.0 - rough), f0) - f0) * pow(1.0 - ndv, 5.0);
+    let diff_col = select(base * (vec3<f32>(1.0) - fr), base * 0.12, metal);
+    let sun_col = vec3<f32>(1.0, 0.96, 0.9) * g.sun.w * (1.0 - night * 0.92);
+    var c = diff_col * (amb + sun_col * ndl * sh);
+    c += ggx(n, v, l, rough, f0) * sun_col * sh * (1.0 - night * 0.08);
+    // odbicie otoczenia rozmyte chropowatością: ostre niebo przechodzi w uśrednione światło z góry i z dołu
     let r = reflect(-v, n);
-    // metale odbijają otoczenie studyjne (wyraźne refleksy), lakier – niebo
     var env = sky(r);
-    if (metal || g.misc.z > 0.5) {
+    var env_avg = mix(vec3<f32>(0.3, 0.29, 0.28), g.sky_top.rgb * 0.9 + vec3<f32>(0.1), clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
+    if (metal || studio) {
         env = studio_env(r);
+        env_avg = mix(vec3<f32>(0.06, 0.065, 0.075), vec3<f32>(0.5, 0.52, 0.56), smoothstep(-0.5, 0.9, r.y));
     }
-    let refl = select(0.55, 1.0, metal);
-    c += fres * env * gloss * refl * mix(1.0, 0.15, night);
+    let blur = smoothstep(0.08, 0.75, rough);
+    let env_c = mix(env, env_avg, blur);
+    // w cieniu odbicia przygasają (zastępczo za zasłonięcie otoczenia)
+    let occ = mix(0.55, 1.0, sh) * mix(0.8, 1.0, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
+    let refl = select(0.75, 1.0, metal);
+    c += fr * env_c * refl * occ * mix(1.0, 0.15, night);
     // światło konturowe od tyłu i lampa od strony kamery w studiu (wnętrze przekroju nie ginie w cieniu)
     if (g.p2.x > 0.5) {
-        c += diff_col * select(0.3, 0.5, g.misc.z > 0.5) * pow(max(dot(n, v), 0.0), 1.5);
+        c += max(diff_col, base * 0.25) * select(0.3, 0.5, studio) * pow(ndv, 1.5);
     }
-    if (g.misc.z > 0.5) {
-        let rim = pow(1.0 - max(dot(n, v), 0.0), 3.0) * max(dot(n, normalize(vec3<f32>(0.5, 0.4, -0.75))), 0.0);
+    if (studio) {
+        let rim = pow(1.0 - ndv, 3.0) * max(dot(n, normalize(vec3<f32>(0.5, 0.4, -0.75))), 0.0);
         c += vec3<f32>(0.45, 0.52, 0.65) * rim;
     }
     return c;
@@ -290,6 +322,49 @@ fn fs_mesh(f: VOut, @builtin(front_facing) facing0: bool) -> @location(0) vec4<f
     let fog = 1.0 - exp(-d / g.p1.w);
     c = mix(c, g.sky_hor.rgb, fog * 0.8);
     return vec4<f32>(tonemap(c), alpha);
+}
+
+/* ---------------- płomienie ---------------- */
+
+fn fbm(p0: vec2<f32>) -> f32 {
+    var v = 0.0;
+    var a = 0.55;
+    var p = p0;
+    for (var k = 0; k < 4; k++) {
+        v += a * vnoise(p);
+        p = p * 2.03 + vec2<f32>(1.7, 9.2);
+        a *= 0.5;
+    }
+    return v;
+}
+
+/// Płomień: miękkie brzegi z kąta patrzenia (wygląda na „objętościowy”), języki ognia płynące wzdłuż
+/// (szum zawinięty wokół osi), nasada niebieska, dalej biało-żółty, pomarańczowy i ciemnoczerwony koniec.
+@fragment
+fn fs_flame(f: VOut) -> @location(0) vec4<f32> {
+    let k = nb.extra.w;
+    let t = f.col.r;
+    let cs = f.col.g * 2.0 - 1.0;
+    let sn = f.col.b * 2.0 - 1.0;
+    let core = step(0.5, f.col.a);
+    let seed = fract(f.col.a * 2.0) * 13.0 + core * 0.6;
+    let time = g.p0.x + core * 0.5;
+    let v = normalize(g.eye.xyz - f.world);
+    let facing = abs(dot(normalize(f.nrm), v));
+    let edge = pow(facing, 1.4);
+    let q = vec2<f32>(cs, sn) * 1.6;
+    let n = fbm(q + vec2<f32>(seed, t * 3.0 - time * 4.6));
+    let n2 = fbm(q * 2.2 + vec2<f32>(-seed, t * 6.5 - time * 8.0));
+    // przy małym przepływie paliwa płomień jest krótszy
+    let body = 1.0 - smoothstep(0.18, 0.5 + 0.5 * k, t + (n - 0.5) * 0.7);
+    let flick = 0.65 + 0.7 * n2;
+    let a = body * edge * flick * k * mix(1.0, 0.75, core) * smoothstep(0.0, 0.06, t);
+    var c = mix(vec3<f32>(0.35, 0.55, 1.0), vec3<f32>(1.0, 0.9, 0.62), smoothstep(0.04, 0.22, t));
+    c = mix(c, vec3<f32>(1.0, 0.55, 0.12), smoothstep(0.2, 0.55, t));
+    c = mix(c, vec3<f32>(0.8, 0.2, 0.04), smoothstep(0.55, 0.98, t));
+    c = mix(c, vec3<f32>(1.0, 0.98, 0.92), core * 0.7 * (1.0 - smoothstep(0.05, 0.6, t)));
+    c *= 1.0 + k * 0.3;
+    return vec4<f32>(c * a * 0.55, a);
 }
 
 /* ---------------- płyta lotniska ---------------- */

@@ -6,7 +6,7 @@ programu (`src/model/a350.rs`) z równań i liczb; poniżej – skąd pochodzą 
 ## Airbus A350 – maska i szyby kokpitu
 
 - **Skąd:** modele SketchUp „A359F” i „qantas a350-941” z 3D Warehouse, dostarczone przez właściciela projektu.
-- **Co wykorzystano:** wyłącznie pomiary – obrys czarnej maski szyb kokpitu (`CK_MASK`) i obrysy szyb (`CK_PANES`) w `src/model/a350.rs`.
+- **Co wykorzystano:** wyłącznie pomiary – obrysy szyb kokpitu (`CK_PANES`) w `src/model/a350.rs`; ramki wokół szyb są z nich wyliczane w kodzie.
 
 ## Proporcje zmierzone na modelach referencyjnych
 

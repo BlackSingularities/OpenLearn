@@ -604,12 +604,12 @@ impl App {
         let cutaway = lesson && self.tab().cutaway;
         let mut draws = Vec::new();
         if plane {
-            draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false });
+            draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0 });
         }
         // silniki: ten sam szczegółowy model na obu skrzydłach (lewy – z przekrojem, prawy – lustrzany)
-        draws.push(crate::render::Draw { mesh: 1, nodes: self.eng_nodes(true), mirror: false, part_base: ENG_BASE, cut: true });
+        draws.push(crate::render::Draw { mesh: 1, nodes: self.eng_nodes(true), mirror: false, part_base: ENG_BASE, cut: true, flame: self.eng.flame });
         if plane {
-            draws.push(crate::render::Draw { mesh: 1, nodes: self.eng_nodes(false), mirror: true, part_base: ENG_BASE, cut: false });
+            draws.push(crate::render::Draw { mesh: 1, nodes: self.eng_nodes(false), mirror: true, part_base: ENG_BASE, cut: false, flame: self.eng.flame });
         }
         // lotnisko, pojazdy i ludzie (siatki wysyłane na kartę przy pierwszym użyciu)
         if let Some(st) = self.cy {
@@ -622,7 +622,7 @@ impl App {
                 }
             }
             if st.airport() {
-                let d = |mesh: usize, nodes: Vec<glam::Mat4>| crate::render::Draw { mesh, nodes, mirror: false, part_base: 0, cut: false };
+                let d = |mesh: usize, nodes: Vec<glam::Mat4>| crate::render::Draw { mesh, nodes, mirror: false, part_base: 0, cut: false, flame: 0.0 };
                 draws.push(d(2, crate::model::world::pose(&st, self.time as f32)));
                 if let Some(n) = crate::model::world::pose_cargo(&st) {
                     draws.push(d(3, n));

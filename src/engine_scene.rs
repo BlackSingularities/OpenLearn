@@ -40,6 +40,8 @@ pub struct EngScene {
     /// Obroty względne wałów (0–1,05) użyte do animacji.
     pub n1: f32,
     pub n2: f32,
+    /// Jasność płomieni (komora spalania, w silniku wojskowym – dopalacz): 0 – zgaszone, 1 – pełna moc.
+    pub flame: f32,
     mode: Option<EMode>,
     /// Rozkład drugiego stopnia: zespół i postęp 0–1.
     spread_part: u32,
@@ -107,7 +109,7 @@ impl EngScene {
             let h = (i as f32 * 0.618_034).fract();
             particles.push(Particle { hot, x: 60.0 + h * 840.0, th: 0.12 + (i as f32 * 0.371).fract() * 1.3, r: (i as f32 * 0.7713).fract() - 0.5 });
         }
-        Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, mode: None, last_choice: (0.0, 0.0), spread_part: 0, spread_t: 0.0 }
+        Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, flame: 0.8, mode: None, last_choice: (0.0, 0.0), spread_part: 0, spread_t: 0.0 }
     }
 
     /// Konfiguracja silnika wynikająca z zakładki i parametrów.
@@ -187,6 +189,7 @@ impl EngScene {
         self.pose.explode += (0.0 - self.pose.explode) * (dt * 3.0).min(1.0);
         self.pose.sleeve = rev;
         self.pose.rev = 0.0;
+        self.flame = 0.6 + 0.4 * thrust.clamp(0.0, 1.0);
         self.nodes = engine::pose(&self.engine, &self.pose);
     }
 
@@ -288,6 +291,20 @@ impl EngScene {
         self.pose.sleeve = if self.engine.cfg.reverser == Reverser::Cascade { deploy } else { 0.0 };
         self.pose.rev = if self.engine.cfg.reverser != Reverser::Cascade { deploy } else { 0.0 };
         self.pose.nozzle += (s.e(EP::Nozzle) - self.pose.nozzle) * (dt * 3.0).min(1.0);
+        // płomień: w scenariuszach z temperatury spalin (zapłon, zgaśnięcie), poza nimi z obrotów;
+        // w silniku wojskowym widać płomienie dopalacza – świecą po jego włączeniu
+        let flame = if self.engine.cfg.layout == Layout::Military {
+            if s.on(EP::Ab) { 1.0 } else { 0.0 }
+        } else {
+            match &self.gauges {
+                Some(g) if g.flame => ((g.egt - 60.0) / 700.0).clamp(0.25, 1.0),
+                Some(_) => 0.0,
+                // komora spalania: przy bardzo ubogiej mieszance (poniżej ok. 5% paliwa) płomień gaśnie
+                None if mode == EMode::Combustor => if s.e(EP::Fuel) < 0.05 { 0.0 } else { 0.35 + 0.65 * s.e(EP::Fuel) },
+                None => ((self.n2 - 0.3) / 0.25).clamp(0.0, 1.0) * (0.55 + 0.45 * self.n2.min(1.0)),
+            }
+        };
+        self.flame += (flame - self.flame) * (dt * 4.0).min(1.0);
         self.nodes = engine::pose(&self.engine, &self.pose);
 
         // cząstki: prędkość z punktu pracy (w komorze wolno, w dyszy szybko)
