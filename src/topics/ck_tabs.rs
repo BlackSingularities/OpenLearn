@@ -146,7 +146,7 @@ Wybierz scenariusz – przebieg rusza sam.",
             .spot(sp(-0.09, 0.79, -0.75)),
             tab(
                 "Boczny drążek",
-                [-0.4, 1.3, 0.55],
+                [-0.3, 1.2, -0.05],
                 [-0.89, 0.62, -0.36],
                 "W Airbusie pilot steruje małym **drążkiem z boku** (sidestick) – kapitan lewą ręką, pierwszy oficer prawą. Drążek nie jest połączony ze sterami linkami. Mierzy tylko, jak bardzo pilot go wychylił, a **komputery sterowania** decydują, jak poruszyć sterami, żeby samolot zrobił to, czego chce pilot.
 

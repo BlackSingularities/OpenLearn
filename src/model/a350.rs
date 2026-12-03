@@ -405,7 +405,7 @@ pub fn fus_pt(x: f32, th: f32, out: f32) -> Vec3 {
 }
 
 /// Kąt θ, pod którym lewa burta w x ma wysokość y.
-fn fus_theta(x: f32, y: f32) -> f32 {
+pub(crate) fn fus_theta(x: f32, y: f32) -> f32 {
     let (mut a, mut b) = (0.0f32, std::f32::consts::PI);
     for _ in 0..30 {
         let m = (a + b) / 2.0;
@@ -415,7 +415,7 @@ fn fus_theta(x: f32, y: f32) -> f32 {
 }
 
 /// Kąt θ (górna połowa), pod którym burta w x jest odsunięta od osi o z.
-fn fus_theta_z(x: f32, z: f32) -> f32 {
+pub(crate) fn fus_theta_z(x: f32, z: f32) -> f32 {
     let (mut a, mut b) = (0.0f32, std::f32::consts::FRAC_PI_2);
     for _ in 0..30 {
         let m = (a + b) / 2.0;
