@@ -21,16 +21,15 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
     let Some(am) = mode.ap() else { return };
     let s = &c.app.tl.apu;
     let t = c.app.time as f32;
-    let proj = |q: Vec3| c.pr(q);
     // przepływ przez APU: wlot → sprężarki (żółte), komora i turbina → wylot (czerwone), sprężarka
     // obciążeniowa → przewód upustowy (błękitne)
     if s.n > 2.0 && am != ApMode::Loads {
         let sp = 0.6 + 1.6 * s.n / 100.0;
-        along(&c.p, &proj, &[apu::flow_cold()], 30, Look::new(YELLOW, 3.0, sp, 0.12), t);
+        along(c.world, &[apu::flow_cold()], 30, Look::new(YELLOW, 3.0, sp, 0.12), t);
         if s.fuel_on || s.egt > 200.0 {
-            along(&c.p, &proj, &[apu::flow_hot()], 40, Look::new(HOT, 3.4, sp * 1.8, 0.2), t);
+            along(c.world, &[apu::flow_hot()], 40, Look::new(HOT, 3.4, sp * 1.8, 0.2), t);
         }
-        along(&c.p, &proj, &[apu::flow_bleed(s.valve > 0.05)], 30, Look::new(SKY, 3.0, sp * 1.2, 0.12), t);
+        along(c.world, &[apu::flow_bleed(s.valve > 0.05)], 30, Look::new(SKY, 3.0, sp * 1.2, 0.12), t);
     }
     // żar w komorze spalania i prądnica pod napięciem
     let hot = if s.fuel_on { (s.egt / 900.0).min(1.0) } else { ((s.egt - 80.0) / 1200.0).max(0.0) };
@@ -77,17 +76,17 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
             // prąd do szaf rozdzielczych pod kokpitem, powietrze do klimatyzacji i do rozrusznika silnika 1
             if s.gen_on() {
                 let path = [apu::gen_center() + Vec3::new(0.0, 0.2, 0.1), Vec3::new(31.0, 1.4, 0.5), Vec3::new(0.0, 2.0, 1.0), Vec3::new(-25.0, -1.6, 0.8)];
-                pipe(&c.p, &proj, &path, YELLOW, true, 9.0 * (0.4 + s.elec_frac()), t);
+                pipe(c.world, &path, YELLOW, true, 9.0 * (0.4 + s.elec_frac()), t);
             }
             if s.valve > 0.05 {
                 let duct = [apu::bleed_end(), Vec3::new(20.0, 1.6, 0.3), Vec3::new(4.0, -0.8, 0.5), Vec3::new(-2.0, -2.2, 0.6)];
                 if s.packs[0] || s.packs[1] {
-                    pipe(&c.p, &proj, &duct, SKY, true, 7.0, t);
+                    pipe(c.world, &duct, SKY, true, 7.0, t);
                     c.tag(Vec3::new(-2.0, -2.6, 1.6), "pakiety klimatyzacji", SKY);
                 }
                 if s.eng_start > 0.0 {
                     let to_eng = [Vec3::new(-2.0, -2.2, 0.6), Vec3::new(-2.5, -1.4, 4.0), Vec3::new(-4.0, -1.6, 9.0), Vec3::new(-5.0, -2.6, 10.6)];
-                    pipe(&c.p, &proj, &to_eng, SKY, true, 9.0, t);
+                    pipe(c.world, &to_eng, SKY, true, 9.0, t);
                     c.tag(Vec3::new(-5.0, -0.8, 11.2), "rozrusznik silnika 1", SKY);
                 }
             }

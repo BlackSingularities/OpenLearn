@@ -947,6 +947,17 @@ fn canoe(r: f32) -> (Piece, Piece, Piece) {
     (Piece::loft(&rows(x0, xs), true), Piece::loft(&rows(xs, x1 - 0.005), true), ring)
 }
 
+/// Przemiany slotu i klapy zewnętrznej lewego skrzydła przy położeniu klap `f` (te same co w `Plane::pose`) –
+/// do przekrojów wysuniętej mechanizacji na nakładkach.
+pub fn mech_mats(f: f32) -> (Mat4, Mat4) {
+    let flap = Hinge::new(wing_lo(11.0, 0.79, -0.35), wing_lo(21.6, 0.79, -0.35), Surf::Wing.pt(16.3, 1.0, true), Vec3::Y);
+    (wing::slat_hinge(false).rot(0.26 * f.min(1.0)), flap.rot(32f32.to_radians() * f))
+}
+
+/// Granice slotu na profilu (ułamki cięciwy: góra, dół) i początek klapy.
+pub const SLAT_S: (f32, f32) = (wing::S_SLAT_U, wing::S_SLAT_L);
+pub const FLAP_S: f32 = 0.775;
+
 /// Punkt powierzchni lewego skrzydła: r – odległość od osi (m, za końcem – winglet), s – ułamek cięciwy.
 pub fn wing_pt(r: f32, s: f32, upper: bool) -> Vec3 {
     Surf::Wing.pt(r, s, upper)

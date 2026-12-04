@@ -21,9 +21,9 @@ pub fn rec_state(app: &App) -> Option<(RecMode, rec::State, f32)> {
 }
 
 /// Przewód ze wspólnymi cząstkami (punkty w układzie samolotu; `speed` – względna prędkość danych).
-fn flow(app: &App, p: &Painter, path: &[Vec3], c: Color32, speed: f32, _n: usize) {
+fn flow(app: &App, _p: &Painter, path: &[Vec3], c: Color32, speed: f32, _n: usize) {
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
-    super::particles::pipe(p, &|q| app.project(world.transform_point3(q)), path, c, true, speed * 2.0, app.time as f32);
+    super::particles::pipe(world, path, c, true, speed * 2.0, app.time as f32);
 }
 
 /// Rozchodzące się kręgi (sygnał radiowy albo dźwiękowy).

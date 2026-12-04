@@ -1,7 +1,7 @@
 //! Strugi powietrza wokół skrzydła rysowane nad sceną: nad skrzydłem szybsze i zimne w kolorze (niższe
 //! ciśnienie), pod nim wolniejsze i ciepłe (wyższe ciśnienie); przed skrzydłem lekko w górę, za nim w dół.
 
-use eframe::egui::{self, Color32, Stroke};
+use eframe::egui::{self, Color32};
 
 use crate::app::App;
 use crate::model::a350::{wing_profile, wing_section_point};
@@ -33,8 +33,9 @@ fn speed(h: f32, u: f32) -> f32 {
     if h >= 0.0 { 1.0 + 0.75 * infl * bump } else { 1.0 - 0.3 * infl * bump }
 }
 
-pub fn draw(app: &App, ui: &egui::Ui) {
-    let p = ui.painter();
+pub fn draw(app: &App, _ui: &egui::Ui) {
+    // strugi opływają skrzydło – samolot zasłania te, które biegną za nim
+    let _o = super::particles::occlude();
     let t = app.time as f32;
     let (u0, u1) = (-0.7f32, 2.0f32);
     let r = 26.0f32;
@@ -44,16 +45,13 @@ pub fn draw(app: &App, ui: &egui::Ui) {
             let u = u0 + (u1 - u0) * i as f32 / 60.0;
             wing_section_point(r, u, path_v(r, h, u))
         }).collect();
-        let pts: Vec<egui::Pos2> = path.iter().filter_map(|q| app.project(*q)).collect();
-        if pts.len() > 1 {
-            p.add(egui::Shape::line(pts, Stroke::new(1.0_f32, Color32::from_white_alpha(28))));
-        }
+        super::particles::line(&path, Color32::from_white_alpha(28), 1.0);
         let v = speed(h, 0.3);
         let c = if v > 1.0 {
             Color32::from_rgb(90, 200, 255).lerp_to_gamma(Color32::from_rgb(170, 235, 255), ((v - 1.0) / 0.75).clamp(0.0, 1.0))
         } else {
             Color32::from_rgb(255, 170, 90).lerp_to_gamma(Color32::from_rgb(255, 110, 70), ((1.0 - v) / 0.3).clamp(0.0, 1.0))
         };
-        super::particles::along(p, &|q| app.project(q), &[path], 6, super::particles::Look::new(c, 2.6, 4.5 * v, 0.9 * v), t);
+        super::particles::along(glam::Mat4::IDENTITY, &[path], 6, super::particles::Look::new(c, 2.6, 4.5 * v, 0.9 * v), t);
     }
 }

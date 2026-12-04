@@ -56,6 +56,9 @@ pub struct Scene3d {
     pub rect: egui::Rect,
 }
 
+/// Gniazdo siatki małego odrzutowca (0 – samolot, 1 – silnik, 2–3 – lotnisko).
+const JET_MESH: usize = 4;
+
 pub struct App {
     pub topics: Vec<Topic>,
     pub screen: Screen,
@@ -111,6 +114,8 @@ pub struct App {
     cy_ev: (usize, usize),
     pub cy: Option<crate::cy::St>,
     world_ready: bool,
+    /// Mały odrzutowiec (samolot w śladzie wirów) wysłany na kartę.
+    jet_ready: bool,
     /// Reżyser kokpitu: czynności załogi pokazywane w kokpicie 3D.
     pub dir: crate::ckdir::Director,
     /// Ujęcie zewnętrzne, do którego kamera wraca z kokpitu (ostatnie ujęcie modułu).
@@ -185,6 +190,7 @@ impl App {
             cy_ev: (99, 0),
             cy: None,
             world_ready: false,
+            jet_ready: false,
             dir: Default::default(),
             ext_shot: None,
             cam_next: None,
@@ -746,6 +752,7 @@ impl App {
         }
         self.scene.aspect = rect.width() / rect.height();
         self.scene.rect = rect;
+        crate::ui::particles::set_camera(self.scene.cam.view_proj(self.scene.aspect), [rect.left(), rect.top(), rect.width(), rect.height()]);
         let emode = self.engine_mode();
         if self.eng.dirty {
             if let Some(r) = self.scene.renderer.as_mut() {
@@ -801,6 +808,18 @@ impl App {
                 }
             }
         }
+        // wiry brzegowe: mały samolot lecący w śladzie, kołysany przez wir
+        if lesson && plane && self.tab().tl == Some(crate::tl::TlMode::Vortex) && self.target.on(crate::lesson::EP::WFollow) {
+            if let Some(r) = self.scene.renderer.as_mut() {
+                if !self.jet_ready {
+                    let b = crate::model::minijet::build();
+                    r.set_mesh(rs, JET_MESH, &b.verts, &b.idx);
+                    self.jet_ready = true;
+                }
+                let v = crate::wl::vortex(&crate::tl::Params::of(&self.target));
+                draws.push(crate::render::Draw { mesh: JET_MESH, nodes: vec![v.follower(self.time as f32)], mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: 0.0 });
+            }
+        }
         let axis = self.eng_mount().transform_point3(Vec3::ZERO);
         let mut f = Frame {
             view_proj: self.scene.cam.view_proj(self.scene.aspect),
@@ -822,13 +841,21 @@ impl App {
                 Some(crate::story::Story::Fus(crate::fus::FusMode::Cargo)) => crate::fus::cargo_fill(if self.target.on(crate::lesson::EP::Run) { self.story_t } else { -1.0 }),
                 _ => (100.0, -100.0),
             },
-            slab: if lesson && emode.is_none() && !in_ck && self.tab().tl.is_some_and(crate::tl::TlMode::slice) { Some(crate::wl::SLAB) } else { None },
+            // plaster skrzydła; w widoku 3D – większy wycinek od silnika do tej samej ścianki
+            slab: if lesson && emode.is_none() && !in_ck && self.tab().tl.is_some_and(crate::tl::TlMode::slice) {
+                Some(if self.target.on(crate::lesson::EP::WDim) { (crate::wl::PIECE_Z0, crate::wl::SLAB.1) } else { crate::wl::SLAB })
+            } else {
+                None
+            },
             screens: Vec::new(),
             glow: 0,
             studio: false,
             cut_lower: false,
             airport: None,
             lights: Vec::new(),
+            // cząsteczki zebrane przez nakładki w poprzedniej klatce (nakładki rysują się po scenie)
+            streaks: crate::ui::particles::ready(),
+            ppp,
         };
         // reflektory i lampy samolotu oświetlają scenę (zgaszone mają węzeł o zerowej skali)
         if plane {
@@ -1015,6 +1042,8 @@ impl App {
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let dt = ctx.input(|i| i.stable_dt).min(0.1);
+        // cząsteczki z poprzedniej klatki idą do renderera, nakładki tej klatki zbierają nowe
+        crate::ui::particles::begin_frame();
         self.tick(dt);
         ui::keys(self, ctx);
         match self.screen {

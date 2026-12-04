@@ -323,7 +323,8 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         TlMode::ApStart | TlMode::ApFlow | TlMode::ApLoads | TlMode::ApStop => super::ap_ui::draw(&c, &pr, mode),
         TlMode::LNav | TlMode::LAnti | TlMode::LLand | TlMode::LTaxi | TlMode::LWing | TlMode::LLogo => super::ll_ui::draw(&c, &pr, mode),
         TlMode::Shock | TlMode::Brakes | TlMode::Steer => super::gl_ui::draw(&c, &pr, mode),
-        TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall => super::wl_ui::slice(&c, &pr, mode),
+        TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall | TlMode::Flaps => super::wl_ui::slice(&c, &pr, mode),
+        TlMode::Roll => super::wl_ui::roll(&c, &pr),
     }
 }
 

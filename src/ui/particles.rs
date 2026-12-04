@@ -12,9 +12,13 @@
 //! - [`ribbon`] – wstęga z gotowych punktów, np. ślad cząstki unoszonej w polu prędkości (opływ profilu,
 //!   strumień w silniku).
 
+use std::cell::{Cell, RefCell};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use eframe::egui::{Color32, Painter, Pos2, Shape, Stroke};
+use eframe::egui::{Color32, Pos2};
+use glam::{Mat4, Vec3};
+
+use crate::render::streaks::{Batch, SVert};
 
 /// Globalny wyłącznik cząsteczek (ustawienie w górnym pasku): wyłączone – żadna wstęga nie jest rysowana.
 static ENABLED: AtomicBool = AtomicBool::new(true);
@@ -23,7 +27,169 @@ static ENABLED: AtomicBool = AtomicBool::new(true);
 pub fn set_enabled(on: bool) {
     ENABLED.store(on, Ordering::Relaxed);
 }
-use glam::Vec3;
+
+fn enabled() -> bool {
+    ENABLED.load(Ordering::Relaxed)
+}
+
+/// Wstęgi zbierane w bieżącej klatce: zasłaniane przez samolot i rysowane na wierzchu.
+#[derive(Default)]
+struct Acc {
+    occ: Batch,
+    top: Batch,
+}
+
+thread_local! {
+    static CUR: RefCell<Acc> = RefCell::new(Acc::default());
+    static READY: RefCell<Batch> = RefCell::new(Batch::default());
+    static OCCLUDE: Cell<bool> = const { Cell::new(false) };
+    /// Rzut kamery i prostokąt sceny (gęstość cząstek w przewodach liczona na ekranie).
+    static CAM: Cell<Option<(Mat4, [f32; 4])>> = const { Cell::new(None) };
+}
+
+/// Początek klatki: wstęgi zebrane w poprzedniej klatce przechodzą do renderera, zbieranie zaczyna się od nowa.
+/// (Nakładki rysują się po scenie, więc scena tej klatki pokazuje cząsteczki z poprzedniej – kierunek wstęg
+/// liczony jest na karcie graficznej z bieżącego rzutu, więc obraz nie odstaje przy ruchu kamery.)
+pub fn begin_frame() {
+    let acc = CUR.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    let Acc { mut occ, top } = acc;
+    occ.split = occ.i.len() as u32;
+    let base = occ.v.len() as u32;
+    occ.v.extend_from_slice(&top.v);
+    occ.i.extend(top.i.iter().map(|i| i + base));
+    READY.with(|r| *r.borrow_mut() = occ);
+}
+
+/// Wstęgi gotowe do narysowania w tej klatce.
+pub fn ready() -> Batch {
+    READY.with(|r| std::mem::take(&mut *r.borrow_mut()))
+}
+
+/// Rzut kamery i prostokąt sceny w punktach egui (x, y, szerokość, wysokość).
+pub fn set_camera(view_proj: Mat4, rect: [f32; 4]) {
+    CAM.with(|c| c.set(Some((view_proj, rect))));
+}
+
+/// Punkt świata na ekranie (None – za kamerą albo kamera nieustawiona).
+pub fn project(p: Vec3) -> Option<Pos2> {
+    let (vp, r) = CAM.with(|c| c.get())?;
+    let c = vp * p.extend(1.0);
+    if c.w <= 0.01 {
+        return None;
+    }
+    let n = c.truncate() / c.w;
+    Some(Pos2::new(r[0] + (n.x * 0.5 + 0.5) * r[2], r[1] + (0.5 - n.y * 0.5) * r[3]))
+}
+
+/// Dopóki żyje zwrócona wartość, wstęgi są zasłaniane przez samolot (opływ wokół skrzydła i kadłuba);
+/// domyślnie leżą na wierzchu (przepływy w przewodach i w silniku, widoczne przez poszycie).
+#[must_use]
+pub struct Occlude(bool);
+
+pub fn occlude() -> Occlude {
+    Occlude(OCCLUDE.with(|o| o.replace(true)))
+}
+
+impl Drop for Occlude {
+    fn drop(&mut self) {
+        OCCLUDE.with(|o| o.set(self.0));
+    }
+}
+
+fn with_batch(f: impl FnOnce(&mut Batch)) {
+    let occ = OCCLUDE.with(|o| o.get());
+    CUR.with(|c| {
+        let mut c = c.borrow_mut();
+        f(if occ { &mut c.occ } else { &mut c.top })
+    });
+}
+
+fn rgba(c: Color32, alpha: f32) -> [u8; 4] {
+    let [r, g, b, a] = c.to_srgba_unmultiplied();
+    [r, g, b, (a as f32 * alpha).clamp(0.0, 255.0) as u8]
+}
+
+/// Styczna łamanej w punkcie `k` (kierunek wstęgi na ekranie liczy karta graficzna).
+fn tangent(pts: &[Vec3], k: usize) -> Vec3 {
+    let n = pts.len();
+    if k == 0 {
+        pts[1] - pts[0]
+    } else if k == n - 1 {
+        pts[k] - pts[k - 1]
+    } else {
+        (pts[k + 1] - pts[k - 1]) * 0.5
+    }
+}
+
+/// Pasek wzdłuż łamanej: `w(k)` – grubość (punkty egui), `c(k)` – kolor w punkcie `k`.
+fn strip(b: &mut Batch, pts: &[Vec3], w: impl Fn(usize) -> f32, c: impl Fn(usize) -> [u8; 4]) {
+    let base = b.v.len() as u32;
+    for (k, &p) in pts.iter().enumerate() {
+        let nb = (p - tangent(pts, k)).to_array();
+        let (width, color) = (w(k), c(k));
+        for x in [-1.0f32, 1.0] {
+            b.v.push(SVert { pos: p.to_array(), nb, q: [x, 0.0], width, color });
+        }
+    }
+    for k in 0..pts.len() as u32 - 1 {
+        let i = base + 2 * k;
+        b.i.extend_from_slice(&[i, i + 1, i + 2, i + 1, i + 3, i + 2]);
+    }
+}
+
+/// Wstęga od ogona (pierwszy punkt) do głowy (ostatni), punkty w układzie świata: ogon cienki
+/// i przezroczysty, głowa jasna i okrągła.
+pub fn ribbon(pts: &[Vec3], color: Color32, width: f32, fade: f32) {
+    let n = pts.len();
+    if n < 2 || fade <= 0.01 || !enabled() {
+        return;
+    }
+    let head_c = rgba(color.lerp_to_gamma(Color32::WHITE, 0.35), fade);
+    with_batch(|b| {
+        let last = (n - 1) as f32;
+        strip(
+            b,
+            pts,
+            |k| width * (0.35 + 0.65 * k as f32 / last),
+            |k| {
+                let a = k as f32 / last;
+                rgba(color, fade * (0.15 + 0.85 * a * a))
+            },
+        );
+        // głowa: okrągła plamka ustawiona wzdłuż wstęgi
+        let p = pts[n - 1];
+        let nb = (p - tangent(pts, n - 1)).to_array();
+        let base = b.v.len() as u32;
+        for q in [[-1.0f32, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]] {
+            b.v.push(SVert { pos: p.to_array(), nb, q, width: width * 1.24, color: head_c });
+        }
+        b.i.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+    });
+}
+
+/// Linia o stałej grubości i kolorze (np. słaba linia prowadząca przewodu, obrys przekroju), punkty w układzie
+/// świata. Rysowana zawsze (także przy wyłączonych cząsteczkach).
+pub fn line(pts: &[Vec3], color: Color32, width: f32) {
+    if pts.len() < 2 {
+        return;
+    }
+    let c = rgba(color, 1.0);
+    with_batch(|b| strip(b, pts, |_| width, |_| c));
+}
+
+/// Trójkąty w układzie świata (np. pole ciśnienia albo ścianka przekroju) – rysowane w scenie razem
+/// z cząsteczkami, więc zasłania je samolot i same zasłaniają to, co leży za nimi. Rysowane zawsze
+/// (także przy wyłączonych cząsteczkach).
+pub fn mesh(verts: &[(Vec3, Color32)], idx: &[u32]) {
+    if idx.is_empty() {
+        return;
+    }
+    with_batch(|b| {
+        let base = b.v.len() as u32;
+        b.v.extend(verts.iter().map(|&(p, c)| SVert { pos: p.to_array(), nb: p.to_array(), q: [0.0; 2], width: 0.0, color: rgba(c, 1.0) }));
+        b.i.extend(idx.iter().map(|i| i + base));
+    });
+}
 
 /// Tor cząstek: łamana w przestrzeni z długościami narastającymi.
 pub struct Track<'a> {
@@ -71,27 +237,14 @@ impl Look {
     }
 }
 
-/// Wstęga od ogona (pierwszy punkt) do głowy (ostatni): ogon cienki i przezroczysty, głowa jasna.
-pub fn ribbon(p: &Painter, pts: &[Pos2], color: Color32, width: f32, fade: f32) {
-    let n = pts.len();
-    if n < 2 || fade <= 0.01 || !ENABLED.load(Ordering::Relaxed) {
-        return;
-    }
-    for (k, w) in pts.windows(2).enumerate() {
-        let a = (k + 1) as f32 / (n - 1) as f32;
-        p.line_segment([w[0], w[1]], Stroke::new(width * (0.35 + 0.65 * a), color.gamma_multiply(fade * (0.15 + 0.85 * a * a))));
-    }
-    let head = pts[n - 1];
-    p.circle_filled(head, width * 0.62, color.lerp_to_gamma(Color32::WHITE, 0.35).gamma_multiply(fade));
-}
-
 /// Cząstki płynące po torach: `count` wstęg rozłożonych po wszystkich torach, przesuwających się z prędkością
-/// `look.speed`; `proj` rzutuje punkt toru na ekran (z układu samolotu albo świata).
-pub fn along(p: &Painter, proj: &dyn Fn(Vec3) -> Option<Pos2>, paths: &[Vec<Vec3>], count: usize, look: Look, time: f32) {
-    if paths.is_empty() {
+/// `look.speed`; tory w układzie `m` (np. samolotu; świat – `Mat4::IDENTITY`).
+pub fn along(m: Mat4, paths: &[Vec<Vec3>], count: usize, look: Look, time: f32) {
+    if paths.is_empty() || !enabled() {
         return;
     }
     let tracks: Vec<Track> = paths.iter().map(|q| Track::new(q)).collect();
+    let mut pts = [Vec3::ZERO; 6];
     for i in 0..count {
         let k = i % tracks.len();
         let tr = &tracks[k];
@@ -105,26 +258,79 @@ pub fn along(p: &Painter, proj: &dyn Fn(Vec3) -> Option<Pos2>, paths: &[Vec<Vec3
         // wstęga gaśnie przy wejściu na tor i przy jego końcu
         let fade = (ph * 8.0).min(1.0) * ((1.0 - ph) * 8.0).min(1.0);
         let trail = look.trail.min(d);
-        let pts: Vec<Pos2> = (0..6).filter_map(|j| proj(tr.at(d - trail * (1.0 - j as f32 / 5.0)))).collect();
-        ribbon(p, &pts, look.color, look.width, fade);
+        for (j, q) in pts.iter_mut().enumerate() {
+            *q = m.transform_point3(tr.at(d - trail * (1.0 - j as f32 / 5.0)));
+        }
+        ribbon(&pts, look.color, look.width, fade);
     }
 }
 
-/// Przewód z płynącymi cząstkami: słaba linia prowadząca i wstęgi co ok. `spacing` m. `bright` – bieżący
-/// etap (wyraźny), inaczej przygaszony. Cały przewód musi być widoczny, inaczej nie jest rysowany.
-pub fn pipe(p: &Painter, proj: &dyn Fn(Vec3) -> Option<Pos2>, path: &[Vec3], color: Color32, bright: bool, speed: f32, time: f32) {
-    let pts: Vec<Pos2> = path.iter().filter_map(|q| proj(*q)).collect();
-    if pts.len() != path.len() || pts.len() < 2 {
+/// Cząstki płynące po torach ze zmienną prędkością: `speeds[k][i]` – prędkość w i-tym punkcie k-tego toru
+/// (mnożnik `look.speed`). Gdzie szybciej, tam cząstki przyspieszają, a ich smugi się wydłużają (stały czas
+/// naświetlania); tory w układzie `m`.
+pub fn along_v(m: Mat4, paths: &[Vec<Vec3>], speeds: &[Vec<f32>], count: usize, look: Look, time: f32) {
+    if paths.is_empty() || !enabled() {
         return;
     }
+    // dla każdego toru: czas przelotu narastający od początku
+    let tabs: Vec<Vec<f32>> = paths
+        .iter()
+        .enumerate()
+        .map(|(k, p)| {
+            let sp = speeds.get(k);
+            let v = |i: usize| sp.and_then(|s| s.get(i)).copied().unwrap_or(1.0).max(0.05) * look.speed;
+            let mut t = vec![0.0f32];
+            for i in 1..p.len() {
+                t.push(t[i - 1] + (p[i] - p[i - 1]).length() / ((v(i - 1) + v(i)) * 0.5));
+            }
+            t
+        })
+        .collect();
+    let at = |k: usize, tau: f32| -> Vec3 {
+        let (t, p) = (&tabs[k], &paths[k]);
+        let i = t.partition_point(|&x| x < tau).clamp(1, p.len() - 1);
+        let u = ((tau - t[i - 1]) / (t[i] - t[i - 1]).max(1e-6)).clamp(0.0, 1.0);
+        p[i - 1].lerp(p[i], u)
+    };
+    let mut pts = [Vec3::ZERO; 6];
+    let tail = look.trail / look.speed.max(1e-3);
+    for i in 0..count {
+        let k = i % paths.len();
+        if paths[k].len() < 2 {
+            continue;
+        }
+        let total = *tabs[k].last().unwrap_or(&0.0);
+        if total < 1e-3 {
+            continue;
+        }
+        let h = (i as f32 * 0.618_034 + k as f32 * 0.137).fract();
+        let ph = (time / total + h).fract();
+        let tau = ph * total;
+        let fade = (ph * 8.0).min(1.0) * ((1.0 - ph) * 8.0).min(1.0);
+        let tl = tail.min(tau);
+        for (j, q) in pts.iter_mut().enumerate() {
+            *q = m.transform_point3(at(k, tau - tl * (1.0 - j as f32 / 5.0)));
+        }
+        ribbon(&pts, look.color, look.width, fade);
+    }
+}
+
+/// Przewód z płynącymi cząstkami (punkty w układzie `m`): słaba linia prowadząca i wstęgi co ok. 30 px ekranu.
+/// `bright` – bieżący etap (wyraźny), inaczej przygaszony.
+pub fn pipe(m: Mat4, path: &[Vec3], color: Color32, bright: bool, speed: f32, time: f32) {
+    if path.len() < 2 || !enabled() {
+        return;
+    }
+    let world: Vec<Vec3> = path.iter().map(|q| m.transform_point3(*q)).collect();
     let a = if bright { 1.0 } else { 0.4 };
+    line(&world, color.gamma_multiply(0.32 * a), if bright { 2.4 } else { 1.6 });
     // gęstość cząstek wg długości przewodu na ekranie (ok. jedna na 30 px), ogon na ok. 60% odstępu
-    let screen: f32 = pts.windows(2).map(|w| (w[1] - w[0]).length()).sum();
-    p.add(Shape::line(pts, Stroke::new(if bright { 2.4_f32 } else { 1.6 }, color.gamma_multiply(0.32 * a))));
+    let scr: Vec<Pos2> = world.iter().filter_map(|q| project(*q)).collect();
+    let screen: f32 = scr.windows(2).map(|w| (w[1] - w[0]).length()).sum();
     let len = Track::new(path).len();
     let n = ((screen / 30.0) as usize).clamp(4, 80);
     let look = Look::new(color.gamma_multiply(a), if bright { 3.4 } else { 2.2 }, speed, len / n as f32 * 0.6);
-    along(p, proj, &[path.to_vec()], n, look, time);
+    along(m, &[path.to_vec()], n, look, time);
 }
 
 /// Cząstka roju: położenie `s` wzdłuż strumienia (jednostki dowolne, jak w funkcjach roju), rodzaj `kind`
@@ -199,9 +405,13 @@ impl Swarm {
         a * a * (3.0 - 2.0 * a) * b * b * (3.0 - 2.0 * b)
     }
 
-    /// Rysuje rój: `pos(d, s)` – punkt toru cząstki w miejscu `s`, `look(d)` – wygląd (`None` – niewidoczna),
-    /// `end(d)` – koniec jej drogi (do wygaszania), `proj` – rzut na ekran.
-    pub fn draw(&self, p: &Painter, proj: &dyn Fn(Vec3) -> Option<Pos2>, pos: impl Fn(&Dot, f32) -> Vec3, look: impl Fn(&Dot) -> Option<DotLook>, end: impl Fn(&Dot) -> f32) {
+    /// Rysuje rój: `pos(d, s)` – punkt toru cząstki w miejscu `s` (układ `m`), `look(d)` – wygląd (`None` –
+    /// niewidoczna), `end(d)` – koniec jej drogi (do wygaszania).
+    pub fn draw(&self, m: Mat4, pos: impl Fn(&Dot, f32) -> Vec3, look: impl Fn(&Dot) -> Option<DotLook>, end: impl Fn(&Dot) -> f32) {
+        if !enabled() {
+            return;
+        }
+        let mut pts = [Vec3::ZERO; 6];
         for d in &self.dots {
             let Some(l) = look(d) else { continue };
             let fade = self.fade(d, end(d));
@@ -209,8 +419,10 @@ impl Swarm {
                 continue;
             }
             let tail = l.tail.min(d.s - self.span.start).max(0.0);
-            let pts: Vec<Pos2> = (0..6).filter_map(|j| proj(pos(d, d.s - tail * (1.0 - j as f32 / 5.0)))).collect();
-            ribbon(p, &pts, l.color, l.width, fade);
+            for (j, q) in pts.iter_mut().enumerate() {
+                *q = m.transform_point3(pos(d, d.s - tail * (1.0 - j as f32 / 5.0)));
+            }
+            ribbon(&pts, l.color, l.width, fade);
         }
     }
 }
@@ -274,11 +486,17 @@ impl Drift {
         }
     }
 
-    /// Rysuje ślady cząstek: `proj(m, (x, y))` – punkt śladu na ekranie, `fade(m)` – jasność (np. przy brzegach pola).
-    pub fn draw(&self, p: &Painter, proj: impl Fn(&Mote, (f32, f32)) -> Option<Pos2>, color: Color32, width: f32, fade: impl Fn(&Mote) -> f32) {
+    /// Rysuje ślady cząstek: `to_world(m, (x, y))` – punkt śladu w układzie świata, `fade(m)` – jasność
+    /// (np. przy brzegach pola).
+    pub fn draw(&self, to_world: impl Fn(&Mote, (f32, f32)) -> Vec3, color: Color32, width: f32, fade: impl Fn(&Mote) -> f32) {
+        if !enabled() {
+            return;
+        }
+        let mut pts = Vec::with_capacity(32);
         for m in &self.motes {
-            let pts: Vec<Pos2> = m.trail.iter().filter_map(|&q| proj(m, q)).collect();
-            ribbon(p, &pts, color, width, fade(m));
+            pts.clear();
+            pts.extend(m.trail.iter().map(|&q| to_world(m, q)));
+            ribbon(&pts, color, width, fade(m));
         }
     }
 }

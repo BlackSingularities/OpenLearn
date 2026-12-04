@@ -21,11 +21,14 @@ pub enum TlMode {
     Spoiler,
     Vortex,
     Turn,
-    /// Plaster skrzydła: budowa profilu, opływ, rozkład ciśnienia, przeciągnięcie.
+    /// Plaster skrzydła: budowa profilu, opływ, rozkład ciśnienia, przeciągnięcie, klapy i sloty.
     Profile,
     Flow,
     Pressure,
     Stall,
+    Flaps,
+    /// Skrzydło: lotki i przechylanie (drążek zadaje prędkość przechylania).
+    Roll,
     /// Podwozie: amortyzator, hamulce i autobrake, sterowanie na ziemi.
     Shock,
     Brakes,
@@ -59,7 +62,7 @@ impl TlMode {
     }
     /// Zakładka na cienkim plastrze lewego skrzydła.
     pub fn slice(self) -> bool {
-        matches!(self, TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall)
+        matches!(self, TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall | TlMode::Flaps)
     }
 }
 
@@ -238,6 +241,11 @@ pub struct Params {
     pub time_lines: bool,
     pub pressure: bool,
     pub labels: bool,
+    /// Widok 3D większego wycinka skrzydła, konfiguracja klap, samolot w śladzie wirów, drążek w bok.
+    pub dim: bool,
+    pub cfg: usize,
+    pub follower: bool,
+    pub stick: f32,
     pub load: f32,
     pub land: bool,
     pub ab: usize,
@@ -277,6 +285,10 @@ impl Params {
             time_lines: s.on(EP::WView),
             pressure: s.on(EP::WPress),
             labels: s.on(EP::WLabels),
+            dim: s.on(EP::WDim),
+            cfg: (s.e(EP::WCfg).round() as usize).min(3),
+            follower: s.on(EP::WFollow),
+            stick: s.e(EP::WStick).clamp(-1.0, 1.0),
             load: s.e(EP::GLoad) / 100.0,
             land: s.on(EP::GLand),
             ab: (s.e(EP::GAb).round() as usize).min(3),
@@ -367,8 +379,34 @@ impl Sim {
             TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall => {
                 let a = pr.alpha;
                 let lines = mode == TlMode::Flow && pr.time_lines;
-                self.flow.step(a.to_radians(), lines, dt);
+                self.flow.step(a.to_radians(), lines, pr.dim, dt);
                 self.pose = Pose { pitch: a, pivot: Some(crate::wl::section().pivot), ..Default::default() };
+            }
+            TlMode::Flaps => {
+                // klapy i sloty dojeżdżają płynnie do wybranej konfiguracji (prawdziwa mechanizacja skrzydła)
+                let want = crate::wl::CONFIGS[pr.cfg].f;
+                self.th += (want - self.th) * (dt * 1.6).min(1.0);
+                self.pose = Pose { pitch: 3.0, flaps: self.th, pivot: Some(crate::wl::section().pivot), ..Default::default() };
+            }
+            TlMode::Roll => {
+                // prawo sterowania normalne: drążek zadaje prędkość przechylania (do 15°/s), puszczony – samolot
+                // trzyma przechylenie do 33°, powyżej sam wraca do 33°; więcej niż 67° nie pozwoli
+                let mut pc = 15.0 * pr.stick;
+                if pr.stick.abs() < 0.05 && self.b.abs() > 33.0 {
+                    pc = -self.b.signum() * ((self.b.abs() - 33.0) * 0.8).min(5.0);
+                }
+                if self.b.abs() >= 67.0 && pc * self.b > 0.0 {
+                    pc = 0.0;
+                }
+                let p0 = self.p;
+                self.p += (pc - self.p) * (dt / 0.45).min(1.0);
+                self.b = (self.b + self.p * dt).clamp(-67.0, 67.0);
+                // lotki: wychylenie podtrzymujące obrót (tłumienie) i chwilowo większe przy rozpędzaniu
+                self.da = ((self.p / 15.0) * 0.55 + (pc - p0) / 15.0 * 0.6).clamp(-1.0, 1.0);
+                let v = 250.0 / 1.944;
+                let omega = if self.b.abs() > 0.5 { (G0 * self.b.to_radians().tan() / v).to_degrees() } else { 0.0 };
+                self.hdg = (self.hdg + dt * omega).rem_euclid(360.0);
+                self.pose = Pose { bank: self.b, roll_s: self.da, ..Default::default() };
             }
             TlMode::Shock => {
                 use crate::gl;
@@ -692,6 +730,7 @@ pub fn view_key(mode: TlMode, pr: &Params) -> i32 {
     match mode {
         TlMode::Lateral => pr.exp,
         TlMode::Vortex => pr.cam as i32,
+        m if m.slice() => pr.dim as i32,
         TlMode::LNav => pr.lview as i32,
         _ => 0,
     }
@@ -707,6 +746,15 @@ pub fn view_of(mode: TlMode, key: i32) -> Option<(glam::Vec3, glam::Vec3)> {
         (TlMode::Vortex, 2) => Some((V::new(70.0, 160.0, 8.0), V::new(70.0, 0.0, 0.0))),
         (TlMode::Vortex, 3) => Some((V::new(-4.0, 9.0, 52.0), V::new(10.0, 0.0, 29.0))),
         (TlMode::Vortex, _) => Some((V::new(112.0, 30.0, 82.0), V::new(34.0, -2.0, 0.0))),
+        // plaster skrzydła: z boku od końca skrzydła albo (widok 3D) z góry na większy wycinek z silnikiem
+        (m, k) if m.slice() => {
+            let p = crate::wl::section().pivot;
+            Some(match (m, k) {
+                (_, 1) => (V::new(p.x - 12.0, p.y + 13.0, p.z + 30.0), V::new(p.x + 1.0, p.y - 0.8, p.z - 2.5)),
+                (TlMode::Flaps, _) => (V::new(p.x + 1.4, p.y + 1.4, p.z + 20.0), V::new(p.x + 1.2, p.y - 0.6, p.z)),
+                _ => (V::new(p.x + 2.2, p.y + 1.2, p.z + 19.0), V::new(p.x + 1.5, p.y + 0.3, p.z)),
+            })
+        }
         // obserwator w kokpicie innego samolotu: z lewej burty, z prawej, z przodu, z tyłu; sektory – z góry
         (TlMode::LNav, 0) => Some((V::new(-30.0, 6.0, 170.0), V::new(-2.0, 0.0, 0.0))),
         (TlMode::LNav, 1) => Some((V::new(-30.0, 6.0, -170.0), V::new(-2.0, 0.0, 0.0))),

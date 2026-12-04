@@ -3,6 +3,7 @@
 //! Obraz trafia do tekstury, którą egui rysuje jak zwykły obrazek pod interfejsem.
 
 pub mod screens;
+pub mod streaks;
 pub mod tex;
 
 use std::num::NonZeroU64;
@@ -138,6 +139,9 @@ pub struct Frame {
     pub glow: u32,
     /// Źródła światła w układzie świata: położenie, kierunek (stożek), kolor, natężenie, kąt stożka (°, 0 – punktowe), zasięg.
     pub lights: Vec<SceneLight>,
+    /// Cząsteczki (wstęgi smug) w układzie świata i piksele na punkt egui (grubość wstęg).
+    pub streaks: streaks::Batch,
+    pub ppp: f32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -214,6 +218,8 @@ pub struct Renderer {
     target: Option<Target>,
     /// Ekrany kokpitu (atlas obrazu), tworzone przy pierwszym użyciu.
     screens: Option<screens::Screens>,
+    /// Cząsteczki – potok tworzony przy pierwszym użyciu.
+    streaks: Option<streaks::Streaks>,
     tex_mean: [[f32; 4]; tex::MAX_LAYERS],
     nrm_layer: [f32; tex::MAX_LAYERS],
 }
@@ -400,7 +406,7 @@ impl Renderer {
         });
         let meshes = vec![upload(device, verts, idx)];
         log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), idx.len() / 3);
-        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, spot_pipe, spot_layers, spot_buf, spot_bind, meshes, target: None, screens: None, tex_mean: tx.means, nrm_layer: tx.nrm_layer }
+        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, spot_pipe, spot_layers, spot_buf, spot_bind, meshes, target: None, screens: None, streaks: None, tex_mean: tx.means, nrm_layer: tx.nrm_layer }
     }
 
     /// Wstawia albo podmienia siatkę w gnieździe `slot` (np. silnik przebudowany po zmianie parametrów).
@@ -536,6 +542,9 @@ impl Renderer {
         if let Some(sc) = self.screens.as_mut() {
             sc.set(queue, f.view_proj, &f.screens);
         }
+        if !f.streaks.i.is_empty() || self.streaks.is_some() {
+            self.streaks.get_or_insert_with(|| streaks::Streaks::new(rs)).set(rs, f.view_proj, size, f.ppp, &f.streaks);
+        }
         let t = self.target.as_ref().expect("cel renderowania");
         let mut enc = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("klatka") });
         {
@@ -643,6 +652,10 @@ impl Renderer {
                     pass.draw_indexed(s..s + m.flame, 0, 0..1);
                 }
             }
+            // cząsteczki na końcu (przezroczyste wstęgi bez zapisu głębi)
+            if let Some(st) = self.streaks.as_ref() {
+                st.draw(&mut pass);
+            }
         }
         queue.submit(Some(enc.finish()));
         let _ = Vec4::ZERO;
@@ -655,6 +668,10 @@ mod tests {
     #[test]
     fn shader_validates() {
         for src in [include_str!("screens.wgsl"), include_str!("mips.wgsl")] {
+            let m = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(src)));
+            naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&m).unwrap_or_else(|e| panic!("{e:?}"));
+        }
+        for src in [include_str!("streaks.wgsl")] {
             let m = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(src)));
             naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&m).unwrap_or_else(|e| panic!("{e:?}"));
         }

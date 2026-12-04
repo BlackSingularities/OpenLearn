@@ -18,10 +18,9 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     let p = ui.painter().with_clip_rect(app.scene.rect);
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
     let time = app.time as f32;
-    let pr = |q: glam::Vec3| app.project(world.transform_point3(q));
     for (path, c, on) in elec::flows(&st) {
         if on {
-            super::particles::pipe(&p, &pr, &path, Color32::from_rgb(c[0], c[1], c[2]), true, 8.0, time);
+            super::particles::pipe(world, &path, Color32::from_rgb(c[0], c[1], c[2]), true, 8.0, time);
         }
     }
     // śmigło RAT: tarcza ruchu, gdy się kręci

@@ -111,6 +111,7 @@ const SPOILER_USE: &[(&str, f32)] = &[("hamulce w locie", 0.0), ("po przyziemien
 const VORTEX_CAM: &[(&str, f32)] = &[("z tyłu", 0.0), ("z boku", 1.0), ("z góry", 2.0), ("końcówka skrzydła", 3.0)];
 
 const FLOW_VIEW: &[(&str, f32)] = &[("smugi (tory cząstek)", 0.0), ("linie czasu", 1.0)];
+const DIM: &[(&str, f32)] = &[("2D – przekrój", 0.0), ("3D – kawałek skrzydła", 1.0)];
 
 /// Zakładka na cienkim plastrze lewego skrzydła: kamera z boku, od końca skrzydła, lekko z góry.
 fn slice_tab(title: &'static str, text: &'static str, mode: TlMode, alpha: f32) -> Tab {
@@ -127,11 +128,16 @@ fn slice_tab(title: &'static str, text: &'static str, mode: TlMode, alpha: f32) 
         .spot([p.x, p.y + 1.6, p.z])
 }
 
+/// Przełącznik widoku zakładek plastra: cienki przekrój albo większy kawałek skrzydła z silnikiem.
+fn dim() -> Ctl {
+    Ctl::Choice { field: Field::E(EP::WDim), label: "Widok", options: DIM }
+}
+
 fn wing() -> Module {
     Module {
         id: "skrzydlo",
         title: "Skrzydło",
-        summary: "Siła nośna i jej wzór, klapy i sloty, spojlery, lotki, zakręt, wiry brzegowe i winglety",
+        summary: "Profil i opływ skrzydła, ciśnienie, siła nośna i jej wzór, przeciągnięcie, klapy i sloty w przekroju, spojlery, lotki, zakręt, wiry brzegowe i winglety",
         icon: icon::WIND,
         part: Some(Part::Wing),
         elements: super::elements::wing(),
@@ -193,7 +199,7 @@ Najważniejszy kąt w lotnictwie to **kąt natarcia α** – kąt między cięci
             )
             .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -5.0, max: 20.0, unit: "°", scale: 1.0 })
             .ctl(Ctl::Toggle { field: Field::E(EP::WLabels), label: "Opisy" })
-            ,
+            .ctl(dim()),
             slice_tab(
                 "Opływ skrzydła",
                 "Wokół plasterka skrzydła płynie powietrze – jego ruch jest tu obliczony z modelu fizycznego. Nad skrzydłem powietrze przyspiesza i jego ciśnienie spada (kolor niebieski), a pod skrzydłem lekko zwalnia i ciśnienie rośnie (czerwony). Ta różnica ciśnień pcha skrzydło w górę.
@@ -207,7 +213,7 @@ Za skrzydłem cały strumień powietrza jest skierowany **w dół**. Skrzydło s
             .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -6.0, max: 14.0, unit: "°", scale: 1.0 })
             .ctl(Ctl::Choice { field: Field::E(EP::WView), label: "Wizualizacja", options: FLOW_VIEW })
             .ctl(Ctl::Toggle { field: Field::E(EP::WPress), label: "Pole ciśnienia" })
-            ,
+            .ctl(dim()),
             slice_tab(
                 "Rozkład ciśnienia",
                 "Strzałki pokazują ciśnienie na każdym kawałku powierzchni skrzydła: **niebieskie** „ciągną” na zewnątrz (podciśnienie), **czerwone** naciskają (nadciśnienie).
@@ -219,7 +225,7 @@ Zwiększ kąt natarcia: podciśnienie z przodu rośnie. Za nim powietrze musi �
                 6.0,
             )
             .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -6.0, max: 14.0, unit: "°", scale: 1.0 })
-            ,
+            .ctl(dim()),
             Tab::new(
                 "Wzór na siłę nośną",
                 view([-14.0, 6.0, 82.0], [2.0, 0.0, 0.0]),
@@ -253,7 +259,7 @@ Po przekroczeniu **kąta krytycznego** (ok. 15–16°) siła nośna gwałtownie 
                 5.0,
             )
             .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -4.0, max: 22.0, unit: "°", scale: 1.0 })
-            ,
+            .ctl(dim()),
             Tab::new(
                 "Klapy i sloty",
                 view([24.0, 3.0, 30.0], [6.0, -1.5, 14.0]),
@@ -268,6 +274,25 @@ Pilot ustawia klapy dźwignią w kilku położeniach: **0, 1, 2, 3 i FULL**. Do 
             .ctl(Ctl::Steps { field: Field::Flaps, label: "Położenie klap", options: FLAPS })
             .ctl(Ctl::Play { label: "Pokaż pełny cykl", anim: Anim::FlapsCycle })
             .spot([6.0, 0.0, 15.0]),
+            {
+                let mut t = slice_tab(
+                    "Klapy i sloty w przekroju",
+                    "Wracamy do plasterka skrzydła – tym razem z prawdziwą mechanizacją. Wybierz konfigurację: **slot** na przedniej krawędzi wysuwa się do przodu i w dół, a **klapa** z tyłu wychodzi do tyłu i w dół. Skrzydło robi się większe i mocniej wygięte, a spojlery nad klapą lekko opadają i domykają szczelinę.
+
+Między slotem a skrzydłem otwiera się wąska **szczelina**. Płynie przez nią szybki strumień powietrza spod skrzydła (żółte smugi) i „zdmuchuje” na górną powierzchnię zmęczoną, zwolnioną warstwę powietrza – dzięki temu powietrze trzyma się skrzydła nawet przy dużym kącie natarcia. To samo dzieje się w szczelinie przed klapą. W zagłębieniu za slotem kręci się mały wir (pomarańczowy).
+
+Niebieskie smugi pokazują, jak cały strumień coraz mocniej skręca w dół – skrzydło spycha więcej powietrza, więc niesie więcej. Na wykresie w ramce widać, że każda konfiguracja przesuwa krzywą siły nośnej w górę, a **prędkość przeciągnięcia** przy lądowaniu spada o kilkadziesiąt km/h. Wartości są przybliżone.
+
+Przełącz widok na **3D**: strumień przez szczelinę płynie tylko tam, gdzie na danym kawałku skrzydła jest slot albo klapa – przy kadłubie zamiast slotu jest nosek opadający bez szczeliny.",
+                    TlMode::Flaps,
+                    3.0,
+                )
+                .ctl(Ctl::Choice { field: Field::E(EP::WCfg), label: "Konfiguracja", options: crate::wl::CONFIG_OPTS })
+                .ctl(dim());
+                let p = crate::wl::section().pivot;
+                t.view = view([p.x + 1.4, p.y + 1.4, p.z + 20.0], [p.x + 1.2, p.y - 0.6, p.z]);
+                t
+            },
             Tab::new(
                 "Spojlery",
                 view([40.0, 32.0, 14.0], [3.0, -2.0, 14.0]),
@@ -285,17 +310,20 @@ Przełączaj zastosowania i patrz, które płyty się podnoszą i jak wysoko. Wy
             Tab::new(
                 "Lotki i przechylanie",
                 view([74.0, 10.0, 22.0], [2.0, -1.0, 0.0]),
-                "**Lotki** to wąskie klapki przy końcach skrzydeł. Pracują na zmianę: gdy lewa idzie w dół, prawa idzie w górę. Skrzydło z lotką opuszczoną dostaje więcej siły nośnej i unosi się, drugie opada – samolot się **przechyla**.
+                "**Lotki** to wąskie klapki przy końcach skrzydeł. Pracują na zmianę: gdy lewa idzie w dół, prawa idzie w górę. Skrzydło z lotką opuszczoną dostaje więcej siły nośnej i unosi się, drugie opada – samolot się **przechyla**. Zielone strzałki pokazują, jak siła nośna rozkłada się między skrzydła, a smugi – jak powietrze za opuszczoną lotką schodzi mocniej w dół.
 
-Przechylenie to sposób na zakręt: siła nośna pochyla się razem ze skrzydłami i ciągnie samolot w bok, po łuku. Na każdym skrzydle A350 są **dwie lotki**, a pomagają im spojlery na skrzydle, które ma opaść. W locie widać też, że skrzydło nie jest sztywne: siła nośna wygina je w górę, a koniec skrzydła unosi się o ok. 2 m.",
+Przesuń drążek w bok. W A350 drążek nie ustawia lotek wprost – mówi komputerowi, **jak szybko** samolot ma się przechylać (najwyżej ok. 15° na sekundę). Gdy przechylenie jest takie, jak chcesz, puszczasz drążek: lotki wracają prawie do zera, a samolot **trzyma przechylenie** i dalej skręca. Wyprowadzenie z zakrętu to drążek w drugą stronę.
+
+Komputer pilnuje granic: puszczony drążek przy przechyleniu większym niż **33°** – samolot sam wraca do 33°; więcej niż **67°** nie da się przechylić. Lotkom pomagają spojlery na skrzydle, które ma opaść. W locie widać też, że skrzydło nie jest sztywne: siła nośna wygina je w górę, a koniec skrzydła unosi się o ok. 2 m.",
             )
             .focus(Part::Wing)
             .plane(|p| {
                 p.air = 1.0;
                 p.gear_up = 1.0;
-                p.roll = 0.6;
+                p.thrust = 0.5;
             })
-            .ctl(Ctl::Slider { field: Field::Roll, label: "Drążek w bok (przechylenie w prawo +)", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
+            .tl(TlMode::Roll)
+            .ctl(Ctl::Slider { field: Field::E(EP::WStick), label: "Drążek w bok (w prawo +)", min: -1.0, max: 1.0, unit: "%", scale: 100.0 })
             .spot([13.0, 0.6, 25.5]),
             Tab::new(
                 "Siły w zakręcie",
@@ -338,6 +366,7 @@ Wiry za dużym samolotem są bardzo silne: opadają ok. 2 m/s, utrzymują się 2
             .e(EP::WCl, 1.2)
             .ctl(Ctl::Slider { field: Field::E(EP::WCl), label: "Współczynnik CL", min: 0.3, max: 1.6, unit: "", scale: 1.0 })
             .ctl(Ctl::Toggle { field: Field::E(EP::Winglets), label: "Winglety" })
+            .ctl(Ctl::Toggle { field: Field::E(EP::WFollow), label: "Samolot w śladzie" })
             .ctl(Ctl::Choice { field: Field::E(EP::WCam), label: "Ujęcie", options: VORTEX_CAM })
             .spot([31.0, 1.5, 32.0]),
         ],

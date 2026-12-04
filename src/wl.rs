@@ -81,6 +81,28 @@ pub struct Vortex {
     pub b0: f32,
     pub gamma: f32,
     pub sink: f32,
+    /// Końcówka lewego skrzydła (szczyt wingletu albo koniec płata) i CL.
+    pub tip: glam::Vec3,
+    pub cl: f32,
+}
+
+impl Vortex {
+    /// Odległość osi lewego wiru od osi samolotu w miejscu x (zwija się od końcówki do b₀/2).
+    pub fn zc(&self, x: f32) -> f32 {
+        self.tip.z + (self.b0 / 2.0 - self.tip.z) * (1.0 - (-(x - self.tip.x) / 60.0).exp())
+    }
+    /// Wysokość osi wiru w miejscu x (wiry opadają; na rysunku opadanie ×6).
+    pub fn yc(&self, x: f32) -> f32 {
+        self.tip.y - (x - self.tip.x) * self.sink * 6.0 / self.v - 0.04 * (x - self.tip.x) * self.cl
+    }
+    /// Samolot lecący w śladzie (nie w skali odległości): tuż przy lewym wirze, kołysany przez niego.
+    pub fn follower(&self, t: f32) -> glam::Mat4 {
+        let x = 80.0;
+        let p = glam::Vec3::new(x, self.yc(x) + 3.0, self.zc(x) - 5.0);
+        let k = 0.6 + 0.4 * (self.cl / 1.2).min(1.3);
+        let bank = k * (0.42 * (t * 0.9).sin() + 0.18 * (t * 2.3 + 1.0).sin());
+        glam::Mat4::from_translation(p) * glam::Mat4::from_rotation_x(bank) * glam::Mat4::from_rotation_z(0.04 * (t * 1.3).sin()) * glam::Mat4::from_scale(glam::Vec3::splat(0.8))
+    }
 }
 
 pub fn vortex(pr: &Params) -> Vortex {
@@ -96,7 +118,8 @@ pub fn vortex(pr: &Params) -> Vortex {
     let b0 = std::f32::consts::FRAC_PI_4 * SPAN;
     let gamma = w / (rho * v * b0);
     let sink = gamma / (std::f32::consts::TAU * b0);
-    Vortex { approach, v, ar, e, cdi, eps, cd0: if approach { 0.03 } else { 0.016 }, b0, gamma, sink }
+    let tip = if pr.winglets { crate::model::a350::wing_pt(crate::model::a350::W_REND - 0.05, 0.55, true) } else { crate::model::a350::wing_pt(crate::model::a350::W_TIP, 0.6, true) };
+    Vortex { approach, v, ar, e, cdi, eps, cd0: if approach { 0.03 } else { 0.016 }, b0, gamma, sink, tip, cl }
 }
 
 #[cfg(test)]
@@ -309,8 +332,11 @@ pub struct Map {
 }
 impl Map {
     pub fn new() -> Self {
+        Self::with(&foil())
+    }
+    /// Odwzorowanie dla innego profilu obliczeniowego (np. mocniej wygiętego przy wysuniętych klapach).
+    pub fn with(af: &Airfoil) -> Self {
         let s = section();
-        let af = foil();
         Self { p: s.pivot, k: s.c / af.chord, mid: (af.x_le + af.x_te) / 2.0 }
     }
     pub fn scene(&self, x: f32, y: f32, z: f32) -> glam::Vec3 {
@@ -328,6 +354,33 @@ pub const FX0: f32 = -3.4;
 pub const FX1: f32 = 4.6;
 pub const FY: f32 = 1.9;
 
+/// Większy wycinek (widok 3D): skrzydło od tej stacji (m od osi) do ścianki plastra – z silnikiem.
+pub const PIECE_Z0: f32 = 5.6;
+
+/// Przekrój na stacji `z` względem plastra: przesunięcie środka cięciwy (skos, wznios) i skala cięciwy.
+#[derive(Clone, Copy, Debug)]
+pub struct Station {
+    pub d: glam::Vec3,
+    pub k: f32,
+}
+
+pub fn station(z: f32) -> Station {
+    use crate::model::a350::wing_pt;
+    let mid = |r: f32| (wing_pt(r, 0.0, true) + wing_pt(r, 0.0, false) + wing_pt(r, 1.0, true) + wing_pt(r, 1.0, false)) / 4.0;
+    let ch = |r: f32| wing_pt(r, 1.0, true).x - wing_pt(r, 0.0, true).x;
+    let z = z.clamp(3.2, crate::model::a350::W_TIP);
+    let d = mid(z) - mid(SLICE_R);
+    Station { d: glam::Vec3::new(d.x, d.y, 0.0), k: ch(z) / ch(SLICE_R) }
+}
+
+impl Station {
+    /// Punkt narysowany przy plastrze (układ samolotu) przeniesiony na tę stację, płaszczyzna `z`.
+    pub fn map(&self, p: glam::Vec3, pivot: glam::Vec3, z: f32) -> glam::Vec3 {
+        let q = pivot + self.d + (p - pivot) * self.k;
+        glam::Vec3::new(q.x, q.y, z)
+    }
+}
+
 /// Opływ: cząstki ze smugami albo linie czasu (punkty wypuszczone razem).
 #[derive(Clone, Debug, Default)]
 pub struct Flow {
@@ -336,15 +389,17 @@ pub struct Flow {
     pub lines: Vec<Vec<Option<(f32, f32)>>>,
     pub last: f32,
     t: f32,
-    key: (i32, bool),
+    key: (bool, bool),
 }
 
 impl Flow {
-    /// Nowa cząstka: w dowolnym miejscu pola albo tuż przed nim, w płaszczyźnie przy plastrze skrzydła.
-    fn spawn(r: &mut Rng, anywhere: bool) -> Mote {
+    /// Nowa cząstka: w dowolnym miejscu pola albo tuż przed nim, w płaszczyźnie przy plastrze skrzydła
+    /// (w widoku 3D – na całej szerokości wycinka).
+    fn spawn(r: &mut Rng, anywhere: bool, wide: bool) -> Mote {
         let x = if anywhere { FX0 + r.next() * (FX1 - FX0) } else { FX0 - r.next() * 0.4 };
         let y = (r.next() * 2.0 - 1.0) * FY;
-        let z = SLAB.0 - 0.9 + r.next() * (SLAB.1 - SLAB.0 + 1.8);
+        let (z0, z1) = if wide { (PIECE_Z0 - 1.2, SLAB.1 + 1.2) } else { (SLAB.0 - 0.9, SLAB.1 + 0.9) };
+        let z = z0 + r.next() * (z1 - z0);
         Mote { x, y, z, trail: Vec::new() }
     }
     fn adv(af: &Airfoil, alpha: f32, g: f32, x: &mut f32, y: &mut f32, d: f32) -> bool {
@@ -356,10 +411,12 @@ impl Flow {
         *y += v2 * d * cap;
         false
     }
-    pub fn step(&mut self, alpha: f32, time_lines: bool, dt: f32) {
+    /// Krok opływu. Zmiana kąta natarcia nie czyści roju: cząstki płyną dalej w nowym polu (te, które
+    /// znalazły się w profilu, rodzą się na nowo przed nim), więc przy przesuwaniu suwaka obraz nie znika.
+    pub fn step(&mut self, alpha: f32, time_lines: bool, wide: bool, dt: f32) {
         let af = foil();
         let g = af.gamma(alpha);
-        let key = ((alpha * 1000.0) as i32, time_lines);
+        let key = (time_lines, wide);
         if key != self.key {
             self.key = key;
             self.ps.clear();
@@ -369,7 +426,8 @@ impl Flow {
         let dt = dt.min(0.05) * 1.3;
         self.t += dt;
         if !time_lines {
-            self.ps.step(300, 14, Self::spawn, |x, y| Self::adv(&af, alpha, g, x, y, dt), |m| m.x > FX1 + 0.6);
+            let n = if wide { 560 } else { 300 };
+            self.ps.step(n, 14, |r, any| Self::spawn(r, any, wide), |x, y| Self::adv(&af, alpha, g, x, y, dt), |m| m.x > FX1 + 0.6);
         } else {
             if self.t - self.last > 1.7 {
                 self.last = self.t;
@@ -396,20 +454,91 @@ impl Flow {
     }
 }
 
-/// Krytyczny kąt natarcia skrzydła (°) i krzywe CL, CD.
-pub const ALPHA_CRIT: f32 = 15.5;
-pub fn cl_of(a: f32) -> f32 {
-    let a1 = ALPHA_CRIT - 3.5;
-    let lin = |x: f32| 0.105 * (x + 2.0);
+/// Linie prądu opływu profilu `af` przy kącie `alpha` (rad), zaczynające się przed profilem na wysokościach `ys`:
+/// punkty w układzie profilu (co ok. 0,1 cięciwy) i prędkość w każdym z nich (1 – napływ).
+pub fn stream_lines(af: &Airfoil, alpha: f32, g: f32, ys: &[f32]) -> Vec<(Vec<(f32, f32)>, Vec<f32>)> {
+    ys.iter()
+        .filter_map(|&y0| {
+            let (mut x, mut y) = (-3.6f32, y0);
+            let mut pts = Vec::new();
+            let mut sv = Vec::new();
+            for k in 0..600 {
+                let Some((u, v)) = af.world_vel(x, y, alpha, g) else { break };
+                let sp = u.hypot(v).max(1e-3);
+                if k % 3 == 0 {
+                    pts.push((x, y));
+                    sv.push(sp.min(2.6));
+                }
+                x += u / sp * 0.035;
+                y += v / sp * 0.035;
+                if x > 4.8 {
+                    break;
+                }
+            }
+            (pts.len() > 4).then_some((pts, sv))
+        })
+        .collect()
+}
+
+/// Konfiguracja klap i slotów: nazwa, położenie klap w modelu (0–1: klapa 0–32°, slot razem z nią), przyrost CL,
+/// krytyczny kąt natarcia (°), oznaczenie na ekranie (CONF), tryb ciągu i N1, opis.
+pub struct FlapCfg {
+    pub name: &'static str,
+    pub f: f32,
+    pub dcl: f32,
+    pub a_crit: f32,
+    pub conf: &'static str,
+    pub thr: (&'static str, f32),
+    pub note: &'static str,
+}
+
+pub const CONFIGS: [FlapCfg; 4] = [
+    FlapCfg { name: "gładkie (przelot)", f: 0.0, dcl: 0.0, a_crit: 15.5, conf: "0", thr: ("CLB", 90.0), note: "Najmniejszy opór – konfiguracja przelotowa. Skrzydło jest małe i płaskie, dobre do szybkiego lotu." },
+    FlapCfg { name: "start", f: 0.35, dcl: 0.45, a_crit: 17.5, conf: "1+F", thr: ("FLEX", 85.0), note: "Sloty i trochę wysunięte klapy: więcej siły nośnej przy niewielkim wzroście oporu – samolot szybciej się odrywa, a wciąż dobrze się wznosi." },
+    FlapCfg { name: "podejście", f: 0.65, dcl: 0.85, a_crit: 16.0, conf: "3", thr: ("SPEED", 48.0), note: "Wolniejszy lot przy podejściu do lądowania – skrzydło większe i mocniej wygięte." },
+    FlapCfg { name: "lądowanie", f: 1.0, dcl: 1.35, a_crit: 14.5, conf: "FULL", thr: ("SPEED", 42.0), note: "Największa siła nośna i duży opór – samolot leci wolno i stromo podchodzi do pasa, a opór pomaga wytracać prędkość." },
+];
+pub const CONFIG_OPTS: &[(&str, f32)] = &[("gładkie (przelot)", 0.0), ("start", 1.0), ("podejście", 2.0), ("lądowanie", 3.0)];
+
+/// Maksymalna masa do lądowania A350-1000 (kg).
+pub const MLW: f32 = 236000.0;
+
+/// CL(α) dla konfiguracji: przyrost `dcl` i krytyczny kąt `a_crit`.
+pub fn cl_gen(a: f32, dcl: f32, a_crit: f32) -> f32 {
+    let a1 = a_crit - 3.5;
+    let lin = |x: f32| 0.105 * (x + 2.0) + dcl;
     if a <= a1 {
         return lin(a);
     }
     let top = lin(a1) + 0.11;
-    if a <= ALPHA_CRIT {
-        let k = (a - a1) / (ALPHA_CRIT - a1);
+    if a <= a_crit {
+        let k = (a - a1) / (a_crit - a1);
         return lin(a1) + 0.11 * (1.0 - (1.0 - k) * (1.0 - k));
     }
-    (top * 0.5).max(top - 0.09 * (a - ALPHA_CRIT) - 0.004 * (a - ALPHA_CRIT).powi(2))
+    (top * 0.5).max(top - 0.09 * (a - a_crit) - 0.004 * (a - a_crit).powi(2))
+}
+
+impl FlapCfg {
+    pub fn cl(&self, a: f32) -> f32 {
+        cl_gen(a, self.dcl, self.a_crit)
+    }
+    pub fn cl_max(&self) -> f32 {
+        (0..200).map(|i| self.cl(-6.0 + i as f32 * 0.14)).fold(f32::MIN, f32::max)
+    }
+    /// Prędkość przeciągnięcia (m/s) przy maksymalnej masie do lądowania, przy ziemi.
+    pub fn vs(&self) -> f32 {
+        (2.0 * MLW * G0 / (1.225 * S * self.cl_max())).sqrt()
+    }
+    /// Profil do obliczeń opływu: im bardziej wysunięta mechanizacja, tym mocniej wygięty.
+    pub fn foil(&self) -> Airfoil {
+        Airfoil::new(0.1, 0.06 + 0.075 * self.dcl / 1.35)
+    }
+}
+
+/// Krytyczny kąt natarcia skrzydła (°) i krzywe CL, CD.
+pub const ALPHA_CRIT: f32 = 15.5;
+pub fn cl_of(a: f32) -> f32 {
+    cl_gen(a, 0.0, ALPHA_CRIT)
 }
 pub fn cd_of(a: f32) -> f32 {
     0.007 + 0.00011 * a * a + if a > ALPHA_CRIT - 2.0 { 0.012 * (a - (ALPHA_CRIT - 2.0)).powf(1.4) } else { 0.0 }
@@ -426,6 +555,21 @@ mod foil_tests {
         // daleko od profilu prędkość ≈ napływ
         let (u, v) = af.world_vel(-30.0, 5.0, 0.1, af.gamma(0.1)).unwrap();
         assert!((u - 1.0).abs() < 0.05 && v.abs() < 0.05, "{u} {v}");
+    }
+
+    #[test]
+    fn flaps_lower_stall_speed() {
+        let v: Vec<f32> = CONFIGS.iter().map(|c| c.vs() * 3.6).collect();
+        assert!(v.windows(2).all(|w| w[1] < w[0]), "{v:?}");
+        assert!(v[3] > 180.0 && v[3] < 230.0 && v[0] > 240.0, "{v:?}");
+    }
+
+    #[test]
+    fn stations_follow_sweep() {
+        let a = station(SLICE_R);
+        assert!(a.d.length() < 1e-4 && (a.k - 1.0).abs() < 1e-4);
+        let b = station(8.0);
+        assert!(b.d.x < -2.0 && b.k > 1.2, "{:?} {}", b.d, b.k);
     }
 
     #[test]

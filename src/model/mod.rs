@@ -7,6 +7,7 @@ pub mod ck_ctl;
 pub mod cockpit;
 pub mod engine;
 pub mod gear;
+pub mod minijet;
 pub mod panel_keys;
 pub mod world;
 

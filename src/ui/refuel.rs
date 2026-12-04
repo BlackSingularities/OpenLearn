@@ -38,7 +38,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     // paliwo płynące wężem i rurami (wspólny model cząsteczek)
     let dots = |pts: &[Vec3], color: Color32| {
         let len = super::particles::Track::new(pts).len();
-        super::particles::pipe(p, &|q| app.project(q), pts, color, true, 0.25 * len, time);
+        super::particles::pipe(glam::Mat4::IDENTITY, pts, color, true, 0.25 * len, time);
     };
     let orange = Color32::from_rgb(251, 146, 60);
     let c = refuel_coupler();

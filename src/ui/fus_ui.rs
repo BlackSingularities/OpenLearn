@@ -12,9 +12,9 @@ use crate::fus::{self, FusMode};
 use crate::story;
 
 /// Przewód etapu ze wspólnymi cząstkami (bieżący etap wyraźny, wcześniejsze przygaszone).
-fn flow(app: &App, p: &egui::Painter, path: &[Vec3], c: Color32, bright: bool) {
+fn flow(app: &App, _p: &egui::Painter, path: &[Vec3], c: Color32, bright: bool) {
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
-    super::particles::pipe(p, &|q| app.project(world.transform_point3(q)), path, c, bright, 7.0, app.time as f32);
+    super::particles::pipe(world, path, c, bright, 7.0, app.time as f32);
 }
 
 pub fn draw(app: &App, ui: &egui::Ui) {

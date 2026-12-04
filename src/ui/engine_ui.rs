@@ -155,7 +155,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             let tail = (v * 0.14).clamp(6.0, 75.0);
             Some(DotLook { color: color.gamma_multiply(shown), width: 2.2, tail })
         };
-        eng.particles.draw(&p, &|q| app.project_e(q), pos, look, |d| if rev && d.kind != HOT { 410.0 } else { f32::MAX });
+        eng.particles.draw(app.eng_mount(), pos, look, |d| if rev && d.kind != HOT { 410.0 } else { f32::MAX });
     }
 
     // ---- porcja powietrza śledzona przez silnik
@@ -269,7 +269,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             return;
         }
         let len = super::particles::Track::new(&path).len();
-        super::particles::pipe(&p, &|q| app.project_e(q), &path, color, true, rate * 0.12 * len, time);
+        super::particles::pipe(app.eng_mount(), &path, color, true, rate * 0.12 * len, time);
     };
     let fuel_path = [(330.0, 330.0, 0.0), (330.0, 200.0, 0.0), (300.0, 190.0, bot), (270.0, 205.0, bot), (250.0, 190.0, bot), (300.0, 120.0, bot), (452.0, 90.0, bot), (452.0, 55.0, bot)];
     match mode {
