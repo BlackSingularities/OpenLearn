@@ -1092,39 +1092,220 @@ fn rest_stair(k: &mut K, mo: &Mono) {
     g.e(k, 0xfff2cc, d / 2.0, top - 0.15, g.w1 - 0.05, 0.4, 0.03, 0.02); // światło
 }
 
-/// Przedział awioniki pod kokpitem: regały ze słupkami i półkami, moduły LRU z uchwytami i diodami,
-/// kanały chłodzenia, pomost i drabinka do luku w spodzie.
+/// Przedział awioniki pod kokpitem (główne centrum wyposażenia): regały ze słupkami, półkami, kapturami chłodzenia
+/// i tabliczkami; moduły LRU różnej szerokości (ARINC 600) z uchwytem, pokrętłami mocującymi, tabliczką, gniazdem
+/// testowym i diodami; przełącznik sieci AFDX z rzędem gniazd; centrum dystrybucji energii ze stycznikami, szynami
+/// i bezpiecznikami; akumulatory z zaciskami i przetwornica statyczna; korytka z wiązkami kabli i zejściami do
+/// regałów; kanały chłodzenia z odgałęzieniami, wentylator wyciągowy, filtr i czujka dymu; lampy; krata pomostu
+/// z żółtymi krawędziami, obramowanie luku w spodzie, drabinka i poręcze.
 fn avionics(k: &mut K) {
-    let mut x = -30.6f32;
-    while x <= -27.9 {
+    let frame = Mat::metal(0x9ca3af, 0.45);
+    let chrome = Mat::metal(0xd4d8dd, 0.75);
+    let duct = Mat::metal(0xc3ced6, 0.5);
+    const RACKS: [f32; 5] = [-30.6, -29.95, -29.3, -28.65, -28.0];
+    const TOP: f32 = -1.58;
+    for (ri, &x) in RACKS.iter().enumerate() {
         for sg in [1.0f32, -1.0] {
             let z = 1.05 * sg;
             let face = z - 0.255 * sg;
-            for dx in [-0.26f32, 0.26] {
+            // rama regału: słupki z otworami, górna i dolna rama, ściany boczne
+            for dx in [-0.27f32, 0.27] {
                 for dz in [-0.23f32, 0.23] {
-                    k.b(0x9ca3af, [x + dx, -2.05, z + dz], [0.03, 0.9, 0.03]);
+                    k.mb(frame, [x + dx, -2.04, z + dz], [0.03, 0.92, 0.03]);
+                    for j in 0..8 {
+                        k.b(0x374151, [x + dx, -2.42 + j as f32 * 0.11, z + dz - 0.016 * sg], [0.012, 0.012, 0.003]);
+                    }
+                }
+                k.b(0x4b5563, [x + dx, -2.04, z + 0.01 * sg], [0.008, 0.88, 0.42]); // ścianka boczna
+            }
+            k.b(0x6b7280, [x, -2.49, z], [0.57, 0.03, 0.5]);
+            k.b(0x6b7280, [x, TOP + 0.01, z], [0.57, 0.03, 0.5]);
+            k.b(0xf3f4f6, [x - 0.15, TOP - 0.025, face - 0.012 * sg], [0.12, 0.035, 0.004]); // tabliczka regału
+            k.b(0x111827, [x - 0.15, TOP - 0.025, face - 0.015 * sg], [0.08, 0.008, 0.002]);
+            // kaptur chłodzenia na regale i odgałęzienie od kanału
+            k.mb(duct, [x, TOP + 0.06, z], [0.5, 0.07, 0.4]);
+            k.mcyl(duct, [x, -1.46, z - 0.14 * sg], Vec3::Y, 0.08, 0.14);
+            k.mcyl(duct, [x, -1.42, 0.79 * sg + (z - 0.14 * sg - 0.79 * sg) / 2.0], Vec3::Z, 0.08, (z - 0.14 * sg - 0.79 * sg).abs() + 0.04);
+            k.b(0x111827, [x + 0.1, -1.49, z - 0.14 * sg], [0.05, 0.025, 0.08]); // zawór regulacyjny
+            if ri == 0 && sg > 0.0 {
+                power_centre(k, x, z, face, sg);
+            } else if ri == 0 {
+                batteries(k, x, z, face, sg);
+            } else {
+                for (si, y) in [-2.48f32, -2.18, -1.88].into_iter().enumerate() {
+                    k.mb(frame, [x, y, z], [0.55, 0.02, 0.5]); // półka
+                    k.b(0x52525b, [x, y + 0.012, face - 0.01 * sg], [0.53, 0.008, 0.02]); // listwa prowadząca
+                    if ri == 2 && si == 2 {
+                        afdx(k, x, y, z, face, sg);
+                        continue;
+                    }
+                    const PAT: [&[f32]; 4] = [&[0.25, 0.25], &[0.125, 0.125, 0.25], &[0.165, 0.165, 0.165], &[0.375, 0.125]];
+                    let ws = PAT[(ri * 3 + si) % PAT.len()];
+                    let mut x0 = x - 0.255;
+                    for (li, &w) in ws.iter().enumerate() {
+                        lru(k, x0 + w / 2.0, y, z, face, sg, w - 0.01, (ri + si + li) % 4, chrome);
+                        x0 += w + 0.005;
+                    }
                 }
             }
-            for y in [-2.48f32, -2.18, -1.88] {
-                k.b(0x6b7280, [x, y, z], [0.55, 0.02, 0.5]);
-                for dx in [-0.13f32, 0.13] {
-                    k.b(0x3f4752, [x + dx, y + 0.13, z], [0.24, 0.24, 0.44]);
-                    k.b(0x9ca3af, [x + dx, y + 0.2, face - 0.012 * sg], [0.14, 0.02, 0.015]);
-                    let led = if dx < 0.0 { 0x22c55e } else { 0xf59e0b };
-                    k.e(led, [x + dx + 0.08, y + 0.06, face - 0.01 * sg], [0.025, 0.025, 0.01]);
-                }
-            }
-            k.b(0xc3ced6, [x, -1.7, z - 0.1 * sg], [0.08, 0.12, 0.08]); // odgałęzienie chłodzenia
+            // zejście wiązki z korytka do regału
+            k.cyl(0xd6d3c4, [x + 0.22, (TOP + 0.1 - 1.3) / 2.0, z + 0.12 * sg], Vec3::Y, 0.05, -1.3 - TOP - 0.1, false);
+            k.cyl(0x6b8e6b, [x + 0.245, (TOP + 0.1 - 1.3) / 2.0, z + 0.12 * sg], Vec3::Y, 0.025, -1.3 - TOP - 0.1, false);
         }
-        x += 0.65;
+    }
+    let (x0, x1) = (RACKS[0] - 0.4, RACKS[4] + 0.35);
+    let (xm, xl) = ((x0 + x1) / 2.0, x1 - x0);
+    for sg in [1.0f32, -1.0] {
+        // kanał chłodzenia z opaskami
+        k.mcyl(duct, [xm, -1.42, 0.79 * sg], Vec3::X, 0.16, xl);
+        let mut xx = x0 + 0.3;
+        while xx < x1 {
+            k.mcyl(frame, [xx, -1.42, 0.79 * sg], Vec3::X, 0.175, 0.02);
+            xx += 0.5;
+        }
+        // korytko kablowe (dno i burty) z wiązkami i uchwytami
+        k.mb(frame, [xm, -1.3, 1.05 * sg], [xl, 0.008, 0.3]);
+        for dz in [-0.15f32, 0.15] {
+            k.mb(frame, [xm, -1.27, 1.05 * sg + dz], [xl, 0.06, 0.006]);
+        }
+        for (i, (c, d)) in [(0xe5e0d0u32, 0.05f32), (0x9ca38f, 0.04), (0xd6d3c4, 0.045), (0x52525b, 0.03), (0xb45309, 0.025)].into_iter().enumerate() {
+            k.cyl(c, [xm, -1.296 + d / 2.0, 1.05 * sg - 0.11 + i as f32 * 0.055], Vec3::X, d, xl - 0.02, false);
+        }
+        let mut xx = x0 + 0.2;
+        while xx < x1 {
+            k.b(0x1f2937, [xx, -1.27, 1.05 * sg], [0.015, 0.07, 0.31]); // opaska / uchwyt korytka
+            xx += 0.4;
+        }
+    }
+    // wentylator wyciągowy z kolektorem, filtr wlotowy, czujka dymu
+    let fx = x1 + 0.05;
+    k.mb(duct, [fx, -1.42, 0.0], [0.18, 0.18, 1.6]);
+    k.cyl(0x5b7a99, [fx - 0.2, -1.42, 0.0], Vec3::X, 0.26, 0.22, false);
+    k.cyl(0x334155, [fx - 0.36, -1.42, 0.0], Vec3::X, 0.16, 0.12, false); // silnik
+    k.cyl(0x111827, [fx - 0.43, -1.42, 0.0], Vec3::X, 0.06, 0.03, false); // złącze
+    k.b(0xfacc15, [fx - 0.2, -1.28, 0.0], [0.08, 0.004, 0.12]); // tabliczka
+    k.b(0xd1d5db, [x0 - 0.05, -1.48, 0.0], [0.2, 0.28, 0.6]); // filtr
+    for j in 0..6 {
+        k.b(0x6b7280, [x0 + 0.055, -1.6 + j as f32 * 0.045, 0.0], [0.006, 0.015, 0.52]); // kratka filtra
+    }
+    k.cyl(0xf8fafc, [fx, -1.525, 0.3], Vec3::Y, 0.08, 0.03, false); // czujka dymu
+    k.e(0xef4444, [fx, -1.542, 0.33], [0.01, 0.004, 0.01]);
+    // lampy pod sufitem
+    for lx in [RACKS[0] + 0.3, RACKS[2], RACKS[4] - 0.3] {
+        k.b(0xd1d5db, [lx, -1.27, 0.0], [0.6, 0.035, 0.09]);
+        k.e(0xeaf6ff, [lx, -1.29, 0.0], [0.56, 0.008, 0.06]);
+    }
+    // pomost: krata z żółtymi krawędziami
+    k.b(0x4b5563, [xm, -2.5, 0.0], [xl, 0.02, 1.05]);
+    let mut gz = -0.48f32;
+    while gz <= 0.48 {
+        k.b(0x374151, [xm, -2.487, gz], [xl, 0.006, 0.012]);
+        gz += 0.08;
     }
     for sg in [1.0f32, -1.0] {
-        k.cyl(0xc3ced6, [-29.3, -1.7, 0.85 * sg], Vec3::X, 0.16, 3.0, false); // kanał chłodzenia
+        k.b(0xfacc15, [xm, -2.486, 0.51 * sg], [xl, 0.008, 0.04]);
     }
-    k.b(0x4b5563, [-29.3, -2.5, 0.0], [3.0, 0.02, 1.05]); // pomost
-    // drabinka do luku w spodzie (6,54 m od nosa)
+    // luk w spodzie (6,54 m od nosa): obramowanie, drabinka, poręcze
     let hx = crate::model::a350::NOSE_X + 6.54;
-    for i in 0..4 {
-        k.b(0x9ca3af, [hx, -2.62 - i as f32 * 0.12, 0.0], [0.45, 0.02, 0.04]);
+    for (c, s) in [([hx, -2.483, 0.33], [0.62, 0.015, 0.04]), ([hx, -2.483, -0.33], [0.62, 0.015, 0.04]), ([hx - 0.31, -2.483, 0.0], [0.04, 0.015, 0.66]), ([hx + 0.31, -2.483, 0.0], [0.04, 0.015, 0.66])] {
+        k.mb(frame, c, s);
     }
+    k.b(0x111827, [hx, -2.488, 0.0], [0.58, 0.006, 0.62]); // otwór
+    for i in 0..4 {
+        k.mb(frame, [hx, -2.62 - i as f32 * 0.12, 0.0], [0.45, 0.02, 0.04]);
+    }
+    for dx in [-0.25f32, 0.25] {
+        k.mcyl(frame, [hx + dx, -2.75, 0.02], Vec3::Y, 0.03, 0.5); // pochwyty drabinki
+        k.cyl(0xfacc15, [hx + dx, -2.15, 0.36], Vec3::Y, 0.035, 0.66, false); // poręcz
+    }
+    k.cyl(0xfacc15, [hx, -1.82, 0.36], Vec3::X, 0.035, 0.53, false);
+}
+
+/// Moduł LRU (ARINC 600) na półce: obudowa, czoło z uchwytem, dwa pokrętła mocujące, tabliczka, gniazdo testowe, diody.
+#[allow(clippy::too_many_arguments)]
+fn lru(k: &mut K, x: f32, y: f32, z: f32, face: f32, sg: f32, w: f32, var: usize, chrome: Mat) {
+    let body = [0x2f343c, 0x3f4752, 0x1f2937, 0x4b5563][var];
+    let h = [0.22f32, 0.2, 0.22, 0.19][var];
+    k.b(body, [x, y + 0.01 + h / 2.0, z + 0.01 * sg], [w, h, 0.44]);
+    k.b(0x111827, [x, y + 0.01 + h / 2.0, face - 0.006 * sg], [w - 0.01, h - 0.01, 0.006]); // czoło
+    k.mcyl(chrome, [x, y + h - 0.025, face - 0.03 * sg], Vec3::X, 0.014, (w - 0.05).max(0.04)); // uchwyt
+    for dx in [-(w / 2.0 - 0.025), w / 2.0 - 0.025] {
+        k.b(0x6b7280, [x + dx, y + h - 0.025, face - 0.016 * sg], [0.012, 0.012, 0.022]);
+        k.mcyl(chrome, [x + dx, y + 0.035, face - 0.02 * sg], Vec3::Z, 0.028, 0.03); // pokrętło mocujące
+    }
+    k.b(0xe5e7eb, [x - w * 0.15, y + h * 0.55, face - 0.01 * sg], [(w * 0.45).min(0.1), 0.03, 0.003]); // tabliczka
+    k.cyl(0x52525b, [x + w * 0.2, y + h * 0.45, face - 0.012 * sg], Vec3::Z, 0.03, 0.012, false); // gniazdo testowe
+    let led = [0x22c55e, 0x22c55e, 0xf59e0b, 0x22c55e][var];
+    k.e(led, [x + w / 2.0 - 0.035, y + 0.06, face - 0.011 * sg], [0.018, 0.018, 0.004]);
+    if w > 0.2 {
+        k.e(0x22c55e, [x + w / 2.0 - 0.065, y + 0.06, face - 0.011 * sg], [0.018, 0.018, 0.004]);
+    }
+}
+
+/// Przełącznik sieci AFDX: niska obudowa z dwoma rzędami gniazd i diodą przy każdym.
+fn afdx(k: &mut K, x: f32, y: f32, z: f32, face: f32, sg: f32) {
+    k.b(0x334155, [x, y + 0.08, z + 0.01 * sg], [0.52, 0.14, 0.44]);
+    k.b(0x1e293b, [x, y + 0.08, face - 0.006 * sg], [0.5, 0.13, 0.006]);
+    for r in 0..2 {
+        for c in 0..10 {
+            let (px, py) = (x - 0.21 + c as f32 * 0.04, y + 0.05 + r as f32 * 0.05);
+            k.b(0x0b0f14, [px, py, face - 0.01 * sg], [0.026, 0.022, 0.004]);
+            if (c + r * 3) % 4 != 3 {
+                k.e(if c % 3 == 0 { 0xf59e0b } else { 0x22c55e }, [px + 0.009, py + 0.017, face - 0.011 * sg], [0.006, 0.006, 0.003]);
+            }
+        }
+    }
+    k.b(0xe5e7eb, [x + 0.2, y + 0.13, face - 0.01 * sg], [0.06, 0.02, 0.003]);
+}
+
+/// Centrum dystrybucji energii: szafa z drzwiami, styczniki, miedziane szyny, rzędy bezpieczników, tabliczka
+/// ostrzegawcza i grube przewody zasilające u góry.
+fn power_centre(k: &mut K, x: f32, z: f32, face: f32, sg: f32) {
+    k.b(0x6b7280, [x, -2.04, z + 0.01 * sg], [0.53, 0.88, 0.46]);
+    k.b(0x52525b, [x, -2.04, face - 0.005 * sg], [0.52, 0.86, 0.006]);
+    for r in 0..2 {
+        for c in 0..3 {
+            let (px, py) = (x - 0.16 + c as f32 * 0.16, -2.3 + r as f32 * 0.2);
+            k.b(0xd6c9a8, [px, py, face - 0.04 * sg], [0.12, 0.15, 0.07]); // stycznik
+            k.b(0x1f2937, [px, py + 0.06, face - 0.076 * sg], [0.1, 0.025, 0.004]);
+        }
+    }
+    for j in 0..3 {
+        k.mb(Mat::metal(0xb87333, 0.6), [x, -2.43 + j as f32 * 0.035, face - 0.02 * sg], [0.48, 0.015, 0.02]); // szyny
+    }
+    for r in 0..3 {
+        for c in 0..9 {
+            let (px, py) = (x - 0.2 + c as f32 * 0.05, -1.95 + r as f32 * 0.07);
+            k.cyl(0x111827, [px, py, face - 0.02 * sg], Vec3::Z, 0.022, 0.028, false); // bezpiecznik
+            k.b(0xf8fafc, [px, py - 0.022, face - 0.009 * sg], [0.03, 0.008, 0.002]);
+        }
+    }
+    k.b(0xfacc15, [x, -1.69, face - 0.01 * sg], [0.24, 0.05, 0.003]); // tabliczka „wysokie napięcie”
+    k.b(0x111827, [x - 0.08, -1.69, face - 0.012 * sg], [0.03, 0.03, 0.002]);
+    for dz in [-0.12f32, 0.0, 0.12] {
+        k.cyl(0x111827, [x + 0.18, -1.45, z + dz], Vec3::Y, 0.045, 0.26, false); // przewody zasilające
+    }
+}
+
+/// Akumulatory (dwa na półkach) z zaciskami i odpowietrzeniem, nad nimi przetwornica statyczna z żebrami.
+fn batteries(k: &mut K, x: f32, z: f32, face: f32, sg: f32) {
+    let frame = Mat::metal(0x9ca3af, 0.45);
+    for y in [-2.48f32, -2.18] {
+        k.mb(frame, [x, y, z], [0.55, 0.02, 0.5]);
+        for dx in [-0.13f32, 0.13] {
+            k.b(0x334155, [x + dx, y + 0.13, z], [0.24, 0.24, 0.36]);
+            k.b(0xfacc15, [x + dx, y + 0.18, face - 0.07 * sg], [0.18, 0.05, 0.003]); // tabliczka
+            k.cyl(0xdc2626, [x + dx - 0.05, y + 0.26, z - 0.1 * sg], Vec3::Y, 0.03, 0.03, false); // zacisk +
+            k.cyl(0x111827, [x + dx + 0.05, y + 0.26, z - 0.1 * sg], Vec3::Y, 0.03, 0.03, false); // zacisk –
+            k.cyl(0xe5e7eb, [x + dx, y + 0.26, z + 0.1 * sg], Vec3::Y, 0.02, 0.04, false); // odpowietrzenie
+            k.b(0xd4d4d8, [x + dx, y + 0.07, face - 0.065 * sg], [0.06, 0.03, 0.02]); // uchwyt
+        }
+    }
+    let y = -1.88;
+    k.mb(frame, [x, y, z], [0.55, 0.02, 0.5]);
+    k.b(0x9ca3af, [x, y + 0.11, z], [0.44, 0.18, 0.4]);
+    for j in 0..9 {
+        k.b(0x6b7280, [x - 0.2 + j as f32 * 0.05, y + 0.11, face - 0.05 * sg], [0.012, 0.16, 0.02]); // żebra
+    }
+    k.e(0x22c55e, [x + 0.19, y + 0.17, face - 0.05 * sg], [0.015, 0.015, 0.004]);
 }
