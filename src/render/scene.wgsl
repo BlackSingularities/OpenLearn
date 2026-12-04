@@ -443,6 +443,15 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     if (tex == 14u) {
         let up = clamp(normalize(f.nrm).y, 0.0, 1.0);
         c += base * 0.35 * (1.0 - 0.85 * up);
+        // podświetlenie paneli nocą (jak w A350): białe napisy, kreski i symbole świecą od spodu ciepłym
+        // światłem, lakier paneli zostaje ciemny; kolorowe legendy (FAULT, ON) i ekrany – bez zmian
+        let night = g.p0.w;
+        if (night > 0.0) {
+            let lum = dot(base, vec3<f32>(0.2126, 0.7152, 0.0722));
+            let sat = max(base.r, max(base.g, base.b)) - min(base.r, min(base.g, base.b));
+            let label = smoothstep(0.42, 0.72, lum) * (1.0 - smoothstep(0.12, 0.3, sat));
+            c = c * (1.0 - 0.55 * night * (1.0 - label)) + vec3<f32>(1.0, 0.93, 0.8) * label * night * 2.2;
+        }
     }
     // wnętrze przekroju doświetlone (inaczej ginie w cieniu gondoli i skrzydła)
     // (tylko w wycinku 11:30–4:30 – poza nim ściana kanału świeciłaby jak jasna płyta za łopatkami)
