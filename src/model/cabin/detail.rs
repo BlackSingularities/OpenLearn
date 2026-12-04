@@ -43,6 +43,15 @@ impl K<'_> {
     fn b(&mut self, col: u32, c: [f32; 3], s: [f32; 3]) {
         self.m.add_all(&Piece::cuboid(v(c), v(s) * 0.5), Self::mat(col, false), self.p);
     }
+    /// Bryła z dowolnego materiału (metal, szkło).
+    fn mb(&mut self, mat: Mat, c: [f32; 3], s: [f32; 3]) {
+        self.m.add_all(&Piece::cuboid(v(c), v(s) * 0.5), mat, self.p);
+    }
+    /// Walec z dowolnego materiału.
+    fn mcyl(&mut self, mat: Mat, c: [f32; 3], axis: Vec3, d: f32, len: f32) {
+        let seg = if d > 0.2 { 18 } else { 12 };
+        self.m.add(&Piece::cylinder(v(c), axis, d / 2.0, len, seg), mat, self.p);
+    }
     /// Świecąca bryła (lampka, ekran, dioda).
     fn e(&mut self, col: u32, c: [f32; 3], s: [f32; 3]) {
         self.m.add_all(&Piece::cuboid(v(c), v(s) * 0.5), Self::mat(col, true), self.p);
@@ -144,46 +153,271 @@ impl Bay {
     fn cyl(&self, k: &mut K, col: u32, a: f32, y: f32, w: f32, d: f32, len: f32, emit: bool) {
         k.cyl(col, self.at(a, y, w), Vec3::Y, d, len, emit);
     }
+    #[allow(clippy::too_many_arguments)]
+    fn m(&self, k: &mut K, mat: Mat, a: f32, y: f32, w: f32, sa: f32, sy: f32, sw: f32) {
+        k.mb(mat, self.at(a, y, w), self.sz(sa, sy, sw));
+    }
+    /// Walec pionowy z materiału `mat`.
+    #[allow(clippy::too_many_arguments)]
+    fn mv(&self, k: &mut K, mat: Mat, a: f32, y: f32, w: f32, d: f32, len: f32) {
+        k.mcyl(mat, self.at(a, y, w), Vec3::Y, d, len);
+    }
+    /// Walec wzdłuż frontu (poręcze, uchwyty, krawędź blatu).
+    #[allow(clippy::too_many_arguments)]
+    fn mw(&self, k: &mut K, mat: Mat, a: f32, y: f32, w: f32, d: f32, len: f32) {
+        k.mcyl(mat, self.at(a, y, w), if self.along_x { Vec3::Z } else { Vec3::X }, d, len);
+    }
+    /// Walec w głąb zabudowy (pokrętła, wylewki).
+    #[allow(clippy::too_many_arguments)]
+    fn ma(&self, k: &mut K, mat: Mat, a: f32, y: f32, w: f32, d: f32, len: f32) {
+        k.mcyl(mat, self.at(a, y, w), if self.along_x { Vec3::X } else { Vec3::Z }, d, len);
+    }
 }
 
-/// Kuchnia: wnęka z wózkami (tyle, ile się zmieści), blat, piekarniki i ekspresy, schowki górne, oświetlenie blatu.
+/// Wyposażenie nad blatem kuchni (moduły wstawiane w gniazda – tzw. inserty).
+#[derive(Clone, Copy, PartialEq)]
+enum Insert {
+    Oven,
+    Coffee,
+    Sink,
+    Boiler,
+}
+
+/// Kolejność wyposażenia w gniazdach nad blatem – tyle, ile się zmieści (piekarnik zawsze, zlew od trzech gniazd).
+fn inserts(n: usize) -> Vec<Insert> {
+    use Insert::*;
+    let base: &[Insert] = match n {
+        0 | 1 => &[Oven],
+        2 => &[Oven, Coffee],
+        3 => &[Oven, Sink, Coffee],
+        4 => &[Oven, Coffee, Sink, Oven],
+        _ => &[Oven, Coffee, Sink, Boiler, Oven, Coffee],
+    };
+    (0..n.max(1)).map(|i| base[i % base.len()]).collect()
+}
+
+/// Kuchnia (galley) jak w A350: na dole wnęki z wózkami (aluminiowe wózki z drzwiczkami, uchwytem, hamulcem
+/// czerwonym i zielonym, kółkami, pomarańczowymi zatrzaskami nad wnęką i kratką chłodzenia w tle), obok szafka
+/// na odpady z klapką; nad nimi blat ze stali z zaokrągloną krawędzią; w gniazdach nad blatem piekarniki parowe
+/// (szyba, uchwyt, wyświetlacz), ekspresy z dzbankami, zlew z kranem i bojler; nad nimi szafki ze standardowymi
+/// pojemnikami i zatrzaskami, listwa oświetlenia blatu, na bocznych ściankach panel sterowania kuchni
+/// z bezpiecznikami i słuchawka interkomu, a na zewnętrznej ściance gaśnica w uchwycie.
 fn galley(k: &mut K, mo: &Mono) {
-    const WALL: u32 = 0xe7e2d6;
+    const WALL: u32 = 0xe9e5dc;
+    const DARK: u32 = 0x2b3036;
+    const BUMP: u32 = 0x3f454d;
+    const LATCH: u32 = 0xf59e0b;
+    let steel = Mat::metal(0xc9ced4, 0.6);
+    let brushed = Mat::metal(0xa7aeb6, 0.45);
+    let chrome = Mat::metal(0xe5e7eb, 0.8);
     let g = Bay::new(mo);
-    let (d, wm, ww) = (g.d, g.wm(), g.ww());
-    g.b(k, WALL, d - 0.03, H / 2.0, wm, 0.06, H, ww); // tylna ściana
-    for w in [g.w0 + 0.02, g.w1 - 0.02] {
-        g.b(k, WALL, d / 2.0, H / 2.0, w, d, H, 0.04); // boki
+    let (d, wm, ww, w0, w1) = (g.d, g.wm(), g.ww(), g.w0, g.w1);
+
+    // --- korpus: tylna ściana, boki, dach, odbojniki na przednich krawędziach, cokół i mata na podłodze
+    g.b(k, WALL, d - 0.03, H / 2.0, wm, 0.06, H, ww);
+    for w in [w0 + 0.02, w1 - 0.02] {
+        g.b(k, WALL, d / 2.0, H / 2.0, w, d, H, 0.04);
+        g.m(k, brushed, 0.012, H / 2.0, w, 0.025, H - 0.02, 0.05); // odbojnik krawędzi
+        g.b(k, BUMP, d / 2.0, 0.05, w, d + 0.004, 0.1, 0.046); // cokół
     }
-    g.b(k, WALL, d / 2.0, H - 0.02, wm, d, 0.04, ww); // dach
-    g.b(k, 0x2b3036, d - 0.065, 0.53, wm, 0.01, 1.04, ww - 0.1); // tło wnęki na wózki
-    let td = (d - 0.1).min(0.8);
-    let n = (((ww - 0.1) / 0.44).floor() as i32).clamp(1, 6);
+    g.b(k, WALL, d / 2.0, H - 0.02, wm, d, 0.04, ww);
+    g.b(k, 0xd9d4c8, 0.02, H - 0.07, wm, 0.04, 0.1, ww); // czoło nad szafkami
+    g.e(k, 0xcfe8ff, -0.003, H - 0.035, wm, 0.006, 0.012, ww - 0.12); // listwa nastrojowego światła
+    g.b(k, 0x4b5058, d / 2.0, 0.004, wm, d, 0.008, ww - 0.08); // mata antypoślizgowa
+    // tył zabudowy od strony kabiny: płycina i cokół
+    g.b(k, 0xd9d4c8, d + 0.003, 1.05, wm, 0.006, 1.5, ww - 0.16);
+    g.b(k, BUMP, d + 0.004, 0.05, wm, 0.008, 0.1, ww);
+
+    // --- dolna część: wnęki z wózkami (ATLAS: 0,30 × 1,03 × 0,81 m) i szafka na odpady
+    let td = (d - 0.1).min(0.81);
+    const PITCH: f32 = 0.34;
+    let n = (((ww - 0.12) / PITCH).floor() as i32).clamp(1, 8) as usize;
+    let rest = ww - 0.08 - n as f32 * PITCH;
+    let waste = rest >= 0.24;
+    // wózki przy jednym boku, szafka na odpady przy drugim
+    let t0 = w0 + 0.04 + if waste { rest } else { rest / 2.0 };
+    g.b(k, DARK, d - 0.065, 0.52, (t0 + w1 - 0.04) / 2.0, 0.01, 1.02, w1 - 0.04 - t0); // tło wnęki
+    for j in 0..6 {
+        // kratka chłodzenia wózków w tle wnęki
+        g.b(k, 0x5b636c, d - 0.075, 0.82 + j as f32 * 0.028, (t0 + w1 - 0.04) / 2.0, 0.006, 0.01, w1 - 0.1 - t0);
+    }
     for i in 0..n {
-        let w = wm + (i as f32 - (n - 1) as f32 / 2.0) * 0.44;
-        g.b(k, 0xc3c8ce, 0.03 + td / 2.0, 0.52, w, td, 0.98, 0.4); // wózek
-        g.b(k, 0x4b5563, 0.02, 0.95, w, 0.02, 0.035, 0.32); // uchwyt
-        g.b(k, 0xdc2626, 0.025, 0.1, w + 0.13, 0.02, 0.05, 0.07); // hamulec
+        let w = t0 + PITCH * (i as f32 + 0.5);
+        let lo = t0 + PITCH * i as f32;
+        if i > 0 {
+            g.m(k, brushed, td / 2.0 + 0.02, 0.52, lo, td, 1.03, 0.012); // przegroda
+        }
+        trolley(k, &g, w, td, steel, brushed);
+        g.b(k, LATCH, -0.006, 1.008, w, 0.014, 0.022, 0.045); // zatrzask wnęki
+        g.b(k, 0x1f2937, -0.002, 1.005, w + 0.05, 0.008, 0.012, 0.012);
     }
-    g.b(k, 0x9aa1a9, d / 2.0, 1.07, wm, d, 0.05, ww - 0.04); // blat
-    let od = (d - 0.12).min(0.55);
-    let no = ((ww - 0.1) / 0.6).floor().max(1.0) as i32;
-    for i in 0..no {
-        let w = wm + (i as f32 - (no - 1) as f32 / 2.0) * 0.6;
-        if i % 2 == 0 {
-            g.b(k, 0xd1d5db, 0.02 + od / 2.0, 1.42, w, od, 0.42, 0.52); // piekarnik
-            g.b(k, 0x111827, 0.012, 1.44, w, 0.01, 0.22, 0.36); // szyba piekarnika
-        } else {
-            g.b(k, 0x9ca3af, 0.22, 1.3, w, 0.4, 0.38, 0.32); // ekspres do kawy
-            g.b(k, 0x1f2937, 0.04, 1.16, w, 0.05, 0.1, 0.12); // dzbanek
+    if waste {
+        let (ws, we) = (w0 + 0.04, t0);
+        let wc = (ws + we) / 2.0;
+        let wd = we - ws - 0.02;
+        g.b(k, 0xdcd7cc, td / 2.0 + 0.02, 0.52, wc, td, 1.03, wd + 0.02); // szafka na odpady
+        g.b(k, 0xe8e4da, -0.004, 0.42, wc, 0.008, 0.72, wd - 0.04); // drzwiczki
+        g.m(k, brushed, -0.004, 0.9, wc, 0.01, 0.16, wd - 0.04); // klapka wrzutu
+        g.b(k, DARK, -0.01, 0.95, wc, 0.006, 0.02, wd - 0.1);
+        g.mw(k, chrome, -0.03, 0.7, wc, 0.018, (wd - 0.1).max(0.06)); // uchwyt
+        g.b(k, LATCH, -0.01, 0.12, wc, 0.012, 0.03, 0.05);
+    }
+
+    // --- blat ze stali: płyta, zaokrąglona krawędź, spód
+    g.m(k, steel, d / 2.0, 1.055, wm, d - 0.02, 0.03, ww - 0.08);
+    g.mw(k, brushed, 0.0, 1.055, wm, 0.045, ww - 0.09);
+    g.b(k, BUMP, 0.03, 1.03, wm, 0.03, 0.02, ww - 0.09);
+    g.b(k, 0xdfe3e7, d - 0.066, 1.36, wm, 0.008, 0.58, ww - 0.1); // ścianka nad blatem
+
+    // --- gniazda nad blatem
+    let id = (d - 0.14).min(0.52);
+    let af = d - 0.07 - id; // przód wyposażenia
+    const SLOT: f32 = 0.5;
+    let ns = ((ww - 0.1) / SLOT).floor().max(1.0) as usize;
+    let sw = ((ww - 0.1) / ns as f32).min(0.56);
+    for (i, ins) in inserts(ns).into_iter().enumerate() {
+        let w = wm + (i as f32 - (ns - 1) as f32 / 2.0) * sw;
+        match ins {
+            Insert::Oven => oven(k, &g, af, id, w, sw, steel, brushed, chrome),
+            Insert::Coffee => coffee(k, &g, af, id, w, sw, steel, chrome),
+            Insert::Sink => sink(k, &g, af, w, sw, steel, chrome),
+            Insert::Boiler => {
+                g.mv(k, steel, af + id / 2.0, 1.27, w, 0.24, 0.38);
+                g.b(k, 0x111827, af + id / 2.0 - 0.12, 1.36, w, 0.01, 0.06, 0.08);
+                g.e(k, 0x22c55e, af + id / 2.0 - 0.126, 1.36, w - 0.02, 0.004, 0.012, 0.012);
+                g.e(k, 0xef4444, af + id / 2.0 - 0.126, 1.36, w + 0.02, 0.004, 0.012, 0.012);
+                g.ma(k, chrome, af + id / 2.0 - 0.15, 1.15, w, 0.02, 0.07); // kranik
+                g.mv(k, chrome, af + id / 2.0 - 0.18, 1.13, w, 0.016, 0.04);
+            }
         }
     }
-    let nc = ((ww - 0.06) / 0.45).floor().max(1.0) as i32;
+
+    // --- szafki górne ze standardowymi pojemnikami, oświetlenie blatu
+    let cd = (d - 0.1).min(0.42);
+    let ca = d - 0.07 - cd;
+    g.b(k, 0xd6d1c4, d - 0.07 - cd / 2.0, 1.775, wm, cd, 0.31, ww - 0.08);
+    let nc = ((ww - 0.1) / 0.31).floor().max(1.0) as usize;
+    let cw = (ww - 0.1) / nc as f32;
     for i in 0..nc {
-        let w = wm + (i as f32 - (nc - 1) as f32 / 2.0) * 0.45;
-        g.b(k, 0xd6d1c4, 0.02 + od / 2.0, 1.79, w, od, 0.24, 0.43); // schowki górne
+        let w = wm + (i as f32 - (nc - 1) as f32 / 2.0) * cw;
+        g.b(k, 0xeceae4, ca - 0.006, 1.775, w, 0.012, 0.27, cw - 0.025); // drzwiczki
+        g.b(k, 0xc9c4b8, ca - 0.013, 1.775, w, 0.004, 0.2, cw - 0.09); // płycina
+        g.b(k, LATCH, ca - 0.016, 1.885, w, 0.014, 0.022, 0.05); // zatrzask
+        g.b(k, DARK, ca - 0.014, 1.68, w, 0.006, 0.014, cw * 0.4); // uchwyt wpuszczany
     }
-    g.e(k, 0xfff2cc, 0.02, 1.66, wm, 0.02, 0.025, ww - 0.1); // oświetlenie blatu
+    g.e(k, 0xfff4d6, ca + 0.05, 1.615, wm, 0.03, 0.008, ww - 0.12); // światło blatu
+    g.m(k, brushed, ca + 0.01, 1.617, wm, 0.03, 0.012, ww - 0.1);
+
+    // --- panel sterowania kuchni z bezpiecznikami i słuchawka interkomu na bocznych ściankach
+    let pa = (af - 0.02).clamp(0.12, d * 0.5);
+    let pw = w0 + 0.045;
+    g.b(k, 0x1f2937, pa, 1.42, pw, 0.17, 0.3, 0.008);
+    for r in 0..4 {
+        for c in 0..4 {
+            g.b(k, 0x6b7280, pa - 0.06 + c as f32 * 0.04, 1.33 + r as f32 * 0.035, pw + 0.006, 0.014, 0.014, 0.008);
+        }
+    }
+    g.e(k, 0x22c55e, pa - 0.06, 1.52, pw + 0.006, 0.012, 0.012, 0.006);
+    g.e(k, 0xf59e0b, pa - 0.02, 1.52, pw + 0.006, 0.012, 0.012, 0.006);
+    g.e(k, 0x38bdf8, pa + 0.04, 1.52, pw + 0.006, 0.05, 0.02, 0.004);
+    let hw_ = w1 - 0.045;
+    g.b(k, 0xd1d5db, pa, 1.45, hw_, 0.08, 0.26, 0.01); // podstawa interkomu
+    g.b(k, 0x1f2937, pa, 1.45, hw_ - 0.02, 0.05, 0.22, 0.03); // słuchawka
+    g.e(k, 0x22c55e, pa, 1.6, hw_ - 0.01, 0.01, 0.01, 0.006);
+
+    // --- gaśnica w uchwycie na zewnętrznej ściance (od przejścia)
+    let (ext, out) = if g.along_x && w0.abs() < w1.abs() { (w0, -1.0) } else { (w1, 1.0) };
+    let ea = (d * 0.35).max(0.15);
+    let ew = ext + out * 0.055;
+    g.mv(k, Mat::new(0xdc2626, 0.5), ea, 1.25, ew, 0.09, 0.3);
+    g.mv(k, Mat::new(0x111827, 0.4), ea, 1.43, ew, 0.04, 0.06);
+    g.b(k, 0x111827, ea + 0.04, 1.44, ew, 0.06, 0.012, 0.012);
+    for y in [1.17f32, 1.33] {
+        g.m(k, brushed, ea, y, ew, 0.1, 0.02, 0.1); // obejma
+    }
+    g.b(k, 0xfafafa, ea, 1.58, ext + out * 0.012, 0.1, 0.06, 0.004); // tabliczka
+    g.b(k, 0xdc2626, ea, 1.58, ext + out * 0.015, 0.03, 0.03, 0.004);
+}
+
+/// Wózek w wnęce: korpus, drzwiczki z żebrami, odboje, uchwyt, zamek z plombą, okienko na kartkę, kółka i hamulce.
+fn trolley(k: &mut K, g: &Bay, w: f32, td: f32, steel: Mat, brushed: Mat) {
+    let a0 = 0.03;
+    g.m(k, steel, a0 + td / 2.0, 0.53, w, td, 0.92, 0.3);
+    g.m(k, Mat::metal(0xd6dbe0, 0.5), a0 - 0.004, 0.53, w, 0.008, 0.84, 0.27); // drzwiczki
+    for y in [0.3f32, 0.53, 0.76] {
+        g.b(k, 0x9aa1a8, a0 - 0.009, y, w, 0.004, 0.012, 0.25); // przetłoczenia
+    }
+    for y in [0.09f32, 0.975] {
+        g.b(k, 0x3f454d, a0 + td / 2.0, y, w, td + 0.012, 0.03, 0.31); // odboje
+    }
+    g.mw(k, brushed, a0 - 0.03, 0.93, w, 0.022, 0.22); // uchwyt
+    for dw in [-0.1f32, 0.1] {
+        g.m(k, brushed, a0 - 0.016, 0.93, w + dw, 0.03, 0.02, 0.016);
+    }
+    g.b(k, 0x6b7280, a0 - 0.012, 0.82, w + 0.1, 0.012, 0.06, 0.03); // zamek
+    g.b(k, 0xdc2626, a0 - 0.018, 0.79, w + 0.1, 0.006, 0.014, 0.01); // plomba
+    g.b(k, 0xf3f4f6, a0 - 0.01, 0.66, w - 0.05, 0.004, 0.06, 0.09); // okienko na kartkę
+    for (aa, dw) in [(0.08f32, -0.11f32), (0.08, 0.11), (td - 0.05, -0.11), (td - 0.05, 0.11)] {
+        g.ma(k, Mat::new(0x1f2937, 0.3), a0 + aa, 0.035, w + dw, 0.06, 0.024); // kółko (oś wzdłuż)
+    }
+    g.b(k, 0xdc2626, a0 - 0.01, 0.04, w + 0.07, 0.03, 0.02, 0.07); // hamulec
+    g.b(k, 0x16a34a, a0 - 0.01, 0.04, w - 0.07, 0.03, 0.02, 0.07); // zwolnienie hamulca
+}
+
+/// Piekarnik parowy: obudowa, drzwiczki z szybą, uchwyt, pasek sterowania z wyświetlaczem i przyciskami, zatrzask.
+#[allow(clippy::too_many_arguments)]
+fn oven(k: &mut K, g: &Bay, af: f32, id: f32, w: f32, sw: f32, steel: Mat, brushed: Mat, chrome: Mat) {
+    let bw = sw - 0.04;
+    g.m(k, steel, af + id / 2.0, 1.33, w, id, 0.5, bw);
+    g.b(k, 0x374151, af - 0.006, 1.29, w, 0.012, 0.34, bw - 0.06); // drzwiczki
+    k.mb(Mat::glass(0x0f172a), g.at(af - 0.014, 1.28, w), g.sz(0.004, 0.2, bw - 0.16)); // szyba
+    g.b(k, 0x1e293b, af - 0.009, 1.28, w, 0.004, 0.24, bw - 0.12); // ramka szyby
+    g.mw(k, chrome, af - 0.04, 1.44, w, 0.02, bw - 0.12);
+    for dw in [-(bw - 0.14) / 2.0, (bw - 0.14) / 2.0] {
+        g.m(k, brushed, af - 0.022, 1.44, w + dw, 0.035, 0.018, 0.016);
+    }
+    g.b(k, 0x111827, af - 0.004, 1.53, w, 0.008, 0.07, bw - 0.02); // pasek sterowania
+    g.e(k, 0x38bdf8, af - 0.009, 1.53, w - bw * 0.22, 0.004, 0.03, 0.09); // wyświetlacz
+    for (i, c) in [0x22c55e, 0xf59e0b, 0xe5e7eb].into_iter().enumerate() {
+        g.e(k, c, af - 0.009, 1.53, w + 0.04 + i as f32 * 0.045, 0.004, 0.018, 0.025);
+    }
+    g.b(k, 0xf59e0b, af - 0.012, 1.44, w + bw / 2.0 - 0.03, 0.012, 0.05, 0.02); // zatrzask drzwiczek
+}
+
+/// Ekspres do kawy: kolumna z tyłu, głowica parzenia z panelem, podstawka z kratką, dzbanek z pokrywką i uchwytem.
+#[allow(clippy::too_many_arguments)]
+fn coffee(k: &mut K, g: &Bay, af: f32, id: f32, w: f32, sw: f32, steel: Mat, chrome: Mat) {
+    let bw = sw - 0.08;
+    g.m(k, steel, af + id * 0.75, 1.32, w, id * 0.5, 0.52, bw); // kolumna
+    g.m(k, steel, af + id / 2.0, 1.48, w, id, 0.2, bw); // głowica
+    g.b(k, 0x111827, af - 0.004, 1.5, w, 0.008, 0.1, bw - 0.04); // panel
+    g.e(k, 0x22c55e, af - 0.009, 1.52, w - 0.08, 0.004, 0.016, 0.016);
+    g.e(k, 0xef4444, af - 0.009, 1.52, w - 0.05, 0.004, 0.016, 0.016);
+    g.e(k, 0x38bdf8, af - 0.009, 1.49, w + 0.04, 0.004, 0.025, 0.08);
+    g.mv(k, chrome, af + id * 0.3, 1.375, w, 0.09, 0.02); // dysza
+    g.m(k, Mat::metal(0x6b7280, 0.4), af + id * 0.3, 1.08, w, id * 0.5, 0.012, bw - 0.04); // kratka
+    g.mv(k, Mat::glass(0x334155), af + id * 0.3, 1.18, w, 0.13, 0.18); // dzbanek
+    g.mv(k, chrome, af + id * 0.3, 1.18, w, 0.135, 0.06); // obejma
+    g.mv(k, Mat::new(0x111827, 0.4), af + id * 0.3, 1.28, w, 0.1, 0.025); // pokrywka
+    g.b(k, 0x111827, af + id * 0.3 - 0.085, 1.2, w, 0.02, 0.11, 0.025); // uchwyt
+}
+
+/// Zlew w blacie: obrzeże i misa, odpływ, kran z wylewką i dwoma pokrętłami, podajnik ręczników na ściance.
+#[allow(clippy::too_many_arguments)]
+fn sink(k: &mut K, g: &Bay, af: f32, w: f32, sw: f32, steel: Mat, chrome: Mat) {
+    let (sa, sl, sww) = ((af + g.d - 0.07) / 2.0 - 0.04, 0.3, (sw - 0.14).min(0.34));
+    g.m(k, chrome, sa, 1.072, w, sl + 0.04, 0.006, sww + 0.04); // obrzeże
+    g.b(k, 0x6b7280, sa, 1.075, w, sl, 0.004, sww); // misa
+    g.b(k, 0x1f2937, sa, 1.078, w, 0.04, 0.003, 0.04); // odpływ
+    let ta = sa + sl / 2.0 + 0.05;
+    g.mv(k, chrome, ta, 1.16, w, 0.03, 0.16); // kran
+    g.ma(k, chrome, ta - 0.07, 1.24, w, 0.022, 0.14); // wylewka
+    for dw in [-0.07f32, 0.07] {
+        g.mv(k, chrome, ta, 1.1, w + dw, 0.035, 0.04);
+        g.b(k, if dw < 0.0 { 0xef4444 } else { 0x3b82f6 }, ta, 1.123, w + dw, 0.02, 0.006, 0.02);
+    }
+    g.m(k, steel, g.d - 0.09, 1.45, w, 0.04, 0.2, 0.2); // podajnik ręczników
+    g.b(k, 0xf8fafc, g.d - 0.112, 1.36, w, 0.004, 0.03, 0.14);
 }
 
 /// Toaleta przy burcie, drzwiami do przejścia: muszla przy tylnej ściance, umywalka z szafką i lustrem przy

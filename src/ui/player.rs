@@ -224,9 +224,12 @@ fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rec
         if !app.scene.rect.contains(s) {
             continue;
         }
-        let text = part.name();
-        let g = p.layout_no_wrap(text.to_string(), FontId::proportional(13.0), theme::PAPER);
-        let mut r = egui::Rect::from_center_size(s, g.size() + egui::vec2(18.0, 10.0));
+        // na stronie głównej modułu odnośnik do innego modułu wygląda inaczej niż podpis elementu tego modułu:
+        // prostokąt z małym zaokrągleniem, przygaszony tekst i strzałka „wyjście do innego modułu”
+        let away = app.loc.module.is_some();
+        let text = if away { format!("{}  {}", part.name(), icon::ARROW_SQUARE_OUT) } else { part.name().to_string() };
+        let g = p.layout_no_wrap(text, FontId::proportional(if away { 12.0 } else { 13.0 }), if away { theme::PAPER_2 } else { theme::PAPER });
+        let mut r = egui::Rect::from_center_size(s, g.size() + if away { egui::vec2(14.0, 8.0) } else { egui::vec2(18.0, 10.0) });
         // odnośnik nie zasłania podpisów elementów – zsuwa się niżej
         for _ in 0..6 {
             if !taken.iter().any(|t| t.expand(2.0).intersects(r)) {
@@ -237,9 +240,17 @@ fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rec
         taken.push(r);
         let resp = ui.interact(r, egui::Id::new(("podpis", part.key())), Sense::click());
         let hot = resp.hovered() || app.hover == Some(part);
-        p.rect_filled(r, r.height() / 2.0, if hot { theme::BRASS_DIM } else { Color32::from_rgba_premultiplied(16, 18, 22, 200) });
-        p.rect_stroke(r, r.height() / 2.0, Stroke::new(1.0_f32, if hot { theme::BRASS } else { Color32::from_white_alpha(30) }), egui::StrokeKind::Inside);
-        p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
+        let round = if away { 4.0 } else { r.height() / 2.0 };
+        let fill = if hot {
+            theme::BRASS_DIM
+        } else if away {
+            Color32::from_rgba_premultiplied(40, 44, 52, 150)
+        } else {
+            Color32::from_rgba_premultiplied(16, 18, 22, 200)
+        };
+        p.rect_filled(r, round, fill);
+        p.rect_stroke(r, round, Stroke::new(1.0_f32, if hot { theme::BRASS } else if away { Color32::from_white_alpha(70) } else { Color32::from_white_alpha(30) }), egui::StrokeKind::Inside);
+        p.galley(r.center() - g.size() / 2.0, g, if hot { theme::PAPER } else if away { theme::PAPER_2 } else { theme::PAPER });
         if let Some(m) = target {
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 app.open_module(m);

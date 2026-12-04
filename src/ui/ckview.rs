@@ -123,14 +123,14 @@ fn sd(app: &App, page: ecam::Page) -> ecam::SdPage {
             low_oil: false,
             fault: None,
         }),
-        ecam::Page::Cruise => ecam::SdPage::Cruise(ecam::Cruise { ff: (2400.0, 2400.0), fu: (9000.0, 9000.0), delta_p: if air { 8.4 } else { 0.0 }, cab_alt: if air { 6000.0 } else { 300.0 }, cab_vs: 0.0, ldg_elev: 300.0, temps: [22.0, 23.0, 22.0] }),
+        ecam::Page::Cruise => ecam::SdPage::Cruise(ecam::Cruise { ff: (ff_of(app), ff_of(app)), fu: if air { (9000.0, 9000.0) } else { (0.0, 0.0) }, delta_p: if air { 8.4 } else { 0.0 }, cab_alt: if air { 6000.0 } else { 300.0 }, cab_vs: 0.0, ldg_elev: 300.0, temps: [22.0, 23.0, 22.0] }),
         ecam::Page::Fuel => {
             let (_, t) = super::refuel::stage(app.refuel_t);
             ecam::SdPage::Fuel(ecam::Fuel { l: t[0] * 1000.0, c: t[1] * 1000.0, r: t[2] * 1000.0, fu: (0.0, 0.0), block: None, pumps: true, temps: (15.0, 15.0), all_ff: 0.0 })
         }
         ecam::Page::Eng => {
             let n1 = n1_of(app);
-            let e = if n1 > 0.0 { ecam::EngData { ff: 600.0 + 25.0 * n1, n2: 60.0 + 0.38 * n1, n3: 68.0 + 0.3 * n1, oil_q: 18.5, oil_t: 90.0, oil_p: 48.0, vib: [0.3, 0.2, 0.2] } } else { ecam::EngData { ff: 0.0, n2: 0.0, n3: 0.0, oil_q: 18.5, oil_t: 18.0, oil_p: 0.0, vib: [0.0; 3] } };
+            let e = if n1 > 0.0 { ecam::EngData { ff: ff_of(app), n2: 60.0 + 0.38 * n1, n3: 68.0 + 0.3 * n1, oil_q: 18.5, oil_t: 90.0, oil_p: 48.0, vib: [0.3, 0.2, 0.2] } } else { ecam::EngData { ff: 0.0, n2: 0.0, n3: 0.0, oil_q: 18.5, oil_t: 18.0, oil_p: 0.0, vib: [0.0; 3] } };
             ecam::SdPage::Eng([e, e])
         }
         ecam::Page::Elec => match super::elec_ui::elec_state(app) {
@@ -140,13 +140,28 @@ fn sd(app: &App, page: ecam::Page) -> ecam::SdPage {
     }
 }
 
-/// N1 silników z ciągu modelu (bieg jałowy ok. 20%, stoją – 0).
+/// N1 silników z ciągu modelu (bieg jałowy ok. 20%, stoją – 0). W zakładkach modułu silnika obroty liczy scena
+/// silnika (przepustnica, tryb pracy, włączony silnik) – ekran pokazuje to samo, co kręci się w scenie.
 fn n1_of(app: &App) -> f32 {
     let p = &app.live.plane;
+    if app.engine_mode().is_some() {
+        let n1 = app.eng.n1 * 100.0;
+        return if n1 > 1.0 { n1 } else { 0.0 };
+    }
     if p.air > 0.5 {
         20.0 + 75.0 * p.thrust.max(0.25)
     } else if p.thrust > 0.01 {
         20.0 + 80.0 * p.thrust
+    } else {
+        0.0
+    }
+}
+
+/// Przepływ paliwa na silnik (kg/h) z N1 – stojący silnik nie spala nic.
+fn ff_of(app: &App) -> f32 {
+    let n1 = n1_of(app);
+    if n1 > 0.0 {
+        600.0 + 25.0 * n1
     } else {
         0.0
     }
