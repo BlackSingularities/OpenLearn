@@ -12,6 +12,7 @@ pub mod flow;
 pub mod gl_ui;
 pub mod fus_ui;
 pub mod home;
+pub mod inset;
 pub mod ll_ui;
 pub mod palette;
 pub mod particles;

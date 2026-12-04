@@ -14,6 +14,7 @@ pub fn show(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
         app.draw_scene(ui, frame, view);
         scene_input(app, ui, view);
         overlays(app, ui);
+        super::inset::paint(app, ui);
     });
     top_bar(app, ctx, screen);
     sidebar(app, ctx, screen);

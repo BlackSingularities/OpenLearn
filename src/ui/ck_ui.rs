@@ -311,7 +311,8 @@ fn seg(sc: &Scr, x: f32, t: &str) {
 pub fn screens_visible(app: &App) -> bool {
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
     let ck = world.transform_point3(crate::model::cockpit::ck(0.0, 0.9, -0.5));
-    app.scene.cam.inside || app.scene.cam.eye().distance(ck) < 9.0
+    // drugi ekran (pulpit w okienku) też potrzebuje obrazu ekranów
+    app.scene.cam.inside || app.scene.cam.eye().distance(ck) < 9.0 || app.inset.vis > 0.01
 }
 
 /// Obraz ekranów kokpitu do atlasu (prymitywy egui) i ich czworokąty w scenie. None – poza lekcją.

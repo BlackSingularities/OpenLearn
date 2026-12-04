@@ -215,7 +215,8 @@ pub struct Renderer {
     spot_buf: wgpu::Buffer,
     spot_bind: wgpu::BindGroup,
     meshes: Vec<Mesh>,
-    target: Option<Target>,
+    /// Cele: 0 – scena, 1 – drugi ekran (pulpit kokpitu w okienku).
+    target: [Option<Target>; 2],
     /// Ekrany kokpitu (atlas obrazu), tworzone przy pierwszym użyciu.
     screens: Option<screens::Screens>,
     /// Cząsteczki – potok tworzony przy pierwszym użyciu.
@@ -406,7 +407,7 @@ impl Renderer {
         });
         let meshes = vec![upload(device, verts, idx)];
         log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), idx.len() / 3);
-        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, spot_pipe, spot_layers, spot_buf, spot_bind, meshes, target: None, screens: None, streaks: None, tex_mean: tx.means, nrm_layer: tx.nrm_layer }
+        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, spot_pipe, spot_layers, spot_buf, spot_bind, meshes, target: [None, None], screens: None, streaks: None, tex_mean: tx.means, nrm_layer: tx.nrm_layer }
     }
 
     /// Wstawia albo podmienia siatkę w gnieździe `slot` (np. silnik przebudowany po zmianie parametrów).
@@ -418,8 +419,8 @@ impl Renderer {
         self.meshes[slot] = m;
     }
 
-    fn ensure_target(&mut self, rs: &RenderState, size: [u32; 2]) -> egui::TextureId {
-        if let Some(t) = &self.target {
+    fn ensure_target(&mut self, rs: &RenderState, slot: usize, size: [u32; 2]) -> egui::TextureId {
+        if let Some(t) = &self.target[slot] {
             if t.size == size {
                 return t.id;
             }
@@ -443,14 +444,14 @@ impl Renderer {
         let depth = mk("głębia", DEPTH, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT);
         let resolve = mk("obraz", COLOR, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
         let mut r = rs.renderer.write();
-        let id = match self.target.take() {
+        let id = match self.target[slot].take() {
             Some(old) => {
                 r.update_egui_texture_from_wgpu_texture(device, &resolve, wgpu::FilterMode::Linear, old.id);
                 old.id
             }
             None => r.register_native_texture(device, &resolve, wgpu::FilterMode::Linear),
         };
-        self.target = Some(Target { size, msaa, depth, resolve, id });
+        self.target[slot] = Some(Target { size, msaa, depth, resolve, id });
         id
     }
 
@@ -461,8 +462,17 @@ impl Renderer {
 
     /// Rysuje klatkę do tekstury o rozmiarze `size` (piksele) i zwraca jej identyfikator w egui.
     pub fn render(&mut self, rs: &RenderState, size: [u32; 2], f: &Frame) -> egui::TextureId {
+        self.render_to(rs, 0, size, f)
+    }
+
+    /// Drugi ekran (pulpit kokpitu w okienku): osobny cel, bez cząsteczek; rysowany po scenie.
+    pub fn render_inset(&mut self, rs: &RenderState, size: [u32; 2], f: &Frame) -> egui::TextureId {
+        self.render_to(rs, 1, size, f)
+    }
+
+    fn render_to(&mut self, rs: &RenderState, slot: usize, size: [u32; 2], f: &Frame) -> egui::TextureId {
         let size = [size[0].clamp(1, 8192), size[1].clamp(1, 8192)];
-        let id = self.ensure_target(rs, size);
+        let id = self.ensure_target(rs, slot, size);
         let night = f.night.clamp(0.0, 1.0);
         let sun_dir = Vec3::new(-0.45, 0.78, 0.43).normalize();
         // słońce: rzut prostokątny obejmujący samolot (rozpiętość 65 m) z zapasem
@@ -542,10 +552,10 @@ impl Renderer {
         if let Some(sc) = self.screens.as_mut() {
             sc.set(queue, f.view_proj, &f.screens);
         }
-        if !f.streaks.i.is_empty() || self.streaks.is_some() {
+        if slot == 0 && (!f.streaks.i.is_empty() || self.streaks.is_some()) {
             self.streaks.get_or_insert_with(|| streaks::Streaks::new(rs)).set(rs, f.view_proj, size, f.ppp, &f.streaks);
         }
-        let t = self.target.as_ref().expect("cel renderowania");
+        let t = self.target[slot].as_ref().expect("cel renderowania");
         let mut enc = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("klatka") });
         {
             let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -653,7 +663,7 @@ impl Renderer {
                 }
             }
             // cząsteczki na końcu (przezroczyste wstęgi bez zapisu głębi)
-            if let Some(st) = self.streaks.as_ref() {
+            if let Some(st) = self.streaks.as_ref().filter(|_| slot == 0) {
                 st.draw(&mut pass);
             }
         }

@@ -118,6 +118,8 @@ pub struct App {
     jet_ready: bool,
     /// Reżyser kokpitu: czynności załogi pokazywane w kokpicie 3D.
     pub dir: crate::ckdir::Director,
+    /// Drugi ekran: pulpit kokpitu w okienku nad sceną.
+    pub inset: crate::ui::inset::Inset,
     /// Ujęcie zewnętrzne, do którego kamera wraca z kokpitu (ostatnie ujęcie modułu).
     ext_shot: Option<(Shot, bool)>,
     /// Drugi odcinek przelotu do kokpitu albo z kokpitu (pierwszy prowadzi przed szybę kabiny, żeby kamera nie
@@ -192,6 +194,7 @@ impl App {
             world_ready: false,
             jet_ready: false,
             dir: Default::default(),
+            inset: Default::default(),
             ext_shot: None,
             cam_next: None,
             sink: Default::default(),
@@ -266,6 +269,7 @@ impl App {
         self.screen = Screen::Lesson;
         self.loc = loc;
         self.dir.reset();
+        self.inset.reset();
         self.ext_shot = None;
         self.cam_next = None;
         let tab = self.tab();
@@ -607,6 +611,7 @@ impl App {
         let base = crate::ckdir::base(self);
         let flying = self.scene.cam.flying() || self.cam_next.is_some();
         self.dir.tick(base, flying, full_dt);
+        crate::ui::inset::tick(self, full_dt);
         self.live.plane.ck.ctl = self.dir.shown();
         self.scene.nodes = self.scene.plane.pose(&self.live.plane, self.time as f32, self.fan_angle).to_vec();
         let anchor = self.scene.nodes[node::STATIC as usize];
@@ -904,6 +909,41 @@ impl App {
             }
             let id = r.render(rs, size, &f);
             ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
+        }
+        // drugi ekran: sam samolot (kokpit) z kamery za fotelami, bez przekrojów, cząsteczek i reflektorów z cieniem
+        if self.inset.vis > 0.01 && plane {
+            let (vp, eye) = crate::ui::inset::view(self);
+            let fi = Frame {
+                view_proj: vp,
+                eye,
+                draws: f.draws.iter().filter(|d| d.mesh == 0).cloned().collect(),
+                time: f.time,
+                hover: 0,
+                focus: 0,
+                night: f.night,
+                ground: f.ground,
+                shadows: 0.0,
+                cut: None,
+                xray: false,
+                xray_x: None,
+                fill: true,
+                inside: true,
+                half: 0.0,
+                cargo: f.cargo,
+                slab: None,
+                cut_lower: false,
+                studio: false,
+                airport: f.airport,
+                screens: std::mem::take(&mut f.screens),
+                glow: 0,
+                lights: f.lights.iter().filter(|l| l.cone <= 0.0).copied().collect(),
+                streaks: Default::default(),
+                ppp,
+            };
+            let isz = crate::ui::inset::image_size(self, ppp);
+            if let Some(r) = self.scene.renderer.as_mut() {
+                self.inset.tex = Some(r.render_inset(rs, isz, &fi));
+            }
         }
     }
 

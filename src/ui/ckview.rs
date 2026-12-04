@@ -48,7 +48,7 @@ fn page_for(app: &App, module: &str, title: &str) -> Option<ecam::Page> {
     match module {
         "usterzenie" => Some(P::Fctl),
         // skrzydło: zakładki, w których ruszają się klapy, sloty, spojlery i lotki
-        "skrzydlo" if matches!(title, "Klapy i sloty" | "Spojlery" | "Lotki i przechylanie" | "Siły w zakręcie") => Some(P::Fctl),
+        "skrzydlo" if matches!(title, "Klapy i sloty" | "Klapy i sloty w przekroju" | "Spojlery" | "Lotki i przechylanie" | "Siły w zakręcie") => Some(P::Fctl),
         "podwozie" => Some(P::Wheel),
         "drzwi" => Some(P::Door),
         "apu" => Some(P::Apu),
@@ -58,6 +58,12 @@ fn page_for(app: &App, module: &str, title: &str) -> Option<ecam::Page> {
         "kadlub" => Some(P::Cruise),
         _ => None,
     }
+}
+
+/// Strona ECAM pasująca do otwartej zakładki (None – zakładka bez własnej strony).
+pub fn tab_page(app: &App) -> Option<ecam::Page> {
+    let m = app.loc.module?;
+    page_for(app, app.topic().modules[m].id, app.tab().title)
 }
 
 /// Dane strony ECAM z bieżącego stanu samolotu.

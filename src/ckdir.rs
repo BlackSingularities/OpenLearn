@@ -139,6 +139,8 @@ pub struct Director {
     pub say: Option<String>,
     /// Kamera jest (albo leci) w kokpicie na polecenie reżysera.
     pub in_ck: bool,
+    /// Prośba o pokazanie ekranów (PFD, ND, ECAM) w drugim ekranie: najpierw duży, potem w rogu.
+    pub show: Option<(Spot, &'static str)>,
     /// Prośba do aplikacji: przelot do ujęcia w kokpicie albo powrót na zewnątrz.
     pub fly: Option<Option<(Shot, Vec3)>>,
     cam_spot: Option<Spot>,
@@ -151,7 +153,7 @@ pub struct Director {
 
 impl Default for Director {
     fn default() -> Self {
-        Self { prev: None, prev_look: None, queue: VecDeque::new(), cur: None, phase: Phase::Idle, pending: [None; N], shown: [CtlSt::default(); N], hold: false, say: None, in_ck: false, fly: None, cam_spot: None, fly_t: 0.0, gear: None, age: 0.0 }
+        Self { prev: None, prev_look: None, queue: VecDeque::new(), cur: None, phase: Phase::Idle, pending: [None; N], shown: [CtlSt::default(); N], hold: false, say: None, in_ck: false, show: None, fly: None, cam_spot: None, fly_t: 0.0, gear: None, age: 0.0 }
     }
 }
 
@@ -307,7 +309,11 @@ impl Director {
             self.queue.push_back(Ev { ctl: Some(c), spot: Spot::Ctl(c), from, to: b, say, with: Vec::new() });
         }
         if base.look != self.prev_look {
-            if let Some((spot, say)) = base.look {
+            // ekrany: bez przelotu kamery – pokazuje je drugi ekran (powiększony na chwilę)
+            if let Some(l) = base.look.filter(|(s, _)| matches!(s, Spot::Pfd | Spot::Nd | Spot::Ecam)) {
+                self.show = Some(l);
+            }
+            if let Some((spot, say)) = base.look.filter(|(s, _)| !matches!(s, Spot::Pfd | Spot::Nd | Spot::Ecam)) {
                 self.queue.push_back(Ev { ctl: None, spot, from: CtlSt::default(), to: CtlSt::default(), say: say.to_string(), with: Vec::new() });
             }
         }
@@ -508,6 +514,20 @@ fn modules(app: &App, b: &mut Base) {
             // pokrętło LOGO: wskaźnik w górę – ON, w dół – OFF
             TlMode::LLogo => pos(st, Ctl::Logo, if crate::ui::ll_ui::light_on(app.tl.t) { 0.0 } else { -2.4 }),
             TlMode::Brakes => pos(st, Ctl::Autobrake, (app.target.e(EP::GAb) - 1.5) / 1.5),
+            // skrzydło: nowa konfiguracja klap – strona F/CTL na ECAM; drążek w bok – sztuczny horyzont na PFD
+            TlMode::Flaps => {
+                const SAY: [&str; 4] = [
+                    "ECAM, strona F/CTL: klapy i sloty schowane – skrzydło gładkie, jak w przelocie.",
+                    "ECAM: CONF 1+F – sloty i klapy lekko wysunięte do startu.",
+                    "ECAM: CONF 3 – klapy i sloty mocniej wysunięte do podejścia.",
+                    "ECAM: CONF FULL – pełne wysunięcie do lądowania.",
+                ];
+                let i = (app.target.e(EP::WCfg).round() as usize).min(3);
+                b.look = Some((Spot::Ecam, SAY[i]));
+            }
+            TlMode::Roll if app.target.e(EP::WStick).abs() > 0.15 => {
+                b.look = Some((Spot::Pfd, "PFD: sztuczny horyzont przechyla się razem z samolotem, a wskaźnik na łuku u góry pokazuje kąt przechylenia."));
+            }
             _ => {}
         }
     }
