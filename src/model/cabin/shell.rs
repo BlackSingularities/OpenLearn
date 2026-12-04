@@ -169,15 +169,19 @@ pub fn build(m: &mut MeshBuilder, part: u32) {
             put(m, &bl[LEAF[s]], &[(0.0, *d), (1.0, d + 1.0)], p);
         }
     }
-    // środek sufitu: schowki środkowe tam, gdzie są w układzie kabiny, gdzie indziej panel sufitu
+    // środek sufitu: schowki środkowe tam, gdzie są w układzie kabiny, gdzie indziej panel sufitu;
+    // nad schodami do odpoczynku personelu sufit jest otwarty
     let step = 0.05;
     let n = ((back - front) / step) as usize;
-    let has_bin = |x: f32| layout::centre_bins(x) && layout::bin_free(x, 0.0);
+    let kind = |x: f32| if layout::rest_hatch(x) { None } else { Some(layout::centre_bins(x) && layout::bin_free(x, 0.0)) };
     let mut x0 = front;
     for i in 1..=n {
         let x = front + step * i as f32;
-        if i == n || has_bin(x) != has_bin(x0 + step / 2.0) {
-            tile(m, if has_bin(x0 + step / 2.0) { &bl[BIN] } else { &bl[CEIL] }, x0, x, part);
+        let k = kind(x0 + step / 2.0);
+        if i == n || kind(x + step / 2.0) != k {
+            if let Some(bin) = k {
+                tile(m, if bin { &bl[BIN] } else { &bl[CEIL] }, x0, x, part);
+            }
             x0 = x;
         }
     }

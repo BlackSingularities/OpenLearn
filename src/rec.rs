@@ -77,9 +77,10 @@ pub fn stages(m: RecMode) -> &'static [Stage] {
 
 /* ---------------------------------------------------------------- miejsca w samolocie */
 
-/// Rejestrator danych i rozmów – nad sufitem kabiny, tuż przed tylną grodzią ciśnieniową.
-pub const FDR_P: Vec3 = Vec3::new(22.55, 1.42, 0.2);
-pub const CVR_P: Vec3 = Vec3::new(23.3, 1.42, 0.2);
+/// Rejestrator danych i rozmów – nad sufitem kabiny, tuż przed tylną grodzią ciśnieniową (za przedziałem
+/// odpoczynku personelu).
+pub const FDR_P: Vec3 = Vec3::new(23.45, 1.42, 0.2);
+pub const CVR_P: Vec3 = Vec3::new(24.2, 1.42, 0.2);
 pub const ELT_X: f32 = 20.3;
 /// Jednostka zbierająca dane (przedział awioniki) i mikrofon kokpitu.
 pub const DAU_P: Vec3 = Vec3::new(-28.3, -2.0, 0.55);
@@ -112,7 +113,7 @@ fn statics() -> Vec3 {
 }
 
 fn aft_run(end: Vec3) -> Vec<Vec3> {
-    vec![DAU_P, Vec3::new(-26.5, -1.45, 0.9), Vec3::new(18.5, -1.45, 0.9), Vec3::new(21.2, 0.2, 1.1), Vec3::new(21.9, 1.3, 0.6), end]
+    vec![DAU_P, Vec3::new(-26.5, -1.45, 0.9), Vec3::new(18.5, -1.45, 0.9), Vec3::new(21.2, 0.2, 1.1), Vec3::new(23.0, 1.3, 0.75), end]
 }
 
 /// Przewody: dane z czujników do jednostki zbierającej, dane i dźwięk do rejestratorów.

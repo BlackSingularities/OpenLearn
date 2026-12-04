@@ -5,7 +5,8 @@ use glam::Vec3;
 
 use crate::fus::FusMode;
 use crate::lesson::{view, Ctl, Element, Field, Module, Tab, EP};
-use crate::model::a350::{Part, FUS_DY, FWD, PA, PAX_DOORS};
+use crate::model::a350::{Part, FUS_DY, FWD, PAX_DOORS};
+use crate::model::cabin::layout::CREW_REST_AFT;
 use crate::model::cabin::{AFT_HOLD_X, BULKHEAD_X, BULK_X, FWD_HOLD_X, WATER_X};
 use crate::story::Story;
 use crate::ui::theme::icon;
@@ -37,7 +38,6 @@ fn flight(t: Tab) -> Tab {
 
 fn elements() -> Vec<Element> {
     let el = |name, desc, at: [f32; 3]| Element { name, desc, at: Vec3::from_array(at) };
-    let pa = PA;
     vec![
         el("radar pogodowy", "Pod opływową osłoną obraca się płyta anteny. Przeszukuje przestrzeń przed samolotem i pokazuje opady na ekranie nawigacyjnym w kokpicie.", [-36.0 + FWD, -0.35 + FUS_DY, 0.3]),
         el("gródź przednia", "Płaska, usztywniona ściana, od której z przodu zaczyna się szczelna część kadłuba. Przed nią, pod osłoną radaru, jest zwykłe ciśnienie zewnętrzne.", [-35.4 + FWD, 0.4 + FUS_DY, 0.3]),
@@ -48,7 +48,7 @@ fn elements() -> Vec<Element> {
         el("klasa premium", "40 szerszych foteli w układzie 2-4-2, z podnóżkiem i większym ekranem. Rzędy są co ok. 1 m (40 cali).", [PAX_DOORS[1] + 12.0, 0.8, 0.3]),
         el("klasa ekonomiczna 3-3-3", "140 foteli, po dziewięć w rzędzie (3-3-3), rzędy co ok. 84 cm (33 cale). Nad fotelami są schowki na bagaż podręczny: po bokach i pośrodku.", [PAX_DOORS[2] + 8.0, 0.75, 0.3]),
         el("kuchnie i toalety", "Przy każdych drzwiach są kuchnie – z wózkami, piekarnikami i ekspresami – i toalety podciśnieniowe: razem 13 kuchni i 10 toalet. Na składanych fotelach przy drzwiach siada do startu i lądowania 14 osób personelu.", [PAX_DOORS[2] - 1.5, -1.08 + 2.3, 0.3]),
-        el("odpoczynek personelu", "Nad tylną częścią kabiny są koje dla personelu pokładowego. Na lotach trwających kilkanaście godzin pracuje się na zmiany.", [12.8 + pa, 2.65 + FUS_DY, 0.3]),
+        el("odpoczynek personelu", "Nad obniżonym sufitem tylnej kabiny, tuż przed drzwiami 4, jest przedział z sześcioma kojami dla personelu pokładowego – na lotach trwających kilkanaście godzin pracuje się na zmiany. Wchodzi się do niego z przejścia przy drzwiach 4: przez drzwi zamykane na kod i strome schody. Koje mają pasy, lampki do czytania, zasłony i maski tlenowe.", [(CREW_REST_AFT[0] + CREW_REST_AFT[1]) / 2.0, 2.0, 0.3]),
         el("kanał klimatyzacji i wiązki kabli", "Nad sufitem biegnie główny kanał klimatyzacji. Co kilka metrów odchodzą od niego odgałęzienia do nawiewów nad schowkami. Po bokach, w korytkach, biegną wiązki kabli – z lewej i prawej osobno, żeby jedno uszkodzenie nie przecięło obu kopii instalacji.", [-6.0, 2.85 + FUS_DY, 0.3]),
         el("podłoga i belki podłogi", "Płyty podłogi leżą na poprzecznych belkach, podpartych od spodu słupkami. W podłodze są szyny do mocowania foteli – linia lotnicza może zmienić układ kabiny.", [-12.5, -1.08 - 0.35, 0.3]),
         el("ładownia przednia", "Ma 20 m długości i mieści 24 kontenery LD3 (po dwa obok siebie). Kontenery wjeżdżają przez drzwi w prawym boku i jadą po rolkach w podłodze. Ładownia jest szczelna i ogrzewana. Ma czujniki dymu i instalację gaśniczą.", [(FWD_HOLD_X.0 + FWD_HOLD_X.1) / 2.0, -2.3, 0.3]),
@@ -57,7 +57,8 @@ fn elements() -> Vec<Element> {
         el("wnęka podwozia i belka kilowa", "Za tylnym dźwigarem centropłatu chowają się oba podwozia główne. Wnęka to wielki otwór w spodzie, więc obciążenia kadłuba przejmuje belka kilowa w osi kadłuba.", [2.4, -3.6, 0.3]),
         el("ładownia tylna", "Druga ładownia na kontenery, za wnęką podwozia, z własnymi drzwiami w prawym boku. Ma 16 m długości i mieści 20 kontenerów LD3.", [(AFT_HOLD_X.0 + AFT_HOLD_X.1) / 2.0, -2.3, 0.3]),
         el("bagaż luzem · zbiorniki ścieków", "Za tylną ładownią jest mała ładownia na bagaż bez kontenerów, z małymi drzwiami w lewym boku – na rzeczy ładowane w ostatniej chwili. Za nią stoją zbiorniki ścieków z toalet.", [BULK_X.1, -1.15 + FUS_DY, 0.3]),
-        el("gródź ciśnieniowa", "Kopuła, która z tyłu zamyka szczelną część kadłuba. Jest wypukła jak dno puszki z napojem – taki kształt najlepiej znosi ciśnienie.", [BULKHEAD_X + 0.4, 0.55 + FUS_DY, 0.3]),
+        el("gródź ciśnieniowa", "Kopuła, która z tyłu zamyka szczelną część kadłuba. Jest wypukła jak dno puszki z napojem – taki kształt najlepiej znosi ciśnienie. Od tyłu usztywniają ją promieniowe żebra, a na obwodzie łączy się z kadłubem mocnym pierścieniem.", [BULKHEAD_X + 0.4, 0.55 + FUS_DY, 0.3]),
+        el("ogon za grodzią", "Za grodzią ciśnieniową ogon nie jest szczelny. Mocne wręgi niosą tu okucia, na których wisi statecznik pionowy, i oś obrotu oraz śrubę trymera statecznika poziomego. Wzdłuż ścian biegną przewody hydrauliczne dwóch układów (zielony i żółty) do siłowników sterów i wiązki kabli, a przy spodzie – osłonięty przewód paliwa do APU. Mechanik dostaje się tu przez luk w spodzie ogona i chodzi po pomoście.", [29.0, 0.9 + FUS_DY, 0.3]),
         el("gródź ogniowa APU", "Tytanowa ściana oddziela przedział APU od reszty ogona, żeby ewentualny pożar nie przeszedł dalej.", [33.2, 1.15 + FUS_DY, 0.3]),
     ]
 }
@@ -80,7 +81,7 @@ W nosie, pod opływową osłoną, kryje się **radar pogodowy**. Za nim stoi **g
 
 Kabina ma układ z dokumentacji Airbusa na najdłuższe trasy – **238 miejsc w czterech klasach**. Od przodu: **pierwsza klasa** (6 apartamentów, po trzy w rzędzie), **klasa biznes** (52 fotele rozkładane w łóżka, po cztery w rzędzie), **premium** (40 szerszych foteli, po osiem w rzędzie) i **ekonomiczna** (140 foteli, po dziewięć w rzędzie). Przy każdych drzwiach są kuchnie, toalety i składane fotele personelu.
 
-Pod podłogą są dwie **ładownie** na bagaż. Między nimi przechodzi **centropłat** – środkowa część skrzydła, która łączy oba skrzydła i jest zarazem zbiornikiem paliwa – a za nim **wnęka podwozia**. Z tyłu kabinę zamyka kopulasta **gródź tylna**. Za nią, w zwężającym się ogonie, nie ma już ciśnienia – stoją tam mechanizm poruszający statecznikiem i **APU**.
+Pod podłogą są dwie **ładownie** na bagaż. Między nimi przechodzi **centropłat** – środkowa część skrzydła, która łączy oba skrzydła i jest zarazem zbiornikiem paliwa – a za nim **wnęka podwozia**. Z tyłu kabinę zamyka kopulasta **gródź tylna**. Za nią, w zwężającym się ogonie, nie ma już ciśnienia – są tam okucia usterzenia, mechanizm poruszający statecznikiem, przewody do sterów i **APU**. Nad sufitem tylnej kabiny, tuż przed drzwiami 4, śpi na zmiany personel pokładowy – wchodzi się tam stromymi schodami zza drzwi przy przejściu.
 
 Kliknij podpis w przekroju, żeby przeczytać, co to jest. Numery prowadzą do kolejnych zakładek o kadłubie.",
             ))

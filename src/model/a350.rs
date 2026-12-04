@@ -871,6 +871,13 @@ pub fn engine_mount(left: bool) -> Mat4 {
     if left { t } else { t * Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0)) }
 }
 
+/// Okucia usterzenia w stożku ogonowym: x dźwigarów statecznika pionowego przy nasadzie (przedni, środkowy,
+/// tylny) oraz oś obrotu i nakrętka śruby trymera statecznika poziomego.
+pub(crate) fn tail_fittings() -> ([f32; 3], Vec3, Vec3) {
+    let st = Surf::Vtp.st(1.5);
+    ([0.13f32, 0.37, 0.6].map(|s| st.x + s * st.c), tail::ths_pivot(), tail::ths_jack())
+}
+
 /// Oś lewego silnika w samolocie (pylon sięga do spodu skrzydła 2,4 j. nad osią).
 pub fn engine_origin() -> Vec3 {
     let low = Surf::Wing.pt(W_ENG, 0.35, false).y;

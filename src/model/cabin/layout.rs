@@ -78,8 +78,20 @@ pub fn zones() -> Vec<Zone> {
     ]
 }
 
-/// Przedział odpoczynku personelu nad tylną kabiną (tam nie ma schowków środkowych).
-pub const CREW_REST_AFT: [f32; 2] = [14.0, 18.7];
+/// Przedział odpoczynku personelu nad obniżonym sufitem tylnej kabiny, tuż przed drzwiami 4 (tam nie ma
+/// schowków środkowych). Wchodzi się do niego z przejścia przy drzwiach 4: drzwiami zamykanymi na kod
+/// i stromymi schodami w zabudowie pośrodku kabiny (`Kind::RestStair`).
+pub const CREW_REST_AFT: [f32; 2] = [PAX_DOORS[3] - 7.6, PAX_DOORS[3] - 0.8];
+/// Podłoga przedziału odpoczynku (tuż nad panelami sufitu kabiny) i jego strop.
+pub const REST_FLOOR: f32 = -1.08 + 2.56;
+pub const REST_TOP: f32 = -1.08 + 3.2;
+/// Zabudowa ze schodami do przedziału odpoczynku personelu (x od–do, z od–do).
+pub const REST_STAIR: [f32; 4] = [PAX_DOORS[3] - 2.1, PAX_DOORS[3] - 0.8, -0.6, 0.6];
+
+/// Czy nad punktem x sufit kabiny jest otwarty (wylot schodów do przedziału odpoczynku).
+pub fn rest_hatch(x: f32) -> bool {
+    x > REST_STAIR[0] && x < REST_STAIR[1]
+}
 
 /// Schowki środkowe (nad czwórkami) są od klasy premium do tyłu, z przerwą pod odpoczynkiem personelu.
 pub fn centre_bins(x: f32) -> bool {
@@ -99,6 +111,8 @@ pub enum Kind {
     Galley,
     Lav,
     Stowage,
+    /// Wejście do przedziału odpoczynku personelu: drzwi z zamkiem na kod i strome schody.
+    RestStair,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -119,7 +133,7 @@ pub struct Mono {
     pub face: Face,
 }
 
-/// Kuchnie, toalety i schowek jak na planie kabiny (prawa burta – z < 0).
+/// Kuchnie, toalety, schowek i wejście do odpoczynku personelu jak na planie kabiny (prawa burta – z < 0).
 pub fn monuments() -> Vec<Mono> {
     let d = PAX_DOORS;
     let m = |kind, x0: f32, x1: f32, z0: f32, z1: f32, face| Mono { kind, x0, x1, z0, z1, face };
@@ -139,8 +153,8 @@ pub fn monuments() -> Vec<Mono> {
         // przed drzwiami 3: kuchnia pośrodku; za nimi mała kuchnia pośrodku
         m(Galley, d[2] - 1.9, d[2] - 1.0, -0.9, 0.9, Aft),
         m(Galley, d[2] + 0.8, d[2] + 1.6, -0.75, 0.75, Fwd),
-        // przed drzwiami 4: kuchnia pośrodku; za nimi duża kuchnia
-        m(Galley, d[3] - 1.6, d[3] - 0.8, -0.75, 0.75, Aft),
+        // przed drzwiami 4: pośrodku wejście ze schodami do odpoczynku personelu; za nimi duża kuchnia
+        m(RestStair, REST_STAIR[0], REST_STAIR[1], REST_STAIR[2], REST_STAIR[3], Aft),
         m(Galley, d[3] + 0.8, d[3] + 1.7, -1.0, 1.0, Fwd),
     ];
     // toalety (przy burtach, drzwi od przejścia): za drzwiami 1 z prawej, przy drzwiach 2 i 3 po obu
