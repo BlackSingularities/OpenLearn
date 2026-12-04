@@ -4,7 +4,7 @@
 use crate::dr::DoorMode;
 use crate::tl::TlMode;
 use crate::lesson::{view, Anim, Ctl, Field, Module, Tab, Topic, EP};
-use crate::model::a350::{Part, AFT, FWD, PAX_DOORS};
+use crate::model::a350::{Part, FWD, PAX_DOORS};
 use crate::ui::theme::icon;
 
 const FLAPS: &[(&str, f32)] = &[("0", 0.0), ("1", 0.2), ("2", 0.45), ("3", 0.7), ("FULL", 1.0)];
@@ -23,7 +23,7 @@ pub fn topic() -> Topic {
             (Part::Engine, glam::Vec3::new(-10.3, -1.6, 10.5)),
             (Part::Tail, glam::Vec3::new(35.2, 10.4, 0.0)),
             (Part::Gear, glam::Vec3::new(1.3, -5.0, 6.2)),
-            (Part::Apu, glam::Vec3::new(36.0 + AFT, 1.2, 0.0)),
+            (Part::Apu, glam::Vec3::new(35.2, 1.2, 0.0)),
             (Part::Cockpit, glam::Vec3::new(-34.0 + FWD, 1.4, 0.9)),
             (Part::Lights, glam::Vec3::new(4.3, 0.4, 33.0)),
             (Part::Doors, glam::Vec3::new(-30.4 + FWD, 1.4, 3.0)),
@@ -864,16 +864,16 @@ fn apu() -> Module {
         tabs: vec![
             cut(Tab::new(
                 "APU w stożku ogonowym",
-                view([44.0, 3.0, -10.0], [34.0 + AFT, 0.5, 0.0]),
+                view([35.5, 1.15, -2.9], [34.55, 0.45, 0.15]),
                 "**APU** (ang. Auxiliary Power Unit – pomocniczy zespół napędowy) to mały silnik turbinowy schowany w końcówce kadłuba, za ścianą ogniową. Stożek ogonowy jest tu przecięty, żeby było widać wnętrze. Uruchamia go akumulator, a potem pracuje na paliwie z tych samych zbiorników co duże silniki.
 
 Daje dwie rzeczy: **prąd** z własnej prądnicy i **sprężone powietrze** – do klimatyzacji kabiny na postoju i do rozruchu głównych silników. Bez APU samolot na postoju byłby zdany na zasilanie z lotniska, a rozruch silników wymagałby wózka ze sprężarką. W locie APU zwykle stoi, ale gdyby zawiódł generator silnika, można je uruchomić i w powietrzu.",
             ))
             .focus(Part::Apu)
-            .spot([35.5 + AFT, 1.2, 0.6]),
+            .spot([34.6, 1.1, 0.5]),
             ap_tab(
                 "Rozruch APU",
-                view([39.2 + AFT, 0.23, -7.4], [34.4 + AFT, 0.33, -0.2]),
+                view([35.7, -0.05, -3.1], [34.4, 0.2, 0.2]),
                 "Samolot stoi na płycie bez zasilania z lotniska. Zobacz, jak załoga uruchamia APU – kamera zagląda do kokpitu, a pilot wciska przyciski **panelu nad głowami pilotów**. Najpierw **MASTER SW** (główny wyłącznik APU): komputer APU włącza pompę paliwa i otwiera **klapkę wlotu powietrza** (trwa to ok. 20 s). Potem **START**: rozrusznik zasilany z akumulatorów zaczyna kręcić wirnikiem APU.
 
 Przy ok. **7% obrotów** świece dają iskrę i do komory trafia paliwo. Na ekranie APU rośnie **EGT** – temperatura spalin. Na chwilę skacze wysoko, bo powietrza jest jeszcze mało. Od ok. **55%** obrotów rozrusznik się odłącza, a APU samo rozpędza się do pełnych obrotów.
@@ -882,10 +882,10 @@ Gdy obroty przekroczą **95%**, na przycisku START zapala się zielony napis **A
                 TlMode::ApStart,
                 true,
             )
-            .spot([33.86 + AFT, -0.47, 0.9]),
+            .spot([34.18, -0.2, 0.7]),
             ap_tab(
                 "Przepływ przez APU",
-                view([37.3 + AFT, 1.93, -4.6], [34.2 + AFT, 0.33, -0.1]),
+                view([36.4, 1.35, -2.9], [34.75, 0.4, 0.1]),
                 "APU to mały silnik turbinowy, ale nie pcha samolotu – cała jego moc idzie na obracanie wału. Powietrze wpada przez **klapkę wlotu** i dzieli się na dwie drogi.
 
 **Droga do spalania** (żółte i czerwone smugi): sprężarka ściska powietrze ok. 4 razy, w **komorze spalania** dochodzi paliwo, a gorące gazy kręcą **turbiną** i wylatują przez tłumik na końcu ogona. **Sprężarka obciążeniowa** (błękitne smugi) ściska osobny strumień – to sprężone powietrze dla samolotu, do klimatyzacji i uruchamiania silników.
@@ -894,7 +894,7 @@ Liczby w różnych miejscach APU to ciśnienie i temperatura w tej chwili. Za sp
                 TlMode::ApFlow,
                 false,
             )
-            .spot([34.4 + AFT, 1.18, 0.6]),
+            .spot([34.75, 1.1, 0.5]),
             ap_tab(
                 "Prąd i powietrze dla samolotu",
                 view([46.0, 26.0, 40.0], [10.0, -0.5, 2.0]),
@@ -907,10 +907,10 @@ Zobacz, jak każde obciążenie podnosi temperaturę spalin (**EGT**) i zużycie
                 true,
             )
             .ctl(Ctl::Slider { field: Field::E(EP::ApLoad), label: "Pobór prądu w samolocie", min: 0.0, max: 150.0, unit: "kVA", scale: 1.0 })
-            .spot([33.1 + AFT, 1.38, 0.4]),
+            .spot([33.5, 1.2, 0.4]),
             ap_tab(
                 "Wyłączanie i zabezpieczenia",
-                view([39.5 + AFT, 1.53, -7.2], [34.0 + AFT, 0.43, -0.1]),
+                view([35.4, 1.45, -3.4], [33.95, 0.55, 0.2]),
                 "APU pracuje i zasila klimatyzację. Przy zwykłym wyłączeniu załoga wciska **MASTER SW**. Napis AVAIL gaśnie, ale jeśli APU przed chwilą dawało powietrze, pracuje jeszcze ok. **60 s** bez obciążenia, żeby ostygnąć. Dopiero potem komputer odcina paliwo, wirnik zwalnia, a klapka wlotu się zamyka.
 
 Komputer APU pilnuje go przez cały czas. Gdy APU kręci się za szybko, przegrzewa się albo traci ciśnienie oleju, komputer sam je wyłącza, a na przycisku MASTER SW zapala się FAULT (usterka). Przy **pożarze** na ziemi APU wyłącza się samo, a po ok. 3 sekundach butla wypuszcza środek gaśniczy. W locie robi to pilot: wciska przycisk **APU FIRE**, a potem **AGENT**, który uruchamia gaśnicę.
@@ -920,7 +920,7 @@ Wybierz scenariusz. Przy usterce załoga postępuje według listy na ekranie ECA
                 true,
             )
             .ctl(Ctl::Choice { field: Field::E(EP::ApFault), label: "Scenariusz", options: crate::ap::FAULT_OPTS })
-            .spot([32.35 + AFT, 1.43, -0.1]),
+            .spot([32.78, 1.25, 0.3]),
         ],
     }
 }

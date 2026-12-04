@@ -104,10 +104,24 @@ pub fn lights() -> Vec<Element> {
 }
 
 pub fn apu() -> Vec<Element> {
+    use crate::model::apu::{self as ap, AY};
     let (yc, _, _) = fus_sec(TAIL_X);
+    let mid = |x: (f32, f32)| (x.0 + x.1) / 2.0;
     vec![
-        el("APU", "Mała turbina gazowa w ogonie – daje prąd i sprężone powietrze, gdy silniki stoją.", fus_pt(35.5, 0.9, 0.05)),
-        el("wlot powietrza APU", "Klapka na boku stożka ogonowego – otwiera się, gdy APU pracuje.", fus_pt(33.8, 0.5, 0.05)),
+        el("APU", "Mała turbina gazowa w ogonie (Honeywell HGT1700, ok. 1700 KM) – daje prąd i sprężone powietrze, gdy silniki stoją.", fus_pt(34.6, 0.9, 0.05)),
+        el("ściana ogniowa", "Ognioodporna przegroda oddzielająca przedział APU od reszty kadłuba. Wszystkie przewody przechodzą przez nią w szczelnych przepustach.", fus_pt(crate::model::cabin::APU_FW_X, 1.2, -0.3)),
+        el("rozrusznik-prądnica", "Na postoju kręci wirnikiem przy rozruchu (zasilany z akumulatorów), a potem pracuje jako prądnica i zasila samolot.", ap::gen_center() + Vec3::new(0.0, 0.22, 0.12)),
+        el("skrzynka napędów", "Przekładnia zmniejszająca obroty wirnika dla prądnicy, pomp paliwa i oleju. Pod nią misa olejowa z filtrem i wziernikiem.", Vec3::new(mid(ap::X_GB), AY - 0.3, 0.22)),
+        el("moduł paliwowy", "Pompa i dozownik paliwa sterowane przez komputer APU – podają paliwo do wtryskiwaczy komory spalania.", Vec3::new(mid(ap::X_GB), AY - 0.05, 0.36)),
+        el("chłodnica oleju", "Olej oddaje ciepło powietrzu, które zasysa strumień spalin w eżektorze – APU nie potrzebuje osobnego wentylatora.", Vec3::new(mid(ap::X_GB), AY + 0.42, 0.0)),
+        el("sprężarka obciążeniowa", "Osobny wirnik, który ściska powietrze dla samolotu. Łopatki kierownicy wlotowej ustawiają, ile powietrza bierze.", Vec3::new(mid(ap::X_LC), AY + 0.3, 0.3)),
+        el("wlot powietrza APU", "Klapa na spodzie stożka ogonowego, z lewej strony – otwiera się, gdy APU pracuje. Kanał prowadzi powietrze do komory wlotowej.", ap::flap_mid() + Vec3::new(0.0, -0.05, 0.05)),
+        el("sprężarka napędowa", "Dwa wirniki promieniowe ściskają powietrze do spalania ok. 4 razy.", Vec3::new(mid(ap::X_PC), AY + 0.36, 0.2)),
+        el("komora spalania", "Pierścieniowa, z wtryskiwaczami na kolektorze paliwa i dwiema świecami zapłonowymi zasilanymi ze wzbudnicy.", Vec3::new(mid(ap::X_CB), AY + 0.3, 0.32)),
+        el("turbina", "Trzy stopnie łopatek kręcone przez spaliny napędzają oba wirniki sprężarek i prądnicę. Za nią wieniec czujników temperatury spalin (EGT).", Vec3::new(mid(ap::X_TB), AY + 0.28, 0.12)),
+        el("tłumik", "Wygłusza hałas spalin. Przed nim eżektor – szczelina, przez którą strumień spalin zasysa powietrze chłodzące olej i przedział.", Vec3::new(mid(ap::X_MUF), AY + 0.3, 0.1)),
+        el("zawór upustowy APU", "Otwiera i zamyka dopływ sprężonego powietrza do samolotu (przycisk APU BLEED). Nadmiar powietrza zawór przeciwpompażowy zrzuca do wylotu.", ap::VALVE + Vec3::new(0.0, 0.12, 0.05)),
+        el("butla gaśnicza APU", "Stoi przed ścianą ogniową. Przy pożarze wypuszcza środek gaśniczy przewodem do dyszy w przedziale APU. Pożar wykrywają pętle czujników wokół APU.", ap::BOTTLE + Vec3::new(0.0, 0.1, 0.1)),
         el("wylot spalin APU", "Otwór na samym końcu kadłuba – tędy uchodzą spaliny APU.", Vec3::new(TAIL_X, yc, 0.0)),
     ]
 }

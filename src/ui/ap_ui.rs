@@ -12,8 +12,7 @@ use super::particles::{along, pipe, Look};
 use super::theme;
 use super::tl_ui::{f, Ctx, Info, C_PITCH, C_ROLL, ORANGE, SKY, YELLOW};
 use crate::ap::{Agent, ApMode, ApuSim};
-use crate::model::a350::AFT;
-use crate::model::apu::{self, AY};
+use crate::model::apu;
 use crate::tl::{Params, TlMode};
 
 const HOT: Color32 = Color32::from_rgb(239, 68, 68);
@@ -27,24 +26,17 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
     // obciążeniowa → przewód upustowy (błękitne)
     if s.n > 2.0 && am != ApMode::Loads {
         let sp = 0.6 + 1.6 * s.n / 100.0;
-        let cold = vec![apu::flap_mid(), Vec3::new(33.82 + AFT, -0.05, 0.32), Vec3::new(33.86 + AFT, AY - 0.3, 0.14), Vec3::new(34.0 + AFT, AY - 0.2, 0.14), Vec3::new(34.15 + AFT, AY - 0.28, 0.14), Vec3::new(34.28 + AFT, AY - 0.3, 0.14)];
-        along(&c.p, &proj, &[cold], 26, Look::new(YELLOW, 3.0, sp, 0.12), t);
+        along(&c.p, &proj, &[apu::flow_cold()], 30, Look::new(YELLOW, 3.0, sp, 0.12), t);
         if s.fuel_on || s.egt > 200.0 {
-            let hot = vec![Vec3::new(34.28 + AFT, AY - 0.3, 0.14), Vec3::new(34.5 + AFT, AY - 0.26, 0.14), Vec3::new(34.75 + AFT, AY - 0.18, 0.12), Vec3::new(35.3 + AFT, AY + 0.0, 0.1), Vec3::new(35.8 + AFT, AY + 0.08, 0.06), Vec3::new(36.3 + AFT, 0.53, 0.0)];
-            along(&c.p, &proj, &[hot], 40, Look::new(HOT, 3.4, sp * 1.8, 0.2), t);
+            along(&c.p, &proj, &[apu::flow_hot()], 40, Look::new(HOT, 3.4, sp * 1.8, 0.2), t);
         }
-        let mut bleed = vec![Vec3::new(33.86 + AFT, AY - 0.3, 0.14), Vec3::new(33.7 + AFT, AY - 0.2, 0.12), Vec3::new(33.62 + AFT, AY + 0.36, 0.08), Vec3::new(33.58 + AFT, AY + 0.55, 0.04), Vec3::new(33.3 + AFT, AY + 0.62, 0.02)];
-        if s.valve > 0.05 {
-            bleed.extend([Vec3::new(33.0 + AFT, AY + 0.62, 0.02), Vec3::new(32.0 + AFT, AY + 0.7, 0.02), Vec3::new(30.6 + AFT, AY + 0.82, 0.02)]);
-        }
-        along(&c.p, &proj, &[bleed], 30, Look::new(SKY, 3.0, sp * 1.2, 0.12), t);
+        along(&c.p, &proj, &[apu::flow_bleed(s.valve > 0.05)], 30, Look::new(SKY, 3.0, sp * 1.2, 0.12), t);
     }
     // żar w komorze spalania i prądnica pod napięciem
     let hot = if s.fuel_on { (s.egt / 900.0).min(1.0) } else { ((s.egt - 80.0) / 1200.0).max(0.0) };
     if hot > 0.02 {
-        for k in 0..6 {
-            let a = k as f32 / 6.0 * std::f32::consts::PI - 0.2;
-            if let Some(q) = c.pr(Vec3::new(34.4 + AFT, AY + a.cos() * 0.3, a.sin().abs() * 0.3)) {
+        for (k, b) in apu::burners().into_iter().enumerate() {
+            if let Some(q) = c.pr(b) {
                 let fl = 0.85 + 0.15 * (t * 17.0 + k as f32).sin();
                 c.p.circle_filled(q, 9.0, ORANGE.gamma_multiply(0.35 * hot * fl));
                 c.p.circle_filled(q, 4.0, Color32::from_rgb(255, 200, 90).gamma_multiply(0.8 * hot * fl));
@@ -52,7 +44,7 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
         }
     }
     if s.gen_on() || s.starter {
-        if let Some(q) = c.pr(Vec3::new(33.1 + AFT, AY, 0.18)) {
+        if let Some(q) = c.pr(apu::gen_center() + Vec3::new(0.0, 0.0, 0.2)) {
             c.p.circle_filled(q, 12.0, YELLOW.gamma_multiply(0.25 + 0.4 * s.elec_frac()));
         }
     }
@@ -60,7 +52,7 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
     if s.fire || s.agent == Some(Agent::Disch) {
         for k in 0..14 {
             let ph = (t * 0.7 + k as f32 / 14.0).fract();
-            let q = Vec3::new(33.6 + (k as f32 * 1.3).sin() * 0.5, AY + ph * 0.7, 0.25);
+            let q = apu::bay_center() + Vec3::new((k as f32 * 1.3).sin() * 0.6, -0.3 + ph * 0.7, 0.0);
             if let Some(sq) = c.pr(q) {
                 if s.fire {
                     c.p.circle_filled(sq, 6.0 + 10.0 * ph, Color32::from_rgba_unmultiplied(249, 115, 22, ((1.0 - ph) * 150.0) as u8));
@@ -75,7 +67,7 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
     match am {
         ApMode::Flow => {
             let st = s.stations();
-            let pos = [apu::flap_mid() + Vec3::new(0.0, -0.25, 0.1), Vec3::new(34.2 + AFT, AY + 0.55, 0.2), Vec3::new(34.6 + AFT, AY + 0.6, 0.2), Vec3::new(35.8 + AFT, AY + 0.4, 0.0), Vec3::new(33.0 + AFT, AY + 0.85, 0.0)];
+            let pos = apu::stations();
             for (k, (name, p, tt)) in st.iter().enumerate() {
                 let colr = if k == 2 || k == 3 { HOT } else if k == 4 { SKY } else { YELLOW };
                 c.tag(pos[k], &format!("{name}: {} bar · {} °C", f(*p, 1), f(*tt, 0)), colr);
@@ -84,11 +76,11 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
         ApMode::Loads => {
             // prąd do szaf rozdzielczych pod kokpitem, powietrze do klimatyzacji i do rozrusznika silnika 1
             if s.gen_on() {
-                let path = [Vec3::new(33.1 + AFT, AY + 0.2, 0.1), Vec3::new(30.0 + AFT, 1.4, 0.5), Vec3::new(0.0, 2.0, 1.0), Vec3::new(-25.0, -1.6, 0.8)];
+                let path = [apu::gen_center() + Vec3::new(0.0, 0.2, 0.1), Vec3::new(31.0, 1.4, 0.5), Vec3::new(0.0, 2.0, 1.0), Vec3::new(-25.0, -1.6, 0.8)];
                 pipe(&c.p, &proj, &path, YELLOW, true, 9.0 * (0.4 + s.elec_frac()), t);
             }
             if s.valve > 0.05 {
-                let duct = [Vec3::new(30.6 + AFT, AY + 0.82, 0.02), Vec3::new(20.0, 1.6, 0.3), Vec3::new(4.0, -0.8, 0.5), Vec3::new(-2.0, -2.2, 0.6)];
+                let duct = [apu::bleed_end(), Vec3::new(20.0, 1.6, 0.3), Vec3::new(4.0, -0.8, 0.5), Vec3::new(-2.0, -2.2, 0.6)];
                 if s.packs[0] || s.packs[1] {
                     pipe(&c.p, &proj, &duct, SKY, true, 7.0, t);
                     c.tag(Vec3::new(-2.0, -2.6, 1.6), "pakiety klimatyzacji", SKY);
@@ -100,7 +92,7 @@ pub(crate) fn draw(c: &Ctx, pr: &Params, mode: TlMode) {
                 }
             }
             c.tag(Vec3::new(-25.0, -1.0, 1.4), "szafy rozdzielcze", YELLOW);
-            c.tag(Vec3::new(33.2 + AFT, AY + 1.2, 0.4), "APU", theme::PAPER);
+            c.tag(apu::bay_center() + Vec3::new(0.0, 0.9, 0.2), "APU", theme::PAPER);
         }
         _ => {}
     }
