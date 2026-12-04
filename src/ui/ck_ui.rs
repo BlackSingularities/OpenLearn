@@ -391,7 +391,14 @@ fn tag(p: &Painter, r: Rect, g: std::sync::Arc<egui::Galley>) {
 /// Zakładka „Sześć ekranów”: podpis przy każdym ekranie – górne wycinki nad ekranem, dolne paski pod nim.
 fn screen_captions(app: &App, p: &Painter) {
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
-    let at = |du: usize, u: f32, v: f32| app.project(world.transform_point3(du_point(&DUS[du], u, v, 0.002)));
+    // podpis tylko przy ekranie zwróconym ku kamerze (z tyłu fotela czy z boku nie prześwituje)
+    let eye = app.scene.cam.eye();
+    let facing = |du: usize| {
+        let c = world.transform_point3(du_point(&DUS[du], 0.0, 0.0, 0.0));
+        let n = world.transform_point3(du_point(&DUS[du], 0.0, 0.0, 0.1)) - c;
+        n.dot(eye - c) > 0.0 && eye.distance(c) < 3.0
+    };
+    let at = |du: usize, u: f32, v: f32| if facing(du) { app.project(world.transform_point3(du_point(&DUS[du], u, v, 0.002))) } else { None };
     let mut items: Vec<(Rect, std::sync::Arc<egui::Galley>)> = Vec::new();
     let mut add = |s: Option<Pos2>, f: Fmt| {
         if let Some(s) = s {
@@ -408,7 +415,7 @@ fn screen_captions(app: &App, p: &Painter) {
     }
     // małe ekrany po bokach dolnego ekranu – podpis pod nimi
     for (sx, f) in [(-1.0f32, Fmt::Isis), (1.0, Fmt::Sby)] {
-        add(app.project(world.transform_point3(du_point(&DUS[5], sx * 0.225, 0.07 - 0.04, -0.0255))), f);
+        add(if facing(5) { app.project(world.transform_point3(du_point(&DUS[5], sx * 0.225, 0.07 - 0.04, -0.0255))) } else { None }, f);
     }
     super::engine_ui::spread_labels(&mut items.iter_mut().map(|it| &mut it.0).collect::<Vec<_>>());
     // podpis skrajnego ekranu nie wychodzi poza scenę (wąskie okno)

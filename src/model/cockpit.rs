@@ -549,6 +549,14 @@ fn glare_hump(x: f32) -> f32 {
 const GLARE_SHOULDER: (f32, f32) = (0.52, 0.64);
 const GLARE_DROP: f32 = 0.072;
 
+/// Środek panelu EFIS i lampek MASTER WARN / CAUT po stronie `s` (−1 kapitan, +1 pierwszy oficer) – do podpisów.
+pub fn glare_spots(s: f32) -> ([f32; 3], [f32; 3]) {
+    let ph = 0.14;
+    let (fw, ew) = (ph * Panel::Fcu.aspect(), ph * Panel::Efis.aspect());
+    let at = |x: f32, b: f32| [x, 1.04 + b * 0.993, -0.565 + b * 0.119];
+    (at(s * (fw / 2.0 + 0.004 + ew / 2.0), 0.0), at(s * (fw / 2.0 + 0.008 + ew + 0.032), 0.0))
+}
+
 fn glareshield(m: &mut MeshBuilder, p: u32) {
     // górna powierzchnia: od tylnej krawędzi nad panelem w dół ku szybom; szerokość z kształtu nosa; środek nad
     // EFIS-ami i FCU wyższy (garb), skrzydła nad ekranami bocznymi niższe – jak w A350
@@ -851,24 +859,32 @@ fn seat(m: &mut MeshBuilder, x: f32, p: u32) {
     // obudowa podstawy wypełnia całą przestrzeń między pulpitem (0,34 m od osi) a konsolą (0,79 m) – bez szpar
     let (x0, x1) = (0.345 * x.signum(), 0.785 * x.signum());
     bx(m, [(x0 + x1) / 2.0, 0.16 + h / 2.0, -0.08], [(x1 - x0).abs() / 2.0, 0.14 + h / 2.0, 0.2], DARK, p);
-    // siedzisko i oparcie z futrzanymi pokrowcami
+    // siedzisko i oparcie z futrzanymi pokrowcami; oparcie odchylone górą do tyłu (ok. 14°)
     pillow(m, Vec3::new(x, 0.4 + h, -0.1), Vec3::new(0.205, 0.07, 0.24), 0.3, Mat3::IDENTITY, SEAT, p);
     pillow(m, Vec3::new(x, 0.47 + h, -0.11), Vec3::new(0.175, 0.025, 0.21), 0.35, Mat3::IDENTITY, FLEECE, p);
-    let back = rx(-0.2);
-    pillow(m, Vec3::new(x, 0.88 + h, 0.25), Vec3::new(0.215, 0.4, 0.07), 0.3, back, SEAT, p);
-    pillow(m, Vec3::new(x, 0.86 + h, 0.19), Vec3::new(0.17, 0.33, 0.02), 0.35, back, FLEECE, p);
-    // zagłówek
-    pillow(m, Vec3::new(x, 1.36 + h, 0.33), Vec3::new(0.15, 0.1, 0.06), 0.4, back, SEAT, p);
+    let back = rx(0.25);
+    // n – przód oparcia (ku panelowi), bc – środek oparcia; punkt na oparciu: w bok, w górę, ku przodowi
+    let n = back * -Vec3::Z;
+    let bc = Vec3::new(x, 0.9 + h, 0.24);
+    let on = |dx: f32, up: f32, fwd: f32| bc + back * Vec3::new(dx, up, 0.0) + n * fwd;
+    pillow(m, bc, Vec3::new(0.215, 0.4, 0.065), 0.3, back, SEAT, p);
+    pillow(m, on(0.0, -0.02, 0.06), Vec3::new(0.17, 0.33, 0.02), 0.35, back, FLEECE, p);
+    // tył oparcia: ciemna plastikowa skorupa z kieszenią
+    pillow(m, on(0.0, 0.0, -0.06), Vec3::new(0.205, 0.39, 0.02), 0.25, back, DARK, p);
+    obox(m, on(0.0, -0.18, -0.083), back, Vec3::new(0.15, 0.1, 0.006), Mat::new(0x2a2e33, 0.5), p);
+    // zagłówek złączony z górą oparcia, z poduszką z przodu
+    pillow(m, on(0.0, 0.47, 0.0), Vec3::new(0.15, 0.11, 0.06), 0.4, back, SEAT, p);
+    pillow(m, on(0.0, 0.46, 0.05), Vec3::new(0.12, 0.075, 0.018), 0.4, back, FLEECE, p);
     // podłokietniki
     for k in [-1.0f32, 1.0] {
         pillow(m, Vec3::new(x + k * 0.235, 0.65 + h, -0.02), Vec3::new(0.03, 0.03, 0.17), 0.4, Mat3::IDENTITY, SEAT, p);
-        tube(m, Vec3::new(x + k * 0.235, 0.63 + h, 0.14), Vec3::new(x + k * 0.215, 0.6 + h, 0.2), 0.015, DARK, p);
+        tube(m, Vec3::new(x + k * 0.235, 0.63 + h, 0.14), on(k * 0.215, -0.28, 0.0), 0.015, DARK, p);
     }
-    // pasy: barkowe od góry oparcia do klamry, biodrowe od boków siedziska
+    // pasy: barkowe wychodzą z przodu oparcia pod zagłówkiem i schodzą do klamry, biodrowe od boków siedziska
     let buckle = Vec3::new(x, 0.53 + h, -0.08);
     for k in [-1.0f32, 1.0] {
-        let a = Vec3::new(x + k * 0.09, 1.17 + h, 0.27);
-        let b = Vec3::new(x + k * 0.08, 0.9 + h, 0.12);
+        let a = on(k * 0.08, 0.33, 0.085);
+        let b = on(k * 0.075, 0.02, 0.085);
         tube(m, a, b, 0.012, STRAP, p);
         tube(m, b, buckle, 0.012, STRAP, p);
         tube(m, Vec3::new(x + k * 0.18, 0.48 + h, 0.05), buckle, 0.012, STRAP, p);

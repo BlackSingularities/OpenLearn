@@ -42,6 +42,7 @@ fn tab(title: &'static str, eye: [f32; 3], tgt: [f32; 3], text: &'static str, m:
 }
 
 fn elements() -> Vec<Element> {
+    let efis = crate::model::cockpit::glare_spots(-1.0);
     let el = |name, desc, at: [f32; 3]| Element { name, desc, at: ck(at[0], at[1], at[2]) };
     vec![
         el("panel główny – sześć ekranów", "Przed pilotami jest sześć jednakowych ekranów: PFD i ND przed każdym pilotem, ECAM pośrodku, ekrany dokumentacji (OIT) na skrajach i wspólna mapa niżej.", [-0.44, 0.9, -0.76]),
@@ -51,6 +52,20 @@ fn elements() -> Vec<Element> {
         el("sidestick", "Joystick zamiast wolantu – jego ruchy trafiają do komputerów sterowania lotem (fly-by-wire). Czerwony przycisk pod kciukiem wyłącza autopilota i daje pierwszeństwo, spust z przodu włącza radio.", [-0.89, 0.74, -0.37]),
         el("dźwignie ciągu", "Po jednej na silnik; stałe położenia TOGA, FLX, CL i IDLE. W locie stoją w CL, a moc ustawia autociąg.", [0.0, 0.62, -0.3]),
         el("fotele pilotów", "Kapitan siedzi po lewej, pierwszy oficer po prawej. Fotele przesuwają się, żeby oczy pilota były zawsze w tym samym punkcie.", [-0.53, 1.1, 0.5]),
+        el("ekran OIT", "Skrajny ekran przy burcie: elektroniczna dokumentacja – mapy lotnisk, listy kontrolne, obliczenia osiągów. Zastępuje papierowe teczki.", [-0.84, 0.86, -0.72]),
+        el("ECAM", "Środkowy ekran: obroty i temperatury silników, paliwo, ostrzeżenia i lista czynności przy usterce.", [0.0, 0.84, -0.79]),
+        el("dolny ekran – mapa", "Wspólny ekran na czole pulpitu: mapa trasy z pogodą albo strony komputera nawigacyjnego (FMS).", [0.0, 0.6, -0.68]),
+        el("panel EFIS", "Po jednym na pilota, obok panelu autopilota: pokrętła trybu i zasięgu mapy ND, ciśnienie do wysokościomierza i przyciski warstw (lotniska, radiolatarnie, pogoda, ruch).", efis.0),
+        el("MASTER WARN / CAUT", "Duże lampki przed oczami pilota: czerwona – zagrożenie, trzeba działać od razu; bursztynowa – usterka, wymaga uwagi. Naciśnięcie gasi lampkę i dźwięk.", efis.1),
+        el("dźwignia podwozia", "Na panelu środkowym, z okrągłą rączką jak koło: w górę – podwozie się chowa, w dół – wysuwa. Nad nią pokrętło hamowania automatycznego (AUTO BRK).", [0.225, 0.69, -0.75]),
+        el("klawiatura z kulką (KCCU)", "Po jednej na pilota: klawiatura i kulka jak w myszce. Tym piloci wpisują trasę i obsługują ekrany – A350 nie ma dotykowych ekranów.", [-0.25, 0.43, -0.38]),
+        el("panel radiowy (RMP)", "Wybór częstotliwości radia i głośności odsłuchu – osobny dla każdego pilota.", [0.25, 0.41, -0.2]),
+        el("ENG MASTER", "Dwie dźwignie za dźwigniami ciągu – po jednej na silnik. ON: paliwo i zapłon, silnik może ruszyć; OFF: silnik gaśnie.", [0.0, 0.43, -0.13]),
+        el("dźwignia klap", "Z prawej strony pulpitu: położenia 0, 1, 2, 3 i FULL. Klapy wysuwa się do startu i lądowania, żeby skrzydło niosło przy małej prędkości.", [0.196, 0.5, 0.109]),
+        el("hamulce aerodynamiczne", "Z lewej strony pulpitu (SPEED BRAKE): podnosi spojlery na skrzydłach, żeby szybciej zwolnić albo zejść niżej.", [-0.196, 0.49, 0.108]),
+        el("tiller", "Mała kierownica przy burcie: skręca przednim kołem na ziemi, przy kołowaniu po lotnisku.", [-0.95, 0.6, -0.52]),
+        el("pedały", "Wciskane stopami: w locie – ster kierunku, na ziemi – skręt przedniego koła; wciśnięte czubkami – hamulce kół.", [-0.53, 0.32, -0.95]),
+        el("maska tlenowa", "W skrzynce przy burcie, pod ręką pilota. Zakłada się ją jednym ruchem przy spadku ciśnienia w kabinie albo dymie.", [-1.0, 0.7, 0.15]),
     ]
 }
 

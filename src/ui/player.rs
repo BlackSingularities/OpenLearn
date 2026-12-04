@@ -264,7 +264,8 @@ fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rec
 fn numbers(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rect]) {
     let Some(m) = app.loc.module else { return };
     let mut taken = taken.to_vec();
-    let spots: Vec<(usize, glam::Vec3, &'static str)> = app.topic().modules[m].tabs.iter().enumerate().filter_map(|(i, t)| Some((i, t.spot?, t.title))).collect();
+    let spots: Vec<(usize, glam::Vec3, &'static str)> = app.topic().modules[m].tabs.iter().enumerate().filter_map(|(i, t)| Some((i, t.spot?, t.title))).filter(|s| s.0 != 0).collect();
+    // zero (strona główna modułu) nie ma znacznika – to zakładka, na której te znaczniki widać
     for (i, at, title) in spots {
         let Some(s) = app.project(at) else { continue };
         if !app.scene.rect.contains(s) {
