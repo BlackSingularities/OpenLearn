@@ -280,10 +280,20 @@ pub struct View {
     pub eye: Vec3,
     pub target: Vec3,
     pub inside: bool,
+    /// Najmniejszy poziomy kąt widzenia (stopnie) – szersze ujęcie, gdy trzeba zmieścić cały panel; 0 – zwykły.
+    pub wide: f32,
+}
+
+impl Tab {
+    /// Szersze ujęcie: poziomy kąt widzenia co najmniej `deg` stopni (np. cały panel ekranów).
+    pub fn wide(mut self, deg: f32) -> Self {
+        self.view.wide = deg;
+        self
+    }
 }
 
 pub const fn view(eye: [f32; 3], target: [f32; 3]) -> View {
-    View { eye: Vec3::from_array(eye), target: Vec3::from_array(target), inside: false }
+    View { eye: Vec3::from_array(eye), target: Vec3::from_array(target), inside: false, wide: 0.0 }
 }
 
 pub struct Tab {

@@ -37,6 +37,8 @@ pub struct Camera {
     pub fov: f32,
     /// Kamera we wnętrzu (bliższa płaszczyzna, wolniejszy zoom).
     pub inside: bool,
+    /// Najmniejszy poziomy kąt widzenia (radiany) – zwykle 56°, w szerokich ujęciach więcej.
+    pub min_hfov: f32,
     /// Ujęcie przypięte do samolotu (kokpit): oko i cel w układzie samolotu – kamera jedzie razem z nim,
     /// a „góra” obrazu to góra kabiny.
     local: Option<Shot>,
@@ -55,11 +57,12 @@ fn world_of(s: Shot, m: Mat4) -> Shot {
 impl Camera {
     pub fn new(s: Shot) -> Self {
         let o = Orbit::from_shot(s);
-        Self { cur: o, from: o, to: o, t: 1.0, fov: 38f32.to_radians(), inside: false, local: None, anchor: Mat4::IDENTITY, local_up: Vec3::Y, up_from: Vec3::Y, up_to: Vec3::Y }
+        Self { cur: o, from: o, to: o, t: 1.0, fov: 38f32.to_radians(), inside: false, min_hfov: 56f32.to_radians(), local: None, anchor: Mat4::IDENTITY, local_up: Vec3::Y, up_from: Vec3::Y, up_to: Vec3::Y }
     }
 
     /// Przelot do nowego ujęcia (czas zależy od odległości).
     pub fn fly_to(&mut self, s: Shot, inside: bool) {
+        self.min_hfov = 56f32.to_radians();
         self.up_from = self.up();
         self.up_to = Vec3::Y;
         self.local = None;
@@ -68,6 +71,7 @@ impl Camera {
 
     /// Przelot do ujęcia w układzie samolotu (`anchor` – położenie samolotu); potem kamera jedzie z samolotem.
     pub fn fly_to_local(&mut self, s: Shot, up: Vec3, anchor: Mat4) {
+        self.min_hfov = 56f32.to_radians();
         self.up_from = self.up();
         self.anchor = anchor;
         self.local_up = up;
@@ -218,8 +222,8 @@ impl Camera {
     /// Macierz widok×rzut z odwróconą głębią (bliżej = 1).
     pub fn view_proj(&self, aspect: f32) -> Mat4 {
         let near = if self.inside { 0.03 } else { (self.cur.dist * 0.01).clamp(0.05, 1.0) };
-        // wąski widok (panel boczny zabiera miejsce): poziomy kąt widzenia nie mniejszy niż 56°
-        let fov = self.fov.max(2.0 * ((28f32.to_radians()).tan() / aspect.max(0.2)).atan());
+        // wąski widok (panel boczny zabiera miejsce): poziomy kąt widzenia nie mniejszy niż `min_hfov` (zwykle 56°)
+        let fov = self.fov.max(2.0 * ((self.min_hfov / 2.0).tan() / aspect.max(0.2)).atan());
         let proj = Mat4::perspective_infinite_reverse_rh(fov, aspect, near);
         let up = self.up();
         let up = if up.length_squared() < 0.5 { Vec3::Y } else { up };

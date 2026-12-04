@@ -282,6 +282,7 @@ impl App {
             (view.eye, view.target)
         };
         self.scene.cam.fly_to(Shot { eye, target }, view.inside);
+        self.scene.cam.min_hfov = if view.wide > 0.0 { view.wide } else { 56.0 }.to_radians();
         self.target = scene;
         self.running = auto.map(|a| Running { anim: a, start: self.time, looping: true });
         self.caption = None;

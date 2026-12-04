@@ -84,7 +84,11 @@ fn arrow(p: &egui::Painter, a: Pos2, b: Pos2, c: Color32, w: f32) {
     p.add(Shape::convex_polygon(vec![b, b - d * h + n * h * 0.6, b - d * h - n * h * 0.6], c, Stroke::NONE));
 }
 
+/// Klucz pamięci egui z prostokątami podpisów części silnika z bieżącej klatki.
+pub(crate) const LABELS_TAKEN: &str = "silnik-podpisy-zajete";
+
 pub fn draw(app: &mut App, ui: &egui::Ui) {
+    ui.ctx().data_mut(|d| d.remove::<Vec<Rect>>(egui::Id::new(LABELS_TAKEN)));
     let Some(mode) = app.engine_mode() else { return };
     let p = ui.painter().clone();
     let t = app.target;
@@ -316,11 +320,14 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             if !app.scene.rect.contains(s) {
                 continue;
             }
-            let g = p.layout_no_wrap(name.to_string(), FontId::proportional(12.5), theme::PAPER);
+            let g = p.layout_no_wrap(format!("{}  {name}", theme::icon::MAGNIFYING_GLASS), FontId::proportional(12.5), theme::PAPER);
             let r = Rect::from_center_size(s, g.size() + vec2(16.0, 8.0));
             items.push((id, s, r, g, col));
         }
         spread_labels(&mut items.iter_mut().map(|it| &mut it.2).collect::<Vec<_>>());
+        // miejsca podpisów – numery zakładek omijają je (player::numbers)
+        let taken: Vec<Rect> = items.iter().map(|it| it.2).collect();
+        ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(LABELS_TAKEN), taken));
         for (id, s, r, g, [cr, cg, cb]) in items {
             let col = Color32::from_rgb(cr, cg, cb);
             if !r.expand(2.0).contains(s) {

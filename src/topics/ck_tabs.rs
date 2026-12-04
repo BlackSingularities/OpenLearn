@@ -11,19 +11,6 @@ const fn e(k: EP) -> Field {
     Field::E(k)
 }
 
-const SCREENS: &[(&str, f32)] = &[
-    ("po kolei (co 5 s)", 0.0),
-    ("PFD – główny ekran lotu", 1.0),
-    ("ND – ekran nawigacyjny", 2.0),
-    ("VD – profil pionowy (pod ND)", 3.0),
-    ("ATC MAILBOX (pod PFD)", 4.0),
-    ("ECAM – silniki i ostrzeżenia", 5.0),
-    ("ECAM – strona systemu", 6.0),
-    ("ograniczenia i MEMO", 7.0),
-    ("dolny ekran – mapa", 8.0),
-    ("OIT – dokumentacja", 9.0),
-    ("przyrządy zapasowe", 10.0),
-];
 const PFD_SCN: &[(&str, f32)] = &[("start z pasa", 0.0), ("zakręt w przelocie", 1.0), ("podejście i lądowanie", 2.0)];
 const ECAM_SCN: &[(&str, f32)] = &[("uruchamianie silników", 0.0), ("pożar silnika w locie", 1.0)];
 
@@ -92,16 +79,16 @@ Kliknij podpis, żeby przeczytać, do czego służy dana część. Numery prowad
             .spot(sp(0.53, 1.25, 0.4)),
             tab(
                 "Sześć ekranów",
-                [0.0, 1.17, 0.2],
-                [0.0, 0.7, -0.74],
+                [0.0, 1.17, 0.46],
+                [0.0, 0.69, -0.74],
                 "Dawniej kokpit był pełen okrągłych zegarów – w starszych samolotach kilkadziesiąt. Dziś wszystko jest na kilku dużych ekranach. W A350 jest ich sześć, wszystkie jednakowe i poziome. W górnym rzędzie: na skrajach ekrany **OIT** z dokumentacją, przed każdym pilotem ekran z **PFD** i **ND** obok siebie, a pośrodku górny ekran **ECAM**. Pod ND jest pasek **VD** – trasa widziana z boku, a pod PFD skrzynka wiadomości z kontrolą ruchu (**ATC MAILBOX**). Środkowy ekran dzieli się na dwie części: z lewej **ECAM** (silniki, ostrzeżenia i schemat systemu), z prawej ograniczenia i notatki **MEMO**. Szósty ekran leży niżej, na pochyłym czole pulpitu: wspólna **mapa** trasy z obrazem pogody.
 
 Układ jest symetryczny – każdy pilot ma przed sobą to samo i może sam prowadzić samolot. Ekrany na środku są wspólne. Gdy jeden ekran się zepsuje, jego obraz można przenieść na sąsiedni.
 
-Wybrany ekran ma niebieską ramkę. Ekrany pokazują lot w przelocie na wysokości ok. 11 km.",
+Każdy ekran ma podpis. Ekrany pokazują lot w przelocie na wysokości ok. 11 km.",
                 CkMode::Screens,
             )
-            .ctl(Ctl::Choice { field: e(EP::CkScn), label: "Ekran", options: SCREENS })
+            .wide(80.0)
             .spot(sp(0.0, 0.79, -0.75)),
             tab(
                 "PFD – główny ekran lotu",

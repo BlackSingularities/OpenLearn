@@ -106,11 +106,10 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     if app.engine_mode().is_some() {
         super::engine_ui::draw(app, ui);
         // złota zasada: na stronie głównej modułu odnośniki do innych modułów i numery zakładek
-        if app.module_home() && app.plane_visible() {
-            links(app, ui, &p, &[]);
-        }
+        let eng: Vec<egui::Rect> = ui.ctx().data(|d| d.get_temp(egui::Id::new(super::engine_ui::LABELS_TAKEN))).unwrap_or_default();
+        let taken = if app.module_home() && app.plane_visible() { links(app, ui, &p, &eng) } else { eng };
         if app.module_home() {
-            numbers(app, ui, &p);
+            numbers(app, ui, &p, &taken);
         }
         caption(app, &p);
         return;
@@ -159,8 +158,8 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     }
     if app.module_home() {
         let taken = elements(app, ui, &p);
-        links(app, ui, &p, &taken);
-        numbers(app, ui, &p);
+        let taken = links(app, ui, &p, &taken);
+        numbers(app, ui, &p, &taken);
     }
     caption(app, &p);
     // podpowiedź sterowania kamerą
@@ -185,7 +184,7 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
         if !app.scene.rect.contains(s) {
             continue;
         }
-        let g = p.layout_no_wrap(e.name.to_string(), FontId::proportional(12.5), theme::PAPER);
+        let g = p.layout_no_wrap(format!("{}  {}", icon::MAGNIFYING_GLASS, e.name), FontId::proportional(12.5), theme::PAPER);
         let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(16.0, 8.0));
         items.push((i, s, r, g));
     }
@@ -210,7 +209,7 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
 }
 
 /// Podpisy-odnośniki części samolotu do innych modułów (widok całości i strona główna modułu).
-fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rect]) {
+fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rect]) -> Vec<egui::Rect> {
     let mut taken = taken.to_vec();
     // podpisy-odnośniki części (inne moduły)
     let labels = app.topic().labels.clone();
@@ -257,28 +256,47 @@ fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rec
             }
         }
     }
+    taken
 }
 
-/// Numery zakładek modułu na modelu – każdy przy części, o której jest zakładka (strona główna modułu).
-fn numbers(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) {
-    // numery zakładek modułu na modelu (strona główna modułu)
-    if let Some(m) = app.loc.module {
-        let spots: Vec<(usize, glam::Vec3, &'static str)> = app.topic().modules[m].tabs.iter().enumerate().filter_map(|(i, t)| Some((i, t.spot?, t.title))).collect();
-        for (i, at, title) in spots {
-            let Some(s) = app.project(at) else { continue };
-            if !app.scene.rect.contains(s) {
-                continue;
+/// Numery zakładek modułu na modelu – każdy przy części, o której jest zakładka (strona główna modułu). Numer
+/// ma obok tytuł zakładki: wypełniona tabliczka z numerem w kółku – inna niż ciemne podpisy elementów z lupką.
+fn numbers(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rect]) {
+    let Some(m) = app.loc.module else { return };
+    let mut taken = taken.to_vec();
+    let spots: Vec<(usize, glam::Vec3, &'static str)> = app.topic().modules[m].tabs.iter().enumerate().filter_map(|(i, t)| Some((i, t.spot?, t.title))).collect();
+    for (i, at, title) in spots {
+        let Some(s) = app.project(at) else { continue };
+        if !app.scene.rect.contains(s) {
+            continue;
+        }
+        let g = p.layout_no_wrap(title.to_string(), FontId::new(12.5, theme::bold()), theme::ON_ACCENT);
+        const D: f32 = 22.0;
+        let size = egui::vec2(4.0 + D + 7.0 + g.size().x + 10.0, D + 6.0);
+        // tabliczka zaczyna się kółkiem z numerem w punkcie części; gdy zasłania inny podpis – zsuwa się niżej
+        let mut r = egui::Rect::from_min_size(s - egui::vec2(4.0 + D / 2.0, size.y / 2.0), size);
+        for _ in 0..8 {
+            if !taken.iter().any(|t| t.expand(2.0).intersects(r)) {
+                break;
             }
-            let r = egui::Rect::from_center_size(s, egui::vec2(28.0, 28.0));
-            let resp = ui.interact(r, egui::Id::new(("numer", i)), Sense::click());
-            let on = app.loc.tab == i;
-            let hot = resp.hovered();
-            p.circle_filled(s, 14.0, if on || hot { theme::BRASS } else { Color32::from_rgba_premultiplied(16, 18, 22, 225) });
-            p.circle_stroke(s, 14.0, Stroke::new(1.5_f32, theme::BRASS));
-            p.text(s, egui::Align2::CENTER_CENTER, i.to_string(), FontId::new(13.5, theme::bold()), if on || hot { theme::ON_ACCENT } else { theme::PAPER });
-            if resp.on_hover_text(title).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                app.go(Loc { tab: i, ..app.loc });
-            }
+            r = r.translate(egui::vec2(0.0, r.height() + 3.0));
+        }
+        taken.push(r);
+        let resp = ui.interact(r, egui::Id::new(("numer", i)), Sense::click());
+        let on = app.loc.tab == i;
+        let hot = resp.hovered() || on;
+        let c = r.left_center() + egui::vec2(4.0 + D / 2.0, 0.0);
+        if c.distance(s) > 3.0 {
+            p.line_segment([s, c], Stroke::new(1.0_f32, theme::BRASS.gamma_multiply(0.7)));
+            p.circle_filled(s, 2.5, theme::BRASS);
+        }
+        // tabliczka wypełniona barwą akcentu, numer w ciemnym kółku – podpisy elementów są ciemne z obwódką
+        p.rect_filled(r, 5.0, if hot { theme::PAPER } else { theme::BRASS });
+        p.circle_filled(c, D / 2.0, Color32::from_rgb(16, 18, 22));
+        p.text(c, egui::Align2::CENTER_CENTER, i.to_string(), FontId::new(13.0, theme::bold()), theme::BRASS);
+        p.galley(egui::pos2(c.x + D / 2.0 + 7.0, r.center().y - g.size().y / 2.0), g, theme::ON_ACCENT);
+        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
+            app.go(Loc { tab: i, ..app.loc });
         }
     }
 }

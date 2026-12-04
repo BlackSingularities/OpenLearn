@@ -135,32 +135,31 @@ struct Part {
     fmt: Fmt,
     c: (f32, f32),
     s: (f32, f32),
-    id: &'static str,
 }
 
 fn layout() -> Vec<Part> {
     const W: f32 = 0.184;
     const X: f32 = 0.094;
     let mut v = Vec::new();
-    let mut split = |du: usize, l: (Fmt, &'static str), r: (Fmt, &'static str), lo: Option<[(Fmt, &'static str); 2]>| {
+    let mut split = |du: usize, l: Fmt, r: Fmt, lo: Option<[Fmt; 2]>| {
         if let Some(lo) = lo {
-            v.push(Part { du, fmt: l.0, c: (-X, 0.036), s: (W, 0.142), id: l.1 });
-            v.push(Part { du, fmt: r.0, c: (X, 0.036), s: (W, 0.142), id: r.1 });
-            v.push(Part { du, fmt: lo[0].0, c: (-X, -0.073), s: (W, 0.068), id: lo[0].1 });
-            v.push(Part { du, fmt: lo[1].0, c: (X, -0.073), s: (W, 0.068), id: lo[1].1 });
+            v.push(Part { du, fmt: l, c: (-X, 0.036), s: (W, 0.142) });
+            v.push(Part { du, fmt: r, c: (X, 0.036), s: (W, 0.142) });
+            v.push(Part { du, fmt: lo[0], c: (-X, -0.073), s: (W, 0.068) });
+            v.push(Part { du, fmt: lo[1], c: (X, -0.073), s: (W, 0.068) });
         } else {
-            v.push(Part { du, fmt: l.0, c: (-X, 0.0), s: (W, 0.214), id: l.1 });
-            v.push(Part { du, fmt: r.0, c: (X, 0.0), s: (W, 0.214), id: r.1 });
+            v.push(Part { du, fmt: l, c: (-X, 0.0), s: (W, 0.214) });
+            v.push(Part { du, fmt: r, c: (X, 0.0), s: (W, 0.214) });
         }
     };
     // kapitan: PFD i ND, pod nimi skrzynka ATC i profil pionowy; środek: ECAM i MEMO; pierwszy oficer: ND i PFD
-    split(1, (Fmt::Pfd, "pfd"), (Fmt::Nd, "nd"), Some([(Fmt::Mbx, "mbx"), (Fmt::Vd, "vd")]));
-    split(2, (Fmt::Ecam, "ewd"), (Fmt::Memo, "memo"), None);
-    split(3, (Fmt::Nd, "nd"), (Fmt::Pfd, "pfd"), Some([(Fmt::Vd, "vd"), (Fmt::Mbx, "mbx")]));
+    split(1, Fmt::Pfd, Fmt::Nd, Some([Fmt::Mbx, Fmt::Vd]));
+    split(2, Fmt::Ecam, Fmt::Memo, None);
+    split(3, Fmt::Nd, Fmt::Pfd, Some([Fmt::Vd, Fmt::Mbx]));
     // skrajne OIT: z lewej plan lotu i strona komputera, z prawej mapa lotniska; dolny ekran – mapa z pogodą
-    split(0, (Fmt::Fpln, "oit"), (Fmt::Mfd, "oit"), None);
-    v.push(Part { du: 4, fmt: Fmt::Oit, c: (0.0, 0.0), s: (0.372, 0.214), id: "oit" });
-    v.push(Part { du: 5, fmt: Fmt::Map, c: (0.0, 0.0), s: (0.372, 0.214), id: "map" });
+    split(0, Fmt::Fpln, Fmt::Mfd, None);
+    v.push(Part { du: 4, fmt: Fmt::Oit, c: (0.0, 0.0), s: (0.372, 0.214) });
+    v.push(Part { du: 5, fmt: Fmt::Map, c: (0.0, 0.0), s: (0.372, 0.214) });
     v
 }
 
@@ -363,26 +362,68 @@ pub fn screens(app: &mut App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedP
     Some((prims, quads))
 }
 
-/// Element ekranu podświetlany w zakładce „Sześć ekranów”.
-const ITEMS: [&str; 10] = ["pfd", "nd", "vd", "mbx", "ewd", "sd", "memo", "map", "oit", "isis"];
+/// Podpis wycinka ekranu w zakładce „Sześć ekranów”.
+fn caption(f: Fmt) -> &'static str {
+    match f {
+        Fmt::Pfd => "PFD",
+        Fmt::Nd => "ND",
+        Fmt::Mbx => "ATC MAILBOX",
+        Fmt::Vd => "VD – profil pionowy",
+        Fmt::Ecam => "ECAM",
+        Fmt::Memo => "ograniczenia i MEMO",
+        Fmt::Fpln => "OIT – plan lotu",
+        Fmt::Mfd => "OIT – komputer lotu",
+        Fmt::Oit => "OIT – dokumentacja",
+        Fmt::Map => "mapa i pogoda",
+        Fmt::Isis => "przyrządy zapasowe",
+        Fmt::Sby => "zapasowy kompas",
+        Fmt::FcuL | Fmt::FcuR => "",
+    }
+}
+
+/// Podpis w pigułce w prostokącie `r`.
+fn tag(p: &Painter, r: Rect, g: std::sync::Arc<egui::Galley>) {
+    p.rect_filled(r, 8.0, egui::Color32::from_rgba_unmultiplied(14, 17, 22, 215));
+    p.rect_stroke(r, 8.0, Stroke::new(1.0_f32, col::CYAN.gamma_multiply(0.7)), egui::StrokeKind::Inside);
+    p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
+}
+
+/// Zakładka „Sześć ekranów”: podpis przy każdym ekranie – górne wycinki nad ekranem, dolne paski pod nim.
+fn screen_captions(app: &App, p: &Painter) {
+    let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
+    let at = |du: usize, u: f32, v: f32| app.project(world.transform_point3(du_point(&DUS[du], u, v, 0.002)));
+    let mut items: Vec<(Rect, std::sync::Arc<egui::Galley>)> = Vec::new();
+    let mut add = |s: Option<Pos2>, f: Fmt| {
+        if let Some(s) = s {
+            let g = p.layout_no_wrap(caption(f).to_string(), FontId::new(12.5, theme::bold()), theme::PAPER);
+            items.push((Rect::from_center_size(s, g.size() + vec2(14.0, 7.0)), g));
+        }
+    };
+    for part in layout() {
+        let hy = DUS[part.du].h / 2.0;
+        // dolne paski (skrzynka ATC, profil pionowy) – pod ekranem; reszta – nad ekranem
+        let lower = part.c.1 < 0.0;
+        let v = if lower { -hy - 0.016 } else { hy + 0.016 };
+        add(at(part.du, part.c.0, v), part.fmt);
+    }
+    // małe ekrany po bokach dolnego ekranu – podpis pod nimi
+    for (sx, f) in [(-1.0f32, Fmt::Isis), (1.0, Fmt::Sby)] {
+        add(app.project(world.transform_point3(du_point(&DUS[5], sx * 0.225, 0.07 - 0.04, -0.0255))), f);
+    }
+    super::engine_ui::spread_labels(&mut items.iter_mut().map(|it| &mut it.0).collect::<Vec<_>>());
+    // podpis skrajnego ekranu nie wychodzi poza scenę (wąskie okno)
+    let sc = app.scene.rect.shrink(6.0);
+    for (r, g) in items {
+        let dx = (sc.left() - r.left()).max(0.0) + (sc.right() - r.right()).min(0.0);
+        tag(p, r.translate(vec2(dx, 0.0)), g);
+    }
+}
 
 pub fn draw(app: &App, ui: &egui::Ui) {
-    let Some((mode, scn, s, t)) = ck_state(app) else { return };
+    let Some((mode, _scn, s, t)) = ck_state(app) else { return };
     let p = ui.painter().with_clip_rect(app.scene.rect);
-    let time = app.time as f32;
-    // ---- zakładka „Sześć ekranów”: wyróżniony element – obwódka na ekranie w kokpicie
     if mode == CkMode::Screens {
-        let item = if scn == 0 { ITEMS[((time / 5.0) as usize) % ITEMS.len()] } else { ITEMS[((scn - 1) as usize).min(ITEMS.len() - 1)] };
-        let key = match item {
-            "sd" => "ewd",
-            k => k,
-        };
-        for part in layout().iter().filter(|q| q.id == key) {
-            let pts: Option<Vec<Pos2>> = corners(app, part).iter().map(|c| app.project(*c)).collect();
-            if let Some(pts) = pts {
-                p.add(egui::Shape::closed_line(pts, Stroke::new(3.0_f32, col::CYAN)));
-            }
-        }
+        screen_captions(app, &p);
     }
     // ---- czynność (dymek) – gdy reżyser kokpitu nie pokazuje właśnie naciskanego elementu
     if t >= 0.0 && !s.action.is_empty() && !app.dir.busy() {
