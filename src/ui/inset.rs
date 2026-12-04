@@ -156,10 +156,17 @@ fn aspect(s: View) -> f32 {
 fn rect_at(r: egui::Rect, s: View, k: f32) -> egui::Rect {
     let asp = aspect(s);
     let top = r.top() + TOP_BAR_H + 16.0;
-    let sh = (r.height() * 0.3).clamp(170.0, 250.0).min(400.0 / asp);
+    // w rogu: wyraźnie czytelny, ale nie zasłania sceny
+    let sh = (r.height() * 0.42).clamp(230.0, 380.0).min(r.width() * 0.34 / asp);
     let small = egui::Rect::from_min_size(egui::pos2(r.right() - 16.0 - sh * asp, top), egui::vec2(sh * asp, sh));
-    let bh = (r.height() * 0.5).min(r.width() * 0.8 / asp).max(sh);
-    let big = egui::Rect::from_min_size(egui::pos2(r.center().x - bh * asp / 2.0, top + 14.0), egui::vec2(bh * asp, bh));
+    // powiększony: na środku sceny, nieco niżej; pod nim tabliczka i podpis
+    // (na dole sceny zostaje miejsce na kartę z opisem kroku)
+    let below = 70.0;
+    let floor = r.bottom() - 170.0 - below;
+    let avail = floor - top;
+    let bh = (avail * 0.94).min(r.width() * 0.8 / asp).max(sh);
+    let cy = (r.center().y + 30.0).clamp(top + bh / 2.0, (floor - bh / 2.0).max(top + bh / 2.0));
+    let big = egui::Rect::from_center_size(egui::pos2(r.center().x, cy), egui::vec2(bh * asp, bh));
     let t = crate::story::sm(k);
     egui::Rect::from_min_max(small.min.lerp(big.min, t), small.max.lerp(big.max, t))
 }
@@ -199,15 +206,15 @@ pub fn paint(app: &mut App, ui: &mut egui::Ui) {
     p.rect_filled(r.expand(6.0), 12.0, a(Color32::from_rgb(28, 32, 38), 1.0));
     egui::Image::from_texture((tex, r.size())).corner_radius(6).tint(Color32::WHITE.gamma_multiply(vis)).paint_at(ui, r);
     p.rect_stroke(r.expand(6.0), 12.0, Stroke::new(1.5_f32, a(theme::BRASS, 0.45 + 0.55 * k)), egui::StrokeKind::Inside);
-    // tabliczka: który to ekran
-    let tag = p.layout_no_wrap(name(s).into(), FontId::new(10.5, theme::bold()), a(theme::BRASS, 1.0));
-    let tb = egui::Rect::from_center_size(egui::pos2(r.center().x, r.top() - 6.0), tag.size() + egui::vec2(14.0, 6.0));
+    // tabliczka pod ekranem: który to ekran
+    let tag = p.layout_no_wrap(name(s).into(), FontId::new(10.5 + 1.5 * k, theme::bold()), a(theme::BRASS, 1.0));
+    let tb = egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() + 6.0), tag.size() + egui::vec2(14.0, 6.0));
     p.rect_filled(tb, 6.0, a(theme::GLASS_FILL, 1.0));
     p.galley(tb.center() - tag.size() / 2.0, tag, theme::BRASS);
-    // podpis pod powiększonym okienkiem
+    // podpis pod tabliczką powiększonego okienka
     if let Some(say) = app.inset.say.filter(|_| k > 0.05) {
         let g = p.layout(say.to_string(), FontId::new(15.0, theme::bold()), a(theme::PAPER, k), (app.scene.rect.width() - 120.0).min(620.0));
-        let b = egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() + 22.0 + g.size().y / 2.0), g.size() + egui::vec2(32.0, 20.0));
+        let b = egui::Rect::from_center_size(egui::pos2(r.center().x, tb.bottom() + 12.0 + g.size().y / 2.0 + 10.0), g.size() + egui::vec2(32.0, 20.0));
         p.rect_filled(b, 12.0, a(theme::GLASS_FILL, k));
         p.galley(b.center() - g.size() / 2.0, g, theme::PAPER);
     }

@@ -1056,6 +1056,10 @@ impl App {
                 let module = self.topic().module(m);
                 let tab = t.parse().unwrap_or(0);
                 self.go(Loc { topic: 0, module, tab });
+                // OPENLEARN_INSET – drugi ekran od razu powiększony (do zrzutów)
+                if std::env::var_os("OPENLEARN_INSET").is_some() {
+                    self.inset.show(crate::ckdir::Spot::Ecam, "Ekran z kokpitu powiększony na chwilę – tu podpis, co na nim widać.");
+                }
                 if std::env::var_os("OPENLEARN_RUN").is_some() {
                     self.target.eng[crate::lesson::EP::Run as usize] = 1.0;
                 }
