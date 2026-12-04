@@ -173,7 +173,7 @@ fn nav(c: &Ctx, pr: &Params) {
             txt(p, q + vec2(0.0, 10.0), Align2::CENTER_TOP, "ty", 10.0, YELLOW);
         }
     });
-    i.note("Światła pozycyjne włącza przełącznik NAV & LOGO. Są zapalone zawsze, gdy samolot ma prąd – także na postoju. Tak samo oznakowane są statki.");
+    i.note("Światła pozycyjne włącza przełącznik NAV na panelu górnym. Są zapalone zawsze, gdy samolot ma prąd – także na postoju. Tak samo oznakowane są statki.");
     i.show(c.app, "Światła pozycyjne (NAV)");
 }
 
@@ -360,9 +360,15 @@ fn taxi(c: &Ctx) {
 
 /* ======================= reflektor skrzydła ======================= */
 
+/// Reflektor skrzydła i światła logo: na początku zgaszone, po chwili pilot je włącza (czynność w kokpicie).
+pub const LIGHT_ON_T: f32 = 3.5;
+
+pub fn light_on(t: f32) -> bool {
+    t > LIGHT_ON_T
+}
+
 fn wing(c: &Ctx, pr: &Params) {
-    let t = c.app.tl.t;
-    let on = t % 5.0 < 3.2;
+    let on = light_on(c.app.tl.t);
     let lamp = a350::fus_pt(-12.5, 1.25, 0.05);
     let aim = a350::wing_pt(10.0, 0.0, true) + Vec3::new(0.0, 0.3, 0.0);
     let dir = (aim - lamp).normalize();
@@ -406,8 +412,7 @@ fn wing(c: &Ctx, pr: &Params) {
 /* ======================= światła logo ======================= */
 
 fn logo(c: &Ctx) {
-    let t = c.app.tl.t;
-    let on = t % 6.0 < 4.6;
+    let on = light_on(c.app.tl.t);
     for side in [1.0f32, -1.0] {
         let lamp = a350::htp_pt(1.2, 0.35) * Vec3::new(1.0, 1.0, side) + Vec3::Y * 0.1;
         if let Some(s) = c.pr(lamp) {
@@ -440,7 +445,7 @@ fn logo(c: &Ctx) {
         }
     }
     let mut i = Info::new(&c.p, 380.0);
-    i.head(if on { "logo oświetlone – ogon widać z wieży i z innych samolotów" } else { "przełącznik NAV & LOGO na chwilę wyłączony – ogon znika w ciemności" }, theme::PAPER);
+    i.head(if on { "logo oświetlone – ogon widać z wieży i z innych samolotów" } else { "pokrętło LOGO na OFF – ogon tonie w ciemności" }, theme::PAPER);
     i.note("Światła logo siedzą na górze statecznika poziomego przy kadłubie i świecą w górę. W Airbusach logo świeci tylko na ziemi albo przy wysuniętych klapach.");
     i.show(c.app, "Światła logo");
 }

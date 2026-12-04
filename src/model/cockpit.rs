@@ -264,6 +264,10 @@ impl Pl {
                     // okienko LCD: ciemna ramka i świecące cyfry
                     self.frame(m, x, y, kw + 0.003, kh + 0.003, 0.0018, 0.0016, 0.0, Mat::new(0x1d2228, 0.5), part);
                     self.face_sub(m, x, y, kw, kh, f, [k.u - k.w / 2.0, k.v - k.h / 2.0, k.u + k.w / 2.0, k.v + k.h / 2.0], 0.0007, true, part);
+                    if matches!(f, Panel::Fcu) {
+                        let c = [(-1.0f32, 1.0f32), (1.0, 1.0), (1.0, -1.0), (-1.0, -1.0)].map(|(su, sv)| ckv(self.p(x + su * kw / 2.0, y + sv * kh / 2.0, 0.0012)));
+                        ck_ctl::register_lcd(if k.u < 0.5 { 0 } else { 1 }, c);
+                    }
                 }
                 _ => {}
             }

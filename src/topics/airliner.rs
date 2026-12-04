@@ -741,7 +741,7 @@ Przejdź po zakładkach albo przełączaj światła sam.",
 
 Patrzysz z kokpitu innego samolotu, nocą. Widzisz **czerwone**? To jego lewy bok – leci z prawej na lewo. **Zielone** – prawy bok, leci z lewej na prawo. **Czerwone i zielone naraz** – leci prosto na ciebie. **Tylko białe** – oddala się. Mapka w ramce pokazuje z góry, w który sektor patrzysz. Tak samo oznakowane są statki.
 
-Światła pozycyjne włącza przełącznik **NAV & LOGO**. Są zapalone zawsze, gdy samolot ma prąd – także na postoju.",
+Światła pozycyjne włącza przełącznik **NAV** na panelu górnym. Są zapalone zawsze, gdy samolot ma prąd – także na postoju.",
             )
             .focus(Part::Lights)
             .night()
@@ -797,7 +797,7 @@ Gdy samolot zjedzie z pasa, załoga gasi reflektory zjazdu – zobacz, jak znika
                 view([-13.0, 1.8, 5.2], [0.0, -1.6, 13.0]),
                 "Patrzymy przez okno kabiny na lewe skrzydło – nocą, w chmurze. Na boku kadłuba przed skrzydłem jest **reflektor skrzydła**. Oświetla **przednią krawędź skrzydła** i **wlot silnika** – miejsca, na których lód osadza się najpierw.
 
-Załoga zapala go na chwilę, żeby sprawdzić, czy na skrzydle jest lód i czy działa ogrzewanie przeciw oblodzeniu. Tutaj reflektor zapala się co kilka sekund – gdy gaśnie, skrzydła prawie nie widać i lód łatwo przegapić. Płatki śniegu błyszczą tylko w świetle reflektora – widać, dokąd on świeci.",
+Załoga zapala go na chwilę, żeby sprawdzić, czy na skrzydle jest lód i czy działa ogrzewanie przeciw oblodzeniu. Na początku reflektor jest zgaszony – skrzydła prawie nie widać i lód łatwo przegapić. Po chwili pilot włącza go przełącznikiem **WING** na panelu górnym. Płatki śniegu błyszczą tylko w świetle reflektora – widać, dokąd on świeci.",
             )
             .focus(Part::Lights)
             .night()
@@ -814,7 +814,7 @@ Załoga zapala go na chwilę, żeby sprawdzić, czy na skrzydle jest lód i czy 
                 view([54.0, 5.0, 34.0], [25.0, 4.0, 0.0]),
                 "Na górze poziomych „skrzydełek” ogona, przy kadłubie, są **światła logo**. Świecą w górę i oświetlają pionowy statecznik z logo linii lotniczej. To nie tylko reklama: jasno oświetlony ogon dobrze widać z wieży i z innych samolotów na lotnisku.
 
-Włącza je ten sam przełącznik co światła pozycyjne – **NAV & LOGO**. W Airbusach logo świeci jednak tylko na ziemi albo przy wysuniętych klapach, czyli przy starcie i lądowaniu. Co kilka sekund przełącznik na chwilę gaśnie – zobacz, jak ogon znika w ciemności.",
+W A350 mają własne pokrętło **LOGO** na panelu górnym. W położeniu AUTO logo świeci tylko na ziemi albo przy wysuniętych klapach, czyli przy starcie i lądowaniu. Na początku ogon tonie w ciemności – po chwili pilot przekręca pokrętło na ON i statecznik się rozjaśnia.",
             )
             .focus(Part::Lights)
             .night()

@@ -110,6 +110,8 @@ struct Ev {
     from: CtlSt,
     to: CtlSt,
     say: String,
+    /// Lampki, które zmieniają się same razem z tym elementem (np. START gaśnie po wyłączeniu APU MASTER SW).
+    with: Vec<Ctl>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,13 +145,18 @@ pub struct Director {
     fly_t: f32,
     /// Stan pomocniczy: kierunek ruchu podwozia (dźwignia przestawiana na początku ruchu).
     gear: Option<(f32, f32)>,
+    /// Czas od wejścia w zakładkę (s).
+    age: f32,
 }
 
 impl Default for Director {
     fn default() -> Self {
-        Self { prev: None, prev_look: None, queue: VecDeque::new(), cur: None, phase: Phase::Idle, pending: [None; N], shown: [CtlSt::default(); N], hold: false, say: None, in_ck: false, fly: None, cam_spot: None, fly_t: 0.0, gear: None }
+        Self { prev: None, prev_look: None, queue: VecDeque::new(), cur: None, phase: Phase::Idle, pending: [None; N], shown: [CtlSt::default(); N], hold: false, say: None, in_ck: false, fly: None, cam_spot: None, fly_t: 0.0, gear: None, age: 0.0 }
     }
 }
+
+/// Czas ustalania się stanu po wejściu w zakładkę (s).
+const SETTLE: f32 = 0.5;
 
 /// Krótki opis czynności (dla laika) – gdy moduł nie podał własnego.
 fn say_of(c: Ctl, to: &CtlSt) -> String {
@@ -182,7 +189,9 @@ fn say_of(c: Ctl, to: &CtlSt) -> String {
         Ctl::Wing => s("Pilot włącza reflektory skrzydła (WING).", "Reflektory skrzydła wyłączone."),
         Ctl::Ldg => s("Pilot włącza reflektory lądowania (LDG).", "Reflektory lądowania wyłączone."),
         Ctl::Nose => s("Pilot włącza reflektor na przednim podwoziu (NOSE).", "Reflektor przedniego podwozia wyłączony."),
-        Ctl::Logo => s("Pilot włącza światła logo na usterzeniu.", "Światła logo wyłączone."),
+        // LOGO to pokrętło: ON – wskaźnik w górę (0), OFF – w dół
+        Ctl::Logo if to.pos > -1.0 => "Pilot przekręca pokrętło LOGO na ON – światła oświetlają ogon.".into(),
+        Ctl::Logo => "Pokrętło LOGO na OFF – światła logo zgaszone.".into(),
         Ctl::SeatBelts => s("Pilot włącza napis „zapiąć pasy” (SEAT BELTS).", "Napis „zapiąć pasy” zgaszony."),
         Ctl::EmerExitLt => "Światła ewakuacyjne w gotowości.".into(),
         Ctl::CargoFwd | Ctl::CargoAft => "Pilot podnosi osłonę i wciska DISCH – butla wyrzuca gaz gaśniczy do ładowni.".into(),
@@ -206,6 +215,11 @@ fn say_of(c: Ctl, to: &CtlSt) -> String {
 /// Pokrętła ustawiane suwakami (w zwykłych zakładkach bez przelotu kamery).
 fn is_knob(c: Ctl) -> bool {
     matches!(c, Ctl::FcuSpd | Ctl::FcuHdg | Ctl::FcuAlt | Ctl::FcuVs | Ctl::NdMode | Ctl::NdRange | Ctl::CabAlt)
+}
+
+/// Zmiana, której pilot nie robi – lampka gaśnie sama (dołącza do czynności, która ją wywołała).
+fn passive(c: Ctl, a: &CtlSt, b: &CtlSt) -> bool {
+    matches!(c, Ctl::ApuStart) && a.on && !b.on
 }
 
 fn changed(a: &CtlSt, b: &CtlSt) -> bool {
@@ -250,9 +264,12 @@ impl Director {
     /// Krok reżysera: `base` – stan kokpitu według modułu, `flying` – kamera jest w przelocie.
     pub fn tick(&mut self, base: Base, flying: bool, dt: f32) {
         self.fly = None;
+        // pierwsza chwila zakładki: samolot dochodzi do jej stanu, moduły się wczytują – to stan wyjściowy,
+        // nie czynności załogi
+        self.age += dt;
         let prev = match self.prev {
-            Some(p) => p,
-            None => {
+            Some(p) if self.age > SETTLE => p,
+            _ => {
                 self.prev = Some(base.st);
                 self.prev_look = base.look;
                 self.shown = base.st;
@@ -265,7 +282,21 @@ impl Director {
             if !changed(&a, &b) || (is_knob(c) && !base.knobs_trip) {
                 continue;
             }
+            log::debug!("czynność: {c:?} {a:?} → {b:?}");
             let from = self.pending[c as usize].unwrap_or(a);
+            if passive(c, &a, &b) {
+                // razem z ostatnią czynnością w kolejce (albo bieżącą, jeśli jeszcze nie naciśnięta); bez niej – od razu
+                let host = match self.queue.back_mut() {
+                    Some(e) => Some(e),
+                    None if matches!(self.phase, Phase::FlyIn | Phase::Press(_)) => self.cur.as_mut(),
+                    None => None,
+                };
+                if let Some(e) = host {
+                    e.with.push(c);
+                    self.pending[c as usize] = Some(from);
+                }
+                continue;
+            }
             self.pending[c as usize] = Some(from);
             let say = base.say.clone().unwrap_or_else(|| say_of(c, &b));
             // ten sam element czeka już w kolejce – tylko nowy stan docelowy
@@ -273,11 +304,11 @@ impl Director {
                 e.to = b;
                 continue;
             }
-            self.queue.push_back(Ev { ctl: Some(c), spot: Spot::Ctl(c), from, to: b, say });
+            self.queue.push_back(Ev { ctl: Some(c), spot: Spot::Ctl(c), from, to: b, say, with: Vec::new() });
         }
         if base.look != self.prev_look {
             if let Some((spot, say)) = base.look {
-                self.queue.push_back(Ev { ctl: None, spot, from: CtlSt::default(), to: CtlSt::default(), say: say.to_string() });
+                self.queue.push_back(Ev { ctl: None, spot, from: CtlSt::default(), to: CtlSt::default(), say: say.to_string(), with: Vec::new() });
             }
         }
         self.prev = Some(base.st);
@@ -325,8 +356,10 @@ impl Director {
                 let t = t + dt;
                 let dur = self.cur.as_ref().map(press_dur).unwrap_or(0.5);
                 if t >= dur {
-                    if let Some(c) = self.cur.as_ref().and_then(|e| e.ctl) {
-                        self.pending[c as usize] = None;
+                    if let Some(e) = self.cur.as_ref() {
+                        for c in e.ctl.iter().chain(e.with.iter()) {
+                            self.pending[*c as usize] = None;
+                        }
                     }
                     self.phase = Phase::Dwell(0.0);
                 } else {
@@ -468,8 +501,9 @@ fn modules(app: &App, b: &mut Base) {
     if let Some(m) = tab.tl {
         use crate::tl::TlMode;
         match m {
-            TlMode::LWing => pos(st, Ctl::Wing, 1.0),
-            TlMode::LLogo => pos(st, Ctl::Logo, 1.0),
+            TlMode::LWing => pos(st, Ctl::Wing, if crate::ui::ll_ui::light_on(app.tl.t) { 1.0 } else { -1.0 }),
+            // pokrętło LOGO: wskaźnik w górę – ON, w dół – OFF
+            TlMode::LLogo => pos(st, Ctl::Logo, if crate::ui::ll_ui::light_on(app.tl.t) { 0.0 } else { -2.4 }),
             TlMode::Brakes => pos(st, Ctl::Autobrake, (app.target.e(EP::GAb) - 1.5) / 1.5),
             _ => {}
         }
@@ -534,7 +568,7 @@ fn modules(app: &App, b: &mut Base) {
             crate::story::Story::Door(dm) => {
                 use crate::dr::DoorMode;
                 match dm {
-                    DoorMode::Evac => guarded(st, Ctl::Evac, in_st(0) && t >= 0.5),
+                    DoorMode::Evac => guarded(st, Ctl::Evac, in_st(0) && t >= SETTLE + 0.5),
                     DoorMode::Arm if stage == 3 => b.look = Some((Spot::Ecam, "Strona DOOR na ECAM: piloci widzą, które drzwi są uzbrojone (SLIDE).")),
                     DoorMode::Open if stage == 3 => b.look = Some((Spot::Ecam, "Strona DOOR na ECAM: otwarte drzwi świecą na bursztynowo.")),
                     DoorMode::Press if stage == 0 => b.look = Some((Spot::Ecam, "Strona CRUISE: różnica ciśnień ΔP między kabiną a powietrzem za oknem.")),

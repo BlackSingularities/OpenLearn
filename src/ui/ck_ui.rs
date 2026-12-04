@@ -96,6 +96,9 @@ enum Fmt {
     Oit,
     Map,
     Isis,
+    /// Okienka LCD na FCU: SPD i HDG, ALT i V/S.
+    FcuL,
+    FcuR,
 }
 
 impl Fmt {
@@ -112,6 +115,8 @@ impl Fmt {
             Fmt::Oit => [0.0, 964.0, 760.0, 480.0],
             Fmt::Map => [764.0, 964.0, 760.0, 480.0],
             Fmt::Isis => [1528.0, 964.0, 200.0, 200.0],
+            Fmt::FcuL => [0.0, 1460.0, 770.0, 140.0],
+            Fmt::FcuR => [780.0, 1460.0, 770.0, 140.0],
         }
     }
     fn r(self) -> Rect {
@@ -185,6 +190,94 @@ fn draw_fmt(p: &Painter, r: Rect, f: Fmt, d: &Displays, wx: &mut Option<&mut nd:
         Fmt::Oit => mfd::oit(&scr(760.0, 480.0)),
         Fmt::Map => mfd::map(&scr(760.0, 480.0), s),
         Fmt::Isis => mfd::isis(&scr(200.0, 200.0), s),
+        Fmt::FcuL | Fmt::FcuR => fcu_lcd(&Scr::new(p, r, 770.0, 140.0), f == Fmt::FcuR, d),
+    }
+}
+
+/// Okienko LCD na FCU: napisy u góry, pod nimi cyfry siedmiosegmentowe. Wartość wybrana – liczba, prowadzenie
+/// przez komputer (managed) – kreski i kropka, jak w prawdziwym A350.
+fn fcu_lcd(sc: &Scr, right: bool, d: &Displays) {
+    const LCD: egui::Color32 = egui::Color32::from_rgb(232, 238, 242);
+    sc.rect(0.0, 0.0, 770.0, 140.0, egui::Color32::from_rgb(10, 12, 15));
+    let label = |x: f32, t: &str| {
+        sc.p.text(sc.pt(x, 10.0), egui::Align2::LEFT_TOP, t, FontId::proportional(24.0 * sc.k), LCD);
+    };
+    let pf = &d.pfd;
+    let fma = |i: usize| pf.fma[i].lines().next().unwrap_or("");
+    if !right {
+        label(28.0, "SPD");
+        label(470.0, "HDG");
+        match pf.ias_target {
+            Some(v) => seg(sc, 40.0, &format!("{:3}", v.round() as i32)),
+            None => managed(sc, 40.0, 3),
+        }
+        // kurs wybrany tylko w trybie HDG; w NAV, LOC, RWY kurs prowadzi komputer
+        if fma(2).starts_with("HDG") {
+            seg(sc, 460.0, &format!("{:03}", (d.s.hdg_sel.round() as i32).rem_euclid(360)));
+        } else {
+            managed(sc, 460.0, 3);
+        }
+    } else {
+        label(28.0, "ALT");
+        label(650.0, "V/S");
+        let alt = pf.alt_sel.unwrap_or(d.s.alt_sel);
+        seg(sc, 30.0, &format!("{:5}", (alt / 100.0).round() as i32 * 100));
+        if fma(1).starts_with("V/S") {
+            let vs = (pf.vs / 100.0).round() as i32 * 100;
+            seg(sc, 430.0, &format!("{}{:04}", if vs < 0 { '-' } else { '+' }, vs.abs()));
+        } else {
+            seg(sc, 430.0, "-----");
+        }
+    }
+}
+
+/// Kreski z kropką „prowadzi komputer”.
+fn managed(sc: &Scr, x: f32, n: usize) {
+    seg(sc, x, &"-".repeat(n));
+    sc.disc(x + n as f32 * 58.0 + 18.0, 84.0, 9.0, egui::Color32::from_rgb(232, 238, 242));
+}
+
+/// Cyfry siedmiosegmentowe (cyfry, minus, plus i spacja) od lewego brzegu `x`.
+fn seg(sc: &Scr, x: f32, t: &str) {
+    const C: egui::Color32 = egui::Color32::from_rgb(232, 238, 242);
+    let (w, h, th, y0) = (40.0f32, 76.0f32, 8.0f32, 48.0f32);
+    for (i, ch) in t.chars().enumerate() {
+        let x0 = x + i as f32 * 58.0;
+        // segmenty: a (góra), b, c (prawe), d (dół), e, f (lewe), g (środek)
+        let on: [bool; 7] = match ch {
+            '0' => [true, true, true, true, true, true, false],
+            '1' => [false, true, true, false, false, false, false],
+            '2' => [true, true, false, true, true, false, true],
+            '3' => [true, true, true, true, false, false, true],
+            '4' => [false, true, true, false, false, true, true],
+            '5' => [true, false, true, true, false, true, true],
+            '6' => [true, false, true, true, true, true, true],
+            '7' => [true, true, true, false, false, false, false],
+            '8' => [true; 7],
+            '9' => [true, true, true, true, false, true, true],
+            '-' => [false, false, false, false, false, false, true],
+            '+' => {
+                sc.rect(x0 + 4.0, y0 + h / 2.0 - th / 2.0, w - 8.0, th, C);
+                sc.rect(x0 + w / 2.0 - th / 2.0, y0 + h / 2.0 - w / 2.0 + 4.0, th, w - 8.0, C);
+                continue;
+            }
+            _ => continue,
+        };
+        let hm = h / 2.0;
+        let segs = [
+            (x0 + th, y0, w - 2.0 * th, th),
+            (x0 + w - th, y0 + th, th, hm - 1.5 * th),
+            (x0 + w - th, y0 + hm + th / 2.0, th, hm - 1.5 * th),
+            (x0 + th, y0 + h - th, w - 2.0 * th, th),
+            (x0, y0 + hm + th / 2.0, th, hm - 1.5 * th),
+            (x0, y0 + th, th, hm - 1.5 * th),
+            (x0 + th, y0 + hm - th / 2.0, w - 2.0 * th, th),
+        ];
+        for (k, r) in segs.iter().enumerate() {
+            if on[k] {
+                sc.rect(r.0, r.1, r.2, r.3, C);
+            }
+        }
     }
 }
 
@@ -205,7 +298,7 @@ pub fn screens(app: &mut App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedP
     let mut wx = Some(&mut wx_layer);
     let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("ekrany kokpitu"));
     let p = Painter::new(ctx.clone(), layer, Rect::from_min_size(Pos2::ZERO, vec2(ATLAS[0] as f32, ATLAS[1] as f32)));
-    for f in [Fmt::Pfd, Fmt::Nd, Fmt::Ecam, Fmt::Memo, Fmt::Fpln, Fmt::Mfd, Fmt::Mbx, Fmt::Vd, Fmt::Oit, Fmt::Map, Fmt::Isis] {
+    for f in [Fmt::Pfd, Fmt::Nd, Fmt::Ecam, Fmt::Memo, Fmt::Fpln, Fmt::Mfd, Fmt::Mbx, Fmt::Vd, Fmt::Oit, Fmt::Map, Fmt::Isis, Fmt::FcuL, Fmt::FcuR] {
         let r = f.r();
         p.rect_filled(r, 0.0, col::BG);
         draw_fmt(&p.with_clip_rect(r), r, f, &d, &mut wx);
@@ -218,13 +311,20 @@ pub fn screens(app: &mut App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedP
         v
     });
     let prims = ctx.tessellate(shapes, 1.0);
-    let quads = layout()
+    let mut quads: Vec<Quad> = layout()
         .iter()
         .map(|part| {
             let q = part.fmt.rect();
             Quad { corners: corners(app, part), uv: [q[0], q[1], q[0] + q[2], q[1] + q[3]], bright: d.s.screens_on }
         })
         .collect();
+    let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
+    for (i, f) in [Fmt::FcuL, Fmt::FcuR].into_iter().enumerate() {
+        if let Some(c) = crate::model::ck_ctl::lcd(i) {
+            let q = f.rect();
+            quads.push(Quad { corners: c.map(|p| world.transform_point3(p)), uv: [q[0], q[1], q[0] + q[2], q[1] + q[3]], bright: d.s.screens_on });
+        }
+    }
     Some((prims, quads))
 }
 

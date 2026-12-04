@@ -170,6 +170,20 @@ pub fn frame(c: Ctl) -> Option<Frame> {
     FRAMES.lock().unwrap()[c as usize]
 }
 
+/// Okienka LCD na FCU (0 – SPD i HDG, 1 – ALT i V/S): narożniki w układzie samolotu (lewy górny, prawy górny,
+/// prawy dolny, lewy dolny). Ich cyfry rysują ekrany kokpitu, więc zgadzają się z PFD.
+static LCD: Mutex<[Option<[Vec3; 4]>; 2]> = Mutex::new([None; 2]);
+
+pub fn register_lcd(i: usize, c: [Vec3; 4]) {
+    if let Some(l) = LCD.lock().unwrap().get_mut(i) {
+        *l = Some(c);
+    }
+}
+
+pub fn lcd(i: usize) -> Option<[Vec3; 4]> {
+    LCD.lock().unwrap().get(i).copied().flatten()
+}
+
 /// Rodzaj elementu z rodzaju klucza w `panel_keys`.
 pub fn kind_of_key(k: u8) -> Kind {
     match k {
@@ -214,7 +228,8 @@ pub fn pose(out: &mut [Mat4], st: &[CtlSt; N], ovh: &[bool; 8]) {
             }
             // dźwignia zbudowana prosto (wzdłuż normalnej): ON – szczytem ku górze napisów
             Kind::Toggle => rot_about(p, u, -0.55 * s.pos.clamp(-1.0, 1.0)),
-            Kind::Knob => push * rot_about(p, n, -1.3 * s.pos.clamp(-1.0, 1.0)),
+            // pokrętło: ±1 – ok. 75° w bok; większe wartości (do ±2,4 – pół obrotu) dla pokręteł z położeniem w dół
+            Kind::Knob => push * rot_about(p, n, -1.3 * s.pos.clamp(-2.4, 2.4)),
             Kind::Slide => Mat4::from_translation(v * 0.055 * s.pos.clamp(0.0, 1.0)),
             Kind::Master => {
                 // podniesiona i przestawiona: łuk nad zatrzaskiem

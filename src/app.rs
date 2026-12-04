@@ -577,10 +577,15 @@ impl App {
         self.scene.nodes = self.scene.plane.pose(&self.live.plane, self.time as f32, self.fan_angle).to_vec();
         let anchor = self.scene.nodes[node::STATIC as usize];
         let (win, win_up) = crate::ckdir::window_shot();
+        // w module kokpitu kamera już jest w kabinie – bez przystanku przed szybą
+        let in_ck_tab = self.screen == Screen::Lesson && self.tab().ck.is_some();
         match self.dir.fly.take() {
             Some(Some((local, up))) => {
                 self.cam_next = None;
-                if self.scene.cam.anchored() {
+                if self.scene.cam.anchored() || in_ck_tab {
+                    if self.ext_shot.is_none() && !self.scene.cam.anchored() {
+                        self.ext_shot = Some(self.scene.cam.shot());
+                    }
                     self.scene.cam.fly_to_local(local, up, anchor);
                 } else {
                     if self.ext_shot.is_none() {
@@ -593,7 +598,7 @@ impl App {
             Some(None) => {
                 self.cam_next = None;
                 if let Some((s, inside)) = self.ext_shot.take() {
-                    if self.scene.cam.anchored() {
+                    if self.scene.cam.anchored() && !in_ck_tab {
                         self.scene.cam.fly_to_local(win, win_up, anchor);
                         self.cam_next = Some(Leg::Ext(s, inside));
                     } else {
