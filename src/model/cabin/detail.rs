@@ -732,22 +732,34 @@ fn rest_stair(k: &mut K, mo: &Mono) {
     g.b(k, 0x9ca3af, -0.01, 1.0, g.w1 - 0.22, 0.03, 0.03, 0.14); // klamka
     g.b(k, 0x1e3a8a, -0.005, H - 0.15, wm, 0.01, 0.12, 0.5); // tabliczka „CREW REST”
     g.e(k, 0xf8fafc, -0.011, H - 0.15, wm, 0.004, 0.025, 0.36);
-    // schody: od drzwi w górę ku przodowi, do otworu w podłodze przedziału
+    // schody: od drzwi w górę ku przodowi, do otworu w podłodze przedziału; stopnie na całą szerokość między
+    // policzkami, poręcze na wspornikach przy ścianach bocznych
     let (xb, xt) = (mo.x1 - 0.3, mo.x0 + 0.14);
     let (rise, run) = (top, xb - xt);
+    let sw = 2.0 * (g.w1 - 0.12).min(0.42);
     const N: usize = 10;
     for i in 1..=N {
         let f = i as f32 / N as f32;
-        k.b(0x9ca3af, [xb - run * f, FLOOR + rise * f - 0.02, 0.0], [0.17, 0.035, 0.5]); // stopnie
-        k.b(0xfacc15, [xb - run * f - 0.075, FLOOR + rise * f - 0.002, 0.0], [0.02, 0.004, 0.5]); // pasek krawędzi
+        k.b(0x9ca3af, [xb - run * f, FLOOR + rise * f - 0.02, 0.0], [0.17, 0.035, sw]); // stopnie
+        k.b(0xfacc15, [xb - run * f - 0.075, FLOOR + rise * f - 0.002, 0.0], [0.02, 0.004, sw]); // pasek krawędzi
     }
     let len = run.hypot(rise);
     let ang = -rise.atan2(run);
-    let (sx, sy) = (ang.sin().abs(), ang.cos());
+    // prostopadle do biegu, w górę: poręcz ok. 0,9 m nad krawędziami stopni
+    let (nx, ny) = (rise / len, run / len);
     let mid = [(xb + xt) / 2.0, FLOOR + rise / 2.0];
-    for z in [0.27f32, -0.27] {
-        k.r(0x6b7280, [mid[0], mid[1], z], [len, 0.12, 0.04], [0.0, 0.0, ang], false); // policzki
-        k.r(0xd1d5db, [mid[0] + 0.55 * sx, mid[1] + 0.55 * sy, z * 1.25], [len, 0.03, 0.03], [0.0, 0.0, ang], false); // poręcze
+    let rz = g.w1 - 0.07;
+    for s in [1.0f32, -1.0] {
+        k.r(0x6b7280, [mid[0], mid[1] - 0.03, s * (sw / 2.0 + 0.02)], [len, 0.14, 0.04], [0.0, 0.0, ang], false); // policzki
+        // poręcz od pierwszego stopnia do otworu (nie wychodzi przez drzwi ani pod podłogę)
+        let a = [xb - run * 0.1 + 0.3 * nx, FLOOR + rise * 0.1 + 0.3 * ny];
+        let b = [xt + 0.3 * nx, FLOOR + rise + 0.3 * ny];
+        let rl = (a[0] - b[0]).hypot(a[1] - b[1]);
+        k.r(0xd1d5db, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, s * rz], [rl, 0.03, 0.03], [0.0, 0.0, ang], false);
+        for t in [0.15f32, 0.5, 0.85] {
+            let (x, y) = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+            k.b(0x9ca3af, [x, y, s * (rz + 0.035)], [0.025, 0.025, 0.07]); // wspornik do ściany
+        }
     }
     g.e(k, 0xfff2cc, d / 2.0, top - 0.15, g.w1 - 0.05, 0.4, 0.03, 0.02); // światło
 }

@@ -79,8 +79,8 @@ pub fn stages(m: RecMode) -> &'static [Stage] {
 
 /// Rejestrator danych i rozmów – nad sufitem kabiny, tuż przed tylną grodzią ciśnieniową (za przedziałem
 /// odpoczynku personelu).
-pub const FDR_P: Vec3 = Vec3::new(23.45, 1.42, 0.2);
-pub const CVR_P: Vec3 = Vec3::new(24.2, 1.42, 0.2);
+pub const FDR_P: Vec3 = Vec3::new(23.45, 1.66, 0.4);
+pub const CVR_P: Vec3 = Vec3::new(24.2, 1.66, 0.4);
 /// Nadajnik ELT w grzbiecie nad drzwiami 4 (za przedziałem odpoczynku personelu, nad kanałem klimatyzacji).
 pub const ELT_X: f32 = 23.7;
 /// Jednostka zbierająca dane (przedział awioniki) i mikrofon kokpitu.
