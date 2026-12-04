@@ -6,6 +6,7 @@
 use crate::lesson::{SceneState, EP};
 use crate::model::a350::{self, PAX_DOORS};
 use crate::model::cabin::layout::{self, Class};
+use crate::model::cabin;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TlMode {
@@ -722,8 +723,8 @@ pub struct Zone {
 pub const FRONT: Zone = Zone { x0: PAX_DOORS[0] + 1.95, x1: PAX_DOORS[1] + 9.3, max: 58, classes: &[Class::First, Class::Business] };
 pub const REAR: Zone = Zone { x0: PAX_DOORS[1] + 9.3, x1: PAX_DOORS[3] - 0.8, max: 180, classes: &[Class::Premium, Class::Economy] };
 /// Luki bagażowe: x od–do, dopuszczalna masa.
-pub const FWD_HOLD: (f32, f32, f32) = (-21.6, -9.8, 25000.0);
-pub const AFT_HOLD: (f32, f32, f32) = (3.8, 14.0, 20000.0);
+pub const FWD_HOLD: (f32, f32, f32) = (cabin::FWD_HOLD_X.0, cabin::FWD_HOLD_X.1, 25000.0);
+pub const AFT_HOLD: (f32, f32, f32) = (cabin::AFT_HOLD_X.0, cabin::AFT_HOLD_X.1, 20000.0);
 
 /// Obwiednia środka ciężkości: [%SCA, masa w t].
 pub const ENVELOPE: [(f32, f32); 6] = [(17.0, 150.0), (17.0, 230.0), (21.0, 319.0), (37.0, 319.0), (41.0, 250.0), (41.0, 150.0)];

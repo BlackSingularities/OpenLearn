@@ -30,8 +30,9 @@ pub const TERM_V: f32 = -320.0;
 /// Kontenery w ładowniach: przedniej i tylnej.
 pub const N_CAN: [usize; 2] = [14, 12];
 /// Drzwi ładowni na prawej burcie (środek x, połowa szerokości, dół, góra).
-pub const CARGO_X: [f32; 2] = [-19.6, 10.6];
-pub const CARGO_HW: f32 = 1.35;
+/// Według dokumentacji lotniskowej A350-1000: środki 11,68 m i 54,28 m od nosa, otwory 2,90 m i 2,85 m.
+pub const CARGO_X: [f32; 2] = [crate::model::a350::NOSE_X + 11.68, crate::model::a350::NOSE_X + 54.28];
+pub const CARGO_HW: f32 = 1.44;
 pub const CARGO_Y: (f32, f32) = (-3.06, -1.36);
 
 fn clamp01(x: f32) -> f32 {
@@ -853,7 +854,7 @@ fn anchor(a: An, st: &St) -> (Vec3, bool, Vec3, f32) {
         An::Cat1R => (up(0, -1.0), true, v(0.3, 0.25, -1.0), 28.0),
         An::Cat4R => (up(3, -1.0), true, v(0.45, 0.25, -1.0), 28.0),
         An::Lav => (v(LAV.x, G + 2.6, LAV.z), true, v(1.0, 0.25, -0.8), 19.0),
-        An::Water => (v(WATER.x, G + 2.6, WATER.z), true, v(0.45, 0.25, -1.0), 18.0),
+        An::Water => (v(WATER.x, G + 2.6, WATER.z), true, v(0.45, 0.25, 1.0), 18.0),
         An::Fuel => (a350::refuel_coupler() + v(0.0, 0.6, 0.0), true, v(-0.75, 0.22, -0.8), 22.0),
         An::Walker => {
             let p = walk_pos(st.walk.unwrap_or(0.0)).0;
@@ -871,9 +872,9 @@ fn anchor(a: An, st: &St) -> (Vec3, bool, Vec3, f32) {
     }
 }
 
-/// Wozy serwisowe: toalety z tyłu, woda z przodu (miejsce postoju) i złącza w spodzie kadłuba.
+/// Wozy serwisowe: toalety z tyłu z prawej, woda z tyłu z lewej (miejsce postoju) i złącza w spodzie kadłuba.
 pub const LAV: Vec3 = Vec3::new(26.8, G, -4.6);
-pub const WATER: Vec3 = Vec3::new(-25.6, G, -4.6);
+pub const WATER: Vec3 = Vec3::new(crate::model::cabin::WATER_X + 1.0, G, 4.6);
 pub fn belly_port(x: f32) -> Vec3 {
     let (yc, h, w) = a350::fus_sec(x);
     Vec3::new(x, yc - h * (1.0 - (0.6 / w).powf(2.2)).powf(1.0 / 2.2), -0.6)
@@ -1221,7 +1222,7 @@ fn events(id: usize, c: &Runs) -> Vec<(f32, An, String)> {
             e(3.0, An::Cat1R, "Do drzwi 1R i 4R (prawa burta) podjeżdżają samochody cateringowe. Ich skrzynia unosi się na nożycach do progu drzwi."),
             e(14.0, An::Cat4R, "Personel otwiera drzwi od strony cateringu. Wózki z jedzeniem i napojami wymienia się całymi – zużyte zjeżdżają na dół, pełne wjeżdżają do kuchni."),
             e(24.0, An::Lav, "Pod tylną część kadłuba podjeżdża wóz do opróżniania toalet. Wąż podłącza się do zaworu w spodzie kadłuba, ścieki spływają do zbiornika wozu."),
-            e(30.0, An::Water, "Wóz z wodą pitną napełnia zbiorniki wody (ok. 1100 l) przez zawór z przodu kadłuba. Wody tankuje się tyle, ile potrzeba na lot."),
+            e(30.0, An::Water, "Wóz z wodą pitną napełnia zbiorniki wody (ok. 1100 l) przez zawór w spodzie tylnej części kadłuba. Wody tankuje się tyle, ile potrzeba na lot."),
             e(42.0, An::Cat1R, "Catering skończony – drzwi 1R i 4R zamknięte, skrzynie zjeżdżają, samochody odjeżdżają."),
         ],
         5 => vec![

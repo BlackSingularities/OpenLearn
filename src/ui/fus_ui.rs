@@ -86,7 +86,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
                 }
             }
             if stage == 1 {
-                for x in [-20.0f32, -17.0, -14.0, -11.5] {
+                for x in [-24.5f32, -19.5, -14.5, -9.5] {
                     if let Some(c) = pr(Vec3::new(x, -1.35, 0.0)) {
                         let on = (time * 3.0).fract() < 0.5;
                         p.circle_filled(c, 5.0, if on { Color32::from_rgb(239, 68, 68) } else { Color32::from_rgb(90, 30, 30) });
@@ -94,12 +94,12 @@ pub fn draw(app: &App, ui: &egui::Ui) {
                 }
             }
             if stage >= 3 && stage <= 4 {
-                if let (Some(a), Some(b)) = (pr(Vec3::new(-21.4, -1.4, 0.0)), pr(Vec3::new(-9.9, -3.0, 0.0))) {
+                if let (Some(a), Some(b)) = (pr(Vec3::new(crate::model::cabin::FWD_HOLD_X.0, -1.4, 0.0)), pr(Vec3::new(crate::model::cabin::FWD_HOLD_X.1, -3.0, 0.0))) {
                     p.rect_filled(Rect::from_two_pos(a, b), 4.0, Color32::from_rgba_unmultiplied(226, 232, 240, if stage == 3 { 90 } else { 55 }));
                 }
             }
             for z in [-0.8f32, 0.8] {
-                if let Some(c) = pr(Vec3::new(-10.6, -2.6, z)) {
+                if let Some(c) = pr(Vec3::new(fus::FIRE_BOTTLES_X, -2.6, z)) {
                     p.circle_filled(c, 6.0, Color32::from_rgb(220, 38, 38));
                 }
             }

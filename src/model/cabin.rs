@@ -10,17 +10,27 @@ pub mod layout;
 
 pub use detail::row_k;
 
-use super::a350::{fus_pt, fus_sec, node, Part};
+use super::a350::{fus_pt, fus_sec, node, Part, PAX_DOORS};
 use crate::geom::{lin, Mat, MeshBuilder, Piece, F_CARGO};
 
 pub const FLOOR: f32 = -1.08;
 /// Podłoga ładowni.
 pub const HOLD_FLOOR: f32 = -3.05;
-/// Kontenery LD3: ładownia przednia i tylna (x początku kolejnych stanowisk).
-pub const FWD_SLOTS: [f32; 7] = [-21.2, -19.6, -18.0, -16.4, -14.8, -13.2, -11.6];
-pub const AFT_SLOTS: [f32; 6] = [4.2, 5.8, 7.4, 9.0, 10.6, 12.2];
-/// Wysunięte drzwi ładowni (prawa burta): środki.
-pub const CARGO_DOORS: [f32; 2] = [-17.2, 8.2];
+/// Ładownie według dokumentacji A350-1000 (x od–do): przednia 20,03 m (24 kontenery LD3), tylna 16,12 m
+/// (20 kontenerów), za nią ładownia na bagaż luzem (1,91 m).
+pub const FWD_HOLD_X: (f32, f32) = (-27.3, -7.27);
+pub const AFT_HOLD_X: (f32, f32) = (4.0, 20.12);
+pub const BULK_X: (f32, f32) = (20.12, 22.03);
+/// Kontenery LD3: x początku kolejnych stanowisk (po dwa obok siebie), z przegrodami między grupami.
+pub const FWD_SLOTS: [f32; 12] = [-27.15, -25.57, -23.99, -22.29, -20.71, -19.13, -17.43, -15.85, -14.27, -12.57, -10.99, -9.41];
+pub const AFT_SLOTS: [f32; 10] = [4.1, 5.66, 7.22, 8.78, 10.34, 11.9, 13.46, 15.17, 16.73, 18.29];
+/// Drzwi ładowni (prawa burta): środki.
+pub const CARGO_DOORS: [f32; 2] = crate::cy::CARGO_X;
+/// Zbiorniki pod podłogą za ładownią luzem: ścieki i woda pitna (środki).
+pub const WASTE_X: f32 = 22.75;
+pub const WATER_X: f32 = 24.45;
+/// Krawędź tylnej grodzi ciśnieniowej (kopuła wybrzuszona ku ogonowi).
+pub const BULKHEAD_X: f32 = 25.9;
 
 /// Połowa szerokości wnętrza kadłuba na wysokości `y` w miejscu `x`.
 pub fn half_w(x: f32, y: f32) -> f32 {
@@ -81,13 +91,13 @@ fn build_parts(m: &mut MeshBuilder) {
     let stringer = Mat::new(0xb59a52, 0.35);
 
     // podłoga kabiny (pasy co 0,5 m – idzie za zwężeniem kadłuba)
-    for x in lin(-30.3, 23.8, 108) {
+    for x in lin(-30.3, BULKHEAD_X - 0.1, 112) {
         let hw = half_w(x, FLOOR) - 0.08;
         bx(m, Vec3::new(x, FLOOR - 0.05, 0.0), Vec3::new(0.26, 0.05, hw), floor_m, p);
         bx(m, Vec3::new(x, FLOOR + 0.002, 0.0), Vec3::new(0.26, 0.002, (hw - 0.05).max(0.1)), carpet, p);
     }
     // schowki nad fotelami: po bokach i pośrodku
-    for x in lin(-26.0, 22.0, 64) {
+    for x in lin(PAX_DOORS[0] + 1.0, PAX_DOORS[3] - 0.9, 64) {
         let y = FLOOR + 1.85;
         let hw = half_w(x, y);
         for s in [-1.0f32, 1.0] {
@@ -103,8 +113,29 @@ fn build_parts(m: &mut MeshBuilder) {
     // kuchnie, toalety, fotele, panele, instalacje, odpoczynek załóg, awionika
     detail::build(m, p);
     // ładownie: podłoga i kontenery LD3 (po dwa obok siebie)
-    for (x0, x1) in [(-21.6f32, -9.8f32), (3.8, 14.0)] {
+    for (x0, x1) in [FWD_HOLD_X, AFT_HOLD_X] {
         bx(m, Vec3::new((x0 + x1) / 2.0, HOLD_FLOOR - 0.03, 0.0), Vec3::new((x1 - x0) / 2.0, 0.03, half_w((x0 + x1) / 2.0, HOLD_FLOOR) - 0.05), floor_m, p);
+    }
+    // ładownia luzem: płytsza podłoga, siatka od przodu i walizki
+    {
+        let (x0, x1) = BULK_X;
+        let fy = HOLD_FLOOR + 0.3;
+        let w = half_w((x0 + x1) / 2.0, fy) - 0.1;
+        bx(m, Vec3::new((x0 + x1) / 2.0, fy - 0.03, 0.0), Vec3::new((x1 - x0) / 2.0, 0.03, w), floor_m, p);
+        let net = Mat::new(0x5b6470, 0.2);
+        for k in 0..6 {
+            let z = -w + 0.1 + k as f32 * (2.0 * w - 0.2) / 5.0;
+            bx(m, Vec3::new(x0 + 0.05, (fy + FLOOR) / 2.0, z), Vec3::new(0.01, (FLOOR - fy) / 2.0 - 0.05, 0.01), net, p);
+        }
+        for k in 0..4 {
+            let y = fy + 0.25 + k as f32 * 0.4;
+            bx(m, Vec3::new(x0 + 0.05, y, 0.0), Vec3::new(0.01, 0.01, w - 0.1), net, p);
+        }
+        let bags = [(0.4f32, -0.9f32, 0x1f2937u32), (0.45, 0.0, 0x7f1d1d), (0.4, 0.85, 0x1e3a8a), (1.2, -0.5, 0x374151), (1.25, 0.55, 0x065f46), (0.8, 0.3, 0x78350f)];
+        for (i, (dx, z, col)) in bags.iter().enumerate() {
+            let h = 0.34 + 0.05 * (i % 3) as f32;
+            bx(m, Vec3::new(x0 + dx, fy + h / 2.0 + if i == 5 { 0.4 } else { 0.0 }, *z), Vec3::new(0.38, h / 2.0, 0.25), Mat::new(*col, 0.3), p);
+        }
     }
     for x in FWD_SLOTS.iter().chain(AFT_SLOTS.iter()) {
         for s in [-1.0f32, 1.0] {
@@ -115,13 +146,14 @@ fn build_parts(m: &mut MeshBuilder) {
     bx(m, Vec3::new(-4.3, -2.1, 0.0), Vec3::new(2.4, 0.85, 2.6), wingbox, p);
     bx(m, Vec3::new(1.4, -1.4, 0.0), Vec3::new(2.6, 0.03, 2.2), dark, p);
     bx(m, Vec3::new(1.4, -3.45, 0.0), Vec3::new(2.6, 0.12, 0.14), Mat::new(0xbe7a9a, 0.4), p);
-    // gródź ciśnieniowa tylna – kopuła wypukła ku ogonowi
+    // gródź ciśnieniowa tylna – kopuła wypukła ku ogonowi, krawędź na wręgu w `BULKHEAD_X`
     {
-        let (r, apex) = (3.2f32, 24.6f32);
-        let c = Vec3::new(apex - r, fus_sec(23.0).0, 0.0);
+        let r = 3.2f32;
+        let yc = fus_sec(BULKHEAD_X).0;
+        let tmax = (half_w(BULKHEAD_X, yc) / r).min(0.99).asin();
+        let c = Vec3::new(BULKHEAD_X - r * tmax.cos(), yc, 0.0);
         let ts = lin(0.0, 1.0, 14);
         let ps = lin(0.0, std::f32::consts::TAU, 48);
-        let tmax = (half_w(23.0, c.y) / r).min(0.99).asin();
         m.add(&Piece::grid(&ts, &ps, |t, ph| {
             let a = t * tmax;
             c + Vec3::new(r * a.cos(), r * a.sin() * ph.cos(), r * a.sin() * ph.sin())
@@ -140,7 +172,7 @@ fn build_parts(m: &mut MeshBuilder) {
     // wręgi co 0,635 m i podłużnice (szkielet kadłuba widoczny w przekroju)
     let ths = lin(-std::f32::consts::PI, std::f32::consts::PI, 64);
     let mut x = -29.8;
-    while x < 23.0 {
+    while x < BULKHEAD_X {
         let ring = |xx: f32, off: f32| -> Vec<Vec3> { ths.iter().map(|&t| fus_pt(xx, t, off)).collect() };
         let rows = vec![ring(x - 0.025, -0.015), ring(x - 0.025, -0.13), ring(x + 0.025, -0.13), ring(x + 0.025, -0.015)];
         m.add(&Piece::loft(&rows, false), frame, p);
@@ -152,7 +184,7 @@ fn build_parts(m: &mut MeshBuilder) {
         if (t.abs() - std::f32::consts::FRAC_PI_2).abs() < 0.18 {
             continue;
         }
-        let xs = lin(-29.8, 23.0, 60);
+        let xs = lin(-29.8, BULKHEAD_X, 60);
         m.add(&Piece::grid(&xs, &[t - 0.012, t + 0.012], |xx, tt| fus_pt(xx, tt, -0.05), None), stringer, p);
     }
     // maski tlenowe nad fotelami (wypadają przy dekompresji) – rzędy nad skrzydłem: tylny przedział biznes i premium

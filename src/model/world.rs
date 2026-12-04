@@ -687,17 +687,23 @@ pub fn pose(st: &St, time: f32) -> Vec<Mat4> {
         set(w::CAT[j] + 2, p * Mat4::from_translation(Vec3::Y * 1.05) * Mat4::from_scale(v(1.0, 0.12 + lift, 1.0)));
     }
     // wozy serwisowe i węże
-    for (j, (k, stop, port)) in [(st.lav, cy::LAV, cy::belly_port(25.6)), (st.water, cy::WATER, cy::belly_port(-24.4))].into_iter().enumerate() {
+    let water_port = {
+        let mut q = cy::belly_port(crate::model::cabin::WATER_X + 0.8);
+        q.z = -q.z;
+        q
+    };
+    for (j, (k, stop, port)) in [(st.lav, cy::LAV, cy::belly_port(crate::model::cabin::WASTE_X + 0.7)), (st.water, cy::WATER, water_port)].into_iter().enumerate() {
         if k <= 0.001 {
             continue;
         }
         let e = sm(k * 1.6);
-        // tylny wóz podjeżdża od ogona (tyłem do samolotu ma wąż), przedni od nosa
+        // wóz do toalet podjeżdża od ogona z prawej, wóz z wodą od skrzydła z lewej (tyłem do samolotu ma wąż)
         let side = if j == 0 { 1.0 } else { -1.0 };
-        let p = stop + v(side * 26.0, 0.0, -22.0) * (1.0 - e);
-        set(w::SERV[j], gate * at(p, if j == 0 { 0.0 } else { PI } + side * 0.0 + (1.0 - e) * 0.5 * side));
+        let zs = stop.z.signum();
+        let p = stop + v(side * 26.0, 0.0, 22.0 * zs) * (1.0 - e);
+        set(w::SERV[j], gate * at(p, if j == 0 { 0.0 } else { PI } + (1.0 - e) * 0.5 * side * -zs));
         if k > 0.75 {
-            set(w::SERV[j] + 1, gate * rod_mat(stop + v(if j == 0 { 0.0 } else { -0.6 }, 1.6, 0.72), port));
+            set(w::SERV[j] + 1, gate * rod_mat(stop + v(if j == 0 { 0.0 } else { -0.6 }, 1.6, -0.72 * zs), port));
         }
     }
     if st.chocks > 0.5 {

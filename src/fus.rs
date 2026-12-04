@@ -3,8 +3,14 @@
 
 use glam::Vec3;
 
+use crate::cy::CARGO_X;
 use crate::model::a350;
+use crate::model::cabin::{WASTE_X, WATER_X};
 use crate::story::{st, Stage};
+
+const D: [f32; 4] = a350::PAX_DOORS;
+/// Butle gaśnicze ładowni: pod podłogą tuż za ładownią przednią, przed centropłatem.
+pub const FIRE_BOTTLES_X: f32 = -7.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FusMode {
@@ -40,7 +46,7 @@ pub fn stages(m: FusMode) -> &'static [Stage] {
         }
         FusMode::Water => {
             const S: &[Stage] = &[
-                st("Napełnianie na ziemi", [96, 165, 250], 8.0, "Przed lotem pod przód samolotu podjeżdża cysterna z wodą pitną i podłącza wąż do panelu w spodzie kadłuba. Woda płynie do dwóch zbiorników pod podłogą (razem ok. 1100 litrów). Na krótkie loty nalewa się mniej – każdy litr to dodatkowy ciężar, a więc więcej spalonego paliwa."),
+                st("Napełnianie na ziemi", [96, 165, 250], 8.0, "Przed lotem pod tylną część samolotu podjeżdża cysterna z wodą pitną i podłącza wąż do panelu w spodzie kadłuba. Woda płynie do dwóch zbiorników pod podłogą (razem ok. 1100 litrów). Na krótkie loty nalewa się mniej – każdy litr to dodatkowy ciężar, a więc więcej spalonego paliwa."),
                 st("Zbiorniki pod ciśnieniem", [165, 180, 252], 8.0, "W samolocie nie ma pompy do wody. Nad wodą w zbiornikach jest sprężone powietrze i to ono wypycha wodę do rur – tak jak w syfonie do wody gazowanej. Rury są owinięte izolacją, a miejscami podgrzewane, żeby woda nie zamarzła."),
                 st("Do kuchni i umywalek", [56, 189, 248], 8.0, "Główna rura biegnie pod podłogą wzdłuż całej kabiny. Przy każdych drzwiach odchodzą od niej rurki w górę – do kuchni (kawa, herbata, piekarniki) i do umywalek w toaletach."),
                 st("Podgrzewacz i szara woda", [245, 158, 11], 8.0, "Pod każdą umywalką mały podgrzewacz daje ciepłą wodę. Zużyta woda z umywalek i zlewów (tzw. szara woda) nie wraca do zbiornika – spływa rurą do masztu pod kadłubem. Maszt jest podgrzewany, więc woda nie zamarza, tylko rozpyla się w powietrzu z dala od samolotu."),
@@ -87,19 +93,19 @@ pub fn views(m: FusMode) -> Vec<(Vec3, Vec3)> {
         ],
         FusMode::Decomp => vec![],
         FusMode::Water => vec![
-            v([-20.5, -6.8, -6.5], [-24.4, -2.7, -0.3]),
-            v([-21.0, -1.0, -5.2], [-25.0, -2.0, 0.1]),
+            v([WATER_X - 4.0, -6.8, -6.5], [WATER_X + 0.4, -2.4, -0.3]),
+            v([WATER_X - 4.0, -0.9, -5.2], [WATER_X, -1.8, 0.1]),
             v([-12.0, 3.2, -13.5], [-6.0, -0.6, 1.0]),
-            v([-13.2, 0.6, -5.2], [-17.8, -0.9, 1.2]),
-            v([6.5, 1.6, -8.5], [10.5, -1.0, 1.0]),
-            v([24.0, -5.2, -6.5], [20.0, -2.0, 0.3]),
+            v([D[1] + 5.0, 0.6, -5.2], [D[1] + 1.35, -0.9, 1.2]),
+            v([D[2] - 1.4, 1.6, -8.5], [D[2] + 2.6, -1.0, 1.0]),
+            v([WASTE_X - 3.5, -5.2, -6.5], [WASTE_X + 0.3, -2.2, 0.3]),
         ],
-        FusMode::Cargo => vec![v([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]), v([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]), v([-12.0, 0.0, 16.0], [-16.0, -2.4, 0.0]), v([12.0, 0.0, 16.0], [8.0, -2.4, 0.0]), v([-6.0, 6.0, 48.0], [-4.0, -2.4, 0.0])],
+        FusMode::Cargo => vec![v([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]), v([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]), v([CARGO_X[0] + 5.2, 0.0, 16.0], [CARGO_X[0] + 1.2, -2.4, 0.0]), v([CARGO_X[1] + 1.4, 0.0, 16.0], [CARGO_X[1] - 2.6, -2.4, 0.0]), v([-6.0, 6.0, 48.0], [-4.0, -2.4, 0.0])],
         FusMode::Fire => vec![
             v([-14.2, -1.4, -4.6], [-17.0, -2.0, 0.6]),
             v([-14.5, -0.9, -4.4], [-17.0, -1.75, 0.0]),
             v([-17.5, -0.2, -6.0], [-17.0, -1.8, 1.0]),
-            v([-5.5, -0.6, -6.5], [-12.0, -1.9, 0.8]),
+            v([-2.5, -0.6, -6.5], [-8.5, -1.9, 0.8]),
             v([-14.5, -0.8, -5.5], [-17.0, -2.0, 0.5]),
             v([-32.0, 8.0, -30.0], [-8.0, -1.0, 0.0]),
         ],
@@ -126,20 +132,25 @@ pub fn flows(m: FusMode) -> Vec<(usize, Vec<Vec3>, [u8; 3])> {
             out.push((5, vec![v(-2.0, -1.4, 2.2), v(8.0, -1.5, 2.0), v(15.0, -2.4, 1.0), v(18.7, -3.0, -0.6)], [148, 163, 184]));
         }
         FusMode::Water => {
-            out.push((0, vec![v(-24.4, -3.75, -0.3), v(-24.6, -3.0, -0.2), v(-25.3, -2.6, 0.0)], [96, 165, 250]));
-            out.push((1, vec![v(-25.9, -1.8, -0.55), v(-24.7, -1.8, -0.55), v(-24.7, -1.8, 0.55), v(-25.9, -1.8, 0.55)], [165, 180, 252]));
-            out.push((2, vec![v(-24.6, -1.6, 0.8), v(20.0, -1.6, 0.8)], [56, 189, 248]));
-            for d in a350::PAX_DOORS {
-                out.push((2, vec![v(d - 1.1, -1.6, 0.8), v(d - 1.1, -0.2, 1.2)], [56, 189, 248]));
+            let w = WATER_X;
+            let port = crate::cy::belly_port(w + 0.8);
+            out.push((0, vec![v(port.x, port.y - 0.4, 0.6), v(port.x, port.y, 0.6), v(w + 0.6, -1.75, 0.3)], [96, 165, 250]));
+            out.push((1, vec![v(w - 0.6, -1.75, -0.55), v(w + 0.6, -1.75, -0.55), v(w + 0.6, -1.75, 0.55), v(w - 0.6, -1.75, 0.55)], [165, 180, 252]));
+            out.push((2, vec![v(w - 0.75, -1.3, 0.8), v(D[0] + 1.0, -1.3, 0.8)], [56, 189, 248]));
+            for d in D {
+                out.push((2, vec![v(d - 1.1, -1.3, 0.8), v(d - 1.1, -0.2, 1.2)], [56, 189, 248]));
             }
-            out.push((3, vec![v(-17.5, -0.4, 1.2), v(-18.5, -1.5, 0.8), v(-19.5 - 3.5, -3.6, 0.6), v(-23.0, -4.3, 0.6)], [245, 158, 11]));
-            out.push((4, vec![v(6.3, -0.2, 1.1), v(6.3, -1.5, 0.6), v(15.0, -1.8, 0.4), v(19.6, -2.0, 0.4)], [161, 98, 7]));
-            out.push((5, vec![v(20.0, -2.4, 0.0), v(21.0, -3.2, 0.0), v(21.0, -3.7, 0.0)], [120, 113, 108]));
+            // szara woda z umywalki za drzwiami 2 do przedniego masztu odpływowego
+            let mast = -19.5 - a350::PF;
+            out.push((3, vec![v(D[1] + 1.35, -0.4, 1.2), v(D[1] + 1.0, -1.4, 0.8), v(mast + 0.3, -1.4, 0.6), v(mast, -3.6, 0.6), v(mast, -4.3, 0.6)], [245, 158, 11]));
+            out.push((4, vec![v(D[2] - 1.5, -0.2, 1.1), v(D[2] - 1.5, -1.5, 0.6), v(WASTE_X - 2.0, -1.5, 0.4), v(WASTE_X - 0.5, -1.85, 0.4)], [161, 98, 7]));
+            let lav = crate::cy::belly_port(WASTE_X + 0.7);
+            out.push((5, vec![v(WASTE_X, -2.2, 0.0), v(lav.x, lav.y + 0.2, -0.3), v(lav.x, lav.y - 0.5, -0.6)], [120, 113, 108]));
         }
         FusMode::Fire => {
-            out.push((2, vec![v(-12.0, -1.3, 1.2), v(-17.0, -1.3, 1.2), v(-21.0, -1.3, 1.2)], [148, 163, 184]));
-            out.push((3, vec![v(-10.6, -2.6, 0.8), v(-11.2, -1.35, 0.8), v(-21.0, -1.35, 0.0)], [226, 232, 240]));
-            out.push((4, vec![v(-10.6, -2.6, -0.8), v(-11.2, -1.4, -0.4), v(-21.0, -1.4, -0.4)], [165, 180, 252]));
+            out.push((2, vec![v(-9.0, -1.3, 1.2), v(-17.0, -1.3, 1.2), v(-25.0, -1.3, 1.2)], [148, 163, 184]));
+            out.push((3, vec![v(FIRE_BOTTLES_X, -2.6, 0.8), v(FIRE_BOTTLES_X - 0.6, -1.35, 0.8), v(-26.0, -1.35, 0.0)], [226, 232, 240]));
+            out.push((4, vec![v(FIRE_BOTTLES_X, -2.6, -0.8), v(FIRE_BOTTLES_X - 0.6, -1.4, -0.4), v(-26.0, -1.4, -0.4)], [165, 180, 252]));
         }
         FusMode::Decomp | FusMode::Cargo => {}
     }

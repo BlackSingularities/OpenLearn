@@ -6,6 +6,7 @@ use glam::Vec3;
 use crate::fus::FusMode;
 use crate::lesson::{view, Ctl, Element, Field, Module, Tab, EP};
 use crate::model::a350::{Part, FUS_DY, FWD, PA, PAX_DOORS};
+use crate::model::cabin::{AFT_HOLD_X, BULKHEAD_X, BULK_X, FWD_HOLD_X, WATER_X};
 use crate::story::Story;
 use crate::ui::theme::icon;
 
@@ -50,13 +51,13 @@ fn elements() -> Vec<Element> {
         el("odpoczynek personelu", "Nad tylną częścią kabiny są koje dla personelu pokładowego. Na lotach trwających kilkanaście godzin pracuje się na zmiany.", [12.8 + pa, 2.65 + FUS_DY, 0.3]),
         el("kanał klimatyzacji i wiązki kabli", "Nad sufitem biegnie główny kanał klimatyzacji. Co kilka metrów odchodzą od niego odgałęzienia do nawiewów nad schowkami. Po bokach, w korytkach, biegną wiązki kabli – z lewej i prawej osobno, żeby jedno uszkodzenie nie przecięło obu kopii instalacji.", [-6.0, 2.85 + FUS_DY, 0.3]),
         el("podłoga i belki podłogi", "Płyty podłogi leżą na poprzecznych belkach, podpartych od spodu słupkami. W podłodze są szyny do mocowania foteli – linia lotnicza może zmienić układ kabiny.", [-12.5, -1.08 - 0.35, 0.3]),
-        el("ładownia przednia", "Kontenery z bagażem wjeżdżają przez drzwi w prawym boku i jadą po rolkach w podłodze. Ładownia jest szczelna i ogrzewana. Ma czujniki dymu i instalację gaśniczą.", [-17.0, -2.3, 0.3]),
-        el("woda pitna", "Zbiorniki wody do kuchni i umywalek. Przed lotem napełnia się je z cysterny przez zawór w spodzie kadłuba.", [-25.3, -1.55, 0.3]),
+        el("ładownia przednia", "Ma 20 m długości i mieści 24 kontenery LD3 (po dwa obok siebie). Kontenery wjeżdżają przez drzwi w prawym boku i jadą po rolkach w podłodze. Ładownia jest szczelna i ogrzewana. Ma czujniki dymu i instalację gaśniczą.", [(FWD_HOLD_X.0 + FWD_HOLD_X.1) / 2.0, -2.3, 0.3]),
+        el("woda pitna", "Zbiorniki wody do kuchni i umywalek, pod podłogą za ładownią luzem. Przed lotem napełnia się je z cysterny przez zawór w spodzie kadłuba.", [WATER_X, -1.05, 0.3]),
         el("centropłat (zbiornik centralny)", "Środkowa część skrzydła – mocna skrzynia, która przechodzi przez kadłub pod podłogą kabiny i łączy oba skrzydła. W środku mieści centralny zbiornik paliwa.", [-4.6, -0.55, 0.3]),
         el("wnęka podwozia i belka kilowa", "Za tylnym dźwigarem centropłatu chowają się oba podwozia główne. Wnęka to wielki otwór w spodzie, więc obciążenia kadłuba przejmuje belka kilowa w osi kadłuba.", [2.4, -3.6, 0.3]),
-        el("ładownia tylna", "Druga ładownia na kontenery, za wnęką podwozia, z własnymi drzwiami w prawym boku.", [7.0, -2.3, 0.3]),
-        el("bagaż luzem · zbiorniki ścieków", "Za tylną ładownią jest miejsce na bagaż bez kontenerów, a obok stoją zbiorniki ścieków z toalet.", [11.6 + pa, -1.15 + FUS_DY, 0.3]),
-        el("gródź ciśnieniowa", "Kopuła, która z tyłu zamyka szczelną część kadłuba. Jest wypukła jak dno puszki z napojem – taki kształt najlepiej znosi ciśnienie.", [20.8 + pa, 0.55 + FUS_DY, 0.3]),
+        el("ładownia tylna", "Druga ładownia na kontenery, za wnęką podwozia, z własnymi drzwiami w prawym boku. Ma 16 m długości i mieści 20 kontenerów LD3.", [(AFT_HOLD_X.0 + AFT_HOLD_X.1) / 2.0, -2.3, 0.3]),
+        el("bagaż luzem · zbiorniki ścieków", "Za tylną ładownią jest mała ładownia na bagaż bez kontenerów, z małymi drzwiami w lewym boku – na rzeczy ładowane w ostatniej chwili. Za nią stoją zbiorniki ścieków z toalet.", [BULK_X.1, -1.15 + FUS_DY, 0.3]),
+        el("gródź ciśnieniowa", "Kopuła, która z tyłu zamyka szczelną część kadłuba. Jest wypukła jak dno puszki z napojem – taki kształt najlepiej znosi ciśnienie.", [BULKHEAD_X + 0.4, 0.55 + FUS_DY, 0.3]),
         el("gródź ogniowa APU", "Tytanowa ściana oddziela przedział APU od reszty ogona, żeby ewentualny pożar nie przeszedł dalej.", [33.2, 1.15 + FUS_DY, 0.3]),
     ]
 }
@@ -132,7 +133,7 @@ Piloci zakładają maski i od razu sprowadzają samolot na ok. 3 km – to **zni
                 sec(Tab::new(
                     "Woda i toalety",
                     view([-6.0, 12.0, -27.0], [-3.0, -1.2, 1.0]),
-                    "Na pokładzie jest ok. **1100 litrów wody** w dwóch zbiornikach pod podłogą, z przodu samolotu. Nie ma tu pompy: nad wodą jest **sprężone powietrze**, które wypycha ją rurami do kuchni i umywalek. Zużyta woda z umywalek nie wraca do zbiornika – spływa do ogrzewanego **masztu** pod kadłubem i rozpyla się w powietrzu za samolotem.
+                    "Na pokładzie jest ok. **1100 litrów wody** w dwóch zbiornikach pod podłogą w tylnej części kadłuba, za ładownią na bagaż luzem. Nie ma tu pompy: nad wodą jest **sprężone powietrze**, które wypycha ją rurami do kuchni i umywalek. Zużyta woda z umywalek nie wraca do zbiornika – spływa do ogrzewanego **masztu** pod kadłubem i rozpyla się w powietrzu za samolotem.
 
 Toalety działają **podciśnieniowo**. Po naciśnięciu przycisku na chwilę otwiera się zawór pod muszlą, a różnica ciśnień między kabiną a rzadkim powietrzem na zewnątrz zasysa zawartość do zbiorników z tyłu samolotu. Spłukanie zużywa tylko ok. 0,2 litra wody.
 
@@ -140,13 +141,13 @@ Krok po kroku zobaczysz drogę wody: od napełnienia na ziemi, przez kran i spł
                 )),
                 FusMode::Water,
             ))
-            .spot([-25.3, -1.2, 0.8]),
+            .spot([WATER_X, -1.2, 0.8]),
             story(
                 {
                     let mut t = Tab::new(
                         "Ładownie i załadunek",
                         view([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]),
-                        "Pod podłogą kabiny są dwie ładownie: **przednia** przed skrzydłem i **tylna** za podwoziem. Bagaż i ładunek jadą w specjalnych **kontenerach** (LD3), które z jednej strony są ścięte, żeby pasowały do zaokrąglonego kadłuba. Tym razem widać prawą połowę samolotu, bo to w prawym boku są **drzwi ładowni**.
+                        "Pod podłogą kabiny są dwie ładownie: **przednia** przed skrzydłem (24 kontenery) i **tylna** za podwoziem (20 kontenerów), a za nią mała ładownia na bagaż luzem. Bagaż i ładunek jadą w specjalnych **kontenerach** (LD3), które z jednej strony są ścięte, żeby pasowały do zaokrąglonego kadłuba. Tym razem widać prawą połowę samolotu, bo to w prawym boku są **drzwi ładowni**.
 
 Kontenery przywozi mały ciągnik z **wózkami**. Kontener zsuwa się z wózka na platformę podnośnika, platforma unosi go do progu, a kontener wjeżdża przez drzwi i jedzie po **rolkach** w podłodze na swoje miejsce, gdzie blokują go zaczepy.
 

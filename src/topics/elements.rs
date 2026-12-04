@@ -77,7 +77,7 @@ pub fn doors() -> Vec<Element> {
         .zip(PAX_DOORS)
         .map(|(n, x)| el(n, "Drzwi pasażerskie z własną zjeżdżalnią ewakuacyjną.", fus_pt(x, 1.42, 0.05)))
         .collect();
-    v.push(el("luk ładunkowy", "Duże drzwi dolnego pokładu – przez nie ładuje się kontenery.", fus_pt(-18.0, 2.15, 0.05)));
+    v.push(el("luk ładunkowy", "Duże drzwi dolnego pokładu – przez nie ładuje się kontenery.", fus_pt(crate::cy::CARGO_X[0], 2.15, 0.05)));
     v
 }
 

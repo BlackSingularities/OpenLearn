@@ -8,9 +8,9 @@
 use glam::{Mat4, Vec3};
 
 use super::layout::{self, Class, Face, Kind, Mono, CREW_REST_AFT};
-use super::{half_w, FLOOR};
+use super::{half_w, FLOOR, WASTE_X, WATER_X};
 use crate::geom::{Mat, MeshBuilder, Piece};
-use crate::model::a350::{fus_sec, PA, PAX_DOORS};
+use crate::model::a350::{fus_sec, PAX_DOORS};
 
 const FUS_DY: f32 = -0.67;
 /// Wysokość zabudowy (kuchni, toalet, schowka) nad podłogą.
@@ -294,43 +294,44 @@ fn jump_seat(k: &mut K, xp: f32, dir: f32, sg: f32) {
     k.e(0x22c55e, [x(0.07), fl + 0.37, jz - 0.22 * sg], [0.01, 0.02, 0.02]);
 }
 
-/// Woda pitna (zbiorniki pod podłogą z przodu, magistrala do kuchni i umywalek) i ścieki (rura podciśnieniowa
-/// od toalet do zbiorników za tylną ładownią).
+/// Woda pitna (dwa zbiorniki pod podłogą za ładownią luzem, magistrala do kuchni i umywalek) i ścieki (rura
+/// podciśnieniowa od toalet do zbiorników tuż za ładownią luzem).
 fn water_waste(k: &mut K) {
-    let wx = -25.3;
+    let wx = WATER_X;
     for z in [0.55f32, -0.55] {
-        k.cyl(0xdbeafe, [wx, -2.2, z], Vec3::X, 0.76, 1.3, false);
+        k.cyl(0xdbeafe, [wx, -1.75, z], Vec3::X, 0.76, 1.3, false);
         for dx in [-0.38f32, 0.38] {
-            k.b(0x64748b, [wx + dx, -2.6, z], [0.08, 0.14, 0.62]); // siodło
-            k.cyl(0x475569, [wx + dx, -2.2, z], Vec3::X, 0.79, 0.03, false); // opaska
+            k.b(0x64748b, [wx + dx, -2.12, z], [0.08, 0.12, 0.62]); // siodło
+            k.cyl(0x475569, [wx + dx, -1.75, z], Vec3::X, 0.79, 0.03, false); // opaska
         }
     }
     let mons = layout::monuments();
     let centres = |kind: Kind| -> Vec<f32> { mons.iter().filter(|m| m.kind == kind).map(|m| (m.x0 + m.x1) / 2.0).collect() };
     let (galleys, lavs) = (centres(Kind::Galley), centres(Kind::Lav));
     let span = |xs: &[f32]| xs.iter().fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
-    let pipe = FLOOR - 0.5;
-    k.b(0x38bdf8, [wx, (pipe - 1.76) / 2.0, 0.55], [0.05, -1.76 - pipe, 0.05]); // pion od zbiornika
-    let (w0, w1) = span(&[galleys.as_slice(), lavs.as_slice()].concat());
-    k.b(0x38bdf8, [(w0 + w1) / 2.0, pipe, 0.95], [w1 - w0, 0.05, 0.05]);
-    k.b(0x38bdf8, [wx, pipe, 0.75], [0.05, 0.05, 0.45]);
+    // magistrala tuż pod podłogą (nad zbiornikami), z pionem od zbiornika
+    let pipe = FLOOR - 0.22;
+    k.b(0x38bdf8, [wx - 0.75, (pipe - 1.75) / 2.0, 0.55], [0.05, pipe + 1.75, 0.05]);
+    let (w0, _) = span(&[galleys.as_slice(), lavs.as_slice()].concat());
+    k.b(0x38bdf8, [(w0 + wx - 0.75) / 2.0, pipe, 0.95], [wx - 0.75 - w0, 0.05, 0.05]);
+    k.b(0x38bdf8, [wx - 0.75, pipe, 0.75], [0.05, 0.05, 0.45]);
     for &x in galleys.iter().chain(&lavs) {
-        k.b(0x38bdf8, [x, FLOOR - 0.25, 0.95], [0.05, 0.5, 0.05]); // do kuchni i umywalek
+        k.b(0x38bdf8, [x, FLOOR - 0.11, 0.95], [0.05, 0.22, 0.05]); // do kuchni i umywalek
     }
-    let sx = 15.5;
+    let sx = WASTE_X;
     for z in [0.45f32, -0.45] {
-        k.cyl(0xa8a29e, [sx, -1.78, z], Vec3::X, 0.8, 1.1, false);
+        k.cyl(0xa8a29e, [sx, -1.85, z], Vec3::X, 0.8, 1.1, false);
         for dx in [-0.42f32, 0.42] {
-            k.b(0x57534e, [sx + dx, -2.2, z], [0.08, 0.12, 0.7]);
+            k.b(0x57534e, [sx + dx, -2.27, z], [0.08, 0.12, 0.7]);
         }
     }
-    let wp = FLOOR - 0.6;
+    let wp = FLOOR - 0.4;
     let (s0, s1) = span(&lavs);
-    let s1 = s1.max(sx);
     k.b(0xb45309, [(s0 + s1) / 2.0, wp, 1.3], [s1 - s0, 0.07, 0.07]);
-    k.b(0xb45309, [sx, (wp - 1.4) / 2.0, 1.3], [0.07, -1.4 - wp + 0.1, 0.07]);
+    k.b(0xb45309, [sx, wp, 0.88], [0.07, 0.07, 0.84]); // odgałęzienie do zbiorników
+    k.b(0xb45309, [sx, (wp - 1.45) / 2.0, 0.45], [0.07, wp + 1.45, 0.07]);
     for &x in &lavs {
-        k.b(0xb45309, [x + 0.03, FLOOR - 0.3, 1.3], [0.07, 0.6, 0.07]);
+        k.b(0xb45309, [x + 0.03, FLOOR - 0.2, 1.3], [0.07, 0.4, 0.07]);
     }
 }
 
@@ -569,15 +570,15 @@ fn cabin_dressing(k: &mut K) {
             }
         }
     }
-    let (cx0, cx1) = (-27.5f32, 19.5 + PA);
+    let (cx0, cx1) = (PAX_DOORS[0] + 1.5, PAX_DOORS[3] - 0.9);
     let mid = (cx0 + cx1) / 2.0;
     for s in [1.0f32, -1.0] {
         k.e(0xbfdbfe, [mid, fl + 2.06, 1.72 * s], [cx1 - cx0, 0.03, 0.05]); // światło nad schowkami
     }
     k.e(0x93c5fd, [mid, 2.12 + FUS_DY, 0.0], [cx1 - cx0, 0.02, 0.28]); // światło sufitu
     // listwa pod oknami
-    let mut x = -28.1f32;
-    while x < 20.6 {
+    let mut x = PAX_DOORS[0] + 0.7;
+    while x < PAX_DOORS[3] - 0.9 {
         let xm = x + 0.31;
         if !PAX_DOORS.iter().any(|d| (d - xm).abs() < 0.75) {
             let zl = hw(fl + 0.66, xm) - 0.06;
@@ -592,7 +593,7 @@ fn cabin_dressing(k: &mut K) {
 /// Instalacje nad sufitem: kanał klimatyzacji z kołnierzami, wieszakami i odgałęzieniami do nawiewów;
 /// korytka kablowe z wiązkami zasilania i światłowodem.
 fn overhead(k: &mut K) {
-    let (d0, d1) = (-27.0f32, 21.5f32);
+    let (d0, d1) = (PAX_DOORS[0] + 2.1, PAX_DOORS[3] + 1.5);
     let dy = 2.42 + FUS_DY;
     let dr = 0.22;
     let mut x = d0;
@@ -620,7 +621,7 @@ fn overhead(k: &mut K) {
         x += 1.24;
         seg += 1;
     }
-    let (t0, t1) = (-29.5f32, 19.8f32);
+    let (t0, t1) = (PAX_DOORS[0], PAX_DOORS[3] - 1.0);
     let mid = (t0 + t1) / 2.0;
     for s in [1.0f32, -1.0] {
         let z = 1.32 * s;
@@ -682,8 +683,8 @@ fn crew_rests(k: &mut K) {
 /// Przedział awioniki pod kokpitem: regały ze słupkami i półkami, moduły LRU z uchwytami i diodami,
 /// kanały chłodzenia, pomost i drabinka do luku w spodzie.
 fn avionics(k: &mut K) {
-    let mut x = -30.1f32;
-    while x <= -27.4 {
+    let mut x = -30.6f32;
+    while x <= -27.9 {
         for sg in [1.0f32, -1.0] {
             let z = 1.05 * sg;
             let face = z - 0.255 * sg;
@@ -706,10 +707,12 @@ fn avionics(k: &mut K) {
         x += 0.65;
     }
     for sg in [1.0f32, -1.0] {
-        k.cyl(0xc3ced6, [-28.75, -1.7, 0.85 * sg], Vec3::X, 0.16, 3.0, false); // kanał chłodzenia
+        k.cyl(0xc3ced6, [-29.3, -1.7, 0.85 * sg], Vec3::X, 0.16, 3.0, false); // kanał chłodzenia
     }
-    k.b(0x4b5563, [-28.75, -2.5, 0.0], [3.0, 0.02, 1.05]); // pomost
+    k.b(0x4b5563, [-29.3, -2.5, 0.0], [3.0, 0.02, 1.05]); // pomost
+    // drabinka do luku w spodzie (6,54 m od nosa)
+    let hx = crate::model::a350::NOSE_X + 6.54;
     for i in 0..4 {
-        k.b(0x9ca3af, [-27.15, -2.62 - i as f32 * 0.12, 0.0], [0.04, 0.02, 0.45]); // drabinka
+        k.b(0x9ca3af, [hx, -2.62 - i as f32 * 0.12, 0.0], [0.45, 0.02, 0.04]);
     }
 }

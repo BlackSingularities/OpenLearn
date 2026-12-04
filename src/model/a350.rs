@@ -400,9 +400,13 @@ fn sec900(x: f32) -> (f32, f32, f32) {
     ((top + bot) / 2.0, (top - bot) / 2.0, 2.98 * (1.0 - 0.86 * v.powf(1.5)))
 }
 
+/// Początek zwężenia ogona: A350-1000 ma pełny przekrój jeszcze przy drzwiach ładowni tylnej (54 m od nosa),
+/// a przy drzwiach 4 (59,5 m) spód dopiero zaczyna się unosić.
+pub const TAPER_X: f32 = 17.5;
+
 /// Przekrój kadłuba w x: środek yc, półwysokość h, półszerokość w.
 pub fn fus_sec(x: f32) -> (f32, f32, f32) {
-    let s = sec900(if x < -24.5 - PF { x + PF } else if x > 6.0 + PA { x - PA } else { 0.0 });
+    let s = sec900(if x < -24.5 - PF { x + PF } else if x > TAPER_X { 6.0 + (x - TAPER_X) * 27.4 / (TAIL_X - TAPER_X) } else { 0.0 });
     (s.0 + FUS_DY, s.1, s.2)
 }
 
@@ -474,9 +478,9 @@ fn chaikin(pts: &[[f32; 2]], iters: usize) -> Vec<[f32; 2]> {
     p
 }
 
-/// Drzwi pasażerskie: środki (x), półszerokość, dół i góra (y). Drzwi 2 i 3 według planu kabiny A350-1000
-/// (ok. 22,6 m i 41,3 m od nosa).
-pub const PAX_DOORS: [f32; 4] = [-26.9 - PF, -13.4, 5.3, 18.6 + PA];
+/// Drzwi pasażerskie: środki (x), półszerokość, dół i góra (y). Według dokumentacji lotniskowej A350-1000:
+/// 6,82 / 23,30 / 42,38 / 59,53 m od nosa.
+pub const PAX_DOORS: [f32; 4] = [NOSE_X + 6.82, NOSE_X + 23.30, NOSE_X + 42.38, NOSE_X + 59.53];
 const DOOR_HW: f32 = 0.535;
 const DOOR_YB: f32 = -1.03;
 const DOOR_YT: f32 = 0.95;
@@ -986,8 +990,8 @@ impl Plane {
         fus::details(&mut m, p(Part::Fuselage));
         fus::livery(&mut m, p(Part::Fuselage), p(Part::Tail) | F_SKIN);
         // okna kabiny (obie burty) – poza drzwiami
-        let mut x = -28.9;
-        while x < 21.6 {
+        let mut x = PAX_DOORS[0] + 0.5;
+        while x < PAX_DOORS[3] - 0.5 {
             if PAX_DOORS.iter().all(|d| (x - d).abs() > 1.0) {
                 for side in [1.0f32, -1.0] {
                     m.add(&window(x, WIN_Y, 0.16, 0.235, side), WINDOW, p(Part::Fuselage));
@@ -1012,10 +1016,11 @@ impl Plane {
                 m.add(&window(dx, 0.35, 0.12, 0.17, side), WINDOW, p(Part::Doors) | nd);
             }
         }
-        // drzwi ładowni (prawa burta)
-        for dx in [-19.6f32, 10.6] {
-            m.add(&side_outline(dx, -3.06, -1.36, 1.35, 0.12, 0.025, -1.0), SEAM, p(Part::Fuselage));
+        // drzwi ładowni (prawa burta) i małe drzwi ładowni luzem (lewa burta, 56,89 m od nosa)
+        for dx in crate::cy::CARGO_X {
+            m.add(&side_outline(dx, crate::cy::CARGO_Y.0, crate::cy::CARGO_Y.1, crate::cy::CARGO_HW, 0.12, 0.025, -1.0), SEAM, p(Part::Fuselage));
         }
+        m.add(&side_outline(NOSE_X + 56.89, -2.75, -1.85, 0.48, 0.08, 0.025, 1.0), SEAM, p(Part::Fuselage));
 
         // ---- skrzydła z mechanizacją (lewe + odbicie)
         let slat_span = wing::SLAT_SPAN;
