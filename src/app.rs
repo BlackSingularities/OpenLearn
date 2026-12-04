@@ -75,6 +75,8 @@ pub struct App {
     pub fan_omega: f32,
     /// Prędkość kątowa kół (rad/s): główne lewe, prawe, przednie.
     pub wheel_omega: [f32; 3],
+    /// Bieżące ugięcie końca skrzydła (m).
+    pub wing_flex: f32,
     pub help: bool,
     /// Ustawienia widoku z górnego paska (wspólne dla całej aplikacji, zapamiętywane): cząsteczki,
     /// obracanie widoku.
@@ -158,6 +160,7 @@ impl App {
             fan_angle: 0.0,
             fan_omega: 0.0,
             wheel_omega: [0.0; 3],
+            wing_flex: 0.0,
             help: false,
             particles_on: view.0,
             rotate_on: view.1,
@@ -222,13 +225,19 @@ impl App {
     }
 
     /// Lewy silnik: układ sceny silnika → świat (razem z położeniem samolotu w locie).
+    /// Silnik na skrzydle w świecie: przesuwa się i pochyla razem z ugiętym skrzydłem.
+    fn eng_on_wing(&self, left: bool) -> glam::Mat4 {
+        let z = if left { crate::model::a350::W_ENG } else { -crate::model::a350::W_ENG };
+        self.scene.nodes[node::STATIC as usize] * crate::model::a350::flex_mat(z, self.live.plane.flex) * crate::model::a350::engine_mount(left)
+    }
+
     pub fn eng_mount(&self) -> glam::Mat4 {
-        self.scene.nodes[node::STATIC as usize] * crate::model::a350::engine_mount(true)
+        self.eng_on_wing(true)
     }
 
     /// Węzły silnika w świecie (lewy albo prawy, lustrzany).
     pub fn eng_nodes(&self, left: bool) -> Vec<glam::Mat4> {
-        let m = self.scene.nodes[node::STATIC as usize] * crate::model::a350::engine_mount(left);
+        let m = self.eng_on_wing(left);
         self.eng.nodes.iter().map(|n| m * *n).collect()
     }
 
@@ -562,6 +571,7 @@ impl App {
         }
         self.live.plane.wheel = wheel;
         self.live.plane.roll_wheels(&mut self.wheel_omega, full_dt);
+        self.live.plane.bend_wing(&mut self.wing_flex, full_dt);
         self.live.night = goal.night;
         let nt = if goal.night { 1.0 } else { 0.0 };
         self.night += (nt - self.night) * (full_dt * 2.5).min(1.0);
@@ -732,7 +742,7 @@ impl App {
         let cutaway = lesson && self.tab().cutaway && !in_ck;
         let mut draws = Vec::new();
         if plane {
-            draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1) });
+            draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: self.live.plane.flex });
         }
         // silniki: ten sam szczegółowy model na obu skrzydłach (lewy – z przekrojem, prawy – lustrzany)
         // kręcące się wirniki rozmyte jak w oku: kilka próbek w czasie naświetlania 1/120 s, każda na swoich pikselach
@@ -742,8 +752,8 @@ impl App {
             if !left && !plane {
                 continue;
             }
-            let mount = self.scene.nodes[node::STATIC as usize] * crate::model::a350::engine_mount(left);
-            let d = |nodes: &[glam::Mat4], blur: (u32, u32)| crate::render::Draw { mesh: 1, nodes: nodes.iter().map(|n| mount * *n).collect(), mirror: !left, part_base: ENG_BASE, cut: left, flame: self.eng.flame, blur };
+            let mount = self.eng_on_wing(left);
+            let d = |nodes: &[glam::Mat4], blur: (u32, u32)| crate::render::Draw { mesh: 1, nodes: nodes.iter().map(|n| mount * *n).collect(), mirror: !left, part_base: ENG_BASE, cut: left, flame: self.eng.flame, blur, flex: 0.0 };
             match &blur {
                 None => draws.push(d(&self.eng.nodes, (0, 1))),
                 Some((base, samples)) => {
@@ -765,7 +775,7 @@ impl App {
                 }
             }
             if st.airport() {
-                let d = |mesh: usize, nodes: Vec<glam::Mat4>| crate::render::Draw { mesh, nodes, mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1) };
+                let d = |mesh: usize, nodes: Vec<glam::Mat4>| crate::render::Draw { mesh, nodes, mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: 0.0 };
                 draws.push(d(2, crate::model::world::pose(&st, self.time as f32)));
                 if let Some(n) = crate::model::world::pose_cargo(&st) {
                     draws.push(d(3, n));

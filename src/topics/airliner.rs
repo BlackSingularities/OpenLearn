@@ -287,7 +287,7 @@ Przełączaj zastosowania i patrz, które płyty się podnoszą i jak wysoko. Wy
                 view([74.0, 10.0, 22.0], [2.0, -1.0, 0.0]),
                 "**Lotki** to wąskie klapki przy końcach skrzydeł. Pracują na zmianę: gdy lewa idzie w dół, prawa idzie w górę. Skrzydło z lotką opuszczoną dostaje więcej siły nośnej i unosi się, drugie opada – samolot się **przechyla**.
 
-Przechylenie to sposób na zakręt: siła nośna pochyla się razem ze skrzydłami i ciągnie samolot w bok, po łuku. Na A350 lotkom pomagają spojlery na skrzydle, które ma opaść.",
+Przechylenie to sposób na zakręt: siła nośna pochyla się razem ze skrzydłami i ciągnie samolot w bok, po łuku. Na każdym skrzydle A350 są **dwie lotki**, a pomagają im spojlery na skrzydle, które ma opaść. W locie widać też, że skrzydło nie jest sztywne: siła nośna wygina je w górę, a koniec skrzydła unosi się o ok. 2 m.",
             )
             .focus(Part::Wing)
             .plane(|p| {

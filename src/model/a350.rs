@@ -94,12 +94,14 @@ impl Part {
 /// Węzły (osobne macierze w shaderze). 0 – część nieruchoma.
 pub mod node {
     pub const STATIC: u32 = 0;
+    /// Lotki wewnętrzne (opadają razem z klapami) i zewnętrzne.
     pub const AIL: [u32; 2] = [1, 2];
+    pub const AIL_OUT: [u32; 2] = [128, 129];
     pub const FLAP_IN: [u32; 2] = [3, 4];
     pub const FLAP_OUT: [u32; 2] = [5, 6];
     pub const SLAT: [u32; 2] = [7, 8];
-    pub const SPOIL_IN: [u32; 2] = [9, 10];
-    pub const SPOIL_OUT: [u32; 2] = [11, 12];
+    /// Spojlery 1–7 (od kadłuba): 1–2 nad klapą wewnętrzną, 3–7 nad zewnętrzną; lewe i prawe skrzydło.
+    pub const SPOIL: [[u32; 7]; 2] = [[9, 11, 118, 119, 120, 121, 122], [10, 12, 123, 124, 125, 126, 127]];
     pub const ELEV: [u32; 2] = [13, 14];
     pub const RUDDER: u32 = 15;
     /// Wózek zasilania z płyty (GPU) i turbina awaryjna RAT (dawniej wentylatory uproszczonych silników).
@@ -181,8 +183,11 @@ pub mod node {
     /// Koła toczące się po ziemi: wózek lewy (osie przednia, środkowa, tylna), wózek prawy, para kół przednich.
     pub const WHEEL: [u32; 7] = [111, 112, 113, 114, 115, 116, 117];
     /// Elementy sterujące kokpitu używane w scenach (model/ck_ctl.rs): po dwa węzły – bryła i świecąca legenda.
-    pub const CK_CTL0: u32 = 118;
-    pub const COUNT: usize = CK_CTL0 as usize + 2 * crate::model::ck_ctl::N;
+    pub const CK_CTL0: u32 = 130;
+    /// Ostatni węzeł: położenie całego samolotu (macierz świata) – shader wygina skrzydło w układzie samolotu.
+    pub const WORLD: u32 = 255;
+    pub const COUNT: usize = WORLD as usize + 1;
+    const _: () = assert!(CK_CTL0 as usize + 2 * crate::model::ck_ctl::N <= WORLD as usize);
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -251,6 +256,8 @@ pub struct PlaneState {
     /// które z niej narastają (liczone poza `approach`, bo cykl lotu nadpisuje stan co klatkę).
     pub ground_v: [f32; 3],
     pub wheel: [f32; 3],
+    /// Ugięcie skrzydła: o ile metrów koniec skrzydła jest wyżej niż na postoju (liczone poza `approach`).
+    pub flex: f32,
     /// Widoczność świateł pozycyjnych (lewe, prawe, tylne) z miejsca obserwatora – sektory świecenia.
     pub nav_vis: [bool; 3],
     /// APU: kąt wirnika (rad), otwarcie klapy wlotu i zaworu upustowego (0–1).
@@ -268,7 +275,7 @@ pub struct PlaneState {
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), ground_v: [0.0; 3], wheel: [0.0; 3], nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, trim: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), ground_v: [0.0; 3], wheel: [0.0; 3], flex: 0.0, nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, trim: 0.0 }
     }
 }
 
@@ -284,6 +291,15 @@ impl PlaneState {
             omega[i] += (self.ground_v[i] / r[i] - omega[i]) * (k * dt).min(1.0);
             self.wheel[i] = (self.wheel[i] + omega[i] * dt).rem_euclid(std::f32::consts::TAU);
         }
+    }
+
+    /// Ugięcie skrzydła: na postoju skrzydło dźwiga tylko siebie, paliwo i silnik; na rozbiegu siła nośna
+    /// rośnie z kwadratem prędkości i koniec skrzydła unosi się, w locie jest ok. 2 m wyżej niż na ziemi.
+    pub fn bend_wing(&mut self, flex: &mut f32, dt: f32) {
+        let v = self.ground_v[0].max(self.ground_v[1]).max(0.0);
+        let want = if self.air > 0.5 { FLEX_AIR } else { FLEX_AIR * (v / 75.0).powi(2).min(1.0) };
+        *flex += (want - *flex) * (1.5 * dt).min(1.0);
+        self.flex = *flex;
     }
 
     /// Płynne dojście do stanu docelowego (ruch siłowników trwa sekundy, nie klatkę).
@@ -372,16 +388,36 @@ impl Hinge {
     }
 }
 
+/// Ugięcie końca skrzydła w locie poziomym względem postoju (m).
+pub const FLEX_AIR: f32 = 2.0;
+
+/// Wygięcie skrzydła o `d` (m na końcu): przekrój skrzydła w odległości `z` od osi (lewe +, prawe −) unosi się
+/// i obraca wokół osi x zgodnie z nachyleniem linii ugięcia (parabola od burty po koniec skrzydła); winglet
+/// obraca się jak sztywny koniec. Tę samą przemianę robi shader dla wierzchołków skrzydła (scene.wgsl, `flex`).
+pub fn flex_mat(z: f32, d: f32) -> Mat4 {
+    let az = z.abs();
+    if az <= W_SIDE || d == 0.0 {
+        return Mat4::IDENTITY;
+    }
+    let sg = if z >= 0.0 { 1.0 } else { -1.0 };
+    let zc = az.min(W_TIP);
+    let l = W_TIP - W_SIDE;
+    let s = (zc - W_SIDE) / l;
+    let a = -sg * (2.0 * d * s / l).atan();
+    let yref = W_Y0 + W_DIH_TAN * (zc - W_SIDE);
+    Mat4::from_translation(Vec3::new(0.0, yref + d * s * s, sg * zc)) * Mat4::from_rotation_x(a) * Mat4::from_translation(Vec3::new(0.0, -yref, -sg * zc))
+}
+
 /// Gotowy model: siatka i dane do animacji węzłów.
 pub struct Plane {
     pub mesh: MeshBuilder,
     ail: [Hinge; 2],
+    ail_out: [Hinge; 2],
+    spoil: [[Hinge; 7]; 2],
     flap_in: [Hinge; 2],
     flap_out: [Hinge; 2],
     slat: [Hinge; 2],
     droop: [Hinge; 2],
-    spoil_in: [Hinge; 2],
-    spoil_out: [Hinge; 2],
     elev: [Hinge; 2],
     rudder: Hinge,
     /// Oś lewego silnika (prawy – odbicie).
@@ -1058,8 +1094,10 @@ impl Plane {
         let flap_in = (3.4, 10.25);
         let flap_out = (11.0, 21.6);
         let ail = (21.8, W_TIP - 0.8);
+        let ail_mid = 25.25;
+        let spoilers = spoiler_spans(flap_in, flap_out);
         let (_, _, hr0, hr1) = wing::HOLE;
-        let breaks = [1.2, 3.4, hr0, 9.3, 10.25, 11.0, 11.9, hr1, 21.6, 21.8, W_TIP - 0.8, W_TIP - 0.6, W_TIP];
+        let breaks = [1.2, 3.4, hr0, 9.3, 10.25, 11.0, 11.9, hr1, 21.6, 21.8, ail_mid, W_TIP - 0.8, W_TIP - 0.6, W_TIP];
         let inside = |r: f32, (a, b): (f32, f32)| r > a && r < b;
         let add_wing = |m: &mut MeshBuilder, piece: Piece, mat: Mat, nd: [u32; 2]| {
             m.add(&piece, mat, p(Part::Wing) | (nd[0] << 16));
@@ -1097,12 +1135,16 @@ impl Plane {
             let (r0, r1) = (g.r0, g.r1);
             let rm = (r0 + r1) / 2.0;
             if inside(rm, flap_in) || inside(rm, flap_out) {
-                let (sp, fl) = if inside(rm, flap_in) { (node::SPOIL_IN, node::FLAP_IN) } else { (node::SPOIL_OUT, node::FLAP_OUT) };
-                add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.64, 0.775, 0.6), WING_MOV, sp);
+                let fl = if inside(rm, flap_in) { node::FLAP_IN } else { node::FLAP_OUT };
                 add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.03, r1 - 0.03, 0.775, 1.0, 0.6), WING_MOV, fl);
             } else if inside(rm, ail) {
-                add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.75, 1.0, 0.6), WING_MOV, node::AIL);
+                let nd = if rm < ail_mid { node::AIL } else { node::AIL_OUT };
+                add_wing(&mut m, surf_piece(Surf::Wing, r0 + 0.02, r1 - 0.02, 0.75, 1.0, 0.6), WING_MOV, nd);
             }
+        }
+        // siedem spojlerów na skrzydło przed klapami, każdy na własnym zawiasie
+        for (k, (a, b)) in spoilers.iter().enumerate() {
+            add_wing(&mut m, surf_piece(Surf::Wing, a + 0.02, b - 0.02, 0.64, 0.775, 0.3), WING_MOV, [node::SPOIL[0][k], node::SPOIL[1][k]]);
         }
         // nosek opuszczany i sześć slotów na łukowych szynach
         add_wing(&mut m, wing::slat(droop.0, droop.1, true), WING_MOV, node::DROOP);
@@ -1316,13 +1358,13 @@ impl Plane {
         };
         Plane {
             mesh: m,
-            ail: two(&|mr| hinge(w, ail.0, ail.1, 0.75, mr)),
+            ail: two(&|mr| hinge(w, ail.0, ail_mid, 0.75, mr)),
+            ail_out: two(&|mr| hinge(w, ail_mid, ail.1, 0.75, mr)),
+            spoil: [std::array::from_fn(|k| hinge_up(w, spoilers[k].0, spoilers[k].1, 0.64, false)), std::array::from_fn(|k| hinge_up(w, spoilers[k].0, spoilers[k].1, 0.64, true))],
             flap_in: two(&|mr| flap_hinge(flap_in.0, flap_in.1, mr)),
             flap_out: two(&|mr| flap_hinge(flap_out.0, flap_out.1, mr)),
             slat: two(&|mr| wing::slat_hinge(mr)),
             droop: two(&|mr| wing::droop_hinge(mr)),
-            spoil_in: two(&|mr| hinge_up(w, flap_in.0, flap_in.1, 0.64, mr)),
-            spoil_out: two(&|mr| hinge_up(w, flap_out.0, flap_out.1, 0.64, mr)),
             elev: two(&|mr| hinge(Surf::Htp, elev.0, elev.1, 0.72, mr)),
             rudder,
             engine: engine_origin(),
@@ -1353,15 +1395,22 @@ impl Plane {
             out[node::DROOP[i] as usize] = self.droop[i].rot(0.26 * f.min(1.0));
             out[node::FLAP_IN[i] as usize] = self.flap_in[i].rot(d(32.0) * f);
             out[node::FLAP_OUT[i] as usize] = self.flap_out[i].rot(d(32.0) * f);
-            // przechylenie w prawo: lewa lotka w dół, prawa w górę; spojlery prawego skrzydła pomagają
+            // przechylenie w prawo: lewe lotki w dół, prawe w górę; wewnętrzne lotki opadają razem z klapami
+            // (skrzydło niesie więcej przy małej prędkości); po przyziemieniu z wysuniętymi spojlerami
+            // wszystkie lotki idą w górę i pomagają „zgasić” siłę nośną
             let ail = if i == 0 { st.roll } else { -st.roll };
-            out[node::AIL[i] as usize] = self.ail[i].rot(d(25.0) * ail);
+            let dump = if st.air < 0.5 { st.spoilers } else { 0.0 };
+            out[node::AIL[i] as usize] = self.ail[i].rot(d(25.0) * ail + d(8.0) * f.min(1.0) - d(20.0) * dump);
+            out[node::AIL_OUT[i] as usize] = self.ail_out[i].rot(d(25.0) * ail - d(20.0) * dump);
+            // spojlery: jako hamulce aerodynamiczne i po przyziemieniu – wszystkie siedem; przy przechylaniu
+            // pomagają lotkom tylko zewnętrzne (3–7) na skrzydle, które ma opaść
             let roll_spoiler = if i == 1 { st.roll.max(0.0) } else { (-st.roll).max(0.0) } * 0.5;
-            let sp = (st.spoilers + roll_spoiler).min(1.0);
-            // przy wysuniętych klapach spojlery lekko opadają i domykają szczelinę nad klapą
-            let droop = 0.1 * f.min(1.0) * (1.0 - sp);
-            out[node::SPOIL_IN[i] as usize] = self.spoil_in[i].rot(d(-50.0) * sp + droop);
-            out[node::SPOIL_OUT[i] as usize] = self.spoil_out[i].rot(d(-50.0) * sp + droop);
+            for k in 0..7 {
+                let sp = (st.spoilers + if k >= 2 { roll_spoiler } else { 0.0 }).min(1.0);
+                // przy wysuniętych klapach spojlery lekko opadają i domykają szczelinę nad klapą
+                let droop = 0.1 * f.min(1.0) * (1.0 - sp);
+                out[node::SPOIL[i][k] as usize] = self.spoil[i][k].rot(d(-50.0) * sp + droop);
+            }
             out[node::ELEV[i] as usize] = ths * self.elev[i].rot(d(-25.0) * st.pitch);
         }
         out[node::RUDDER as usize] = self.rudder.rot(d(30.0) * st.yaw);
@@ -1434,6 +1483,12 @@ impl Plane {
         }
         out
     }
+}
+
+/// Rozpiętości spojlerów 1–7: dwa nad klapą wewnętrzną, pięć nad zewnętrzną (równe części).
+fn spoiler_spans(flap_in: (f32, f32), flap_out: (f32, f32)) -> [(f32, f32); 7] {
+    let split = |(a, b): (f32, f32), n: usize, k: usize| (a + (b - a) * k as f32 / n as f32, a + (b - a) * (k + 1) as f32 / n as f32);
+    std::array::from_fn(|k| if k < 2 { split(flap_in, 2, k) } else { split(flap_out, 5, k - 2) })
 }
 
 /// Ruch drzwi 1L: najpierw lekko do środka i w górę (drzwi „korek” wychodzą z zaczepów), potem na
@@ -1636,6 +1691,50 @@ mod tests {
         // tylna krawędź drzwi po otwarciu: przed otworem i odsunięta od burty
         assert!(o.x < PAX_DOORS[0] - DOOR_HW && o.z > c.z, "{c:?} → {o:?}");
         assert!(door_pose(PAX_DOORS[0], 1.0, 0.0).transform_point3(c).distance(c) < 1e-4);
+    }
+
+    #[test]
+    fn wing_bends_up_symmetrically() {
+        let d = 2.0;
+        let root = Vec3::new(0.0, -1.5, 2.5);
+        assert_eq!(flex_mat(root.z, d).transform_point3(root), root);
+        let tip = Surf::Wing.pt(W_TIP, 0.5, true);
+        let up = flex_mat(tip.z, d).transform_point3(tip);
+        assert!((up.y - tip.y - d).abs() < 0.05, "{tip:?} → {up:?}");
+        let tr = tip * Vec3::new(1.0, 1.0, -1.0);
+        let ur = flex_mat(tr.z, d).transform_point3(tr);
+        assert!((ur * Vec3::new(1.0, 1.0, -1.0)).distance(up) < 1e-4);
+        // winglet obraca się do środka razem z końcem skrzydła, nie odrywa się od niego
+        let wl = Surf::Wing.pt(W_REND - 0.1, 0.5, true);
+        let wm = flex_mat(wl.z, d).transform_point3(wl);
+        assert!(wm.y > wl.y + d && wm.z < wl.z, "{wl:?} → {wm:?}");
+    }
+
+    #[test]
+    fn spoilers_by_function() {
+        let p = Plane::build();
+        let sp = spoiler_spans((3.4, 10.25), (11.0, 21.6));
+        let probe = |m: &[Mat4; node::COUNT], side: usize, k: usize| {
+            let (a, b) = sp[k];
+            let mut q = Surf::Wing.pt((a + b) / 2.0, 0.77, true);
+            if side == 1 {
+                q.z = -q.z;
+            }
+            m[node::SPOIL[side][k] as usize].transform_point3(q).y - q.y
+        };
+        // hamulce aerodynamiczne w locie: wszystkie siedem w górę na obu skrzydłach
+        let m = p.pose(&PlaneState { spoilers: 1.0, air: 1.0, ..Default::default() }, 0.0, 0.0);
+        for side in 0..2 {
+            for k in 0..7 {
+                assert!(probe(&m, side, k) > 0.05, "{side} {k}");
+            }
+        }
+        // przechylenie w prawo: na prawym skrzydle tylko spojlery 3–7
+        let m = p.pose(&PlaneState { roll: 1.0, air: 1.0, ..Default::default() }, 0.0, 0.0);
+        for k in 0..7 {
+            assert_eq!(probe(&m, 1, k) > 0.05, k >= 2, "{k}");
+            assert!(probe(&m, 0, k) < 0.01);
+        }
     }
 
     #[test]

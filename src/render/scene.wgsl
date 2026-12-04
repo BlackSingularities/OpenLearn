@@ -35,9 +35,9 @@ struct Globals {
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
 struct NodeBlock {
-    m: array<mat4x4<f32>, 240>,
+    m: array<mat4x4<f32>, 256>,
     extra: vec4<f32>,
-    // rozmycie ruchu wirników: numer próbki (x) z ilu (y)
+    // rozmycie ruchu wirników: numer próbki (x) z ilu (y); ugięcie końca skrzydła w metrach (z)
     blur: vec4<f32>,
 };
 
@@ -78,14 +78,64 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
 
+// stałe skrzydła (model/a350.rs): burta, koniec skrzydła, wysokość i wznios płaszczyzny skrzydła
+const W_SIDE: f32 = 2.98;
+const W_TIP: f32 = 29.5;
+const W_Y0: f32 = -1.55;
+const W_DIH_TAN: f32 = 0.0922;
+
+struct Bent {
+    p: vec3<f32>,
+    n: vec3<f32>,
+};
+
+/// Ugięcie skrzydła (to samo co `a350::flex_mat`): w układzie samolotu (odwrotność macierzy świata z węzła 255)
+/// przekrój w odległości z od osi unosi się po paraboli i obraca o nachylenie linii ugięcia.
+fn flex(part: u32, pw: vec3<f32>, nw: vec3<f32>) -> Bent {
+    let d = nb.blur.z;
+    let id = part & 255u;
+    var b: Bent;
+    b.p = pw;
+    b.n = nw;
+    // skrzydło (2) i światła na nim (9)
+    if (d == 0.0 || (id != 2u && id != 9u)) {
+        return b;
+    }
+    let wm = nb.m[255];
+    let r = mat3x3<f32>(wm[0].xyz, wm[1].xyz, wm[2].xyz);
+    let t = wm[3].xyz;
+    let rt = transpose(r);
+    let p = rt * (pw - t);
+    let az = abs(p.z);
+    if (az <= W_SIDE || p.x > 20.0) {
+        return b;
+    }
+    let n = rt * nw;
+    let sg = select(-1.0, 1.0, p.z >= 0.0);
+    let zc = min(az, W_TIP);
+    let l = W_TIP - W_SIDE;
+    let s = (zc - W_SIDE) / l;
+    let a = -sg * atan(2.0 * d * s / l);
+    let yref = W_Y0 + W_DIH_TAN * (zc - W_SIDE);
+    let q = vec3<f32>(p.x, p.y - yref, p.z - sg * zc);
+    let c = cos(a);
+    let sn = sin(a);
+    let qr = vec3<f32>(q.x, q.y * c - q.z * sn, q.y * sn + q.z * c);
+    let nr = vec3<f32>(n.x, n.y * c - n.z * sn, n.y * sn + n.z * c);
+    b.p = r * (qr + vec3<f32>(0.0, yref + d * s * s, sg * zc)) + t;
+    b.n = r * nr;
+    return b;
+}
+
 @vertex
 fn vs_mesh(v: VIn) -> VOut {
-    let m = nb.m[min((v.part >> 16u) & 255u, 239u)];
-    let w = m * vec4<f32>(v.pos, 1.0);
+    let m = nb.m[(v.part >> 16u) & 255u];
+    let bent = flex(v.part, (m * vec4<f32>(v.pos, 1.0)).xyz, (m * vec4<f32>(v.nrm, 0.0)).xyz);
+    let w = vec4<f32>(bent.p, 1.0);
     var o: VOut;
     o.clip = g.view_proj * w;
     o.world = w.xyz;
-    o.nrm = (m * vec4<f32>(v.nrm, 0.0)).xyz;
+    o.nrm = bent.n;
     o.col = v.col;
     o.part = v.part;
     o.obj = v.pos;
@@ -137,8 +187,9 @@ fn triplanar_nrm(layer: i32, p: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3
 @vertex
 fn vs_shadow(v: VIn) -> @builtin(position) vec4<f32> {
     // bez przekroju w cieniu – i tak niewiele zmienia, a przekrój działa z każdej strony
-    let m = nb.m[min((v.part >> 16u) & 255u, 239u)];
-    return g.light_vp * (m * vec4<f32>(v.pos, 1.0));
+    let m = nb.m[(v.part >> 16u) & 255u];
+    let bent = flex(v.part, (m * vec4<f32>(v.pos, 1.0)).xyz, vec3<f32>(0.0, 1.0, 0.0));
+    return g.light_vp * vec4<f32>(bent.p, 1.0);
 }
 
 /// Cień rzucany (PCF 5×5) – 1 w pełnym słońcu, 0 w cieniu.
@@ -432,7 +483,7 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
         let nl = i32(g.tex_par[i].z + 0.5) - 1;
         if (nl >= 0) {
             let on = triplanar_nrm(nl, tp * sc, normalize(f.onrm), tdx * sc, tdy * sc, g.tex_par[i].w);
-            let m = nb.m[min((f.part >> 16u) & 255u, 239u)];
+            let m = nb.m[(f.part >> 16u) & 255u];
             nrm = (m * vec4<f32>(on, 0.0)).xyz;
         }
     }
