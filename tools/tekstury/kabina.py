@@ -5,7 +5,12 @@ klocki do składania kabiny A350-1000 (`assets/kabina.bin`):
   1 DRZWI   – odcinek przy drzwiach (obramowanie drzwi i gładkie ściany po obu stronach),
   2 SUFIT   – panel sufitu pośrodku (tam, gdzie nie ma schowków środkowych),
   3 SCHOWEK – jeden schowek środkowy,
-  4, 5      – skrzydło drzwi od środka (lewe i prawe, zamknięte) – program dokleja je do ruchomych drzwi.
+  4, 5      – skrzydło drzwi od środka (lewe i prawe, zamknięte) – program dokleja je do ruchomych drzwi,
+  6, 7, 8   – trójka foteli ekonomicznych (lewa, środkowa, prawa) z nogami, podłokietnikami i ekranami,
+  9         – para foteli ekonomicznych (lewa trójka bez fotela przy oknie),
+  10–12     – para szerokich foteli z konsolą (lewa, środkowa, prawa) – w kabinie -1000 klasa premium.
+
+Klocki foteli mają x od środka zespołu i z od środka siedziska.
 
 Mod jest dla A350-900 (krótszy kadłub), dlatego nie da się go przenieść w całości – program składa kabinę
 -1000 z tych klocków: przęsło w miejscu każdego okna, odcinek drzwiowy przy każdych drzwiach.
@@ -15,7 +20,10 @@ Format (little-endian): `OLCB`, liczba klocków; dla każdego: liczba wierzchoł
 klocka (f32), potem wierzchołki (położenie 3 × f32, normalna 3 × f32, u, v jako 2 × u16; v od góry obrazka)
 i indeksy (u32).
 
-    python kabina.py <cabin.obj> <wyjście kabina.bin>
+    python kabina.py <cabin.obj> <wyjście kabina.bin> [<atlas cabin.png> <oczyszczony atlas.png>]
+
+Z atlasu znikają znaki prawdziwej linii lotniczej (logo na pokrowcach zagłówków, okładka magazynu pokładowego),
+potem atlas pakuje `cargo run --release -- --atlas <oczyszczony atlas.png> ../../assets/kabina.tex`.
 """
 import struct
 import sys
@@ -56,11 +64,11 @@ def components(V, T):
     return lab[Tu[:, 0]]
 
 
-def clip(tris, z0, z1):
-    """Trójkąty (n × 3 × 8) przycięte do plastra z0 ≤ z ≤ z1, z przeliczonymi normalnymi i UV."""
+def clip(tris, z0, z1, ax=2):
+    """Trójkąty (n × 3 × 8) przycięte do plastra z0 ≤ z ≤ z1 (albo w innej osi), z przeliczonymi normalnymi i UV."""
     out = []
     for t in tris:
-        zs = t[:, 2]
+        zs = t[:, ax]
         if zs.max() <= z0 or zs.min() >= z1:
             continue
         poly = list(t)
@@ -68,7 +76,7 @@ def clip(tris, z0, z1):
             res = []
             for i in range(len(poly)):
                 a, b = poly[i], poly[(i + 1) % len(poly)]
-                da, db = sgn * (a[2] - plane), sgn * (b[2] - plane)
+                da, db = sgn * (a[ax] - plane), sgn * (b[ax] - plane)
                 if da >= 0:
                     res.append(a)
                 if (da >= 0) != (db >= 0):
@@ -82,7 +90,7 @@ def clip(tris, z0, z1):
     return out
 
 
-def pack(tris, zref, length):
+def pack(tris, zref, length, xref=0.0):
     verts, idx, seen = [], [], {}
     for t in tris:
         for v in t:
@@ -92,12 +100,27 @@ def pack(tris, zref, length):
                 seen[key] = len(verts)
                 u = int(round(min(max(v[6], 0.0), 1.0) * 65535))
                 w = int(round(min(max(1.0 - v[7], 0.0), 1.0) * 65535))
-                verts.append(struct.pack('<6f2H', v[0], v[1] - FLOOR_Y, v[2] - zref, n[0], n[1], n[2], u, w))
+                verts.append(struct.pack('<6f2H', v[0] - xref, v[1] - FLOOR_Y, v[2] - zref, n[0], n[1], n[2], u, w))
             idx.append(seen[key])
     return struct.pack('<IIf', len(verts), len(idx), length) + b''.join(verts) + struct.pack(f'<{len(idx)}I', *idx), len(tris)
 
 
+def clean_atlas(src, dst):
+    from PIL import Image, ImageDraw
+    im = Image.open(src).convert('RGB')
+    a = np.asarray(im).astype(np.float32)
+    d = ImageDraw.Draw(im)
+    # logo na pokrowcu zagłówka (szare pole 1122–1159 × 466–492 px): zamalowane kolorem pola
+    grey = tuple(int(c) for c in np.median(a[468:490, 1124:1132].reshape(-1, 3), 0))
+    d.ellipse((1134, 472, 1156, 494), fill=grey)
+    # okładka magazynu pokładowego: jednolita, jasna
+    d.rectangle((1868, 548, 1940, 600), fill=(226, 228, 230))
+    im.save(dst)
+
+
 def main():
+    if len(sys.argv) > 4:
+        clean_atlas(sys.argv[3], sys.argv[4])
     V, I, tris = parse(sys.argv[1])
     # tylko części nieruchome (bez skrzydeł drzwi), jak w pliku: pierwsze pięć grup i duża grupa kabiny
     static = [(a, b) for a, b in tris if b in (11577, 39900, 150, 336, 20235, 734142, 1056, 168)]
@@ -135,9 +158,31 @@ def main():
         list(leaf_r),
     ]
     refs = [(wz, pw), (dz, 19.676 - 16.515 - pw), (9.19, 1.274), (38.411, 1.272), (dz, 1.23), (dz, 1.23)]
+    refs = [(z, l, 0.0) for z, l in refs]
+
+    # fotele: wszystkie bryły, których środek leży w pudełku jednego zespołu (bez rzeczy nad głową i długich listew)
+    cen = np.array([P[lab == k][:, :, :3].reshape(-1, 3).mean(0) if cnt[k] > 0 else np.full(3, 1e9) for k in range(len(cnt))])
+    def unit(z0, z1, x0, x1):
+        ks = [k for k in range(len(cnt)) if cnt[k] > 0 and z0 < cen[k, 2] < z1 and x0 < cen[k, 0] < x1 and cen[k, 1] < 5.0
+              and hi[k, 2] - lo[k, 2] < 1.5 and hi[k, 0] - lo[k, 0] < 2.0 and k not in (shell, *bins, *ceil)]
+        return list(sel(ks))
+    # rząd ekonomiczny: siedziska od 44,36 m (rozstaw 0,83 m), środek siedziska 0,42 m dalej; zespoły co 2 m
+    ez = 44.36 + 0.42
+    eco = [unit(44.31, 45.16, x0, x1) for x0, x1 in ((-3.0, -1.2), (-1.0, 1.0), (1.2, 3.0))]
+    for t, xc in zip(eco, (-2.0, 0.0, 2.0)):
+        mods.append(t)
+        refs.append((ez, 0.83, xc))
+    # para: lewa trójka bez fotela przy oknie (przycięta między nim a środkowym)
+    mods.append(clip(eco[0], -2.24, 0.0, ax=0))
+    refs.append((ez, 0.83, -1.77))
+    # pary szerokich foteli (rozstaw 1,25 m): przy burtach rzędy od 23,06 m, pośrodku od 22,76 m
+    for (z0, x0, x1), xc in zip(((23.06, -3.0, -1.2), (22.76, -1.0, 1.0), (23.06, 1.2, 3.0)), (-2.0, 0.0, 2.0)):
+        mods.append(unit(z0 - 0.1, z0 + 1.0, x0, x1))
+        refs.append((z0 + 0.45, 1.25, xc))
+
     out = b'OLCB' + struct.pack('<I', len(mods))
-    for m, (zr, ln) in zip(mods, refs):
-        b, n = pack(m, zr, ln)
+    for m, (zr, ln, xr) in zip(mods, refs):
+        b, n = pack(m, zr, ln, xr)
         print(f'klocek: {n} trójkątów')
         out += b
     open(sys.argv[2], 'wb').write(out)

@@ -4,10 +4,13 @@
 //! z klocków: przęsło z oknem w miejscu każdego okna kadłuba, odcinek z obramowaniem przy każdych drzwiach
 //! (gładkie ściany obok drzwi rozciągnięte do najbliższych okien), a pośrodku sufitu schowki albo panel sufitu.
 //! Do każdych drzwi doklejone jest skrzydło od środka (wyłożenie, okienko) – otwiera się razem z drzwiami.
+//! Fotele klasy ekonomicznej (trójki i para) i premium (pary szerokich foteli z konsolą, zwężone do rozstawu
+//! 2-4-2) też są z moda; pierwsza klasa i biznes w jodełkę zostają własne (kapsuły moda potrzebują 1,8 m na rząd).
 
 use glam::Vec3;
 
-use super::{half_w, layout, BULKHEAD_X, FLOOR};
+use super::layout::{self, Class};
+use super::{detail, half_w, BULKHEAD_X, FLOOR};
 use crate::geom::{MeshBuilder, Vertex, T_CABIN};
 use crate::model::a350::{node, window_xs, Part, PAX_DOORS, WIN_PITCH};
 
@@ -26,6 +29,13 @@ const CEIL: usize = 2;
 const BIN: usize = 3;
 /// Skrzydło drzwi od środka: lewa burta (z > 0) i prawa.
 const LEAF: [usize; 2] = [4, 5];
+/// Trójki foteli ekonomicznych: lewa burta (z > 0), środek, prawa; para przy lewej burcie.
+const ECO: [usize; 3] = [6, 7, 8];
+const ECO_PAIR: usize = 9;
+/// Pary szerokich foteli: lewa burta, środek, prawa.
+const PREM: [usize; 3] = [10, 11, 12];
+/// Rozstaw foteli w parze w modzie (0,75 m) zwężony do premium 2-4-2 (0,58 m).
+const PREM_SCALE: f32 = 0.77;
 
 /// Krawędzie odcinka drzwiowego (względem środka drzwi) i część, która się nie rozciąga (obramowanie).
 const DOOR_Z: (f32, f32) = (-1.264, 1.255);
@@ -81,6 +91,48 @@ fn put(m: &mut MeshBuilder, b: &Block, knots: &[(f32, f32)], part: u32) {
     }
 }
 
+/// Zespół foteli: środek siedziska w `x`, środek zespołu w `z`, w poprzek skalowany o `sc` (bez zwężania z kadłubem).
+fn seat_unit(m: &mut MeshBuilder, b: &Block, x: f32, z: f32, sc: f32, part: u32) {
+    let base = m.verts.len() as u32;
+    for ((p, n), uv) in b.pos.iter().zip(&b.nrm).zip(&b.uv) {
+        let nrm = Vec3::new(n[2], n[1], -n[0] / sc).normalize_or(Vec3::Y);
+        let [u, v] = uv.map(|c| c.to_be_bytes());
+        m.verts.push(Vertex { pos: [x + p[2], FLOOR + p[1], z - p[0] * sc], nrm: nrm.to_array(), col: [u[0], u[1], v[0], v[1]], part: part | T_CABIN });
+    }
+    for t in b.idx.chunks(3) {
+        m.idx.extend([t[0] + base, t[2] + base, t[1] + base]);
+    }
+}
+
+/// Fotele premium i ekonomiczne w rzędach z układu kabiny (zespoły stykających się foteli).
+fn seats(m: &mut MeshBuilder, bl: &[Block], part: u32) {
+    for r in layout::rows() {
+        let kk = detail::row_k(r.x);
+        let side = |zc: f32, lim: f32| if zc > lim { 0 } else if zc < -lim { 2 } else { 1 };
+        match r.class {
+            Class::Economy => {
+                for (a, b) in detail::groups(&r.zs, layout::ECO_W) {
+                    let zc = (a + b) / 2.0;
+                    let n = ((b - a) / 0.47).round() as usize + 1;
+                    let blk = if n == 2 { ECO_PAIR } else { ECO[side(zc, 0.5)] };
+                    seat_unit(m, &bl[blk], r.x, zc * kk, 1.0, part);
+                }
+            }
+            Class::Premium => {
+                for (a, b) in detail::groups(&r.zs, layout::PREM_W) {
+                    // czwórka pośrodku to dwie pary obok siebie (środek pary – pół rozstawu od skrajnego fotela)
+                    let half = (layout::PREM_Z[1] - layout::PREM_Z[0]) / 2.0;
+                    let centres = if b - a > 1.0 { vec![a + half, b - half] } else { vec![(a + b) / 2.0] };
+                    for zc in centres {
+                        seat_unit(m, &bl[PREM[side(zc, 1.2)]], r.x, zc * kk, PREM_SCALE, part);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
 /// Klocek powtórzony `n` razy równo na odcinku x0–x1 (klocek ma z od 0 do `len`).
 fn tile(m: &mut MeshBuilder, b: &Block, x0: f32, x1: f32, part: u32) {
     let n = ((x1 - x0) / b.len).round().max(1.0) as usize;
@@ -109,6 +161,7 @@ pub fn build(m: &mut MeshBuilder, part: u32) {
         let knots = [(DOOR_Z.0, l), (-DOOR_CORE, d - DOOR_CORE), (DOOR_CORE, d + DOOR_CORE), (DOOR_Z.1, r)];
         put(m, &bl[DOOR], &knots, part);
     }
+    seats(m, &bl, part);
     // skrzydła drzwi (bez rozciągania): każde na węźle swoich drzwi, więc otwiera się z nimi
     for (i, d) in PAX_DOORS.iter().enumerate() {
         for (s, k) in [(0usize, i), (1, 4 + i)] {
@@ -135,7 +188,7 @@ mod tests {
     #[test]
     fn blocks_parse() {
         let b = super::blocks();
-        assert_eq!(b.len(), 6);
+        assert_eq!(b.len(), 13);
         assert!(b.iter().all(|k| !k.idx.is_empty() && k.idx.iter().all(|&i| (i as usize) < k.pos.len())));
         assert!((b[super::BAY].len - 0.642).abs() < 0.01);
         // normalne zgodne z kolejnością wierzchołków po odwróceniu trójkątów (jak w X-Plane: zgodnie ze wskazówkami)

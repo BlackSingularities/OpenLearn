@@ -341,7 +341,7 @@ pub fn row_k(x: f32) -> f32 {
 }
 
 /// Zespoły foteli w rzędzie (pierwszy i ostatni środek fotela) – fotele stykające się podłokietnikami.
-fn groups(zs: &[f32], w: f32) -> Vec<(f32, f32)> {
+pub(super) fn groups(zs: &[f32], w: f32) -> Vec<(f32, f32)> {
     let mut out: Vec<(f32, f32)> = Vec::new();
     for &z in zs {
         match out.last_mut() {
@@ -357,54 +357,10 @@ fn legs(g: (f32, f32), w: f32) -> [f32; 2] {
     [g.0 - w * 0.25, g.1 + w * 0.25]
 }
 
-/// Rząd foteli premium (szersze, z podnóżkiem, większy ekran) albo ekonomicznych; nad nim panele (PSU)
-/// i uchwyty schowków.
+/// Panele nad rzędem foteli premium albo ekonomicznych (PSU) – same fotele są z moda kabiny (`shell`).
 fn pax_row(k: &mut K, r: &layout::Row) {
     let fl = FLOOR;
     let x = r.x;
-    let kk = row_k(x);
-    let prem = r.class == Class::Premium;
-    let w = if prem { layout::PREM_W } else { layout::ECO_W };
-    let (col, col2) = if prem { (0x5b3a4a, 0x4a2f3c) } else { (0x31527a, 0x2c4f86) };
-    let tilt = [0.0, 0.0, if prem { -0.18 } else { -0.14 }];
-    let (sd, bh, up) = if prem { (0.54, 0.8, 0.04) } else { (0.48, 0.72, 0.0) };
-    let zs: Vec<f32> = r.zs.iter().map(|z| z * kk).collect();
-    for (i, &z) in zs.iter().enumerate() {
-        // siedzisko i odchylone oparcie
-        k.b(col, [x, fl + 0.42, z], [sd, 0.12, w]);
-        k.r(col, [x + 0.22, fl + 0.8 + up, z], [0.1, bh, w], tilt, false);
-        k.b(col2, [x - sd / 2.0, fl + 0.42, z], [0.06, 0.08, w]); // wałek z przodu siedziska
-        for s in [0.45f32, -0.45] {
-            k.r(0xe5e7eb, [x + 0.25, fl + 1.07 + 2.0 * up, z + s * w], [0.11, 0.17, 0.05], tilt, false); // boczki zagłówka
-        }
-        k.r(0x94a3b8, [x + 0.28, fl + 0.84 + up, z], [0.015, 0.3, w * 0.77], tilt, false); // stolik (złożony)
-        let scr = if prem { [0.02, 0.19, 0.3] } else { [0.02, 0.15, 0.24] };
-        k.r(0x0b1d33, [x + 0.3, fl + 1.06 + up, z], scr, tilt, true); // ekran w oparciu
-        k.r(0x33415c, [x + 0.26, fl + 0.6, z], [0.02, 0.18, w * 0.8], tilt, false); // kieszeń
-        k.b(0xd1d5db, [x - 0.05, fl + 0.5, z + 0.12], [0.06, 0.02, 0.05]); // klamra pasa
-        k.b(0xfacc15, [x - 0.18, fl + 0.33, z], [0.02, 0.04, 0.12]); // kamizelka ratunkowa (żółta zakładka)
-        if prem {
-            k.r(col2, [x - sd / 2.0 - 0.03, fl + 0.27, z], [0.04, 0.26, w - 0.08], [0.0, 0.0, 0.25], false); // podnóżek
-            k.b(0x475569, [x + 0.32, fl + 0.12, z], [0.04, 0.04, w - 0.12]); // podpórka na stopy
-        }
-        // podłokietniki: z prawej zawsze, z lewej tylko na początku zespołu
-        let first = i == 0 || zs[i] - zs[i - 1] > w + 0.15;
-        let aw = if prem { 0.07 } else { 0.05 };
-        let side = w / 2.0 + aw / 2.0 - 0.01;
-        let sides: &[f32] = if first { &[1.0, -1.0] } else { &[1.0] };
-        for &s in sides {
-            k.b(0x3f4a5a, [x + 0.02, fl + 0.64, z + side * s], [0.42, 0.05, aw]);
-            k.b(0x64748b, [x + 0.2, fl + 0.5, z + side * s], [0.04, 0.24, 0.04]);
-        }
-    }
-    // nogi zespołów foteli na szynach z poprzeczką
-    for g in groups(&zs, w) {
-        for zl in legs(g, w) {
-            k.b(0x6b7280, [x - 0.02, fl + 0.18, zl], [0.05, 0.36, 0.04]);
-        }
-        let [a, b] = legs(g, w);
-        k.b(0x6b7280, [x - 0.02, fl + 0.34, (a + b) / 2.0], [0.04, 0.04, b - a + 0.1]);
-    }
     // panel nad fotelami (PSU) pod schowkami: lampki, nawiewy, przyciski wezwania, znaki
     // (tuż pod dnem schowka bocznego wyłożenia, które idzie od 2,2 do 2,62 m od osi)
     let y = fl + 1.455;
