@@ -1,7 +1,7 @@
 //! Kokpit A350 budowany w kodzie: panel główny z sześcioma ekranami w ramkach, osłona przeciwsłoneczna
 //! z panelem autopilota (FCU), panelami EFIS i lampkami MASTER WARN / MASTER CAUT, pulpit środkowy
 //! (klawiatury z kulką, dźwignie ciągu, panele radiowe, ENG MASTER, dźwignie klap i hamulców aerodynamicznych),
-//! konsole boczne z drążkami i kierownicą przedniego koła, fotele z pasami, pedały, panel górny oraz tylna ściana
+//! konsole boczne z sidestickami i kierownicą przedniego koła, fotele z pasami, pedały, panel górny oraz tylna ściana
 //! z drzwiami. Lica paneli (panel górny, FCU, EFIS, panele radiowe, KCCU, ECAM CP) są narysowane według A350
 //! w `tools/tekstury`, a przyciski, pokrętła i przełączniki stoją na nich w 3D według `panel_keys` (legendy
 //! i dźwignie przełączników zmieniane w scenariuszu); tekstury i naklejki – patrz `render::tex`.
@@ -72,7 +72,7 @@ pub fn du_point(d: &Du, u: f32, v: f32, lift: f32) -> Vec3 {
     ckv(c + x * u + y * v + x.cross(y).normalize() * lift)
 }
 
-/// Przegub drążka (lewy, prawy), dźwigni ciągu, klap i hamulców aerodynamicznych (układ kokpitu).
+/// Przegub sidesticka (lewy, prawy), dźwigni ciągu, klap i hamulców aerodynamicznych (układ kokpitu).
 pub const STICK: [[f32; 3]; 2] = [[-0.894, 0.546, -0.37], [0.894, 0.546, -0.37]];
 pub const THR: [[f32; 3]; 2] = [[-0.03, 0.4, -0.3], [0.03, 0.4, -0.3]];
 /// Dźwignie klap i hamulców aerodynamicznych – jak w A350 na tylnych panelach pulpitu (FLAPS z prawej,
@@ -151,6 +151,32 @@ fn pillow(m: &mut MeshBuilder, c: Vec3, h: Vec3, e: f32, r: Mat3, mat: Mat, part
         ckv(c + r * p)
     }, None);
     m.add(&g, mat, part);
+}
+
+/// Zaokrąglony kwadrat (przekrój poziomy) wokół `c`: pół szerokości `hx`, pół głębokości `hz`, promień rogu `r`.
+/// Kolejność punktów zgodna z bryłami `Piece::loft` rosnącymi ku górze.
+fn rounded_sq(c: Vec3, hx: f32, hz: f32, r: f32) -> Vec<Vec3> {
+    let mut v = Vec::new();
+    for (k, (sx, sz)) in [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].into_iter().enumerate() {
+        let a0 = k as f32 * std::f32::consts::FRAC_PI_2;
+        for j in 0..=4 {
+            let a = a0 + std::f32::consts::FRAC_PI_2 * j as f32 / 4.0;
+            v.push(c + Vec3::new(sx * (hx - r) + r * a.cos(), 0.0, -(sz * (hz - r) + r * a.sin())));
+        }
+    }
+    v
+}
+
+/// Pierścień przekroju (superelipsa) wokół `c` w płaszczyźnie `u`, `v`: pół osi `hu`, `hv`, wykładnik `e`
+/// (1 – elipsa, mniej – bardziej kanciasty, ok. 2 – romb). Bryła `Piece::loft` rośnie w kierunku u × v.
+fn ring(c: Vec3, u: Vec3, v: Vec3, hu: f32, hv: f32, e: f32) -> Vec<Vec3> {
+    (0..28)
+        .map(|k| {
+            let a = std::f32::consts::TAU * k as f32 / 28.0;
+            let f = |t: f32| t.signum() * t.abs().powf(e);
+            c + u * hu * f(a.cos()) + v * hv * f(a.sin())
+        })
+        .collect()
 }
 
 fn tube(m: &mut MeshBuilder, a: Vec3, b: Vec3, r: f32, mat: Mat, part: u32) {
@@ -754,19 +780,17 @@ fn consoles(m: &mut MeshBuilder, p: u32) {
         let rows = if s > 0.0 { rows.into_iter().map(|r| r.into_iter().rev().collect()).collect() } else { rows };
         m.add(&Piece::loft(&rows, true), PANEL, p);
         let top = Pl::new(Vec3::new(s * 0.86, 0.552, -0.2), Vec3::X, -Vec3::Z);
-        // drążek: płyta z czarną gumową osłoną (lico z tekstury, osłona mniej więcej pod osią drążka)
+        // sidestick: ciemna kwadratowa podstawa pod gumową osłoną (osłona i uchwyt – w `levers`)
         let st = STICK[if s < 0.0 { 0 } else { 1 }];
-        let (sa, sb) = (st[0] - s * 0.86 + 0.006, -st[2] - 0.2 + 0.005);
-        let sl = 0.125 / Panel::Stick.aspect();
-        top.plate(m, sa, sb, 0.13, sl + 0.008, 0.008, 0.0, DARK, p);
-        top.face(m, sa, sb, 0.125, sl, Panel::Stick, 0.0085, p);
-        // podłokietnik za drążkiem
+        let (sa, sb) = (st[0] - s * 0.86, -st[2] - 0.2);
+        top.plate(m, sa, sb, 0.15, 0.15, 0.003, 0.0, Mat::new(0x2b2f34, 0.5).tex(T_DARK), p);
+        // podłokietnik za sidestickiem
         pillow(m, Vec3::new(s * 0.86, 0.6, -0.12), Vec3::new(0.05, 0.035, 0.16), 0.35, Mat3::IDENTITY, SEAT, p);
-        // panel z przyciskami przed drążkiem, od strony pulpitu
+        // panel z przyciskami przed sidestickiem, od strony pulpitu
         let kl = 0.1 / Panel::SideKeys.aspect();
         top.plate(m, -s * 0.02, 0.27 + kl / 2.0, 0.106, kl + 0.006, 0.006, 0.0, DARK, p);
         top.face(m, -s * 0.02, 0.27 + kl / 2.0, 0.1, kl, Panel::SideKeys, 0.0065, p);
-        // kierownica przedniego koła (tiller) przed drążkiem, przy burcie
+        // kierownica przedniego koła (tiller) przed sidestickiem, przy burcie
         tiller(m, Vec3::new(s * 0.95, 0.552, -0.52), p);
         // stolik (wysuwany blat) z tyłu konsoli
         let tlen = 0.2 / Panel::Table.aspect();
@@ -994,31 +1018,92 @@ fn rear_wall(m: &mut MeshBuilder, p: u32) {
 }
 
 fn levers(m: &mut MeshBuilder, p: u32) {
-    // drążki boczne: trzon w gumowej osłonie i wyprofilowany uchwyt z przyciskiem przejęcia sterowania
+    // sidesticki według zdjęć i renderów A350: gumowa osłona z czterech płaskich stopni, lśniący kwadratowy
+    // kołnierz, uchwyt pochylony do przodu z dużą głowicą; na głowicy rombowa płytka z dwiema śrubami i kopułką,
+    // od strony kciuka czerwony przycisk (odłączenie autopilota / pierwszeństwo) w zagłębieniu, z przodu płaskie
+    // czoło i zakrzywiony spust radia (PTT) pod palec wskazujący, z boku mały przycisk
     for (i, s) in STICK.iter().enumerate() {
         let part = p | (node::CK_STICK[i] << 16);
         let o = Vec3::from_array(*s);
-        let k = if i == 0 { 1.0 } else { -1.0 };
-        // pierścień w płycie i gumowa harmonijka (cztery fałdy zwężające się ku górze)
-        let rubber = Mat::new(0x16181b, 0.15);
-        let grip_m = Mat::new(0x1e2226, 0.35);
-        cyl(m, o + Vec3::Y * 0.016, Vec3::Y, 0.042, 0.004, DARK, part);
-        for (j, (r, h)) in [(0.035f32, 0.011f32), (0.03, 0.01), (0.025, 0.009), (0.019, 0.008)].into_iter().enumerate() {
-            let y = 0.018 + [0.0055, 0.016, 0.0255, 0.034][j];
-            pillow(m, o + Vec3::Y * y, Vec3::new(r, h / 2.0, r), 0.9, Mat3::IDENTITY, rubber, part);
+        // strona kciuka – ku środkowi kokpitu (kapitan trzyma lewą ręką, pierwszy oficer prawą)
+        let ib = if i == 0 { 1.0 } else { -1.0 };
+        let rubber = Mat::new(0x1b1d20, 0.6);
+        let gloss = Mat::new(0x07080a, 0.06);
+        let add = |m: &mut MeshBuilder, rows: &[Vec<Vec3>], mat: Mat| m.add(&Piece::loft(rows, true).transformed(ckv), mat, part);
+        // punkt w układzie drążka: w bok (x), wysokość (y), do przodu (f)
+        let at = |x: f32, y: f32, f: f32| o + Vec3::new(x, y, -f);
+        // osłona: cztery płaskie stopnie, lekko wydłużone w osi przód–tył
+        for (j, hw) in [0.066f32, 0.056, 0.047, 0.038].into_iter().enumerate() {
+            let y0 = 0.006 + 0.01 * j as f32;
+            let sq = |h: f32, y: f32| rounded_sq(o + Vec3::Y * y, h, h * 1.08, h * 0.3);
+            add(m, &[sq(hw, y0), sq(hw, y0 + 0.006), sq(hw - 0.003, y0 + 0.0095), sq(hw - 0.008, y0 + 0.01)], rubber);
         }
-        // trzon i uchwyt profilowany pod dłoń: wąski u dołu, szerszy u góry, pochylony lekko do przodu
-        tube(m, o + Vec3::Y * 0.04, o + Vec3::new(0.0, 0.085, -0.005), 0.012, grip_m, part);
-        let lean = Mat3::from_rotation_x(-0.2) * Mat3::from_rotation_z(0.08 * k);
-        pillow(m, o + Vec3::new(0.0, 0.1, -0.008), Vec3::new(0.017, 0.028, 0.022), 0.7, lean, grip_m, part);
-        pillow(m, o + Vec3::new(0.0, 0.138, -0.017), Vec3::new(0.024, 0.03, 0.03), 0.75, lean, grip_m, part);
-        // podparcie dłoni z tyłu uchwytu
-        pillow(m, o + Vec3::new(0.0, 0.122, 0.006), Vec3::new(0.02, 0.026, 0.014), 0.8, lean, grip_m, part);
-        // głowica z czerwonym przyciskiem przejęcia sterowania (od strony burty) i spust radia z przodu
-        pillow(m, o + Vec3::new(0.0, 0.166, -0.026), Vec3::new(0.025, 0.012, 0.031), 0.8, lean, grip_m, part);
-        let top = lean * Vec3::Y;
-        cyl(m, o + Vec3::new(-k * 0.009, 0.178, -0.03), top, 0.0085, 0.004, RED, part);
-        obox(m, o + Vec3::new(0.0, 0.128, -0.048), lean, Vec3::new(0.006, 0.011, 0.005), Mat::new(0x0d0f11, 0.4), part);
+        // lśniący kwadratowy kołnierz i wyoblone przejście w trzon
+        add(m, &[rounded_sq(o + Vec3::Y * 0.045, 0.03, 0.03, 0.007), rounded_sq(o + Vec3::Y * 0.049, 0.03, 0.03, 0.007), rounded_sq(o + Vec3::Y * 0.0525, 0.026, 0.026, 0.008)], gloss);
+        add(m, &[ring(at(0.0, 0.052, 0.0), Vec3::X, -Vec3::Z, 0.019, 0.02, 1.0), ring(at(0.0, 0.056, 0.0), Vec3::X, -Vec3::Z, 0.0145, 0.0155, 1.0), ring(at(0.0, 0.062, 0.001), Vec3::X, -Vec3::Z, 0.0125, 0.0138, 1.0)], gloss);
+        // trzon: przekroje wzdłuż osi pochylonej coraz bardziej do przodu (wysokość, wysunięcie, pochylenie, pół szerokości, pół głębokości)
+        let shaft = [
+            (0.058f32, 0.0f32, 0.0f32, 0.0125f32, 0.0138f32),
+            (0.078, 0.004, 0.22, 0.012, 0.014),
+            (0.100, 0.012, 0.36, 0.0125, 0.0155),
+            (0.122, 0.022, 0.42, 0.0135, 0.017),
+            (0.143, 0.031, 0.42, 0.016, 0.019),
+            (0.160, 0.037, 0.4, 0.017, 0.019),
+        ];
+        let rows: Vec<Vec<Vec3>> = shaft
+            .iter()
+            .map(|&(y, f, t, hx, hz)| {
+                let r = Mat3::from_rotation_x(-t);
+                ring(at(0.0, y, f), r * Vec3::X, r * -Vec3::Z, hx, hz, 0.8)
+            })
+            .collect();
+        add(m, &rows, gloss);
+        // głowica: bryła wzdłuż osi przód–tył, z tyłu zaokrąglona, z przodu ścięta
+        let head = [
+            (0.012f32, 0.162f32, 0.007f32, 0.011f32),
+            (0.018, 0.163, 0.017, 0.02),
+            (0.032, 0.164, 0.0215, 0.0235),
+            (0.052, 0.165, 0.0225, 0.0235),
+            (0.070, 0.166, 0.021, 0.022),
+            (0.082, 0.167, 0.0175, 0.0195),
+            (0.0865, 0.167, 0.012, 0.014),
+        ];
+        let rows: Vec<Vec<Vec3>> = head.iter().map(|&(f, y, hx, hy)| ring(at(0.0, y, f), Vec3::X, -Vec3::Y, hx, hy, 0.55)).collect();
+        add(m, &rows, gloss);
+        let top = 0.1885;
+        // rombowa płytka na wierzchu (od strony zewnętrznej): obwódka, płytka, kopułka i dwie śruby na rogach
+        let (px, pf) = (-ib * 0.007, 0.05);
+        let dia = |y: f32, l: f32, w: f32| ring(at(px, y, pf), Vec3::X, -Vec3::Z, w, l, 1.7);
+        add(m, &[dia(top - 0.002, 0.026, 0.0125), dia(top + 0.0008, 0.026, 0.0125), dia(top + 0.001, 0.0235, 0.011)], Mat::new(0x101215, 0.15));
+        add(m, &[dia(top + 0.0005, 0.0225, 0.0105), dia(top + 0.0016, 0.0225, 0.0105)], gloss);
+        pillow(m, at(px, top + 0.0016, pf), Vec3::new(0.0065, 0.0028, 0.0075), 0.9, Mat3::IDENTITY, gloss, part);
+        for df in [-0.016f32, 0.016] {
+            cyl(m, at(px, top + 0.0018, pf + df), Vec3::Y, 0.0026, 0.001, METAL, part);
+            obox(m, at(px, top + 0.0024, pf + df), Mat3::from_rotation_y(0.785), Vec3::new(0.0018, 0.0002, 0.0004), Mat::new(0x30343a, 0.5), part);
+        }
+        // czerwony przycisk od strony kciuka: zagłębienie, czarna oprawka i sterczący czerwony walec
+        let bn = Vec3::new(ib * 0.35, 1.0, 0.1).normalize();
+        let bp = at(ib * 0.0155, top - 0.004, 0.038);
+        cyl(m, bp, bn, 0.0075, 0.002, Mat::new(0x030304, 0.4), part);
+        cyl(m, bp + bn * 0.0015, bn, 0.0055, 0.0025, Mat::new(0x121316, 0.2), part);
+        cyl(m, bp + bn * 0.0055, bn, 0.0042, 0.007, Mat::new(0xff3b1f, 0.35), part);
+        // płaskie czoło głowicy z małym otworem
+        obox(m, at(0.0, 0.166, 0.0875), Mat3::IDENTITY, Vec3::new(0.0105, 0.012, 0.0012), Mat::new(0x101215, 0.2), part);
+        cyl(m, at(0.0, 0.17, 0.089), -Vec3::Z, 0.0012, 0.0006, Mat::new(0x000000, 0.5), part);
+        // spust radia: zakrzywione „pióro” zwisające spod czoła, zwężające się ku dołowi
+        // (wysunięcie, wysokość, pół szerokości, pół grubości) wzdłuż łuku od głowicy w dół
+        let trig = [(0.083f32, 0.156f32, 0.0095f32, 0.005f32), (0.086, 0.145, 0.0085, 0.0045), (0.0865, 0.135, 0.007, 0.0038), (0.084, 0.125, 0.0052, 0.003), (0.079, 0.116, 0.0034, 0.0022), (0.074, 0.111, 0.0015, 0.0012)];
+        let rows: Vec<Vec<Vec3>> = (0..trig.len())
+            .map(|k| {
+                let (f, y, hw, ht) = trig[k];
+                let (a, b) = (trig[k.saturating_sub(1)], trig[(k + 1).min(trig.len() - 1)]);
+                let d = (at(0.0, b.1, b.0) - at(0.0, a.1, a.0)).normalize();
+                ring(at(0.0, y, f), Vec3::X, d.cross(Vec3::X), hw, ht, 0.8)
+            })
+            .collect();
+        add(m, &rows, gloss);
+        // mały przycisk z boku głowicy (od strony zewnętrznej)
+        cyl(m, at(-ib * 0.0225, 0.168, 0.062), Vec3::new(-ib, 0.0, 0.0), 0.0022, 0.001, Mat::new(0x1a1c20, 0.3), part);
     }
     // dźwignie ciągu: płaskie ramię i czarna rękojeść
     for (i, t) in THR.iter().enumerate() {
@@ -1044,7 +1129,7 @@ fn levers(m: &mut MeshBuilder, p: u32) {
 /// Stan ruchomych części kokpitu.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CkPose {
-    /// Drążek: wychylenie w bok (w prawo +) i w przód/tył (do siebie +), −1–1.
+    /// Sidestick: wychylenie w bok (w prawo +) i w przód/tył (do siebie +), −1–1.
     pub stick: (f32, f32),
     /// Dźwignie ciągu 0 (IDLE) – 1 (TOGA), klapy 0–1, hamulce aerodynamiczne 0–1.
     pub thr: f32,

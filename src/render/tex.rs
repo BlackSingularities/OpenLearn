@@ -73,7 +73,7 @@ pub enum Panel {
     Rear,
     /// Tył środka pulpitu.
     Center,
-    /// Płyta drążka z gumową osłoną na konsoli bocznej.
+    /// Płyta sidesticka z gumową osłoną na konsoli bocznej.
     Stick,
     /// Stolik na konsoli bocznej.
     Table,

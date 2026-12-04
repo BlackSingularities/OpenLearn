@@ -523,7 +523,7 @@ fn gust(c: &Ctx, pr: &Params) {
     i.note(format!(
         "Czas płynie 2× wolniej. Strzałka nad fioletowym znacznikiem to przyrost siły nośnej – działa w punkcie neutralnym. Gdy leży on za środkiem ciężkości, siła obraca nos z powrotem (zielona), gdy przed – pogłębia wytrącenie (czerwona).{}",
         if pr.fbw {
-            " Komputer sam koryguje wszystkie trzy osie: ster wysokości (fioletowa strzałka na ogonie), lotki ze spojlerami i ster kierunku – widać to na ekranie sterów (F/CTL), a drążek pilota stoi pośrodku."
+            " Komputer sam koryguje wszystkie trzy osie: ster wysokości (fioletowa strzałka na ogonie), lotki ze spojlerami i ster kierunku – widać to na ekranie sterów (F/CTL), a sidestick pilota stoi pośrodku."
         } else {
             " Bez komputera stery stoją: pochylenie wraca dzięki stateczności, przechylenie zostaje, a odchylenie się waha."
         }

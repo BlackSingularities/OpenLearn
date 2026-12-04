@@ -514,7 +514,7 @@ fn modules(app: &App, b: &mut Base) {
             // pokrętło LOGO: wskaźnik w górę – ON, w dół – OFF
             TlMode::LLogo => pos(st, Ctl::Logo, if crate::ui::ll_ui::light_on(app.tl.t) { 0.0 } else { -2.4 }),
             TlMode::Brakes => pos(st, Ctl::Autobrake, (app.target.e(EP::GAb) - 1.5) / 1.5),
-            // skrzydło: nowa konfiguracja klap – strona F/CTL na ECAM; drążek w bok – sztuczny horyzont na PFD
+            // skrzydło: nowa konfiguracja klap – strona F/CTL na ECAM; sidestick w bok – sztuczny horyzont na PFD
             TlMode::Flaps => {
                 const SAY: [&str; 4] = [
                     "ECAM, strona F/CTL: klapy i sloty schowane – skrzydło gładkie, jak w przelocie.",

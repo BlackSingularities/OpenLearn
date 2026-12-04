@@ -27,7 +27,7 @@ pub enum TlMode {
     Pressure,
     Stall,
     Flaps,
-    /// Skrzydło: lotki i przechylanie (drążek zadaje prędkość przechylania).
+    /// Skrzydło: lotki i przechylanie (sidestick zadaje prędkość przechylania).
     Roll,
     /// Podwozie: amortyzator, hamulce i autobrake, sterowanie na ziemi.
     Shock,
@@ -241,7 +241,7 @@ pub struct Params {
     pub time_lines: bool,
     pub pressure: bool,
     pub labels: bool,
-    /// Widok 3D większego wycinka skrzydła, konfiguracja klap, samolot w śladzie wirów, drążek w bok.
+    /// Widok 3D większego wycinka skrzydła, konfiguracja klap, samolot w śladzie wirów, sidestick w bok.
     pub dim: bool,
     pub cfg: usize,
     pub follower: bool,
@@ -392,7 +392,7 @@ impl Sim {
                 self.pose = Pose { pitch: 3.0, flaps: self.th, pivot: Some(crate::wl::section().pivot), ..Default::default() };
             }
             TlMode::Roll => {
-                // prawo sterowania normalne: drążek zadaje prędkość przechylania (do 15°/s), puszczony – samolot
+                // prawo sterowania normalne: sidestick zadaje prędkość przechylania (do 15°/s), puszczony – samolot
                 // trzyma przechylenie do 33°, powyżej sam wraca do 33°; więcej niż 67° nie pozwoli
                 let mut pc = 15.0 * pr.stick;
                 if pr.stick.abs() < 0.05 && self.b.abs() > 33.0 {

@@ -1275,7 +1275,7 @@ fn events(id: usize, c: &Runs) -> Vec<(f32, An, String)> {
         10 => vec![
             e(0.0, An::Nose, "Zgoda na kołowanie do pasa 27R. Światło kołowania włączone, samolot rusza – kapitan steruje kołem przednim małym kółkiem (tiller)."),
             e(6.0, An::Flaps, "W czasie kołowania pierwszy oficer ustawia klapy do startu (1+F) – sloty i klapy wysuwają się."),
-            e(16.0, An::Wing, "Sprawdzenie sterów: drążek do oporu w każdą stronę, pedały w lewo i w prawo – pilot patrzy na ekran, czy lotki, spojlery i stery chodzą swobodnie."),
+            e(16.0, An::Wing, "Sprawdzenie sterów: sidestick do oporu w każdą stronę, pedały w lewo i w prawo – pilot patrzy na ekran, czy lotki, spojlery i stery chodzą swobodnie."),
             e(c.hold_t - 6.0, An::Nose, "Samolot zatrzymuje się przed punktem oczekiwania – czerwone światła i podwójna linia przed pasem. Bez zgody nie wolno jej przekroczyć."),
             e(c.hold_t + WAIT - 1.0, An::Behind, "„Line up and wait”, a zaraz potem zgoda na start. Stroboskopy i reflektory włączone – samolot wjeżdża na pas i ustawia się na osi."),
         ],
@@ -1283,7 +1283,7 @@ fn events(id: usize, c: &Runs) -> Vec<(f32, An, String)> {
             e(0.0, An::EngL, "Samolot stoi na osi pasa 27R. Kapitan przesuwa dźwignie ciągu do położenia FLX – silniki rozpędzają się do mocy startowej."),
             e(T_THR + 8.0, An::Cockpit, "„Hundred knots” – 185 km/h. Piloci sprawdzają, czy oba wskaźniki prędkości pokazują to samo."),
             e(T_VR - 3.0, An::Cockpit, "„V1” – od tej chwili start trzeba dokończyć, nawet gdyby zepsuł się silnik."),
-            e(T_VR, An::Nose, "„Rotate” – pilot ciągnie drążek do siebie, nos się unosi do ok. 15°."),
+            e(T_VR, An::Nose, "„Rotate” – pilot ciągnie sidestick do siebie, nos się unosi do ok. 15°."),
             e(T_LOF, An::Mlg, "Samolot odrywa się od pasa przy ok. 300 km/h."),
             e(T_LOF + 3.0, An::Mlg, "„Positive climb, gear up” – podwozie chowa się w niecałe 10 s, drzwi wnęk zamykają się."),
         ],

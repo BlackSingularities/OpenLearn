@@ -1,5 +1,5 @@
 //! Symulacja kokpitu A350 dla zakładek modułu „Kokpit”: stan lotu i ekranów w chwili `t` scenariusza
-//! (start, zakręt, podejście, zmiana zasięgu ND, rozruch i pożar silnika, drążek, autopilot, uruchamianie
+//! (start, zakręt, podejście, zmiana zasięgu ND, rozruch i pożar silnika, sidestick, autopilot, uruchamianie
 //! kokpitu „zimnego i ciemnego”, pulpit z dźwigniami).
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -139,7 +139,7 @@ pub fn state(m: CkMode, scn: i32, t: f32) -> CkState {
                         s.vs = if k > 2.0 { 2600.0 } else { 0.0 };
                         s.fma = ["MAN FLX", "SRS", "RWY TRK", "", "1FD2\nA/THR"];
                         s.gear_down = k < 6.0;
-                        s.action = if k < 6.0 { "rotacja – drążek do siebie" } else { "podwozie w górę" };
+                        s.action = if k < 6.0 { "rotacja – sidestick do siebie" } else { "podwozie w górę" };
                     } else {
                         s.action = "rozbieg – dźwignie w FLX";
                     }
@@ -267,7 +267,7 @@ pub fn state(m: CkMode, scn: i32, t: f32) -> CkState {
                 s.bank = bank_int;
                 s.pitch = 2.5 + pitch * 4.0;
                 s.hdg = 84.0 + bank_int * 0.4;
-                s.action = if side.abs() > 0.1 { "drążek w bok – samolot się przechyla" } else if pitch.abs() > 0.1 { "drążek do siebie – nos w górę" } else { "drążek puszczony – samolot trzyma położenie" };
+                s.action = if side.abs() > 0.1 { "sidestick w bok – samolot się przechyla" } else if pitch.abs() > 0.1 { "sidestick do siebie – nos w górę" } else { "sidestick puszczony – samolot trzyma położenie" };
             }
         }
         CkMode::Fcu => {

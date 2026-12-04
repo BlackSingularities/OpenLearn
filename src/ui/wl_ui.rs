@@ -283,7 +283,7 @@ pub(crate) fn turn(c: &Ctx, pr: &Params) {
     } else if pr.bank <= 33.0 {
         ("zakręt ostrzejszy niż zwykle – granica normalnej pracy (33°)", YELLOW)
     } else if pr.bank <= 67.0 {
-        ("ochrona przechylenia: powyżej 33° samolot sam wraca do 33°, jeśli pilot puści drążek", ORANGE)
+        ("ochrona przechylenia: powyżej 33° samolot sam wraca do 33°, jeśli pilot puści sidestick", ORANGE)
     } else {
         ("ponad granicą 67° – system sterowania na to nie pozwoli (n ≈ 2,5)", C_ROLL)
     };
@@ -1270,7 +1270,7 @@ pub(crate) fn roll(c: &Ctx, pr: &Params) {
     super::ckview::put_ecam(c.app, ec);
     let mut i = Info::new(&c.p, 400.0);
     let side = if pr.stick > 0.05 { "w prawo" } else if pr.stick < -0.05 { "w lewo" } else { "w środku" };
-    i.head(format!("drążek {side} · przechylenie φ = {}° · {} °/s", f(bank.abs(), 0), f(rate.abs(), 1)), theme::PAPER);
+    i.head(format!("sidestick {side} · przechylenie φ = {}° · {} °/s", f(bank.abs(), 0), f(rate.abs(), 1)), theme::PAPER);
     i.line(format!("lotka lewa {} {}°, prawa {} {}°", if ail >= 0.0 { "w dół" } else { "w górę" }, f((25.0 * ail).abs(), 0), if ail >= 0.0 { "w górę" } else { "w dół" }, f((25.0 * ail).abs(), 0)), theme::PAPER_2);
     let frac = (bank.abs() / 67.0).min(1.0);
     let bar_c = if bank.abs() <= 33.0 { GREEN } else { ORANGE };
@@ -1281,13 +1281,13 @@ pub(crate) fn roll(c: &Ctx, pr: &Params) {
         p.line_segment([pos2(x33, r.top() - 2.0), pos2(x33, r.bottom() + 2.0)], Stroke::new(1.5_f32, theme::PAPER));
     });
     i.note(if pr.stick.abs() < 0.05 && bank.abs() > 33.5 {
-        "Drążek puszczony powyżej 33° – komputer sam zmniejsza przechylenie do 33°."
+        "Sidestick puszczony powyżej 33° – komputer sam zmniejsza przechylenie do 33°."
     } else if pr.stick.abs() < 0.05 {
-        "Drążek puszczony: samolot trzyma przechylenie (do 33°), nie wraca sam do poziomu – tak działa A350."
+        "Sidestick puszczony: samolot trzyma przechylenie (do 33°), nie wraca sam do poziomu – tak działa A350."
     } else if bank.abs() >= 66.5 {
         "Granica 67° – dalej komputer sterowania lotem nie pozwoli przechylić samolotu."
     } else {
-        "Drążek zadaje prędkość przechylania – im dalej w bok, tym szybciej (najwyżej ok. 15°/s)."
+        "Sidestick zadaje prędkość przechylania – im dalej w bok, tym szybciej (najwyżej ok. 15°/s)."
     });
     i.show(c.app, "Lotki i przechylanie");
 }

@@ -480,7 +480,7 @@ impl App {
                 self.replay = Some(Replay::Run);
             }
         }
-        // kokpit: scenariusz zakładki (lot, ekrany, dźwignie i drążki w kokpicie)
+        // kokpit: scenariusz zakładki (lot, ekrany, dźwignie i sidesticki w kokpicie)
         if let Some(m) = if self.screen == Screen::Lesson { self.tab().ck } else { None } {
             let scn = self.target.e(crate::lesson::EP::CkScn).round() as i32;
             if scn != self.ck_scn {
@@ -620,7 +620,7 @@ impl App {
         let rps = self.live.plane.thrust * 45.0;
         self.fan_omega = rps * std::f32::consts::TAU;
         self.fan_angle = (self.fan_angle + rps * full_dt * std::f32::consts::TAU) % std::f32::consts::TAU;
-        // kokpit: elementy w stanie od reżysera; poza modułem kokpitu dźwignie i drążek zgadzają się z samolotem
+        // kokpit: elementy w stanie od reżysera; poza modułem kokpitu dźwignie i sidestick zgadzają się z samolotem
         if self.screen == Screen::Lesson && self.tab().ck.is_none() {
             let p = &mut self.live.plane;
             p.ck.thr = p.thrust.clamp(0.0, 1.0) * 0.8;

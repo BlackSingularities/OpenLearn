@@ -113,7 +113,7 @@ pub enum EP {
     WPress,
     WLabels,
     /// Skrzydło: widok 3D większego wycinka zamiast plastra, konfiguracja klap, samolot w śladzie wirów,
-    /// drążek w bok (−1…1).
+    /// sidestick w bok (−1…1).
     WDim,
     WCfg,
     WFollow,

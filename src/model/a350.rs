@@ -133,7 +133,7 @@ pub mod node {
     pub const REC_BOARD: u32 = 38;
     pub const REC_ULB: u32 = 39;
     pub const REC_TEST: u32 = 40;
-    /// Kokpit: boczne drążki, dźwignie ciągu, klap i hamulców aerodynamicznych.
+    /// Kokpit: sidesticki, dźwignie ciągu, klap i hamulców aerodynamicznych.
     pub const CK_STICK: [u32; 2] = [41, 42];
     pub const CK_THR: [u32; 2] = [43, 44];
     pub const CK_FLAP: u32 = 45;

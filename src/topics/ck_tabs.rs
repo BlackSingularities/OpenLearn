@@ -1,4 +1,4 @@
-//! Moduł „Kokpit”: stanowisko pilotów od środka – sześć ekranów (PFD, ND, ECAM), boczny drążek, panel
+//! Moduł „Kokpit”: stanowisko pilotów od środka – sześć ekranów (PFD, ND, ECAM), sidestick, panel
 //! autopilota, panel górny i pulpit z dźwigniami, każdy w działaniu.
 
 use crate::ck::CkMode;
@@ -48,7 +48,7 @@ fn elements() -> Vec<Element> {
         el("panel autopilota (FCU)", "Na osłonie nad ekranami: okienka prędkości, kursu, wysokości i prędkości pionowej oraz przyciski AP1, AP2 i A/THR.", [0.0, 1.1, -0.6]),
         el("panel górny", "Przełączniki wszystkich systemów: prąd, APU, powietrze, paliwo, ogrzewanie, gaszenie silników, światła i napisy w kabinie.", [0.0, 1.72, 0.0]),
         el("pulpit środkowy", "Dźwignie ciągu, klap i hamulców aerodynamicznych, przełączniki ENG MASTER i klawiatury z kulką (KCCU).", [0.0, 0.5, -0.1]),
-        el("boczny drążek", "Joystick zamiast wolantu – jego ruchy trafiają do komputerów sterowania lotem (fly-by-wire).", [-0.89, 0.82, -0.36]),
+        el("sidestick", "Joystick zamiast wolantu – jego ruchy trafiają do komputerów sterowania lotem (fly-by-wire). Czerwony przycisk pod kciukiem wyłącza autopilota i daje pierwszeństwo, spust z przodu włącza radio.", [-0.89, 0.74, -0.37]),
         el("dźwignie ciągu", "Po jednej na silnik; stałe położenia TOGA, FLX, CL i IDLE. W locie stoją w CL, a moc ustawia autociąg.", [0.0, 0.62, -0.3]),
         el("fotele pilotów", "Kapitan siedzi po lewej, pierwszy oficer po prawej. Fotele przesuwają się, żeby oczy pilota były zawsze w tym samym punkcie.", [-0.53, 1.1, 0.5]),
     ]
@@ -58,7 +58,7 @@ pub fn cockpit() -> Module {
     Module {
         id: "kokpit",
         title: "Kokpit",
-        summary: "Stanowisko pilotów od środka: sześć ekranów (PFD, ND, ECAM), boczny drążek, panel autopilota, panel górny i pulpit z dźwigniami – każdy w działaniu",
+        summary: "Stanowisko pilotów od środka: sześć ekranów (PFD, ND, ECAM), sidestick, panel autopilota, panel górny i pulpit z dźwigniami – każdy w działaniu",
         icon: icon::STEERING_WHEEL,
         part: Some(Part::Cockpit),
         elements: elements(),
@@ -69,7 +69,7 @@ pub fn cockpit() -> Module {
                 [0.0, 0.7, -0.6],
                 "Tak wygląda miejsce pracy pilotów Airbusa A350. Kapitan siedzi po lewej, pierwszy oficer po prawej. Przed nimi jest **panel główny** z sześcioma dużymi ekranami, nad ekranami – **osłona przeciwsłoneczna** z panelem autopilota, a nad głowami – **panel górny** z przełącznikami wszystkich systemów. Między fotelami stoi **pulpit środkowy** z dźwigniami ciągu, klapami i klawiaturami.
 
-Nie ma tu wolantów. Każdy pilot ma z boku mały **drążek**, jak joystick – jego ruchy trafiają do komputerów, a dopiero te poruszają sterami. To tzw. **fly-by-wire** (sterowanie „po drucie”).
+Nie ma tu wolantów. Każdy pilot ma z boku mały **sidestick**, jak joystick – jego ruchy trafiają do komputerów, a dopiero te poruszają sterami. To tzw. **fly-by-wire** (sterowanie „po drucie”).
 
 Kokpit jest zbudowany według zasady **„ciemnego kokpitu”**: gdy wszystko działa normalnie, lampki na przyciskach nie świecą. Zapalona lampka znaczy, że coś jest włączone nietypowo albo się zepsuło – od razu widać, gdzie patrzeć.
 
@@ -132,18 +132,20 @@ Wybierz scenariusz – przebieg rusza sam.",
             .ctl(run())
             .spot(sp(-0.09, 0.79, -0.75)),
             tab(
-                "Boczny drążek",
+                "Sidestick",
                 [-0.3, 1.2, -0.05],
                 [-0.89, 0.62, -0.36],
-                "W Airbusie pilot steruje małym **drążkiem z boku** (sidestick) – kapitan lewą ręką, pierwszy oficer prawą. Drążek nie jest połączony ze sterami linkami. Mierzy tylko, jak bardzo pilot go wychylił, a **komputery sterowania** decydują, jak poruszyć sterami, żeby samolot zrobił to, czego chce pilot.
+                "W Airbusie nie ma wolantu. Pilot steruje **sidestickiem** – małym joystickiem na konsoli z boku: kapitan lewą ręką, pierwszy oficer prawą. Sidestick nie jest połączony ze sterami linkami. Mierzy tylko, jak bardzo pilot go wychylił, a **komputery sterowania** decydują, jak poruszyć sterami, żeby samolot zrobił to, czego chce pilot. Sidesticki obu pilotów nie są ze sobą połączone i nie ruszają się razem.
 
-Dzięki temu Airbus lata inaczej niż samochód. Wychylenie drążka w bok znaczy „przechylaj się”, a puszczony drążek – „zostań tak, jak jest”. Samolot sam trzyma przechylenie i kąt wznoszenia, bez stałego dociskania. Komputery pilnują też **granic**: nie pozwolą przechylić się bardziej niż o 67°, zadrzeć nosa za wysoko ani zwolnić tak, że skrzydło przestanie nieść.
+Uchwyt jest wyprofilowany pod dłoń i stoi w gumowej osłonie. Pod kciukiem jest **czerwony przycisk**: krótkie naciśnięcie wyłącza autopilota, a przytrzymanie daje temu pilotowi **pierwszeństwo** – sidestick drugiego pilota przestaje działać (po ok. 40 s przytrzymania – aż do ponownego naciśnięcia). Pod palcem wskazującym z przodu jest **spust radia**: wciśnięty – pilot mówi do kontroli ruchu.
 
-Patrz na drążek i na PFD w kokpicie.",
+Dzięki komputerom Airbus lata inaczej niż samochód. Wychylenie sidesticka w bok znaczy „przechylaj się”, a puszczony sidestick – „zostań tak, jak jest”. Samolot sam trzyma przechylenie i kąt wznoszenia, bez stałego dociskania. Komputery pilnują też **granic**: nie pozwolą przechylić się bardziej niż o 67°, zadrzeć nosa za wysoko ani zwolnić tak, że skrzydło przestanie nieść.
+
+Patrz na sidestick i na PFD w kokpicie.",
                 CkMode::Stick,
             )
             .ctl(run())
-            .spot(sp(-0.89, 0.8, -0.36)),
+            .spot(sp(-0.89, 0.77, -0.37)),
             tab(
                 "Panel autopilota (FCU)",
                 [0.0, 1.2, -0.05],

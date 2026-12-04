@@ -317,9 +317,9 @@ Przełączaj zastosowania i patrz, które płyty się podnoszą i jak wysoko. Wy
                 view([74.0, 10.0, 22.0], [2.0, -1.0, 0.0]),
                 "**Lotki** to wąskie klapki przy końcach skrzydeł. Pracują na zmianę: gdy lewa idzie w dół, prawa idzie w górę. Skrzydło z lotką opuszczoną dostaje więcej siły nośnej i unosi się, drugie opada – samolot się **przechyla**. Zielone strzałki pokazują, jak siła nośna rozkłada się między skrzydła, a smugi – jak powietrze za opuszczoną lotką schodzi mocniej w dół.
 
-Przesuń drążek w bok. W A350 drążek nie ustawia lotek wprost – mówi komputerowi, **jak szybko** samolot ma się przechylać (najwyżej ok. 15° na sekundę). Gdy przechylenie jest takie, jak chcesz, puszczasz drążek: lotki wracają prawie do zera, a samolot **trzyma przechylenie** i dalej skręca. Wyprowadzenie z zakrętu to drążek w drugą stronę.
+Przesuń sidestick w bok. W A350 sidestick nie ustawia lotek wprost – mówi komputerowi, **jak szybko** samolot ma się przechylać (najwyżej ok. 15° na sekundę). Gdy przechylenie jest takie, jak chcesz, puszczasz sidestick: lotki wracają prawie do zera, a samolot **trzyma przechylenie** i dalej skręca. Wyprowadzenie z zakrętu to sidestick w drugą stronę.
 
-Komputer pilnuje granic: puszczony drążek przy przechyleniu większym niż **33°** – samolot sam wraca do 33°; więcej niż **67°** nie da się przechylić. Lotkom pomagają spojlery na skrzydle, które ma opaść. W locie widać też, że skrzydło nie jest sztywne: siła nośna wygina je w górę, a koniec skrzydła unosi się o ok. 2 m.",
+Komputer pilnuje granic: puszczony sidestick przy przechyleniu większym niż **33°** – samolot sam wraca do 33°; więcej niż **67°** nie da się przechylić. Lotkom pomagają spojlery na skrzydle, które ma opaść. W locie widać też, że skrzydło nie jest sztywne: siła nośna wygina je w górę, a koniec skrzydła unosi się o ok. 2 m.",
             )
             .focus(Part::Wing)
             .plane(|p| {
@@ -328,7 +328,7 @@ Komputer pilnuje granic: puszczony drążek przy przechyleniu większym niż **3
                 p.thrust = 0.5;
             })
             .tl(TlMode::Roll)
-            .ctl(Ctl::Slider { field: Field::E(EP::WStick), label: "Drążek w bok (w prawo +)", min: -1.0, max: 1.0, unit: "%", scale: 100.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::WStick), label: "Sidestick w bok (w prawo +)", min: -1.0, max: 1.0, unit: "%", scale: 100.0 })
             .spot([13.0, 0.6, 25.5]),
             Tab::new(
                 "Siły w zakręcie",
@@ -337,7 +337,7 @@ Komputer pilnuje granic: puszczony drążek przy przechyleniu większym niż **3
 
 Pionowa część musi dalej równoważyć ciężar, więc cała siła nośna musi wzrosnąć: **n = 1 / cos φ** (φ – kąt przechylenia). Przy przechyleniu 30° skrzydła niosą 1,15 ciężaru samolotu, przy 60° – dwa razy więcej. Pasażerowie prawie tego nie zauważają: w dobrze wykonanym zakręcie wszystko jest dociskane prosto do podłogi, tylko mocniej.
 
-W zakręcie rośnie też prędkość przeciągnięcia, a promień zakrętu to r = v² / (g · tg φ): im szybciej, tym szerszy łuk. Samoloty pasażerskie przechylają się zwykle najwyżej o 25°. W A350 komputery same cofają przechylenie do 33°, gdy pilot puści drążek, i nie pozwalają przekroczyć 67°. Na PFD czerwony pas na skali prędkości to prędkość przeciągnięcia w tym zakręcie, a na ND obraca się kurs.",
+W zakręcie rośnie też prędkość przeciągnięcia, a promień zakrętu to r = v² / (g · tg φ): im szybciej, tym szerszy łuk. Samoloty pasażerskie przechylają się zwykle najwyżej o 25°. W A350 komputery same cofają przechylenie do 33°, gdy pilot puści sidestick, i nie pozwalają przekroczyć 67°. Na PFD czerwony pas na skali prędkości to prędkość przeciągnięcia w tym zakręcie, a na ND obraca się kurs.",
             )
             .focus(Part::Wing)
             .plane(|p| {
@@ -398,7 +398,7 @@ fn tail() -> Module {
 
 **lotki** na skrzydłach – przechylanie na boki, **ster wysokości** na usterzeniu poziomym – nos w górę i w dół, **ster kierunku** na stateczniku pionowym – nos w lewo i w prawo.
 
-Animacja pokazuje wszystkie po kolei. W A350 pilot nie porusza nimi linkami: ruch bocznego drążka trafia do komputerów, a te sterują siłownikami (to tzw. **fly-by-wire**, czyli sterowanie „po kablu”).
+Animacja pokazuje wszystkie po kolei. W A350 pilot nie porusza nimi linkami: ruch sidesticka trafia do komputerów, a te sterują siłownikami (to tzw. **fly-by-wire**, czyli sterowanie „po kablu”).
 
 Poszycie ogona jest tu prześwietlone. W środku widać **siłowniki** sterów (fioletowe) oraz **oś obrotu** i **śrubę trymera**, którymi przestawia się cały statecznik poziomy. W animacji statecznik przez cały czas powoli się przestawia.",
             )
@@ -442,7 +442,7 @@ Konstruktorzy zmniejszają ten efekt: lotki wychylają się w górę bardziej ni
                 p.thrust = 0.6;
             })
             .tl(TlMode::Adverse)
-            .ctl(Ctl::Slider { field: Field::E(EP::Ail), label: "Wychylenie lotek (drążek)", min: -1.0, max: 1.0, unit: "", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::Ail), label: "Wychylenie lotek (sidestick)", min: -1.0, max: 1.0, unit: "", scale: 1.0 })
             .ctl(Ctl::Choice { field: Field::E(EP::YawMode), label: "Sposób sterowania", options: crate::tl::YAW_MODE_OPTS })
             .spot(crate::model::a350::wing_pt(27.5, 0.92, true).to_array()),
             Tab::new(
@@ -486,7 +486,7 @@ Ważny jest **punkt neutralny** – fioletowy znacznik na skali pod samolotem. D
 
 Co kilka sekund samolot wpada w **podmuch od dołu** – smugi powietrza uderzają w niego z dołu. Gdy środek ciężkości jest z przodu, samolot wraca szybko i „sztywno”. Gdy przesuwasz go do tyłu, wahania stają się wolniejsze i dłużej trwają. Za punktem neutralnym (48%) każde zaburzenie **narasta** i samolot sam się nie uspokoi. Ten sam ruch widać na sztucznym horyzoncie w kokpicie.
 
-W A350 przez cały czas pracuje komputerowy system sterowania (**fly-by-wire**): po każdym podmuchu sam wychyla ster wysokości, lotki, spojlery i ster kierunku, a pilot nie musi ruszać drążka. Widać to na ekranie F/CTL, który pokazuje wychylenia sterów. Wyłącz go, żeby zobaczyć „gołe” zachowanie samolotu: nos wraca do poprzedniego położenia sam, przechylenie zostaje, a nos kiwa się na boki. Myśliwce, np. F-16, projektuje się celowo jako niestabilne – są przez to zwrotniejsze, ale bez komputera nie dałoby się nimi latać.",
+W A350 przez cały czas pracuje komputerowy system sterowania (**fly-by-wire**): po każdym podmuchu sam wychyla ster wysokości, lotki, spojlery i ster kierunku, a pilot nie musi ruszać sidesticka. Widać to na ekranie F/CTL, który pokazuje wychylenia sterów. Wyłącz go, żeby zobaczyć „gołe” zachowanie samolotu: nos wraca do poprzedniego położenia sam, przechylenie zostaje, a nos kiwa się na boki. Myśliwce, np. F-16, projektuje się celowo jako niestabilne – są przez to zwrotniejsze, ale bez komputera nie dałoby się nimi latać.",
             )
             .focus(Part::Tail)
             .plane(|p| {
