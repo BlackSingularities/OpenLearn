@@ -249,7 +249,7 @@ pub fn flows(s: &State) -> Vec<(Vec<Vec3>, [u8; 3], bool)> {
         (vec![rat, Vec3::new(RAT_X + 0.05, rat_hinge().y + 0.1, RAT_Z), Vec3::new(-12.0, -2.1, -0.6), Vec3::new(-24.0, -2.05, -0.3), EBAY + Vec3::new(0.4, 0.0, -0.1)], src, s.rat),
         (vec![EBAY, Vec3::new(-29.5, -0.6, 0.0), Vec3::new(-31.2, 0.5, 0.0)], dist, s.ac_ess),
         (vec![EBAY, Vec3::new(-27.0, -0.4, 0.6), Vec3::new(-26.0, 1.9, 0.6), Vec3::new(16.0, 1.9, 0.6)], use_, any_ac),
-        (vec![EBAY, Vec3::new(-26.0, -1.8, -0.4), Vec3::new(7.4, -1.8, -0.4), Vec3::new(8.6, -0.2, -0.95)], use_, any_ac && !s.shed),
+        (vec![EBAY, Vec3::new(-26.0, -1.8, -0.4), Vec3::new(a350::PAX_DOORS[2] + 0.9, -1.8, -0.4), Vec3::new(a350::PAX_DOORS[2] + 1.2, -0.2, -0.5)], use_, any_ac && !s.shed),
         (vec![EBAY, Vec3::new(-24.0, -2.1, 0.5), Vec3::new(-6.0, -1.8, 1.2), Vec3::new(-4.0, -1.5, 4.5), Vec3::new(0.0, -1.4, 9.5)], use_, any_ac),
         (vec![EBAY, Vec3::new(-28.8, -1.2, 0.2), Vec3::new(-30.5, 0.2, 0.3)], [239, 68, 68], s.ac_ess),
     ]

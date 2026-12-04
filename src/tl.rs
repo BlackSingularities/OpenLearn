@@ -4,7 +4,8 @@
 //! i wychylenia sterów; nakładka (ui::tl_ui) rysuje siły, wykresy i ekrany kokpitu.
 
 use crate::lesson::{SceneState, EP};
-use crate::model::a350;
+use crate::model::a350::{self, PAX_DOORS};
+use crate::model::cabin::layout::{self, Class};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TlMode {
@@ -710,17 +711,16 @@ pub const MTOW: f32 = 319000.0;
 pub const WING_MAX: f32 = 41000.0;
 pub const CENTER_MAX: f32 = 43000.0;
 
-/// Strefa kabiny: x od–do, rzędy, kolumny, liczba miejsc, połowa szerokości.
+/// Strefa kabiny: x od–do, liczba miejsc i klasy (miejsca jak w układzie kabiny A350-1000, 238 foteli).
 pub struct Zone {
     pub x0: f32,
     pub x1: f32,
-    pub rows: usize,
-    pub cols: usize,
     pub max: usize,
-    pub half_w: f32,
+    pub classes: &'static [Class],
 }
-pub const FRONT: Zone = Zone { x0: -26.0, x1: -16.0, rows: 12, cols: 4, max: 46, half_w: 1.9 };
-pub const REAR: Zone = Zone { x0: -14.6, x1: 21.6, rows: 36, cols: 9, max: 324, half_w: 2.3 };
+/// Przód: pierwsza klasa i biznes (6 + 52), tył: premium i ekonomiczna (40 + 140).
+pub const FRONT: Zone = Zone { x0: PAX_DOORS[0] + 1.95, x1: PAX_DOORS[1] + 9.3, max: 58, classes: &[Class::First, Class::Business] };
+pub const REAR: Zone = Zone { x0: PAX_DOORS[1] + 9.3, x1: PAX_DOORS[3] - 0.8, max: 180, classes: &[Class::Premium, Class::Economy] };
 /// Luki bagażowe: x od–do, dopuszczalna masa.
 pub const FWD_HOLD: (f32, f32, f32) = (-21.6, -9.8, 25000.0);
 pub const AFT_HOLD: (f32, f32, f32) = (3.8, 14.0, 20000.0);
@@ -743,16 +743,13 @@ pub fn inside(poly: &[(f32, f32)], x: f32, y: f32) -> bool {
     r
 }
 
-/// Miejsca w strefie (rzędy wzdłuż, kolumny w poprzek – zwężone tam, gdzie zwęża się kadłub).
+/// Miejsca w strefie: fotele z układu kabiny, rząd po rzędzie (rozstaw zwężony tam, gdzie zwęża się kadłub).
 pub fn seats(z: &Zone) -> Vec<glam::Vec3> {
     let y = crate::model::cabin::FLOOR + 0.9;
     let mut out = Vec::new();
-    for r in 0..z.rows {
-        let x = z.x0 + (r as f32 + 0.5) / z.rows as f32 * (z.x1 - z.x0);
-        let hw = z.half_w.min(crate::model::cabin::half_w(x, y) - 0.45).max(0.2);
-        for c in 0..z.cols {
-            out.push(glam::Vec3::new(x, y, -hw + c as f32 / (z.cols - 1).max(1) as f32 * 2.0 * hw));
-        }
+    for r in layout::rows().iter().filter(|r| z.classes.contains(&r.class)) {
+        let k = crate::model::cabin::row_k(r.x);
+        out.extend(r.zs.iter().map(|&zz| glam::Vec3::new(r.x, y, zz * k)));
     }
     out.truncate(z.max);
     out

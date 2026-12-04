@@ -1,11 +1,14 @@
-//! Wnętrze kadłuba A350-1000 (widoczne w przekroju): podłoga kabiny, fotele klasy biznes (1-2-1, jodełka)
-//! i ekonomicznej (3-3-3), schowki, kuchnie i toalety przy drzwiach, odpoczynek załogi, kanał klimatyzacji,
-//! przedział awioniki, zbiorniki wody, ładownie z kontenerami LD3, centropłat, wnęka podwozia z belką
-//! kilową, grodzie i gródź ogniowa APU, wręgi i podłużnice.
+//! Wnętrze kadłuba A350-1000 (widoczne w przekroju): podłoga kabiny, fotele czterech klas (pierwsza 1-1-1,
+//! biznes 1-2-1 w jodełkę, premium 2-4-2, ekonomiczna 3-3-3 – zob. `layout`), schowki, kuchnie i toalety
+//! przy drzwiach, odpoczynek załogi, kanał klimatyzacji, przedział awioniki, zbiorniki wody, ładownie
+//! z kontenerami LD3, centropłat, wnęka podwozia z belką kilową, grodzie i gródź ogniowa APU, wręgi i podłużnice.
 
 use glam::Vec3;
 
 mod detail;
+pub mod layout;
+
+pub use detail::row_k;
 
 use super::a350::{fus_pt, fus_sec, node, Part};
 use crate::geom::{lin, Mat, MeshBuilder, Piece, F_CARGO};
@@ -88,9 +91,12 @@ fn build_parts(m: &mut MeshBuilder) {
         let y = FLOOR + 1.85;
         let hw = half_w(x, y);
         for s in [-1.0f32, 1.0] {
-            bx(m, Vec3::new(x, y, s * (hw - 0.4)), Vec3::new(0.38, 0.18, 0.28), bins, p);
+            let z = s * (hw - 0.4);
+            if layout::bin_free(x, z) {
+                bx(m, Vec3::new(x, y, z), Vec3::new(0.38, 0.18, 0.28), bins, p);
+            }
         }
-        if x > -14.0 && !(x > detail::CREW_REST_AFT[0] - 0.85 && x < detail::CREW_REST_AFT[1] + 0.85) {
+        if layout::centre_bins(x) && layout::bin_free(x, 0.0) {
             bx(m, Vec3::new(x, y + 0.08, 0.0), Vec3::new(0.38, 0.16, 0.5), bins, p);
         }
     }
@@ -149,14 +155,12 @@ fn build_parts(m: &mut MeshBuilder) {
         let xs = lin(-29.8, 23.0, 60);
         m.add(&Piece::grid(&xs, &[t - 0.012, t + 0.012], |xx, tt| fus_pt(xx, tt, -0.05), None), stringer, p);
     }
-    // maski tlenowe nad fotelami (wypadają przy dekompresji) – rzędy nad skrzydłem
+    // maski tlenowe nad fotelami (wypadają przy dekompresji) – rzędy nad skrzydłem: tylny przedział biznes i premium
     let mp = p | (node::MASKS << 16);
-    let mut x = -14.2 + 7.0 * 0.81;
-    while x < -2.0 {
-        for z in detail::ECO_Z.map(|z| z * detail::row_k(x)) {
-            bx(m, Vec3::new(x + 0.1, FLOOR + 1.62, z), Vec3::new(0.05, 0.035, 0.05), Mat::new(0xf2c94c, 0.4), mp);
+    for r in layout::rows().iter().filter(|r| r.x > -11.0 && r.x < 2.0) {
+        for z in r.zs.iter().map(|z| z * detail::row_k(r.x)) {
+            bx(m, Vec3::new(r.x + 0.1, FLOOR + 1.62, z), Vec3::new(0.05, 0.035, 0.05), Mat::new(0xf2c94c, 0.4), mp);
         }
-        x += 0.81;
     }
 }
 

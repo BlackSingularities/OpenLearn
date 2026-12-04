@@ -42,9 +42,11 @@ fn elements() -> Vec<Element> {
         el("gródź przednia", "Płaska, usztywniona ściana, od której z przodu zaczyna się szczelna część kadłuba. Przed nią, pod osłoną radaru, jest zwykłe ciśnienie zewnętrzne.", [-35.4 + FWD, 0.4 + FUS_DY, 0.3]),
         el("przedział awioniki", "Pod podłogą, tuż za wnęką podwozia przedniego, stoją regały z komputerami samolotu: do sterowania, nawigacji, łączności i prowadzenia lotu. Każdy komputer to skrzynka, którą wsuwa się na półkę i wymienia w kilka minut.", [-28.75, -2.8 + FUS_DY, 0.3]),
         el("odpoczynek pilotów", "Mały przedział z dwiema kojami nad kabiną, tuż za kokpitem – piloci odpoczywają na zmianę w długich lotach.", [-28.8, 2.75 + FUS_DY, 0.3]),
-        el("klasa biznes", "Fotele w układzie 1-2-1, ustawione skośnie jak jodełka – z każdego można wyjść prosto do przejścia. Fotel rozkłada się w płaskie łóżko. Rzędy są co ok. 2 m.", [-23.0, 0.9, 0.3]),
-        el("klasa ekonomiczna 3-3-3", "Dziewięć foteli w rzędzie (3-3-3), rzędy co ok. 81 cm. Nad fotelami są schowki na bagaż podręczny: po bokach i pośrodku.", [0.5, 0.75, 0.3]),
-        el("kuchnie i toalety", "Przy drzwiach są kuchnie – z wózkami, piekarnikami i chłodziarkami – oraz toalety podciśnieniowe.", [PAX_DOORS[2] - 1.0, -1.08 + 2.3, 0.3]),
+        el("pierwsza klasa", "Tuż za pierwszymi drzwiami są tylko dwa rzędy po trzy miejsca (1-1-1) – 6 osobnych apartamentów ze ściankami i drzwiami. Fotel rozkłada się w szerokie łóżko, a rzędy są co ok. 2,1 m.", [PAX_DOORS[0] + 4.0, 0.9, 0.3]),
+        el("klasa biznes", "52 fotele w układzie 1-2-1, w dwóch częściach: przed drugimi drzwiami i za nimi. Fotele stoją skośnie jak jodełka – z każdego można wyjść prosto do przejścia – i rozkładają się w płaskie łóżka.", [PAX_DOORS[1] - 5.0, 0.9, 0.3]),
+        el("klasa premium", "40 szerszych foteli w układzie 2-4-2, z podnóżkiem i większym ekranem. Rzędy są co ok. 1 m (40 cali).", [PAX_DOORS[1] + 12.0, 0.8, 0.3]),
+        el("klasa ekonomiczna 3-3-3", "140 foteli, po dziewięć w rzędzie (3-3-3), rzędy co ok. 84 cm (33 cale). Nad fotelami są schowki na bagaż podręczny: po bokach i pośrodku.", [PAX_DOORS[2] + 8.0, 0.75, 0.3]),
+        el("kuchnie i toalety", "Przy każdych drzwiach są kuchnie – z wózkami, piekarnikami i ekspresami – i toalety podciśnieniowe: razem 13 kuchni i 10 toalet. Na składanych fotelach przy drzwiach siada do startu i lądowania 14 osób personelu.", [PAX_DOORS[2] - 1.5, -1.08 + 2.3, 0.3]),
         el("odpoczynek personelu", "Nad tylną częścią kabiny są koje dla personelu pokładowego. Na lotach trwających kilkanaście godzin pracuje się na zmiany.", [12.8 + pa, 2.65 + FUS_DY, 0.3]),
         el("kanał klimatyzacji i wiązki kabli", "Nad sufitem biegnie główny kanał klimatyzacji. Co kilka metrów odchodzą od niego odgałęzienia do nawiewów nad schowkami. Po bokach, w korytkach, biegną wiązki kabli – z lewej i prawej osobno, żeby jedno uszkodzenie nie przecięło obu kopii instalacji.", [-6.0, 2.85 + FUS_DY, 0.3]),
         el("podłoga i belki podłogi", "Płyty podłogi leżą na poprzecznych belkach, podpartych od spodu słupkami. W podłodze są szyny do mocowania foteli – linia lotnicza może zmienić układ kabiny.", [-12.5, -1.08 - 0.35, 0.3]),
@@ -75,7 +77,7 @@ pub fn fuselage() -> Module {
 
 W nosie, pod opływową osłoną, kryje się **radar pogodowy**. Za nim stoi **gródź przednia** – szczelna ściana, od której zaczyna się część kadłuba trzymająca ciśnienie. Dalej jest **kokpit**, a pod nim pomieszczenie z komputerami samolotu (tzw. **przedział awioniki**). Nad kabiną, tuż za kokpitem, piloci mają małą sypialnię na odpoczynek w długich lotach.
 
-W kabinie jest **klasa biznes** – po cztery fotele w rzędzie, rozkładane w łóżka – i **klasa ekonomiczna**, po dziewięć foteli w rzędzie (3-3-3). Przy drzwiach są kuchnie i toalety.
+Kabina ma układ z dokumentacji Airbusa na najdłuższe trasy – **238 miejsc w czterech klasach**. Od przodu: **pierwsza klasa** (6 apartamentów, po trzy w rzędzie), **klasa biznes** (52 fotele rozkładane w łóżka, po cztery w rzędzie), **premium** (40 szerszych foteli, po osiem w rzędzie) i **ekonomiczna** (140 foteli, po dziewięć w rzędzie). Przy każdych drzwiach są kuchnie, toalety i składane fotele personelu.
 
 Pod podłogą są dwie **ładownie** na bagaż. Między nimi przechodzi **centropłat** – środkowa część skrzydła, która łączy oba skrzydła i jest zarazem zbiornikiem paliwa – a za nim **wnęka podwozia**. Z tyłu kabinę zamyka kopulasta **gródź tylna**. Za nią, w zwężającym się ogonie, nie ma już ciśnienia – stoją tam mechanizm poruszający statecznikiem i **APU**.
 
@@ -111,11 +113,11 @@ Ciśnienie w kabinie nie bierze się z „pompowania do pełna”. Do kabiny wp�
                 sec(Tab::new(
                     "Dekompresja",
                     {
-                        let mut v = view([-6.05, 0.2, -1.95], [-10.5, 0.15, -1.1]);
+                        let mut v = view([PAX_DOORS[1] + 11.2, 0.42, -1.3], [PAX_DOORS[1] + 6.2, -0.1, -0.7]);
                         v.inside = true;
                         v
                     },
-                    "Siedzisz w fotelu nad skrzydłem. Samolot leci na wysokości 12,5 km, a w kabinie ciśnienie jest jak na ok. 1800 m. Po kilku sekundach kabina nagle traci szczelność – to **dekompresja**. Przyczyną może być np. uszkodzona uszczelka drzwi albo pęknięcie poszycia. W nowoczesnych samolotach zdarza się to bardzo rzadko.
+                    "Siedzisz w fotelu klasy premium nad skrzydłem. Samolot leci na wysokości 12,5 km, a w kabinie ciśnienie jest jak na ok. 1800 m. Po kilku sekundach kabina nagle traci szczelność – to **dekompresja**. Przyczyną może być np. uszkodzona uszczelka drzwi albo pęknięcie poszycia. W nowoczesnych samolotach zdarza się to bardzo rzadko.
 
 Powietrze ucieka z kabiny w ułamku sekundy. Gwałtownie się przy tym ochładza, a para wodna zamienia się w **mgłę**, która po chwili znika. Gdy ciśnienie w kabinie spadnie do takiego, jak na wysokości ok. 4 km, z paneli nad fotelami same wypadają **maski tlenowe**. Pociągnięcie maski uruchamia mały **generator tlenu**, który daje tlen przez ok. 12–15 minut.
 
@@ -125,7 +127,7 @@ Piloci zakładają maski i od razu sprowadzają samolot na ok. 3 km – to **zni
                 )),
                 FusMode::Decomp,
             ))
-            .spot([-6.0, 0.6, -1.8]),
+            .spot([PAX_DOORS[1] + 10.8, 0.6, -1.8]),
             flight(story(
                 sec(Tab::new(
                     "Woda i toalety",

@@ -1,18 +1,20 @@
-//! Szczegóły wnętrza kabiny jak w dawnej wersji: kuchnie z wózkami, piekarnikami i fotelami personelu, toalety
-//! z umywalką i muszlą, fotele z podłokietnikami, ekranami i stolikami, panele nad fotelami (lampki, nawiewy,
-//! przyciski wezwania), apartamenty klasy biznes, zasłonki i znaki EXIT, chodniki i ścieżki ewakuacyjne,
-//! rury wody i ścieków, kanał klimatyzacji z odgałęzieniami, korytka kablowe, przedziały odpoczynku załóg
-//! ze schodami i regały awioniki z modułami.
+//! Szczegóły wnętrza kabiny według planu A350-1000 (konfiguracja ULR, 238 miejsc – zob. `layout`): kuchnie
+//! z wózkami, piekarnikami i ekspresami, toalety z umywalką i muszlą, schowek, 14 foteli personelu przy drzwiach,
+//! apartamenty pierwszej klasy (1-1-1), fotele biznes w „jodełkę” (1-2-1), premium (2-4-2) i ekonomiczne (3-3-3)
+//! z ekranami i stolikami, panele nad fotelami (lampki, nawiewy, przyciski wezwania), zasłonki między klasami,
+//! znaki EXIT, wykładziny, chodniki i ścieżki ewakuacyjne, rury wody i ścieków, kanał klimatyzacji z odgałęzieniami,
+//! korytka kablowe, przedziały odpoczynku załóg ze schodami i regały awioniki z modułami.
 
 use glam::{Mat4, Vec3};
 
+use super::layout::{self, Class, Face, Kind, Mono, CREW_REST_AFT};
 use super::{half_w, FLOOR};
 use crate::geom::{Mat, MeshBuilder, Piece};
-use crate::model::a350::{fus_sec, PA, PAX_DOORS, PF};
+use crate::model::a350::{fus_sec, PA, PAX_DOORS};
 
 const FUS_DY: f32 = -0.67;
-/// Przedział odpoczynku personelu pokładowego nad tylną kabiną.
-pub const CREW_REST_AFT: [f32; 2] = [14.0, 18.7];
+/// Wysokość zabudowy (kuchni, toalet, schowka) nad podłogą.
+const H: f32 = 1.95;
 
 /// Półszerokość wnętrza (wyłożenia kabiny) na wysokości `y` w miejscu `x`.
 fn hw(y: f32, x: f32) -> f32 {
@@ -61,132 +63,235 @@ impl K<'_> {
 
 pub fn build(m: &mut MeshBuilder, p: u32) {
     let mut k = K { m, p };
-    galleys(&mut k);
-    lavatories(&mut k);
+    for mo in layout::monuments() {
+        match mo.kind {
+            Kind::Galley => galley(&mut k, &mo),
+            Kind::Lav => lavatory(&mut k, &mo),
+            Kind::Stowage => stowage(&mut k, &mo),
+        }
+    }
+    jump_seats(&mut k);
     water_waste(&mut k);
-    economy(&mut k);
-    business(&mut k);
+    for r in layout::rows() {
+        let kk = row_k(r.x);
+        match r.class {
+            Class::First => r.zs.iter().for_each(|&z| first_suite(&mut k, r.x, z * kk)),
+            Class::Business => r.zs.iter().for_each(|&z| business_suite(&mut k, r.x, z * kk)),
+            _ => pax_row(&mut k, &r),
+        }
+    }
     cabin_dressing(&mut k);
     overhead(&mut k);
     crew_rests(&mut k);
     avionics(&mut k);
 }
 
-/// Kuchnie za każdymi drzwiami, przodem do drzwi: wnęka z wózkami, blat, piekarniki, ekspres, schowki górne,
-/// a przy drzwiach składany fotel personelu z szelkami, słuchawką interkomu i latarką.
-fn galleys(k: &mut K) {
-    for dx in PAX_DOORS {
-        let f = dx + 0.75;
-        // szerokość kuchni dopasowana do przekroju przy jej tylnej ścianie
-        let gw = ((hw(FLOOR + 0.02, dx + 1.65).min(hw(FLOOR + 2.0, dx + 1.65)) - 0.3) / 1.2).min(1.0);
-        let g = |k: &mut K, col: u32, c: [f32; 3], s: [f32; 3], emit: bool| {
-            let (c, s) = ([c[0], c[1], c[2] * gw], [s[0], s[1], s[2] * gw]);
-            if emit {
-                k.e(col, c, s)
-            } else {
-                k.b(col, c, s)
-            }
-        };
-        let fl = FLOOR;
-        g(k, 0xe7e2d6, [dx + 1.62, fl + 1.0, 0.0], [0.06, 2.0, 2.4], false); // tylna ściana
-        for z in [-1.18f32, 1.18] {
-            g(k, 0xe7e2d6, [dx + 1.2, fl + 1.0, z], [0.9, 2.0, 0.04], false); // boki
+/// Zabudowa w jej własnym układzie: `a` – w głąb od otwartej strony, `y` – od podłogi, `w` – wzdłuż frontu.
+/// Strona przy burcie jest przycięta do wyłożenia kabiny.
+struct Bay {
+    along_x: bool,
+    o: f32,
+    sg: f32,
+    w0: f32,
+    w1: f32,
+    d: f32,
+}
+
+impl Bay {
+    fn new(mo: &Mono) -> Self {
+        let lim = [mo.x0, mo.x1].iter().map(|&x| hw(FLOOR + 0.02, x).min(hw(FLOOR + H, x))).fold(f32::MAX, f32::min) - 0.03;
+        let (z0, z1) = (mo.z0.max(-lim), mo.z1.min(lim));
+        let (dx, dz) = (mo.x1 - mo.x0, z1 - z0);
+        match mo.face {
+            Face::Fwd => Bay { along_x: true, o: mo.x0, sg: 1.0, w0: z0, w1: z1, d: dx },
+            Face::Aft => Bay { along_x: true, o: mo.x1, sg: -1.0, w0: z0, w1: z1, d: dx },
+            Face::Inboard if z0 > 0.0 => Bay { along_x: false, o: z0, sg: 1.0, w0: mo.x0, w1: mo.x1, d: dz },
+            Face::Inboard => Bay { along_x: false, o: z1, sg: -1.0, w0: mo.x0, w1: mo.x1, d: dz },
         }
-        g(k, 0xe7e2d6, [dx + 1.2, fl + 1.98, 0.0], [0.9, 0.04, 2.4], false); // dach
-        g(k, 0x2b3036, [dx + 1.585, fl + 0.53, 0.0], [0.01, 1.04, 2.3], false); // tło wnęki na wózki
-        for z in [-0.66f32, -0.22, 0.22, 0.66] {
-            g(k, 0xd6d1c4, [dx + 1.2, fl + 0.53, z], [0.8, 1.04, 0.02], false); // przegródki
+    }
+    fn at(&self, a: f32, y: f32, w: f32) -> [f32; 3] {
+        let d = self.o + self.sg * a;
+        if self.along_x {
+            [d, FLOOR + y, w]
+        } else {
+            [w, FLOOR + y, d]
         }
-        for z in [-0.88f32, -0.44, 0.0, 0.44, 0.88] {
-            g(k, 0xc3c8ce, [f + 0.41, fl + 0.52, z], [0.8, 0.98, 0.4], false); // wózek
-            g(k, 0x4b5563, [f, fl + 0.95, z], [0.02, 0.035, 0.32], false); // uchwyt
-            g(k, 0xdc2626, [f + 0.005, fl + 0.1, z + 0.13], [0.02, 0.05, 0.07], false); // hamulec
+    }
+    fn sz(&self, sa: f32, sy: f32, sw: f32) -> [f32; 3] {
+        if self.along_x {
+            [sa, sy, sw]
+        } else {
+            [sw, sy, sa]
         }
-        g(k, 0x9aa1a9, [dx + 1.2, fl + 1.07, 0.0], [0.9, 0.05, 2.36], false); // blat
-        for z in [-0.6f32, 0.6] {
-            g(k, 0xd1d5db, [f + 0.245, fl + 1.42, z], [0.55, 0.42, 0.52], false); // piekarnik
-            g(k, 0x111827, [f - 0.035, fl + 1.44, z], [0.01, 0.22, 0.36], false); // szyba piekarnika
-        }
-        g(k, 0x9ca3af, [f + 0.18, fl + 1.3, 0.0], [0.4, 0.38, 0.32], false); // ekspres do kawy
-        g(k, 0x1f2937, [f - 0.05, fl + 1.16, 0.0], [0.05, 0.1, 0.12], false); // dzbanek
-        for z in [-0.9f32, -0.45, 0.0, 0.45, 0.9] {
-            g(k, 0xd6d1c4, [f + 0.265, fl + 1.83, z], [0.55, 0.26, 0.43], false); // schowki górne
-        }
-        g(k, 0xfff2cc, [f - 0.02, fl + 1.66, 0.0], [0.02, 0.025, 2.3], true); // oświetlenie blatu
-        // fotel personelu przy drzwiach (po obu burtach)
-        for sg in [-1.0f32, 1.0] {
-            let jz = (1.62f32).min(hw(fl + 0.05, dx + 0.8) - 0.35) * sg;
-            k.b(0xe7e2d6, [dx + 0.79, fl + 1.0, jz], [0.08, 2.0, 0.62]); // panel ścienny
-            k.b(0x334155, [dx + 0.72, fl + 0.93, jz], [0.07, 0.55, 0.44]); // oparcie
-            k.b(0x334155, [dx + 0.72, fl + 1.33, jz], [0.07, 0.2, 0.3]); // zagłówek
-            k.b(0x334155, [dx + 0.55, fl + 0.56, jz], [0.34, 0.07, 0.44]); // siedzisko
-            for dz in [0.23f32, -0.23] {
-                k.b(0x9ca3af, [dx + 0.6, fl + 0.52, jz + dz], [0.3, 0.04, 0.02]); // wsporniki
-            }
-            for dz in [0.1f32, -0.1] {
-                k.b(0x64748b, [dx + 0.68, fl + 0.95, jz + dz], [0.02, 0.52, 0.05]); // szelki
-            }
-            k.b(0x64748b, [dx + 0.53, fl + 0.61, jz], [0.02, 0.05, 0.44]); // pas biodrowy
-            k.b(0x1f2937, [dx + 0.745, fl + 1.6, jz - 0.22 * sg], [0.04, 0.18, 0.07]); // słuchawka interkomu
-            k.b(0xf59e0b, [dx + 0.745, fl + 0.25, jz - 0.22 * sg], [0.05, 0.2, 0.07]); // latarka
-            k.e(0x22c55e, [dx + 0.72, fl + 0.37, jz - 0.22 * sg], [0.01, 0.02, 0.02]);
-        }
+    }
+    fn wm(&self) -> f32 {
+        (self.w0 + self.w1) / 2.0
+    }
+    fn ww(&self) -> f32 {
+        self.w1 - self.w0
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn b(&self, k: &mut K, col: u32, a: f32, y: f32, w: f32, sa: f32, sy: f32, sw: f32) {
+        k.b(col, self.at(a, y, w), self.sz(sa, sy, sw));
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn e(&self, k: &mut K, col: u32, a: f32, y: f32, w: f32, sa: f32, sy: f32, sw: f32) {
+        k.e(col, self.at(a, y, w), self.sz(sa, sy, sw));
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn cyl(&self, k: &mut K, col: u32, a: f32, y: f32, w: f32, d: f32, len: f32, emit: bool) {
+        k.cyl(col, self.at(a, y, w), Vec3::Y, d, len, emit);
     }
 }
 
-/// Toalety przed drzwiami 2, 3 i 4 po obu burtach: muszla przy tylnej ścianie, umywalka z szafką i lustrem
-/// przy przedniej; lewa (od strony patrzącego w przekroju) bez ściany od przejścia, z otwartymi drzwiami.
-fn lavatories(k: &mut K) {
-    let fl = FLOOR;
-    for &dx in &PAX_DOORS[1..] {
-        let lx = dx - 1.25;
-        for s in [1.0f32, -1.0] {
-            let zc = (1.7f32).min(hw(fl + 0.02, lx + 0.5).min(hw(fl + 2.1, lx + 0.5)) - 0.65) * s;
-            let zo = zc + 0.46 * s;
-            let zi = zc - 0.475 * s;
-            k.b(0xe8e3d8, [lx - 0.5, fl + 1.05, zc], [0.04, 2.1, 0.95]);
-            k.b(0xe8e3d8, [lx + 0.5, fl + 1.05, zc], [0.04, 2.1, 0.95]);
-            k.b(0xe8e3d8, [lx, fl + 1.05, zo + 0.02 * s], [1.0, 2.1, 0.04]);
-            k.b(0xe8e3d8, [lx, fl + 2.1, zc], [1.0, 0.04, 0.95]);
-            k.b(0x64748b, [lx, fl + 0.01, zc], [0.98, 0.02, 0.93]);
-            if s < 0.0 {
-                k.b(0xe8e3d8, [lx, fl + 1.05, zi], [1.0, 2.1, 0.04]);
-            } else {
-                // otwarte drzwi składane i nadproże z lampką „wolne”
-                k.r(0xe7e2d6, [lx - 0.43, fl + 0.98, zi + 0.2 * s], [0.04, 1.9, 0.4], [0.0, 0.35 * s, 0.0], false);
-                k.b(0xd6d1c4, [lx - 0.3, fl + 0.98, zi + 0.36 * s], [0.04, 1.9, 0.02]);
-                k.b(0xe8e3d8, [lx, fl + 2.0, zi], [1.0, 0.2, 0.04]);
-                k.e(0x22c55e, [lx - 0.25, fl + 2.0, zi - 0.025 * s], [0.12, 0.06, 0.01]);
-            }
-            // muszla: obudowa, misa, deska, podniesiona klapa, przycisk spłukiwania próżniowego
-            k.b(0xe5e7eb, [lx + 0.27, fl + 0.2, zc], [0.44, 0.4, 0.42]);
-            k.cyl(0xf8fafc, [lx + 0.22, fl + 0.43, zc], Vec3::Y, 0.38, 0.07, false);
-            k.cyl(0x334155, [lx + 0.22, fl + 0.466, zc], Vec3::Y, 0.24, 0.005, false);
-            k.b(0xf1f5f9, [lx + 0.455, fl + 0.72, zc], [0.03, 0.48, 0.36]);
-            k.b(0x2563eb, [lx + 0.475, fl + 1.12, zc - 0.25 * s], [0.01, 0.06, 0.1]);
-            k.b(0xcbd5e1, [lx + 0.25, fl + 0.68, zo - 0.03 * s], [0.14, 0.12, 0.04]); // papier
-            k.b(0x9ca3af, [lx + 0.1, fl + 1.0, zo - 0.03 * s], [0.42, 0.03, 0.03]); // uchwyt
-            // umywalka: szafka z drzwiczkami, blat z misą, kran, lustro z lampą
-            k.b(0xded8cc, [lx - 0.33, fl + 0.42, zc], [0.32, 0.84, 0.72]);
-            for dz in [0.18f32, -0.18] {
-                k.b(0xece7dc, [lx - 0.165, fl + 0.42, zc + dz], [0.01, 0.74, 0.33]);
-                k.b(0x9ca3af, [lx - 0.155, fl + 0.66, zc + dz * 0.15], [0.01, 0.12, 0.015]);
-            }
-            k.b(0xf1f5f9, [lx - 0.33, fl + 0.86, zc], [0.34, 0.04, 0.74]);
-            k.cyl(0x94a3b8, [lx - 0.32, fl + 0.882, zc], Vec3::Y, 0.24, 0.01, false);
-            k.cyl(0xd1d5db, [lx - 0.46, fl + 0.95, zc], Vec3::Y, 0.035, 0.14, false);
-            k.b(0xd1d5db, [lx - 0.41, fl + 1.0, zc], [0.1, 0.02, 0.022]);
-            k.b(0x9ca3af, [lx - 0.482, fl + 1.45, zc], [0.01, 0.68, 0.7]);
-            k.b(0xbfdbfe, [lx - 0.476, fl + 1.45, zc], [0.01, 0.6, 0.62]);
-            k.e(0xfff2cc, [lx - 0.47, fl + 1.82, zc], [0.02, 0.03, 0.6]);
-            k.b(0xd1d5db, [lx - 0.25, fl + 1.25, zo - 0.04 * s], [0.24, 0.3, 0.06]); // ręczniki papierowe
-            k.b(0x9ca3af, [lx - 0.25, fl + 0.55, zo - 0.03 * s], [0.2, 0.14, 0.02]); // klapka kosza
-            // sufit: lampa, czujka dymu, maski tlenowe
-            k.e(0xfff2cc, [lx, fl + 2.07, zc], [0.4, 0.01, 0.2]);
-            k.cyl(0xf8fafc, [lx + 0.25, fl + 2.06, zc + 0.2 * s], Vec3::Y, 0.1, 0.03, false);
-            k.b(0xd6d1c4, [lx - 0.2, fl + 2.07, zc - 0.2 * s], [0.22, 0.01, 0.14]);
+/// Kuchnia: wnęka z wózkami (tyle, ile się zmieści), blat, piekarniki i ekspresy, schowki górne, oświetlenie blatu.
+fn galley(k: &mut K, mo: &Mono) {
+    const WALL: u32 = 0xe7e2d6;
+    let g = Bay::new(mo);
+    let (d, wm, ww) = (g.d, g.wm(), g.ww());
+    g.b(k, WALL, d - 0.03, H / 2.0, wm, 0.06, H, ww); // tylna ściana
+    for w in [g.w0 + 0.02, g.w1 - 0.02] {
+        g.b(k, WALL, d / 2.0, H / 2.0, w, d, H, 0.04); // boki
+    }
+    g.b(k, WALL, d / 2.0, H - 0.02, wm, d, 0.04, ww); // dach
+    g.b(k, 0x2b3036, d - 0.065, 0.53, wm, 0.01, 1.04, ww - 0.1); // tło wnęki na wózki
+    let td = (d - 0.1).min(0.8);
+    let n = (((ww - 0.1) / 0.44).floor() as i32).clamp(1, 6);
+    for i in 0..n {
+        let w = wm + (i as f32 - (n - 1) as f32 / 2.0) * 0.44;
+        g.b(k, 0xc3c8ce, 0.03 + td / 2.0, 0.52, w, td, 0.98, 0.4); // wózek
+        g.b(k, 0x4b5563, 0.02, 0.95, w, 0.02, 0.035, 0.32); // uchwyt
+        g.b(k, 0xdc2626, 0.025, 0.1, w + 0.13, 0.02, 0.05, 0.07); // hamulec
+    }
+    g.b(k, 0x9aa1a9, d / 2.0, 1.07, wm, d, 0.05, ww - 0.04); // blat
+    let od = (d - 0.12).min(0.55);
+    let no = ((ww - 0.1) / 0.6).floor().max(1.0) as i32;
+    for i in 0..no {
+        let w = wm + (i as f32 - (no - 1) as f32 / 2.0) * 0.6;
+        if i % 2 == 0 {
+            g.b(k, 0xd1d5db, 0.02 + od / 2.0, 1.42, w, od, 0.42, 0.52); // piekarnik
+            g.b(k, 0x111827, 0.012, 1.44, w, 0.01, 0.22, 0.36); // szyba piekarnika
+        } else {
+            g.b(k, 0x9ca3af, 0.22, 1.3, w, 0.4, 0.38, 0.32); // ekspres do kawy
+            g.b(k, 0x1f2937, 0.04, 1.16, w, 0.05, 0.1, 0.12); // dzbanek
         }
     }
+    let nc = ((ww - 0.06) / 0.45).floor().max(1.0) as i32;
+    for i in 0..nc {
+        let w = wm + (i as f32 - (nc - 1) as f32 / 2.0) * 0.45;
+        g.b(k, 0xd6d1c4, 0.02 + od / 2.0, 1.79, w, od, 0.24, 0.43); // schowki górne
+    }
+    g.e(k, 0xfff2cc, 0.02, 1.66, wm, 0.02, 0.025, ww - 0.1); // oświetlenie blatu
+}
+
+/// Toaleta przy burcie, drzwiami do przejścia: muszla przy tylnej ściance, umywalka z szafką i lustrem przy
+/// przedniej. Toalety po stronie patrzącego w przekroju (lewa burta) bez ściany od przejścia, drzwi złożone.
+fn lavatory(k: &mut K, mo: &Mono) {
+    const WALL: u32 = 0xe8e3d8;
+    let g = Bay::new(mo);
+    let (d, wm, ww, w0, w1) = (g.d, g.wm(), g.ww(), g.w0, g.w1);
+    g.b(k, WALL, d - 0.02, H / 2.0, wm, 0.04, H, ww); // ściana od burty
+    for w in [w0 + 0.02, w1 - 0.02] {
+        g.b(k, WALL, d / 2.0, H / 2.0, w, d, H, 0.04);
+    }
+    g.b(k, WALL, d / 2.0, H - 0.02, wm, d, 0.04, ww); // sufit
+    g.b(k, 0x64748b, d / 2.0, 0.01, wm, d - 0.04, 0.02, ww - 0.04); // podłoga
+    if mo.z0 > 0.0 {
+        // otwarte drzwi składane (przy przedniej ściance), nadproże z lampką „wolne”
+        g.b(k, 0xe7e2d6, 0.22, 0.97, w0 + 0.07, 0.4, 1.86, 0.04);
+        g.b(k, 0xd6d1c4, 0.22, 0.97, w0 + 0.1, 0.36, 1.86, 0.02);
+        g.b(k, WALL, 0.02, H - 0.1, wm, 0.04, 0.2, ww);
+        g.e(k, 0x22c55e, -0.005, H - 0.1, w0 + 0.3, 0.01, 0.06, 0.12);
+    } else {
+        g.b(k, WALL, 0.02, H / 2.0, wm, 0.04, H, ww);
+        g.b(k, 0xd6d1c4, -0.005, 0.97, wm, 0.01, 1.86, ww - 0.2); // drzwi
+        g.e(k, 0x22c55e, -0.012, H - 0.1, w0 + 0.3, 0.01, 0.06, 0.12);
+    }
+    // muszla: obudowa, misa, deska, podniesiona klapa, przycisk spłukiwania próżniowego, papier, uchwyt
+    let ta = (d * 0.55).max(0.4);
+    g.b(k, 0xe5e7eb, ta, 0.2, w1 - 0.27, 0.42, 0.4, 0.44);
+    g.cyl(k, 0xf8fafc, ta, 0.43, w1 - 0.32, 0.38, 0.07, false);
+    g.cyl(k, 0x334155, ta, 0.466, w1 - 0.32, 0.24, 0.005, false);
+    g.b(k, 0xf1f5f9, ta, 0.72, w1 - 0.06, 0.36, 0.48, 0.03);
+    g.b(k, 0x2563eb, ta + 0.25, 1.12, w1 - 0.045, 0.1, 0.06, 0.01);
+    g.b(k, 0xcbd5e1, d - 0.06, 0.68, w1 - 0.25, 0.04, 0.12, 0.14);
+    g.b(k, 0x9ca3af, d - 0.06, 1.0, w1 - 0.45, 0.03, 0.03, 0.42);
+    // umywalka: szafka z drzwiczkami, blat z misą, kran, lustro z lampą, ręczniki, kosz
+    let sa = d * 0.5;
+    let sl = (d - 0.25).min(0.72);
+    g.b(k, 0xded8cc, sa, 0.42, w0 + 0.2, sl, 0.84, 0.32);
+    for da in [0.18f32, -0.18] {
+        g.b(k, 0xece7dc, sa + da, 0.42, w0 + 0.365, 0.33, 0.74, 0.01);
+        g.b(k, 0x9ca3af, sa + da * 0.15, 0.66, w0 + 0.375, 0.015, 0.12, 0.01);
+    }
+    g.b(k, 0xf1f5f9, sa, 0.86, w0 + 0.2, sl + 0.02, 0.04, 0.34);
+    g.cyl(k, 0x94a3b8, sa, 0.882, w0 + 0.21, 0.24, 0.01, false);
+    g.cyl(k, 0xd1d5db, sa, 0.95, w0 + 0.08, 0.035, 0.14, false);
+    g.b(k, 0xd1d5db, sa, 1.0, w0 + 0.13, 0.022, 0.02, 0.1);
+    g.b(k, 0x9ca3af, sa, 1.45, w0 + 0.045, (sl - 0.02).min(0.7), 0.68, 0.01);
+    g.b(k, 0xbfdbfe, sa, 1.45, w0 + 0.052, (sl - 0.1).min(0.62), 0.6, 0.01);
+    g.e(k, 0xfff2cc, sa, 1.82, w0 + 0.06, (sl - 0.1).min(0.6), 0.03, 0.02);
+    g.b(k, 0xd1d5db, d - 0.07, 1.25, w0 + 0.3, 0.06, 0.3, 0.24);
+    g.b(k, 0x9ca3af, sa, 0.55, w0 + 0.37, 0.2, 0.14, 0.02);
+    // sufit: lampa, czujka dymu
+    g.e(k, 0xfff2cc, d / 2.0, H - 0.05, wm, 0.2, 0.01, 0.4);
+    g.cyl(k, 0xf8fafc, d * 0.3, H - 0.06, wm + 0.25, 0.1, 0.03, false);
+}
+
+/// Schowek (np. na wózki inwalidzkie i bagaż załogi): zamknięta szafa z drzwiami górnymi i dolnymi.
+fn stowage(k: &mut K, mo: &Mono) {
+    let g = Bay::new(mo);
+    let (d, wm, ww) = (g.d, g.wm(), g.ww());
+    g.b(k, 0xe2ddd0, d / 2.0, H / 2.0, wm, d, H, ww);
+    for y in [0.5f32, 1.45] {
+        g.b(k, 0xece7dc, -0.005, y, wm, 0.01, 0.88, ww - 0.08);
+        g.b(k, 0x9ca3af, -0.015, y + 0.35, wm, 0.015, 0.03, 0.2);
+    }
+}
+
+/// 14 foteli personelu jak na planie: za każdymi drzwiami po obu burtach (przodem do drzwi), przed drzwiami 2 i 3
+/// po obu burtach i przed drzwiami 1 i 4 przy prawej burcie (tyłem do kierunku lotu).
+fn jump_seats(k: &mut K) {
+    let d = PAX_DOORS;
+    let mut list = Vec::new();
+    for dx in d {
+        for s in [-1.0f32, 1.0] {
+            list.push((dx + 0.79, -1.0, s));
+        }
+    }
+    for dx in [d[1], d[2]] {
+        for s in [-1.0f32, 1.0] {
+            list.push((dx - 0.79, 1.0, s));
+        }
+    }
+    for dx in [d[0], d[3]] {
+        list.push((dx - 0.79, 1.0, -1.0));
+    }
+    for (xp, dir, sg) in list {
+        jump_seat(k, xp, dir, sg);
+    }
+}
+
+/// Składany fotel personelu na ściance `xp` (dir -1 – przodem do przodu samolotu) z szelkami, słuchawką
+/// interkomu i latarką.
+fn jump_seat(k: &mut K, xp: f32, dir: f32, sg: f32) {
+    let fl = FLOOR;
+    let x = |o: f32| xp + dir * o;
+    let jz = (1.62f32).min(hw(fl + 0.05, xp) - 0.35) * sg;
+    k.b(0xe7e2d6, [xp, fl + 1.0, jz], [0.08, 2.0, 0.62]); // panel ścienny
+    k.b(0x334155, [x(0.07), fl + 0.93, jz], [0.07, 0.55, 0.44]); // oparcie
+    k.b(0x334155, [x(0.07), fl + 1.33, jz], [0.07, 0.2, 0.3]); // zagłówek
+    k.b(0x334155, [x(0.24), fl + 0.56, jz], [0.34, 0.07, 0.44]); // siedzisko
+    for dz in [0.23f32, -0.23] {
+        k.b(0x9ca3af, [x(0.19), fl + 0.52, jz + dz], [0.3, 0.04, 0.02]); // wsporniki
+    }
+    for dz in [0.1f32, -0.1] {
+        k.b(0x64748b, [x(0.11), fl + 0.95, jz + dz], [0.02, 0.52, 0.05]); // szelki
+    }
+    k.b(0x64748b, [x(0.26), fl + 0.61, jz], [0.02, 0.05, 0.44]); // pas biodrowy
+    k.b(0x1f2937, [x(0.045), fl + 1.6, jz - 0.22 * sg], [0.04, 0.18, 0.07]); // słuchawka interkomu
+    k.b(0xf59e0b, [x(0.045), fl + 0.25, jz - 0.22 * sg], [0.05, 0.2, 0.07]); // latarka
+    k.e(0x22c55e, [x(0.07), fl + 0.37, jz - 0.22 * sg], [0.01, 0.02, 0.02]);
 }
 
 /// Woda pitna (zbiorniki pod podłogą z przodu, magistrala do kuchni i umywalek) i ścieki (rura podciśnieniowa
@@ -200,18 +305,17 @@ fn water_waste(k: &mut K) {
             k.cyl(0x475569, [wx + dx, -2.2, z], Vec3::X, 0.79, 0.03, false); // opaska
         }
     }
+    let mons = layout::monuments();
+    let centres = |kind: Kind| -> Vec<f32> { mons.iter().filter(|m| m.kind == kind).map(|m| (m.x0 + m.x1) / 2.0).collect() };
+    let (galleys, lavs) = (centres(Kind::Galley), centres(Kind::Lav));
+    let span = |xs: &[f32]| xs.iter().fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
     let pipe = FLOOR - 0.5;
     k.b(0x38bdf8, [wx, (pipe - 1.76) / 2.0, 0.55], [0.05, -1.76 - pipe, 0.05]); // pion od zbiornika
-    let wend = 19.5;
-    k.b(0x38bdf8, [(PAX_DOORS[0] + 0.6 + wend) / 2.0, pipe, 0.95], [wend - PAX_DOORS[0] - 0.6, 0.05, 0.05]);
+    let (w0, w1) = span(&[galleys.as_slice(), lavs.as_slice()].concat());
+    k.b(0x38bdf8, [(w0 + w1) / 2.0, pipe, 0.95], [w1 - w0, 0.05, 0.05]);
     k.b(0x38bdf8, [wx, pipe, 0.75], [0.05, 0.05, 0.45]);
-    for (i, dx) in PAX_DOORS.iter().enumerate() {
-        if dx + 1.2 < wend {
-            k.b(0x38bdf8, [dx + 1.2, FLOOR - 0.25, 0.95], [0.05, 0.5, 0.05]); // do kuchni
-        }
-        if i > 0 && dx - 1.0 < wend {
-            k.b(0x38bdf8, [dx - 1.0, FLOOR - 0.25, 0.95], [0.05, 0.5, 0.05]); // do umywalek
-        }
+    for &x in galleys.iter().chain(&lavs) {
+        k.b(0x38bdf8, [x, FLOOR - 0.25, 0.95], [0.05, 0.5, 0.05]); // do kuchni i umywalek
     }
     let sx = 15.5;
     for z in [0.45f32, -0.45] {
@@ -221,26 +325,13 @@ fn water_waste(k: &mut K) {
         }
     }
     let wp = FLOOR - 0.6;
-    k.b(0xb45309, [(PAX_DOORS[1] - 1.25 + sx) / 2.0, wp, 1.3], [sx - PAX_DOORS[1] + 1.25, 0.07, 0.07]);
+    let (s0, s1) = span(&lavs);
+    let s1 = s1.max(sx);
+    k.b(0xb45309, [(s0 + s1) / 2.0, wp, 1.3], [s1 - s0, 0.07, 0.07]);
     k.b(0xb45309, [sx, (wp - 1.4) / 2.0, 1.3], [0.07, -1.4 - wp + 0.1, 0.07]);
-    for &dx in &PAX_DOORS[1..] {
-        if dx - 1.03 < sx {
-            k.b(0xb45309, [dx - 1.03, FLOOR - 0.3, 1.3], [0.07, 0.6, 0.07]);
-        }
+    for &x in &lavs {
+        k.b(0xb45309, [x + 0.03, FLOOR - 0.3, 1.3], [0.07, 0.6, 0.07]);
     }
-}
-
-/// Rzędy klasy ekonomicznej (3-3-3, co 0,81 m), w każdym: fotele z detalami, panele nad fotelami i uchwyty schowków.
-pub fn economy_rows() -> Vec<f32> {
-    let mut out = Vec::new();
-    let mut x = -14.2f32;
-    while x <= 16.5 + PA {
-        if !PAX_DOORS.iter().any(|&d| x > d - 1.95 && x < d + 1.85) {
-            out.push(x);
-        }
-        x += 0.81;
-    }
-    out
 }
 
 /// Skala rozstawu foteli w zwężającym się kadłubie.
@@ -248,121 +339,194 @@ pub fn row_k(x: f32) -> f32 {
     ((hw(FLOOR + 0.6, x) - 0.12) / 2.75).min(1.0)
 }
 
-pub const ECO_Z: [f32; 9] = [-2.42, -1.95, -1.48, -0.47, 0.0, 0.47, 1.48, 1.95, 2.42];
+/// Zespoły foteli w rzędzie (pierwszy i ostatni środek fotela) – fotele stykające się podłokietnikami.
+fn groups(zs: &[f32], w: f32) -> Vec<(f32, f32)> {
+    let mut out: Vec<(f32, f32)> = Vec::new();
+    for &z in zs {
+        match out.last_mut() {
+            Some(g) if z - g.1 < w + 0.15 => g.1 = z,
+            _ => out.push((z, z)),
+        }
+    }
+    out
+}
 
-fn economy(k: &mut K) {
+/// Nogi zespołu foteli (i szyny w podłodze pod nimi).
+fn legs(g: (f32, f32), w: f32) -> [f32; 2] {
+    [g.0 - w * 0.25, g.1 + w * 0.25]
+}
+
+/// Rząd foteli premium (szersze, z podnóżkiem, większy ekran) albo ekonomicznych; nad nim panele (PSU)
+/// i uchwyty schowków.
+fn pax_row(k: &mut K, r: &layout::Row) {
     let fl = FLOOR;
-    let tilt = [0.0, 0.0, -0.14];
-    for x in economy_rows() {
-        let kk = row_k(x);
-        for (i, dz) in ECO_Z.iter().enumerate() {
-            let z = dz * kk;
-            // siedzisko i odchylone oparcie
-            k.b(0x31527a, [x, fl + 0.42, z], [0.48, 0.12, 0.44]);
-            k.r(0x31527a, [x + 0.22, fl + 0.8, z], [0.1, 0.72, 0.44], tilt, false);
-            k.b(0x2c4f86, [x - 0.24, fl + 0.42, z], [0.06, 0.08, 0.44]); // wałek z przodu siedziska
-            for w in [0.2f32, -0.2] {
-                k.r(0xe5e7eb, [x + 0.25, fl + 1.07, z + w], [0.11, 0.17, 0.05], tilt, false); // boczki zagłówka
-            }
-            k.r(0x94a3b8, [x + 0.28, fl + 0.84, z], [0.015, 0.3, 0.34], tilt, false); // stolik (złożony)
-            k.r(0x0b1d33, [x + 0.3, fl + 1.06, z], [0.02, 0.15, 0.24], tilt, true); // ekran w oparciu
-            k.r(0x33415c, [x + 0.26, fl + 0.6, z], [0.02, 0.18, 0.36], tilt, false); // kieszeń
-            k.b(0xd1d5db, [x - 0.05, fl + 0.5, z + 0.12], [0.06, 0.02, 0.05]); // klamra pasa
-            let first = i % 3 == 0;
-            let sides: &[f32] = if first { &[0.235, -0.235] } else { &[0.235] };
-            for &side in sides {
-                k.b(0x3f4a5a, [x + 0.02, fl + 0.64, z + side], [0.42, 0.05, 0.05]); // podłokietnik
-                k.b(0x64748b, [x + 0.2, fl + 0.5, z + side], [0.04, 0.24, 0.04]); // wspornik
-            }
+    let x = r.x;
+    let kk = row_k(x);
+    let prem = r.class == Class::Premium;
+    let w = if prem { layout::PREM_W } else { layout::ECO_W };
+    let (col, col2) = if prem { (0x5b3a4a, 0x4a2f3c) } else { (0x31527a, 0x2c4f86) };
+    let tilt = [0.0, 0.0, if prem { -0.18 } else { -0.14 }];
+    let (sd, bh, up) = if prem { (0.54, 0.8, 0.04) } else { (0.48, 0.72, 0.0) };
+    let zs: Vec<f32> = r.zs.iter().map(|z| z * kk).collect();
+    for (i, &z) in zs.iter().enumerate() {
+        // siedzisko i odchylone oparcie
+        k.b(col, [x, fl + 0.42, z], [sd, 0.12, w]);
+        k.r(col, [x + 0.22, fl + 0.8 + up, z], [0.1, bh, w], tilt, false);
+        k.b(col2, [x - sd / 2.0, fl + 0.42, z], [0.06, 0.08, w]); // wałek z przodu siedziska
+        for s in [0.45f32, -0.45] {
+            k.r(0xe5e7eb, [x + 0.25, fl + 1.07 + 2.0 * up, z + s * w], [0.11, 0.17, 0.05], tilt, false); // boczki zagłówka
         }
-        // nogi zespołów foteli na szynach i kamizelki ratunkowe pod siedziskami (żółta zakładka)
-        for g in [-1.95f32, 0.0, 1.95] {
-            for d in [-0.47f32, 0.47] {
-                k.b(0x6b7280, [x - 0.02, fl + 0.18, (g + d * 0.9) * kk], [0.05, 0.36, 0.04]);
-            }
-            k.b(0x6b7280, [x - 0.02, fl + 0.34, g * kk], [0.04, 0.04, 1.36 * kk]);
-            k.b(0xfacc15, [x - 0.18, fl + 0.33, g * kk], [0.02, 0.04, 0.12]);
+        k.r(0x94a3b8, [x + 0.28, fl + 0.84 + up, z], [0.015, 0.3, w * 0.77], tilt, false); // stolik (złożony)
+        let scr = if prem { [0.02, 0.19, 0.3] } else { [0.02, 0.15, 0.24] };
+        k.r(0x0b1d33, [x + 0.3, fl + 1.06 + up, z], scr, tilt, true); // ekran w oparciu
+        k.r(0x33415c, [x + 0.26, fl + 0.6, z], [0.02, 0.18, w * 0.8], tilt, false); // kieszeń
+        k.b(0xd1d5db, [x - 0.05, fl + 0.5, z + 0.12], [0.06, 0.02, 0.05]); // klamra pasa
+        k.b(0xfacc15, [x - 0.18, fl + 0.33, z], [0.02, 0.04, 0.12]); // kamizelka ratunkowa (żółta zakładka)
+        if prem {
+            k.r(col2, [x - sd / 2.0 - 0.03, fl + 0.27, z], [0.04, 0.26, w - 0.08], [0.0, 0.0, 0.25], false); // podnóżek
+            k.b(0x475569, [x + 0.32, fl + 0.12, z], [0.04, 0.04, w - 0.12]); // podpórka na stopy
         }
-        // panel nad fotelami (PSU) pod schowkami: lampki, nawiewy, przyciski wezwania, znaki
-        let y = fl + 1.67 - 0.02;
-        let bin_z = half_w(x, fl + 1.85) - 0.4;
-        for sg in [1.0f32, -1.0] {
-            let pz = bin_z * sg;
-            // szerokość jak schowek nad nim (szerszy panel wychodził przez poszycie nad oknami)
-            k.b(0xe5e7eb, [x, y, pz], [0.6, 0.04, 0.54]);
-            k.b(0xd6d1c4, [x + 0.12, y - 0.025, pz], [0.3, 0.01, 0.48]); // klapka masek
-            for dz in [-0.17f32, 0.0, 0.17] {
-                k.cyl(0xfff2cc, [x - 0.16, y - 0.03, pz + dz - 0.04], Vec3::Y, 0.05, 0.02, true); // lampka
-                k.cyl(0x9ca3af, [x - 0.16, y - 0.035, pz + dz + 0.04], Vec3::Y, 0.04, 0.03, false); // nawiew
-                k.e(0x3b82f6, [x - 0.24, y - 0.025, pz + dz], [0.03, 0.01, 0.03]); // wezwanie personelu
-            }
-            k.e(0xf59e0b, [x + 0.2, y - 0.025, pz - 0.1], [0.08, 0.008, 0.1]); // „zapiąć pasy”
-            k.e(0xf59e0b, [x + 0.2, y - 0.025, pz + 0.1], [0.08, 0.008, 0.1]); // „zakaz palenia”
-            // uchwyty klap schowków: bocznych od przejścia i środkowych z obu stron
-            k.b(0x475569, [x, fl + 1.72, (bin_z - 0.29) * sg], [0.28, 0.035, 0.04]);
-            if !(x > CREW_REST_AFT[0] - 0.85 && x < CREW_REST_AFT[1] + 0.85) {
-                k.b(0x475569, [x, fl + 1.84, 0.52 * sg], [0.28, 0.035, 0.04]);
-            }
+        // podłokietniki: z prawej zawsze, z lewej tylko na początku zespołu
+        let first = i == 0 || zs[i] - zs[i - 1] > w + 0.15;
+        let aw = if prem { 0.07 } else { 0.05 };
+        let side = w / 2.0 + aw / 2.0 - 0.01;
+        let sides: &[f32] = if first { &[1.0, -1.0] } else { &[1.0] };
+        for &s in sides {
+            k.b(0x3f4a5a, [x + 0.02, fl + 0.64, z + side * s], [0.42, 0.05, aw]);
+            k.b(0x64748b, [x + 0.2, fl + 0.5, z + side * s], [0.04, 0.24, 0.04]);
+        }
+    }
+    // nogi zespołów foteli na szynach z poprzeczką
+    for g in groups(&zs, w) {
+        for zl in legs(g, w) {
+            k.b(0x6b7280, [x - 0.02, fl + 0.18, zl], [0.05, 0.36, 0.04]);
+        }
+        let [a, b] = legs(g, w);
+        k.b(0x6b7280, [x - 0.02, fl + 0.34, (a + b) / 2.0], [0.04, 0.04, b - a + 0.1]);
+    }
+    // panel nad fotelami (PSU) pod schowkami: lampki, nawiewy, przyciski wezwania, znaki
+    let y = fl + 1.67 - 0.02;
+    let bin_z = half_w(x, fl + 1.85) - 0.4;
+    for sg in [1.0f32, -1.0] {
+        let pz = bin_z * sg;
+        // szerokość jak schowek nad nim (szerszy panel wychodził przez poszycie nad oknami)
+        k.b(0xe5e7eb, [x, y, pz], [0.6, 0.04, 0.54]);
+        k.b(0xd6d1c4, [x + 0.12, y - 0.025, pz], [0.3, 0.01, 0.48]); // klapka masek
+        for dz in [-0.17f32, 0.0, 0.17] {
+            k.cyl(0xfff2cc, [x - 0.16, y - 0.03, pz + dz - 0.04], Vec3::Y, 0.05, 0.02, true); // lampka
+            k.cyl(0x9ca3af, [x - 0.16, y - 0.035, pz + dz + 0.04], Vec3::Y, 0.04, 0.03, false); // nawiew
+            k.e(0x3b82f6, [x - 0.24, y - 0.025, pz + dz], [0.03, 0.01, 0.03]); // wezwanie personelu
+        }
+        k.e(0xf59e0b, [x + 0.2, y - 0.025, pz - 0.1], [0.08, 0.008, 0.1]); // „zapiąć pasy”
+        k.e(0xf59e0b, [x + 0.2, y - 0.025, pz + 0.1], [0.08, 0.008, 0.1]); // „zakaz palenia”
+        // uchwyty klap schowków: bocznych od przejścia i środkowych z obu stron
+        k.b(0x475569, [x, fl + 1.72, (bin_z - 0.29) * sg], [0.28, 0.035, 0.04]);
+        if layout::centre_bins(x) {
+            k.b(0x475569, [x, fl + 1.84, 0.52 * sg], [0.28, 0.035, 0.04]);
         }
     }
 }
 
-/// Klasa biznes: apartamenty 1-2-1 w „jodełkę” – fotel skośnie, osłona prywatności, konsola z lampką, podnóżek
-/// z ekranem, pościel; ciepła wykładzina.
-fn business(k: &mut K) {
+/// Apartament pierwszej klasy (1-1-1): ścianki z drewnianą listwą i odsuniętymi drzwiami od przejścia,
+/// szeroki fotel z zagłówkiem, konsola z lampką, puf z kocem, duży ekran i składany stolik na przedniej ściance.
+fn first_suite(k: &mut K, x: f32, z: f32) {
+    const LEATHER: u32 = 0x8a6a52;
+    const SHELL: u32 = 0xe4dccd;
+    const WOOD: u32 = 0x7a5a3c;
+    let fl = FLOOR;
+    // strona „zewnętrzna” (do burty; środkowy apartament ma ją po lewej)
+    let s = if z.abs() < 0.3 { 1.0 } else { z.signum() };
+    let x0 = x - 0.95;
+    let hz = 0.5;
+    k.b(SHELL, [x + 0.92, fl + 0.65, z], [0.06, 1.3, 2.0 * hz]); // tylna ścianka
+    k.b(SHELL, [x, fl + 0.65, z + hz * s], [1.9, 1.3, 0.05]); // ścianka zewnętrzna
+    k.b(WOOD, [x, fl + 1.31, z + hz * s], [1.9, 0.03, 0.09]);
+    k.b(SHELL, [x + 0.45, fl + 0.65, z - hz * s], [1.0, 1.3, 0.05]); // ścianka od przejścia
+    k.b(WOOD, [x + 0.45, fl + 1.31, z - hz * s], [1.0, 0.03, 0.09]);
+    k.b(0xd8cfbe, [x + 0.3, fl + 0.64, z - (hz - 0.04) * s], [0.62, 1.24, 0.02]); // drzwi odsunięte
+    // fotel
+    k.b(0x3b2f28, [x + 0.35, fl + 0.13, z], [0.8, 0.26, 0.62]);
+    k.b(LEATHER, [x + 0.3, fl + 0.45, z], [0.66, 0.14, 0.6]);
+    k.r(LEATHER, [x + 0.7, fl + 0.88, z], [0.14, 0.82, 0.6], [0.0, 0.0, -0.2], false);
+    k.r(0xf1f5f9, [x + 0.8, fl + 1.36, z], [0.12, 0.24, 0.46], [0.0, 0.0, -0.2], false);
+    for sd in [1.0f32, -1.0] {
+        k.b(LEATHER, [x + 0.3, fl + 0.66, z + 0.34 * sd], [0.6, 0.08, 0.1]);
+    }
+    k.r(0xf1f5f9, [x + 0.58, fl + 0.65, z], [0.12, 0.22, 0.4], [0.0, 0.0, -0.25], false); // poduszka
+    // konsola przy ściance zewnętrznej z lampką i panelem fotela
+    k.b(SHELL, [x + 0.3, fl + 0.38, z + 0.4 * s], [0.9, 0.76, 0.14]);
+    k.b(WOOD, [x + 0.3, fl + 0.77, z + 0.4 * s], [0.92, 0.03, 0.16]);
+    k.cyl(0x9ca3af, [x + 0.6, fl + 0.88, z + 0.4 * s], Vec3::Y, 0.03, 0.2, false);
+    k.cyl(0xfff2cc, [x + 0.6, fl + 1.0, z + 0.4 * s], Vec3::Y, 0.12, 0.05, true);
+    k.e(0x3b82f6, [x + 0.1, fl + 0.79, z + 0.4 * s], [0.12, 0.005, 0.05]);
+    // puf z kocem
+    k.b(0x4a3a30, [x - 0.5, fl + 0.22, z], [0.5, 0.44, 0.56]);
+    k.b(LEATHER, [x - 0.5, fl + 0.45, z], [0.48, 0.04, 0.54]);
+    k.b(0x475569, [x - 0.5, fl + 0.49, z], [0.4, 0.05, 0.48]);
+    // przednia ścianka z ekranem, stolik złożony pod nim
+    k.b(0xcfc7b8, [x0 + 0.04, fl + 0.65, z], [0.08, 1.3, 2.0 * hz]);
+    k.b(0x1f2937, [x0 + 0.085, fl + 0.98, z], [0.02, 0.5, 0.78]);
+    k.e(0x12304f, [x0 + 0.097, fl + 0.98, z], [0.01, 0.44, 0.72]);
+    k.b(WOOD, [x0 + 0.11, fl + 0.66, z], [0.04, 0.05, 0.62]);
+}
+
+/// Fotel biznes w „jodełkę” (1-2-1, rozstaw 46″): fotel skośnie, osłona prywatności, konsola z lampką,
+/// podnóżek pod ekranem wsunięty obok fotela z przodu, pościel.
+fn business_suite(k: &mut K, x: f32, z: f32) {
     const LEATHER: u32 = 0x6b4f3f;
     const SHELL: u32 = 0xddd5c6;
     const WOOD: u32 = 0x8b6b4a;
-    let mut x = -24.6 - PF;
-    while x <= -19.5 {
-        for z in [-2.05f32, -0.45, 0.45, 2.05] {
-            let th = z.signum() * if z.abs() > 1.0 { -0.36 } else { 0.36 };
-            let at = |dx: f32, dy: f32, dz0: f32| -> [f32; 3] {
-                let dz = dz0 * z.signum();
-                [x + dx * th.cos() + dz * th.sin(), FLOOR + dy, z - dx * th.sin() + dz * th.cos()]
-            };
-            let r = |rz: f32| [0.0, th, rz];
-            let win = z.abs() > 1.0;
-            let (shl, shx) = if win { (1.5, 0.12) } else { (2.0, -0.1) };
-            k.r(0x3b2f28, at(0.15, 0.13, 0.0), [1.0, 0.26, 0.56], r(0.0), false);
-            k.r(LEATHER, at(0.12, 0.44, 0.0), [0.62, 0.12, 0.54], r(0.0), false);
-            k.r(LEATHER, at(0.56, 0.86, 0.0), [0.13, 0.78, 0.54], r(-0.22), false);
-            k.r(0xe7e2d6, at(0.68, 1.33, 0.0), [0.11, 0.24, 0.44], r(-0.22), false);
-            k.r(LEATHER, at(0.2, 0.64, -0.33), [0.62, 0.08, 0.1], r(0.0), false);
-            // podnóżek i ścianka przednia z ekranem
-            k.r(0x4a3a30, at(-0.78, 0.33, 0.0), [0.44, 0.36, 0.5], r(0.0), false);
-            k.r(LEATHER, at(-0.78, 0.52, 0.0), [0.42, 0.04, 0.48], r(0.0), false);
-            k.r(0xcfc7b8, at(-1.02, 0.55, 0.0), [0.05, 1.1, 0.66], r(0.0), false);
-            k.r(0x1f2937, at(-0.995, 0.98, 0.0), [0.02, 0.42, 0.62], r(0.0), false);
-            k.r(0x12304f, at(-0.985, 0.98, 0.0), [0.01, 0.36, 0.56], r(0.0), true);
-            // osłona prywatności z listwą z drewna, schowek z lusterkiem
-            k.r(SHELL, at(shx, 0.62, 0.37), [shl, 1.24, 0.05], r(0.0), false);
-            k.r(WOOD, at(shx, 1.25, 0.37), [shl, 0.035, 0.1], r(0.0), false);
-            k.r(0xcfc7b8, at(0.62, 0.92, 0.31), [0.32, 0.26, 0.1], r(0.0), false);
-            k.r(0xc7d2fe, at(0.62, 0.92, 0.255), [0.24, 0.18, 0.01], r(0.0), false);
-            // konsola od przejścia: blat, lampka, panel sterowania fotelem
-            k.r(SHELL, at(0.55, 0.36, -0.42), [0.55, 0.72, 0.2], r(0.0), false);
-            k.r(WOOD, at(0.55, 0.735, -0.42), [0.57, 0.03, 0.22], r(0.0), false);
-            k.cyl(0x9ca3af, at(0.72, 0.85, -0.44), Vec3::Y, 0.03, 0.2, false);
-            k.cyl(0xfff2cc, at(0.72, 0.97, -0.44), Vec3::Y, 0.1, 0.05, true);
-            k.r(0x1f2937, at(0.32, 0.69, -0.34), [0.14, 0.01, 0.06], r(0.0), false);
-            k.r(0x3b82f6, at(0.32, 0.696, -0.34), [0.1, 0.005, 0.04], r(0.0), true);
-            // poduszka na oparciu, złożony koc na podnóżku
-            k.r(0xf1f5f9, at(0.45, 0.63, 0.0), [0.12, 0.22, 0.38], r(-0.25), false);
-            k.r(0x475569, at(-0.78, 0.57, 0.0), [0.36, 0.05, 0.44], r(0.0), false);
-        }
-        x += 2.0;
-    }
-    k.b(0x5a4a42, [-24.0, FLOOR + 0.006, 0.0], [10.0, 0.004, 2.0 * (hw(FLOOR, -24.0) - 0.05)]);
+    // skrócenie wzdłuż fotela, żeby rzędy co 1,05 m zachodziły na siebie jak w prawdziwej jodełce
+    const S: f32 = 0.72;
+    let th = z.signum() * if z.abs() > 1.0 { -0.36 } else { 0.36 };
+    let at = |dx: f32, dy: f32, dz0: f32| -> [f32; 3] {
+        let (dx, dz) = (dx * S, dz0 * z.signum());
+        [x + dx * th.cos() + dz * th.sin(), FLOOR + dy, z - dx * th.sin() + dz * th.cos()]
+    };
+    let r = |rz: f32| [0.0, th, rz];
+    let sz = |s: [f32; 3]| [s[0] * S, s[1], s[2]];
+    let win = z.abs() > 1.0;
+    let (shl, shx) = if win { (1.5, 0.12) } else { (2.0, -0.1) };
+    k.r(0x3b2f28, at(0.15, 0.13, 0.0), sz([1.0, 0.26, 0.56]), r(0.0), false);
+    k.r(LEATHER, at(0.12, 0.44, 0.0), sz([0.62, 0.12, 0.54]), r(0.0), false);
+    k.r(LEATHER, at(0.56, 0.86, 0.0), [0.13, 0.78, 0.54], r(-0.22), false);
+    k.r(0xe7e2d6, at(0.68, 1.33, 0.0), [0.11, 0.24, 0.44], r(-0.22), false);
+    k.r(LEATHER, at(0.2, 0.64, -0.33), sz([0.62, 0.08, 0.1]), r(0.0), false);
+    // podnóżek i ścianka przednia z ekranem
+    k.r(0x4a3a30, at(-0.78, 0.33, 0.0), sz([0.44, 0.36, 0.5]), r(0.0), false);
+    k.r(LEATHER, at(-0.78, 0.52, 0.0), sz([0.42, 0.04, 0.48]), r(0.0), false);
+    k.r(0xcfc7b8, at(-1.02, 0.55, 0.0), [0.05, 1.1, 0.66], r(0.0), false);
+    k.r(0x1f2937, at(-0.995, 0.98, 0.0), [0.02, 0.42, 0.62], r(0.0), false);
+    k.r(0x12304f, at(-0.985, 0.98, 0.0), [0.01, 0.36, 0.56], r(0.0), true);
+    // osłona prywatności z listwą z drewna, schowek z lusterkiem
+    k.r(SHELL, at(shx, 0.62, 0.37), sz([shl, 1.24, 0.05]), r(0.0), false);
+    k.r(WOOD, at(shx, 1.25, 0.37), sz([shl, 0.035, 0.1]), r(0.0), false);
+    k.r(0xcfc7b8, at(0.62, 0.92, 0.31), sz([0.32, 0.26, 0.1]), r(0.0), false);
+    k.r(0xc7d2fe, at(0.62, 0.92, 0.255), sz([0.24, 0.18, 0.01]), r(0.0), false);
+    // konsola od przejścia: blat, lampka, panel sterowania fotelem
+    k.r(SHELL, at(0.55, 0.36, -0.42), sz([0.55, 0.72, 0.2]), r(0.0), false);
+    k.r(WOOD, at(0.55, 0.735, -0.42), sz([0.57, 0.03, 0.22]), r(0.0), false);
+    k.cyl(0x9ca3af, at(0.72, 0.85, -0.44), Vec3::Y, 0.03, 0.2, false);
+    k.cyl(0xfff2cc, at(0.72, 0.97, -0.44), Vec3::Y, 0.1, 0.05, true);
+    k.r(0x1f2937, at(0.32, 0.69, -0.34), sz([0.14, 0.01, 0.06]), r(0.0), false);
+    k.r(0x3b82f6, at(0.32, 0.696, -0.34), sz([0.1, 0.005, 0.04]), r(0.0), true);
+    // poduszka na oparciu, złożony koc na podnóżku
+    k.r(0xf1f5f9, at(0.45, 0.63, 0.0), [0.12, 0.22, 0.38], r(-0.25), false);
+    k.r(0x475569, at(-0.78, 0.57, 0.0), sz([0.36, 0.05, 0.44]), r(0.0), false);
 }
 
-/// Zasłonki między klasami, znaki EXIT nad drzwiami, chodniki w przejściach, szyny foteli, światła nad schowkami
-/// i sufitu, ścieżki ewakuacyjne w podłodze, listwa pod oknami.
+/// Wykładziny klas, zasłonki między klasami, znaki EXIT nad drzwiami, chodniki i ścieżki ewakuacyjne
+/// w przejściach, szyny foteli, światła nad schowkami i sufitu, listwa pod oknami.
 fn cabin_dressing(k: &mut K) {
     let fl = FLOOR;
-    for sg in [1.0f32, -1.0] {
-        k.b(0x9ca3af, [-14.68, fl + 1.98, 0.97 * sg], [0.03, 0.03, 0.6]); // szyna
-        k.b(0x2b3a55, [-14.68, fl + 1.0, (0.97 + 0.17) * sg], [0.03, 1.94, 0.26]); // zasłonka (odsunięta)
+    let zones = layout::zones();
+    // zasłonki: pierwsza klasa | biznes, biznes | premium
+    for x in [zones[0].x1, zones[3].x0] {
+        let a = zones[1].aisle;
+        for sg in [1.0f32, -1.0] {
+            k.b(0x9ca3af, [x, fl + 1.98, (a + 0.15) * sg], [0.03, 0.03, 0.7]); // szyna
+            k.b(0x4b5a78, [x, fl + 1.0, (a + 0.45) * sg], [0.03, 1.94, 0.1]); // zasłonka (odsunięta pod ścianę foteli)
+        }
     }
     for dx in PAX_DOORS {
         for sg in [1.0f32, -1.0] {
@@ -371,13 +535,39 @@ fn cabin_dressing(k: &mut K) {
             k.e(0x22c55e, [dx, fl + 2.0, z], [0.03, 0.12, 0.34]);
         }
     }
-    let (ex0, ex1) = (-14.6f32, 19.8f32);
-    for sg in [1.0f32, -1.0] {
-        k.b(0x3b4a63, [(ex0 + ex1) / 2.0, fl + 0.006, 0.97 * sg], [ex1 - ex0, 0.004, 0.52]); // chodnik
-        k.e(0xfacc15, [(ex0 + ex1) / 2.0, fl + 0.012, 0.72 * sg], [ex1 - ex0, 0.006, 0.03]); // ścieżka ewakuacyjna
-    }
-    for zr in [-2.2f32, -1.7, -1.2, -0.25, 0.25, 1.2, 1.7, 2.2] {
-        k.b(0x9ca3af, [(ex0 + ex1) / 2.0, fl + 0.008, zr], [ex1 - ex0, 0.006, 0.03]); // szyny foteli
+    for zn in &zones {
+        let (x0, x1) = (zn.x0, zn.x1);
+        let (xm, len) = ((x0 + x1) / 2.0, x1 - x0);
+        let carpet = match zn.class {
+            Class::First => Some(0x4a3b36),
+            Class::Business => Some(0x5a4a42),
+            Class::Premium => Some(0x463f55),
+            Class::Economy => None,
+        };
+        match carpet {
+            Some(col) => {
+                let w = hw(fl, x0).min(hw(fl, x1)) - 0.05;
+                k.b(col, [xm, fl + 0.006, 0.0], [len, 0.004, 2.0 * w]);
+            }
+            None => {
+                for sg in [1.0f32, -1.0] {
+                    k.b(0x2f3b52, [xm, fl + 0.006, zn.aisle * sg], [len, 0.004, 0.52]); // chodnik
+                }
+            }
+        }
+        for sg in [1.0f32, -1.0] {
+            k.e(0xfacc15, [xm, fl + 0.012, (zn.aisle - 0.25) * sg], [len, 0.006, 0.03]); // ścieżka ewakuacyjna
+        }
+        let (zs, w): (&[f32], f32) = match zn.class {
+            Class::Premium => (&layout::PREM_Z, layout::PREM_W),
+            Class::Economy => (&layout::ECO_Z, layout::ECO_W),
+            _ => continue,
+        };
+        for g in groups(zs, w) {
+            for zr in legs(g, w) {
+                k.b(0x9ca3af, [xm, fl + 0.008, zr], [len, 0.006, 0.03]); // szyny foteli
+            }
+        }
     }
     let (cx0, cx1) = (-27.5f32, 19.5 + PA);
     let mid = (cx0 + cx1) / 2.0;

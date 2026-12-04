@@ -697,8 +697,8 @@ fn mass(c: &Ctx) {
             }
         }
     }
-    c.tag(Vec3::new((tl::FRONT.x0 + tl::FRONT.x1) / 2.0, 4.6, 0.0), &format!("biznes {}/{}", ld.pax_f, tl::FRONT.max), C_YAW);
-    c.tag(Vec3::new((tl::REAR.x0 + tl::REAR.x1) / 2.0, 4.6, 0.0), &format!("ekonomiczna {}/{}", ld.pax_r, tl::REAR.max), C_YAW);
+    c.tag(Vec3::new((tl::FRONT.x0 + tl::FRONT.x1) / 2.0, 4.6, 0.0), &format!("pierwsza i biznes {}/{}", ld.pax_f, tl::FRONT.max), C_YAW);
+    c.tag(Vec3::new((tl::REAR.x0 + tl::REAR.x1) / 2.0, 4.6, 0.0), &format!("premium i ekonomiczna {}/{}", ld.pax_r, tl::REAR.max), C_YAW);
     // luki: obrys i wypełnienie od środka (przekrój podłużny)
     let hy = crate::model::cabin::HOLD_FLOOR;
     for ((x0, x1, max), kg, name) in [(tl::FWD_HOLD, ld.cargo_f, "luk przedni"), (tl::AFT_HOLD, ld.cargo_r, "luk tylny")] {

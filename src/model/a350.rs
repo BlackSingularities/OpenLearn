@@ -474,8 +474,9 @@ fn chaikin(pts: &[[f32; 2]], iters: usize) -> Vec<[f32; 2]> {
     p
 }
 
-/// Drzwi pasażerskie: środki (x), półszerokość, dół i góra (y).
-pub const PAX_DOORS: [f32; 4] = [-26.9 - PF, -16.4, 7.4, 18.6 + PA];
+/// Drzwi pasażerskie: środki (x), półszerokość, dół i góra (y). Drzwi 2 i 3 według planu kabiny A350-1000
+/// (ok. 22,6 m i 41,3 m od nosa).
+pub const PAX_DOORS: [f32; 4] = [-26.9 - PF, -13.4, 5.3, 18.6 + PA];
 const DOOR_HW: f32 = 0.535;
 const DOOR_YB: f32 = -1.03;
 const DOOR_YT: f32 = 0.95;

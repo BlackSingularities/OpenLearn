@@ -4,7 +4,7 @@
 use crate::dr::DoorMode;
 use crate::tl::TlMode;
 use crate::lesson::{view, Anim, Ctl, Field, Module, Tab, Topic, EP};
-use crate::model::a350::{Part, AFT, FWD};
+use crate::model::a350::{Part, AFT, FWD, PAX_DOORS};
 use crate::ui::theme::icon;
 
 const FLAPS: &[(&str, f32)] = &[("0", 0.0), ("1", 0.2), ("2", 0.45), ("3", 0.7), ("FULL", 1.0)];
@@ -38,7 +38,7 @@ fn tour() -> Vec<Tab> {
             view([-58.0, 22.0, 68.0], [1.0, -0.5, 0.0]),
             "To **Airbus A350-1000** – największa odmiana rodziny A350. Jest szerokokadłubowy, czyli w kabinie ma dwa przejścia między fotelami, i ma tylko dwa silniki. Lata na najdłuższych trasach świata – bez lądowania nawet **16 000 km**, czyli np. z Europy do Azji Wschodniej.
 
-Żeby poczuć skalę: samolot ma **74 m długości**, **65 m rozpiętości skrzydeł** i **17 m wysokości** – tyle co sześciopiętrowy blok. Zabiera zwykle **350–410 pasażerów**, a z pełnymi zbiornikami waży przy starcie do **319 ton**.
+Żeby poczuć skalę: samolot ma **74 m długości**, **65 m rozpiętości skrzydeł** i **17 m wysokości** – tyle co sześciopiętrowy blok. Zabiera zwykle **350–410 pasażerów** (nasz model ma kabinę na najdłuższe trasy: 238 miejsc w czterech klasach), a z pełnymi zbiornikami waży przy starcie do **319 ton**.
 
 Ponad połowa konstrukcji to **kompozyt węglowy** – tworzywo wzmacniane włóknami węgla, lżejsze od aluminium i odporne na korozję. Lżejszy samolot spala mniej paliwa.
 
@@ -529,8 +529,8 @@ Spróbuj posadzić wszystkich pasażerów z tyłu przy pustej przedniej ładowni
             )
             .focus(Part::Tail)
             .tl(TlMode::Mass)
-            .ctl(Ctl::Slider { field: Field::E(EP::PaxF), label: "Pasażerowie – klasa biznes (z przodu)", min: 0.0, max: 46.0, unit: "", scale: 1.0 })
-            .ctl(Ctl::Slider { field: Field::E(EP::PaxR), label: "Pasażerowie – klasa ekonomiczna", min: 0.0, max: 324.0, unit: "", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::PaxF), label: "Pasażerowie z przodu – pierwsza klasa i biznes", min: 0.0, max: 58.0, unit: "", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::PaxR), label: "Pasażerowie z tyłu – premium i ekonomiczna", min: 0.0, max: 180.0, unit: "", scale: 1.0 })
             .ctl(Ctl::Slider { field: Field::E(EP::CargoF), label: "Przedni luk bagażowy", min: 0.0, max: 25000.0, unit: "t", scale: 0.001 })
             .ctl(Ctl::Slider { field: Field::E(EP::CargoR), label: "Tylny luk bagażowy", min: 0.0, max: 20000.0, unit: "t", scale: 0.001 })
             .ctl(Ctl::Slider { field: Field::E(EP::Load), label: "Paliwo", min: 0.0, max: 125000.0, unit: "t", scale: 0.001 })
@@ -661,7 +661,7 @@ Drzwi są szersze od zwykłych drzwi w domu (ok. **1 m**) i ważą ponad 100 kg,
 Przebieg rusza sam i pokazuje drzwi 2L krok po kroku – kamera przelatuje do każdego etapu, a opis pojawia się na dole. **„Jeszcze raz”** w górnym pasku powtarza całość.",
                 DoorMode::Open,
             )
-            .spot([-16.0, -1.2, 3.1]),
+            .spot([PAX_DOORS[1] + 0.4, -1.2, 3.1]),
             door_tab(
                 "Uzbrajanie zjeżdżalni",
                 "Każde drzwi mają na dole złożoną **zjeżdżalnię** w pojemniku. Przed wypchnięciem samolotu załoga ją **uzbraja**: przestawia dźwignię na ARMED, a ta przekłada metalowy **drążek** zjeżdżalni do uchwytów w podłodze. Od tej chwili otwarcie drzwi wyciągnie zjeżdżalnię na zewnątrz.
@@ -669,7 +669,7 @@ Przebieg rusza sam i pokazuje drzwi 2L krok po kroku – kamera przelatuje do ka
 Patrzysz od środka kabiny na drzwi 2L. Po przylocie, zanim drzwi zostaną otwarte, załoga je **rozbraja** – dlatego słychać komunikat „drzwi rozbroić, sprawdzić”.",
                 DoorMode::Arm,
             )
-            .spot([-16.4, -0.6, 2.6]),
+            .spot([PAX_DOORS[1], -0.6, 2.6]),
             door_tab(
                 "Zjeżdżalnia awaryjna",
                 "Ewakuacja na ziemi przez uzbrojone drzwi 2L. Członek załogi patrzy przez okienko, czy na zewnątrz nie ma ognia, i podnosi dźwignię. **Siłownik** z butlą gazu otwiera ciężkie drzwi w ok. 2 sekundy, a drążek trzymany w podłodze wyciąga pakiet zjeżdżalni.
@@ -677,7 +677,7 @@ Patrzysz od środka kabiny na drzwi 2L. Po przylocie, zanim drzwi zostaną otwar
 Butla napełnia zjeżdżalnię, a dysze zasysają przy tym powietrze z otoczenia – po ok. **6 sekundach** zjeżdżalnia jest gotowa, a wzdłuż jej brzegów zapalają się światła. Ma dwa tory, a na wodzie służy jako tratwa.",
                 DoorMode::Slide,
             )
-            .spot([-15.4, -3.6, 6.0]),
+            .spot([PAX_DOORS[1] + 1.0, -3.6, 6.0]),
             door_tab(
                 "Ewakuacja w 90 sekund",
                 "Kapitan ogłasza ewakuację. Uzbrojone drzwi otwierają się kolejno, a **osiem zjeżdżalni** napełnia się jednocześnie. Pasażerowie wskakują na nie bez zatrzymywania się, bez bagażu – przez każde drzwi może wyjść ok. **110 osób**.
@@ -698,7 +698,7 @@ Dodatkowo w locie mechanizm blokuje specjalny zamek, który zwalnia się dopiero
                 p.gear_up = 1.0;
                 p.thrust = 0.6;
             })
-            .spot([-16.4, 0.9, 2.4]),
+            .spot([PAX_DOORS[1], 0.9, 2.4]),
         ],
     }
 }
