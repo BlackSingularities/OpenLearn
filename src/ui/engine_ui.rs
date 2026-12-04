@@ -1,6 +1,8 @@
 //! Nakładki sceny silnika: cząstki powietrza, porcja śledzona przez silnik, płaszczyzna przekroju,
 //! strzałki sił, płomienie i iskry, podpisy części oraz ramki z wykresami i wskaźnikami.
 
+use std::f32::consts::{FRAC_PI_2, TAU};
+
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Shape, Stroke};
 use glam::Vec3;
 
@@ -102,10 +104,13 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         let blue = Color32::from_rgb(110, 190, 255);
         // wspólny rój cząstek: przed wlotem całe powietrze jest jednym, niebieskim strumieniem zasysanym z szerokiego
         // obszaru; w silniku dzieli się na rdzeń i obejście; za dyszą struga rozszerza się, zwalnia, stygnie i gaśnie
+        // cząstki wypełniają cały przekrój strumienia (pełny obwód); za dyszą struga burzy się, mieszając
+        // z otoczeniem – tory lekko falują
         let pos = |d: &Dot, x: f32| {
             let hot = d.kind == HOT;
-            let th = -0.15 + d.a * 2.4;
-            let r = eng.flow_r(hot, x, d.b - 0.5);
+            let mix = sm01((x - x0) / 500.0);
+            let th = d.a * TAU + 0.22 * mix * (x * 0.006 + d.b * 37.0).sin();
+            let r = eng.flow_r(hot, x, d.b - 0.5) * (1.0 + 0.08 * mix * (x * 0.009 + d.a * 23.0).sin());
             // strumień zawrócony wylatuje skośnie do przodu przez kratki
             if rev && !hot && x > 380.0 {
                 let k = (x - 380.0) / 30.0;
@@ -131,12 +136,24 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
                 _ => blue,
             };
             let col = if !hot && mode == EMode::Stations { heat(0.1) } else { col };
+            // w gondoli i osłonie rdzenia cząstki widać tylko w wyciętej ćwiartce (kąt 0–90°): reszta jest za
+            // obudową – przed wlotem i za dyszami strumień jest widoczny dookoła
+            let edge = 0.08;
+            let th = d.a * TAU;
+            let th = if th > TAU - edge { th - TAU } else { th };
+            let open = sm01((th + edge) / (2.0 * edge)) * sm01((FRAC_PI_2 + edge - th) / (2.0 * edge));
+            let inside = sm01((x - 50.0) / 30.0) * (1.0 - sm01((x - if hot { 765.0 } else { 600.0 }) / 30.0));
+            let shown = 1.0 - inside * (1.0 - open);
+            if shown < 0.02 {
+                return None;
+            }
             // przed wlotem i daleko za dyszą to już zwykłe powietrze – kolor przechodzi w niebieski
             let air = if mode == EMode::Stations { 0.0 } else { sm01((60.0 - x) / 120.0).max(if hot { sm01((x - x0 - 600.0) / 900.0) } else { 0.0 }) };
             let color = col.lerp_to_gamma(blue, air);
             // ogon dłuższy, gdzie strumień szybszy
-            let tail = 6.0 + 10.0 * (v / cyc.v_core.max(300.0)).min(1.5);
-            Some(DotLook { color, width: 2.4, tail })
+            // smuga jak przy krótkim czasie naświetlania: tym dłuższa, im szybszy strumień
+            let tail = (v * 0.14).clamp(6.0, 75.0);
+            Some(DotLook { color: color.gamma_multiply(shown), width: 2.2, tail })
         };
         eng.particles.draw(&p, &|q| app.project_e(q), pos, look, |d| if rev && d.kind != HOT { 410.0 } else { f32::MAX });
     }

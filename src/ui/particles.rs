@@ -169,20 +169,24 @@ impl Swarm {
         let dots = (0..n)
             .map(|i| {
                 let h = (i as f32 * 0.618_034).fract();
-                Dot { s: span.start + h * (span.end - span.start), kind: kind(i), a: (i as f32 * 0.371).fract(), b: (i as f32 * 0.7713).fract() }
+                // ciąg R2 (niska rozbieżność): cząstki rozłożone równo w przekroju, bez pasm i wzorów
+                Dot { s: span.start + h * (span.end - span.start), kind: kind(i), a: (0.5 + i as f32 * 0.754_877_7).fract(), b: (0.5 + i as f32 * 0.569_840_3).fract() }
             })
             .collect();
         Self { dots, span }
     }
 
     /// Krok ruchu: `speed(d)` – prędkość w miejscu cząstki (jednostki `s` na sekundę), `end(d)` – gdzie ginie
-    /// (najdalej `span.end`). Zginęła – rodzi się na nowo przy `start` (z małym rozrzutem, żeby nie leciały falą).
+    /// (najdalej `span.end`). Zginęła – rodzi się na nowo przy `start` (z małym rozrzutem, żeby nie leciały falą)
+    /// w innym miejscu przekroju, więc tory się nie powtarzają.
     pub fn step(&mut self, dt: f32, speed: impl Fn(&Dot) -> f32, end: impl Fn(&Dot) -> f32) {
         let sp = self.span;
         for d in &mut self.dots {
             d.s += speed(d) * dt;
             if d.s > end(d).min(sp.end) {
                 d.s = sp.start + (d.a * 97.0 + d.b * 13.0).fract() * sp.fade_in * 0.5;
+                d.a = (d.a + 0.618_034 + d.b * 0.1).fract();
+                d.b = (d.b + 0.754_877_7).fract();
             }
         }
     }

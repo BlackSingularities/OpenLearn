@@ -12,6 +12,8 @@ use crate::ui::particles::{Span, Swarm};
 
 /// Cząstki powietrza (wspólny rój): rodzą się daleko przed wlotem (j. tablicowe, 100 ≈ 0,9 m) i lecą daleko za dyszę.
 const FLOW_START: f32 = -700.0;
+/// Przyspieszenie ruchu cząstek względem prędkości strumienia w m/s (j. tablicowe na sekundę ≈ 1 cm/s).
+pub const FLOW_K: f32 = 3.0;
 /// Rodzaj cząstki roju: strumień gorący (przez rdzeń) i zimny (obejściem).
 pub const HOT: u8 = 1;
 
@@ -86,6 +88,10 @@ pub fn failure_of(v: f32) -> &'static str {
 }
 
 /// Promień środka strumienia gorącego i zimnego w miejscu x.
+/// Kanał obejścia: osłona rdzenia (wewnątrz) i gondola (na zewnątrz, w skali wentylatora).
+const COWL: &[(f32, f32)] = &[(196.0, 82.0), (270.0, 102.0), (430.0, 103.0), (600.0, 95.0)];
+const NAC: &[(f32, f32)] = &[(196.0, 166.0), (230.0, 161.0), (320.0, 153.0), (420.0, 143.0), (520.0, 135.0), (600.0, 129.0)];
+
 pub fn stream_r(cfg: &EngineCfg, hot: bool, x: f32) -> f32 {
     use crate::geom::lerp_table;
     if hot {
@@ -101,9 +107,7 @@ pub fn stream_r(cfg: &EngineCfg, hot: bool, x: f32) -> f32 {
         if x < 196.0 {
             (110.0 + (x - 60.0).max(0.0) * 0.1) * fr.max(0.6)
         } else if x < 600.0 {
-            let cowl = [(196.0, 82.0), (270.0, 102.0), (430.0, 103.0), (600.0, 95.0)];
-            let nac = [(196.0, 166.0), (230.0, 161.0), (320.0, 153.0), (420.0, 143.0), (520.0, 135.0), (600.0, 129.0)];
-            (lerp_table(&cowl, x) + lerp_table(&nac, x) * fr) / 2.0
+            (lerp_table(COWL, x) + lerp_table(NAC, x) * fr) / 2.0
         } else {
             (112.0 * fr.max(0.7)) - (x - 600.0) * 0.08
         }
@@ -114,7 +118,7 @@ impl EngScene {
     pub fn new() -> Self {
         let engine = Engine::build(Self::plane_cfg());
         let picker = Picker::new(&engine.mesh);
-        let particles = Swarm::new(900, Span { start: FLOW_START, end: 2600.0, fade_in: 220.0, fade_out: 800.0 }, |i| if i % 4 == 0 { HOT } else { 0 });
+        let particles = Swarm::new(2600, Span { start: FLOW_START, end: 2600.0, fade_in: 220.0, fade_out: 800.0 }, |i| if i % 4 == 0 { HOT } else { 0 });
         Self { engine, picker, nodes: vec![Mat4::IDENTITY; engine::en::COUNT], pose: EnginePose::default(), dirty: true, selected: None, hover: None, run_t: 0.0, run_prev: false, particles, parcel: 60.0, trail: Vec::new(), cycle: sim::cycle(0.6, 0.0, 0.0, 9.3), gauges: None, n1: 0.5, n2: 0.7, flame: 0.8, omega: [0.0; 4], mode: None, last_choice: (0.0, 0.0), spread_part: 0, spread_t: 0.0 }
     }
 
@@ -361,7 +365,7 @@ impl EngScene {
         self.particles.span.end = self.jet_end();
         if flowing {
             let mut sw = std::mem::take(&mut self.particles);
-            let k = vis * (0.35 + 0.65 * self.n1.max(0.3));
+            let k = FLOW_K * vis * (0.35 + 0.65 * self.n1.max(0.3));
             sw.step(dt, |d| self.flow_v(d.kind == HOT, d.s) * k, |d| if d.kind != HOT && rev_on { 410.0 } else { f32::MAX });
             self.particles = sw;
         }
@@ -412,21 +416,58 @@ impl EngScene {
         }
     }
 
-    /// Promień toru cząstki w miejscu x (`off` – rozrzut w przekroju, −0,5–0,5). Przed wlotem strumień zasysany
-    /// jest szerszy od wlotu (na postoju – dużo, w przelocie – węższy), za dyszą struga rozszerza się.
-    pub fn flow_r(&self, hot: bool, x: f32, off: f32) -> f32 {
+    /// Przekrój strumienia w miejscu x: promień wewnętrzny i zewnętrzny. Strumień gorący zajmuje środek (przed
+    /// wlotem – od osi, w silniku – kanał rdzenia, za dyszą – całą strugę od osi), zimny – pierścień wokół niego
+    /// (w silniku kanał obejścia). Przed wlotem strumień zasysany jest szerszy od wlotu (na postoju – dużo,
+    /// w przelocie – mniej), za dyszą struga rozszerza się, mieszając z otoczeniem.
+    pub fn flow_band(&self, hot: bool, x: f32) -> (f32, f32) {
+        use crate::geom::lerp_table;
         let cfg = &self.engine.cfg;
-        let spread = off * if hot { 14.0 } else { 26.0 };
         let x0 = self.jet_x0();
+        let xs = x.clamp(60.0, x0);
+        let hot_band = |x: f32| {
+            if x < 196.0 {
+                (if x < 78.0 { 0.0 } else { stream_r(cfg, true, x) - 20.0 }.max(0.0), stream_r(cfg, true, x) + 20.0)
+            } else if x < 760.0 {
+                (lerp_table(CORE_IN, x), lerp_table(CORE_OUT, x))
+            } else {
+                (0.0, stream_r(cfg, true, x) + 20.0)
+            }
+        };
+        let (ri, ro) = if hot {
+            hot_band(xs)
+        } else {
+            let c = stream_r(cfg, false, xs);
+            if (196.0..600.0).contains(&xs) {
+                (lerp_table(COWL, xs), lerp_table(NAC, xs) * cfg.fan_r() / 166.0)
+            } else {
+                let h = if xs < 196.0 { 42.0 * (cfg.fan_r() / 166.0).max(0.6) } else { 17.0 };
+                ((c - h).max(hot_band(xs).1), c + h)
+            }
+        };
         if x < 60.0 {
             let w = 1.9 - 1.05 * (self.cycle.v0 / 230.0).min(1.0);
-            (stream_r(cfg, hot, 60.0) + spread) * (1.0 + (w - 1.0) * sm((60.0 - x) / (60.0 - FLOW_START)))
+            let k = 1.0 + (w - 1.0) * sm((60.0 - x) / (60.0 - FLOW_START));
+            (ri * k, ro * k)
         } else if x <= x0 {
-            stream_r(cfg, hot, x) + spread
+            (ri, ro)
         } else {
             let dx = x - x0;
-            stream_r(cfg, hot, x0) + spread * (1.0 + dx / 900.0) + dx * if hot { 0.05 } else { 0.04 }
+            let g = 1.0 + dx / 700.0;
+            if hot {
+                (0.0, ro * g + dx * 0.03)
+            } else {
+                (ri * g + dx * 0.03, ro * g + dx * 0.05)
+            }
         }
+    }
+
+    /// Promień toru cząstki w miejscu x (`off` – położenie w przekroju, −0,5–0,5): cząstki wypełniają
+    /// przekrój strumienia równomiernie (po polu, nie po promieniu), więc strumień jest bryłą, nie warstwą.
+    pub fn flow_r(&self, hot: bool, x: f32, off: f32) -> f32 {
+        let (ri, ro) = self.flow_band(hot, x);
+        let b = (off + 0.5).clamp(0.0, 1.0);
+        (ri * ri + b * (ro * ro - ri * ri)).max(0.0).sqrt()
     }
 
     /// Temperatura strugi gorącej za dyszą (K): stygnie, mieszając się z otoczeniem.
