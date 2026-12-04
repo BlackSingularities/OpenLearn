@@ -185,10 +185,33 @@ pub mod node {
     pub const WHEEL: [u32; 7] = [111, 112, 113, 114, 115, 116, 117];
     /// Elementy sterujące kokpitu używane w scenach (model/ck_ctl.rs): po dwa węzły – bryła i świecąca legenda.
     pub const CK_CTL0: u32 = 130;
+    /// Podwozie główne według rysunków Airbusa: tylny zastrzał boczny (górne i dolne ramię), goleń lewa i prawa.
+    pub const STAY2_UP: [u32; 2] = [256, 257];
+    pub const STAY2_LO: [u32; 2] = [258, 259];
+    /// Zastrzały blokujące obu zastrzałów bocznych: [goleń][przedni – ramię od goleni, ramię do zastrzału; tylny – tak samo].
+    pub const LOCK: [[u32; 4]; 2] = [[260, 261, 262, 263], [264, 265, 266, 267]];
+    /// Podwozie przednie: górny i dolny drążek zastrzału, ramiona zastrzału blokującego, siłownik chowania (cylinder, tłoczysko).
+    pub const N_DRAG: [u32; 2] = [268, 269];
+    pub const N_LOCK: [u32; 2] = [270, 271];
+    pub const N_RET: [u32; 2] = [272, 273];
+    /// Siłowniki przednich drzwi wnęki przedniej: [lewe, prawe][cylinder, tłoczysko].
+    pub const N_DOOR_ACT: [[u32; 2]; 2] = [[274, 275], [276, 277]];
+    /// Zabezpieczenia naziemne podwozia (bolce z flagami, kołnierze na siłownikach drzwi) – tylko na postoju.
+    pub const GEAR_PINS: u32 = 278;
     /// Ostatni węzeł: położenie całego samolotu (macierz świata) – shader wygina skrzydło w układzie samolotu.
     pub const WORLD: u32 = 255;
-    pub const COUNT: usize = WORLD as usize + 1;
+    /// Węzły od 256 w górę: numer ma dziewiąty bit, zapisywany w bicie 28 numeru części (zob. `bits`).
+    pub const COUNT: usize = 512;
     const _: () = assert!(CK_CTL0 as usize + 2 * crate::model::ck_ctl::N <= WORLD as usize);
+
+    /// Bity numeru części niosące węzeł `n` (0–511): młodsze osiem w bitach 16–23, dziewiąty w bicie 28.
+    pub const fn bits(n: u32) -> u32 {
+        ((n & 255) << 16) | ((n >> 8) << 28)
+    }
+    /// Węzeł zapisany w numerze części.
+    pub const fn of(part: u32) -> usize {
+        (((part >> 16) & 255) | (((part >> 28) & 1) << 8)) as usize
+    }
 }
 
 /// Stan samolotu (wszystko, czym poruszają zakładki i suwaki).
@@ -1468,7 +1491,7 @@ impl Plane {
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
         out[node::HOSE as usize] = if st.hose && st.truck > 0.99 { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
-        crate::model::gear::pose(&mut out, &crate::model::gear::GearPose { up: st.gear_up, stroke: st.stroke, stroke_nose: st.stroke_nose, air: st.air, steer: st.steer, wheel: st.wheel });
+        crate::model::gear::pose(&mut out, &crate::model::gear::GearPose { up: st.gear_up, stroke: st.stroke, stroke_nose: st.stroke_nose, air: st.air, steer: st.steer, wheel: st.wheel, pins: st.air < 0.01 && st.gear_up < 0.01 && st.thrust < 0.05 && st.ground_v.iter().all(|v| v.abs() < 1e-3) });
         // światła: wyłączone = zerowa skala (znikają), błyski stroboskopów i obrotowego beaconu
         let off = Mat4::from_scale(Vec3::ZERO);
         let blink = |on: bool, period: f32, width: f32, phase: f32| on && ((time + phase) % period) < width;

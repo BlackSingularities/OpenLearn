@@ -35,7 +35,7 @@ struct Globals {
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
 struct NodeBlock {
-    m: array<mat4x4<f32>, 256>,
+    m: array<mat4x4<f32>, 512>,
     extra: vec4<f32>,
     // rozmycie ruchu wirników: numer próbki (x) z ilu (y); ugięcie końca skrzydła w metrach (z)
     blur: vec4<f32>,
@@ -43,6 +43,11 @@ struct NodeBlock {
 
 @group(0) @binding(0) var<uniform> g: Globals;
 @group(0) @binding(1) var<uniform> nb: NodeBlock;
+
+// numer węzła wierzchołka: bity 16–23 i dziewiąty bit w bicie 28
+fn node_of(part: u32) -> u32 {
+    return ((part >> 16u) & 255u) | (((part >> 28u) & 1u) << 8u);
+}
 @group(0) @binding(2) var shadow_map: texture_depth_2d;
 @group(0) @binding(3) var shadow_cmp: sampler_comparison;
 // tekstury kokpitu: faktury materiałów (warstwy) i atlas naklejek
@@ -129,7 +134,7 @@ fn flex(part: u32, pw: vec3<f32>, nw: vec3<f32>) -> Bent {
 
 @vertex
 fn vs_mesh(v: VIn) -> VOut {
-    let m = nb.m[(v.part >> 16u) & 255u];
+    let m = nb.m[node_of(v.part)];
     let bent = flex(v.part, (m * vec4<f32>(v.pos, 1.0)).xyz, (m * vec4<f32>(v.nrm, 0.0)).xyz);
     let w = vec4<f32>(bent.p, 1.0);
     var o: VOut;
@@ -187,7 +192,7 @@ fn triplanar_nrm(layer: i32, p: vec3<f32>, n: vec3<f32>, dx: vec3<f32>, dy: vec3
 @vertex
 fn vs_shadow(v: VIn) -> @builtin(position) vec4<f32> {
     // bez przekroju w cieniu – i tak niewiele zmienia, a przekrój działa z każdej strony
-    let m = nb.m[(v.part >> 16u) & 255u];
+    let m = nb.m[node_of(v.part)];
     let bent = flex(v.part, (m * vec4<f32>(v.pos, 1.0)).xyz, vec3<f32>(0.0, 1.0, 0.0));
     return g.light_vp * vec4<f32>(bent.p, 1.0);
 }
@@ -483,7 +488,7 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
         let nl = i32(g.tex_par[i].z + 0.5) - 1;
         if (nl >= 0) {
             let on = triplanar_nrm(nl, tp * sc, normalize(f.onrm), tdx * sc, tdy * sc, g.tex_par[i].w);
-            let m = nb.m[(f.part >> 16u) & 255u];
+            let m = nb.m[node_of(f.part)];
             nrm = (m * vec4<f32>(on, 0.0)).xyz;
         }
     }

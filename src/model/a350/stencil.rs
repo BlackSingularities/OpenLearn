@@ -83,8 +83,7 @@ fn glyph(ch: char) -> (Vec<Vec<Vec2>>, f32) {
 }
 
 /// Szerokość napisu (w wysokościach liter).
-#[cfg(test)]
-fn width(s: &str) -> f32 {
+pub fn width(s: &str) -> f32 {
     let w: f32 = s.chars().map(|c| glyph(c).1 + 0.14).sum();
     (w - 0.14).max(0.0)
 }

@@ -6,6 +6,12 @@
 //! wózek i tylną osią skrętną; koła z bieżnikiem, felgą ze szprychami, piastą ze śrubami i hamulcami węglowymi.
 //! Przednie: goleń z kołnierzem sterowania i siłownikami skrętu, zastrzał, nożyce, ucho holownicze, reflektory.
 //! Drzwi wnęk (główne w owiewce, przednie dwie pary) i ciemne wnęki widoczne, gdy drzwi są otwarte.
+//! Według rysunków Airbusa (AC 2-9-0): goleń główna ma dwa składane zastrzały boczne (przedni i tylny), każdy
+//! z zastrzałem blokującym, jego siłownikiem i sprężynami ryglującymi; przednia – składany zastrzał (górny
+//! drążek w kształcie litery A i dolny), zastrzał blokujący, siłownik chowania na dźwigni nad osią obrotu,
+//! zespół sterowania z panelami serwisowymi 1GN i 2GN; przednie drzwi wnęki przedniej na trzech zawiasach,
+//! z siłownikiem, płytą ochronną i ogranicznikami. Na postoju: bolce w zastrzałach blokujących i kołnierze
+//! na siłownikach drzwi z czerwonymi flagami REMOVE BEFORE FLIGHT.
 //!
 //! Model budowany dla lewej goleni głównej; prawa to odbicie (siatka i macierze węzłów: S·M·S).
 
@@ -24,6 +30,8 @@ const WY: f32 = GROUND + 0.7;
 const SWING: f32 = 79.0 * std::f32::consts::PI / 180.0;
 /// Promienie kół: głównych i przednich (m).
 pub const R_MAIN: f32 = 0.7;
+/// Rozstaw osi wózka głównego: obrys opon trzech osi ma 4,11 m długości (rysunek dołu serwisowego Airbusa).
+pub const AXLE: f32 = 1.355;
 pub const R_NOSE: f32 = 0.53;
 /// Pełny skok amortyzatora od postoju do lotu (m).
 pub const STROKE_AIR: f32 = 0.46;
@@ -68,9 +76,13 @@ const WING: Mat = Mat::new(0xd3d8de, 0.45);
 const PAINT: Mat = Mat::new(0xeef1f4, 0.62);
 const BAY: Mat = Mat::new(0x0d1013, 0.1);
 const SEAM: Mat = Mat::new(0x59616a, 0.2);
+const FITTING: Mat = Mat::metal(0xb08a3a, 0.5);
+const PANEL: Mat = Mat::new(0xc3c8ce, 0.5);
+const SAFETY: Mat = Mat::new(0xf08a1c, 0.5);
+const FLAG: Mat = Mat::new(0xd91c1c, 0.35);
 
 fn id(n: u32) -> u32 {
-    Part::Gear.id() | (n << 16)
+    Part::Gear.id() | node::bits(n)
 }
 
 /// Pisze do modelu z opcjonalnym odbiciem lustrzanym (prawa goleń).
@@ -245,9 +257,57 @@ fn torque_pts() -> (Vec3, Vec3, Vec3) {
     let k = Vec3::new(MX - 0.95, (u.y + p.y) / 2.0, MZ);
     (u, k, p)
 }
-/// Zastrzał boczny: zawieszenie w konstrukcji skrzydła, kolano, punkt na goleni.
-fn stay_pts() -> (Vec3, Vec3, Vec3) {
-    (Vec3::new(MX + 0.3, -1.95, MZ - 1.15), Vec3::new(MX + 0.2, -3.05, MZ - 1.1), Vec3::new(MX, -3.6, MZ - 0.18))
+/// Zastrzały boczne (przedni i tylny): zawieszenie w konstrukcji skrzydła, kolano (lekko do środka i w dół
+/// od linii zastrzału – tak się składa przy chowaniu), punkt na goleni.
+fn stays() -> [(Vec3, Vec3, Vec3); 2] {
+    [-1.0f32, 1.0].map(|s| {
+        let a = Vec3::new(MX + if s < 0.0 { -1.05 } else { 1.15 }, -1.95, MZ - 1.2);
+        let b = Vec3::new(MX + 0.12 * s, -3.5, MZ - 0.17);
+        let (dy, dz) = (b.y - a.y, b.z - a.z);
+        let l = dy.hypot(dz);
+        (a, a.lerp(b, 0.5) + Vec3::new(0.0, -dz / l, dy / l) * 0.35, b)
+    })
+}
+/// Kolano dwóch równych ramion między g i e, odsunięte w kierunku `side` tak, żeby ramiona były o `slack`
+/// dłuższe od odległości końców (przy chowaniu końce trochę się oddalają).
+fn bent(g: Vec3, e: Vec3, side: Vec3, slack: f32) -> Vec3 {
+    let d = e - g;
+    let n = (side - d * side.dot(d) / d.length_squared()).normalize();
+    g.lerp(e, 0.5) + n * d.length() / 2.0 * ((1.0 + slack).powi(2) - 1.0).sqrt()
+}
+/// Zastrzał blokujący zastrzału `k`: ucho na goleni (od środka, poniżej dolnego okucia zastrzału), kolano,
+/// kolano zastrzału bocznego. Punkty dobrane tak, żeby przy chowaniu końce prawie się nie oddalały.
+fn lock_pts(k: usize) -> (Vec3, Vec3, Vec3) {
+    let (_, sk, _) = stays()[k];
+    let s = if k == 0 { -1.0 } else { 1.0 };
+    let g = Vec3::new(MX + 0.12 * s, -3.9, MZ - 0.25);
+    (g, bent(g, sk, Vec3::new(0.0, 1.0, 1.0), 0.03), sk)
+}
+/// Zastrzał przedniej goleni: zawieszenie w przedniej górnej części wnęki, kolano (lekko przed linią
+/// zastrzału), ucho na goleni.
+fn ndrag_pts() -> (Vec3, Vec3, Vec3) {
+    let a = Vec3::new(NL - 2.4, -1.45, 0.0);
+    let b = Vec3::new(NL + 0.02, -3.4, 0.0);
+    let d = (b - a).normalize();
+    (a, a.lerp(b, 0.53) + Vec3::new(-d.y.abs(), -d.x, 0.0) * 0.12, b)
+}
+/// Zastrzał blokujący przedniej goleni: ucho z przodu goleni (poniżej ucha zastrzału), kolano, kolano zastrzału.
+fn nlock_pts() -> (Vec3, Vec3, Vec3) {
+    let (_, k, _) = ndrag_pts();
+    let g = Vec3::new(NL - 0.2, -3.75, 0.12);
+    let e = k + Vec3::Z * 0.12;
+    (g, bent(g, e, Vec3::new(1.0, 1.0, 0.0), 0.02), e)
+}
+/// Siłownik chowania przedniej goleni: cylinder zawieszony pod podłogą kokpitu, ucho na dźwigni nad osią
+/// obrotu goleni; długość cylindra.
+fn nret_pts() -> (Vec3, Vec3, f32) {
+    (Vec3::new(NL - 0.8, -1.38, 0.22), Vec3::new(NL, -1.5, 0.22), 0.7)
+}
+/// Siłownik przednich drzwi wnęki przedniej (strona `s`): zawieszenie w konstrukcji, ucho na dźwigni drzwi
+/// przy przednim zawiasie.
+fn ndoor_act_pts(s: f32) -> (Vec3, Vec3) {
+    let p0 = fus_bottom(NB.0 + 0.1, s * NB.3, 0.006);
+    (p0 + Vec3::new(0.42, 0.24, -s * 0.16), p0 + Vec3::new(0.0, 0.16, -s * 0.06))
 }
 /// Siłownik chowania: cylinder zawieszony w skrzydle (a), ucho na goleni (b), długość cylindra.
 fn ret_pts() -> (Vec3, Vec3, f32) {
@@ -341,17 +401,34 @@ fn main_leg(g: &mut G, i: usize) {
     g.rod(tk, tp, 0.05, GREY, node::TORQUE_LO[i]);
     g.pin(tk, Vec3::Z, 0.065, 0.16, STEEL, node::TORQUE_LO[i]);
     g.pin(tp, Vec3::Z, 0.06, 0.18, STEEL, gl);
-    // zastrzał boczny: górne ramię w konstrukcji, dolne na goleni, kolano z zamkiem i sprężynami
-    let (sa, sk, sb) = stay_pts();
-    g.rod(sa, sk, 0.075, GREY, node::STAY_UP[i]);
-    g.pin(sa, Vec3::X, 0.09, 0.26, STEEL, node::STATIC);
-    g.rod(sk, sb, 0.085, GREY, node::STAY_LO[i]);
-    g.pin(sk, Vec3::X, 0.09, 0.24, STEEL, node::STAY_LO[i]);
-    g.pin(sb, Vec3::X, 0.08, 0.22, STEEL, gp);
-    let lock = node::STAY_LO[i];
-    g.pipe(&[sk, Vec3::new(MX + 0.05, -3.2, MZ - 0.45), Vec3::new(MX, -3.05, MZ - 0.2)], 0.03, DARK, lock);
-    g.spring(Vec3::new(MX + 0.32, -2.95, MZ - 1.15), Vec3::new(MX + 0.12, -3.3, MZ - 0.43), 0.035, 9, lock);
-    g.spring(Vec3::new(MX + 0.08, -2.95, MZ - 1.15), Vec3::new(MX - 0.08, -3.3, MZ - 0.43), 0.035, 9, lock);
+    // zastrzały boczne (przedni i tylny): górne ramię w konstrukcji, dolne na goleni; każdy z zastrzałem
+    // blokującym (dwa ramiona od goleni do kolana zastrzału), siłownikiem zastrzału blokującego i dwiema
+    // sprężynami ryglującymi
+    let stay_n = [[node::STAY_UP[i], node::STAY_LO[i]], [node::STAY2_UP[i], node::STAY2_LO[i]]];
+    for (k, (sa, sk, sb)) in stays().into_iter().enumerate() {
+        let [nu, nl] = stay_n[k];
+        g.rod(sa, sk, 0.075, GREY, nu);
+        g.pin(sa, Vec3::X, 0.09, 0.26, STEEL, node::STATIC);
+        g.cube(sa + Vec3::Y * 0.1, Vec3::new(0.14, 0.08, 0.12), GREY, node::STATIC); // okucie w skrzydle
+        g.rod(sk, sb, 0.085, GREY, nl);
+        g.pin(sk, Vec3::X, 0.09, 0.24, STEEL, nl);
+        g.pin(sb, Vec3::X, 0.08, 0.22, STEEL, gp);
+        let (lg, lk, le) = lock_pts(k);
+        let [lu, ll] = [node::LOCK[i][2 * k], node::LOCK[i][2 * k + 1]];
+        g.rod(lg, lk, 0.04, GREY, lu);
+        g.rod(lk, le, 0.04, GREY, ll);
+        g.cube(lg, Vec3::new(0.06, 0.06, 0.06), GREY, gp); // ucho na goleni
+        g.pin(lg, Vec3::X, 0.045, 0.16, STEEL, gp);
+        g.pin(lk, Vec3::X, 0.05, 0.16, STEEL, ll);
+        g.pin(le, Vec3::X, 0.045, 0.16, STEEL, nl);
+        let off = Vec3::X * if k == 0 { -0.08 } else { 0.08 };
+        let (a1, a2) = (lg.lerp(lk, 0.12) + off, lg.lerp(lk, 0.85) + off);
+        g.rod(a1, a1.lerp(a2, 0.55), 0.026, DARK, lu); // siłownik zastrzału blokującego
+        g.rod(a1.lerp(a2, 0.5), a2, 0.012, CHROME, lu);
+        for dx in [-0.05f32, 0.05] {
+            g.spring(lk.lerp(le, 0.2) + Vec3::new(dx, 0.0, 0.0), sk.lerp(sb, 0.45) + Vec3::new(dx, 0.0, 0.0), 0.02, 8, ll);
+        }
+    }
     // siłownik chowania: cylinder w skrzydle i chromowane tłoczysko zaczepione u góry goleni
     let (ra, rb, body) = ret_pts();
     let d0 = (rb - ra).normalize();
@@ -368,20 +445,20 @@ fn main_leg(g: &mut G, i: usize) {
         g.add(&Piece::cylinder(Vec3::new(MX, WY + 0.12, MZ + 0.3 * s), Vec3::Z, 0.1, 0.05, 6), STEEL, gl);
     }
     // siłownik ustawiający wózek: z goleni do ucha na końcu belki
-    g.rod(Vec3::new(MX + 0.22, -4.05, MZ), Vec3::new(MX + 1.2, WY + 0.6, MZ), 0.07, DARK, gl);
-    g.rod(Vec3::new(MX + 1.1, WY + 0.67, MZ), Vec3::new(MX + 1.9, WY + 0.15, MZ), 0.04, CHROME, node::BOGIE[i]);
+    g.rod(Vec3::new(MX + 0.22, -4.05, MZ), Vec3::new(MX + 1.1, WY + 0.6, MZ), 0.07, DARK, gl);
+    g.rod(Vec3::new(MX + 1.0, WY + 0.67, MZ), Vec3::new(MX + 1.77, WY + 0.15, MZ), 0.04, CHROME, node::BOGIE[i]);
 
     // ---- wózek: kuta belka gruba w środku i zwężająca się ku końcom
     let b = node::BOGIE[i];
     let by = WY + 0.06;
-    g.pin(Vec3::new(MX, by, MZ), Vec3::X, 0.15, 3.0, GREY, b);
+    g.pin(Vec3::new(MX, by, MZ), Vec3::X, 0.15, 2.7, GREY, b);
     for e in [1.0f32, -1.0] {
-        let c = Vec3::new(MX + e * 1.85, by, MZ);
+        let c = Vec3::new(MX + e * 1.7, by, MZ);
         let p = Piece::revolve(&[(-0.35, 0.15), (0.35, 0.1), (0.35, 0.0)], 24, Vec3::ZERO).transformed(|q| c + Vec3::new(q.x * e, q.y, q.z));
         g.add(&if e < 0.0 { p.flipped() } else { p }, GREY, b);
     }
     g.cube(Vec3::new(MX, WY + 0.1, MZ), Vec3::new(0.31, 0.18, 0.18), GREY, b);
-    for (j, dx) in [-1.5f32, 0.0, 1.5].into_iter().enumerate() {
+    for (j, dx) in [-AXLE, 0.0, AXLE].into_iter().enumerate() {
         let n = if dx > 1.0 { node::REAR_AXLE[i] } else { b };
         let nr = node::WHEEL[i * 3 + j];
         g.pin(Vec3::new(MX + dx, WY, MZ), Vec3::Z, 0.17, 0.4, GREY, b);
@@ -397,17 +474,17 @@ fn main_leg(g: &mut G, i: usize) {
         }
     }
     // ucho holownicze z przodu belki, ucha siłownika z tyłu
-    g.ring_z(Vec3::new(MX - 2.24, by, MZ), 0.07, 0.025, 20, STEEL, b);
+    g.ring_z(Vec3::new(MX - 2.09, by, MZ), 0.07, 0.025, 20, STEEL, b);
     for s in [1.0f32, -1.0] {
-        g.cube(Vec3::new(MX + 1.92, WY + 0.17, MZ + 0.07 * s), Vec3::new(0.09, 0.08, 0.0175), GREY, b);
+        g.cube(Vec3::new(MX + 1.79, WY + 0.17, MZ + 0.07 * s), Vec3::new(0.09, 0.08, 0.0175), GREY, b);
         // przewody hamulców wzdłuż belki (dwa niezależne układy hydrauliczne)
         let z1 = MZ + 0.1 * s;
         let z2 = MZ + 0.19 * s;
-        g.pipe(&[Vec3::new(MX - 1.3, WY + 0.24, z1), Vec3::new(MX - 0.32, WY + 0.24, z1), Vec3::new(MX - 0.32, WY + 0.3, z2), Vec3::new(MX + 0.32, WY + 0.3, z2), Vec3::new(MX + 0.32, WY + 0.24, z1), Vec3::new(MX + 1.72, WY + 0.24, z1)], 0.014, PIPE, b);
+        g.pipe(&[Vec3::new(MX - 1.15, WY + 0.24, z1), Vec3::new(MX - 0.32, WY + 0.24, z1), Vec3::new(MX - 0.32, WY + 0.3, z2), Vec3::new(MX + 0.32, WY + 0.3, z2), Vec3::new(MX + 0.32, WY + 0.24, z1), Vec3::new(MX + 1.57, WY + 0.24, z1)], 0.014, PIPE, b);
     }
-    g.pin(Vec3::new(MX + 1.92, WY + 0.2, MZ), Vec3::Z, 0.03, 0.2, STEEL, b);
+    g.pin(Vec3::new(MX + 1.79, WY + 0.2, MZ), Vec3::Z, 0.03, 0.2, STEEL, b);
     // siłownik tylnej osi skrętnej
-    g.rod(Vec3::new(MX + 0.55, WY + 0.06, MZ + 0.18), Vec3::new(MX + 1.35, WY + 0.02, MZ + 0.18), 0.05, DARK, b);
+    g.rod(Vec3::new(MX + 0.55, WY + 0.06, MZ + 0.18), Vec3::new(MX + 1.2, WY + 0.02, MZ + 0.18), 0.05, DARK, b);
 }
 
 fn nose_leg(g: &mut G) {
@@ -419,11 +496,52 @@ fn nose_leg(g: &mut G) {
     g.rod(Vec3::new(x, NP, 0.0), Vec3::new(x + 0.04, -4.6, 0.0), 0.13, GREY, gp);
     g.pin(Vec3::new(x + 0.03, -4.1, 0.0), up, 0.2, 0.2, GREY, gp);
     g.pin(Vec3::new(x + 0.04, -4.6, 0.0), up, 0.15, 0.1, DARK, gp);
-    // zastrzał: dwa ramiona z zamkiem w kolanie
-    g.rod(Vec3::new(x - 0.75, -2.35, 0.0), Vec3::new(x - 0.5, -3.4, 0.0), 0.06, GREY, gp);
-    g.rod(Vec3::new(x - 0.5, -3.4, 0.0), Vec3::new(x, -4.28, 0.0), 0.065, GREY, gp);
-    g.pin(Vec3::new(x - 0.5, -3.4, 0.0), Vec3::Z, 0.07, 0.2, STEEL, gp);
-    g.pin(Vec3::new(x - 0.75, -2.35, 0.0), Vec3::Z, 0.06, 0.2, STEEL, gp);
+    // dźwignia nad osią obrotu – za nią ciągnie siłownik chowania
+    g.rod(Vec3::new(x, NP, 0.22), Vec3::new(x, -1.5, 0.22), 0.06, GREY, gp);
+    g.pin(Vec3::new(x, NP, 0.11), Vec3::Z, 0.075, 0.24, GREY, gp);
+    // siłownik chowania: cylinder zawieszony pod podłogą kokpitu, tłoczysko do dźwigni
+    let (ra, rb, body) = nret_pts();
+    let d0 = (rb - ra).normalize();
+    g.rod(ra, ra + d0 * body, 0.065, GREY, node::N_RET[0]);
+    g.pin(ra, Vec3::Z, 0.07, 0.16, STEEL, node::N_RET[0]);
+    g.cube(ra + Vec3::Y * 0.09, Vec3::new(0.08, 0.06, 0.1), GREY, node::STATIC);
+    g.rod(rb - d0 * 0.75, rb, 0.032, CHROME, node::N_RET[1]);
+    g.pin(rb, Vec3::Z, 0.045, 0.12, STEEL, node::N_RET[1]);
+    // zastrzał: górny drążek w kształcie litery A (zawieszony na rurze w poprzek wnęki) i dolny do goleni
+    let (da, dk, db) = ndrag_pts();
+    for z in [0.32f32, -0.32] {
+        g.rod(da + Vec3::Z * z, dk + Vec3::Z * z * 0.25, 0.05, GREY, node::N_DRAG[0]);
+        g.cube(da + Vec3::new(0.0, 0.1, z * 1.15), Vec3::new(0.09, 0.07, 0.05), GREY, node::STATIC); // okucia we wnęce
+    }
+    g.pin(da, Vec3::Z, 0.055, 0.78, STEEL, node::N_DRAG[0]);
+    g.rod(da.lerp(dk, 0.55) + Vec3::Z * 0.25, da.lerp(dk, 0.55) - Vec3::Z * 0.25, 0.035, GREY, node::N_DRAG[0]);
+    g.pin(dk, Vec3::Z, 0.065, 0.26, STEEL, node::N_DRAG[1]);
+    g.rod(dk, db, 0.06, GREY, node::N_DRAG[1]);
+    g.pin(db, Vec3::Z, 0.06, 0.2, STEEL, gp);
+    // zastrzał blokujący z siłownikiem i dwiema sprężynami ryglującymi
+    let (lg, lk, le) = nlock_pts();
+    g.rod(lg, lk, 0.032, GREY, node::N_LOCK[0]);
+    g.rod(lk, le, 0.032, GREY, node::N_LOCK[1]);
+    g.cube(lg, Vec3::new(0.05, 0.05, 0.05), GREY, gp);
+    g.pin(lg, Vec3::Z, 0.04, 0.12, STEEL, gp);
+    g.pin(lk, Vec3::Z, 0.042, 0.13, STEEL, node::N_LOCK[1]);
+    g.pin(le, Vec3::Z, 0.04, 0.12, STEEL, node::N_DRAG[1]);
+    let (a1, a2) = (lg.lerp(lk, 0.15) + Vec3::Z * 0.07, lg.lerp(lk, 0.85) + Vec3::Z * 0.07);
+    g.rod(a1, a1.lerp(a2, 0.55), 0.022, DARK, node::N_LOCK[0]); // siłownik zastrzału blokującego
+    g.rod(a1.lerp(a2, 0.5), a2, 0.01, CHROME, node::N_LOCK[0]);
+    for dz in [-0.05f32, 0.05] {
+        g.spring(lk.lerp(le, 0.2) + Vec3::Z * dz, dk.lerp(db, 0.4) + Vec3::Z * (0.06 + dz), 0.018, 8, node::N_LOCK[1]);
+    }
+    // panele serwisowe na zespole sterowania: 1GN (prawa strona) i 2GN (lewa) – holowanie, sterowanie,
+    // interkom, wezwanie kokpitu, wyłączenie APU, oświetlenie
+    for s in [1.0f32, -1.0] {
+        let c = Vec3::new(x + 0.13, -3.9, 0.25 * s);
+        g.cube(c, Vec3::new(0.08, 0.075, 0.05), PANEL, gp);
+        g.cube(c + Vec3::Z * 0.052 * s, Vec3::new(0.075, 0.07, 0.003), Mat::new(0xb3b9c0, 0.55), gp); // pokrywa
+        g.cube(c + Vec3::new(-0.06, 0.0, 0.058 * s), Vec3::new(0.008, 0.02, 0.006), DARK, gp); // zamek
+        g.pin(c + Vec3::new(0.088, 0.03, 0.0), Vec3::X, 0.018, 0.02, DARK, gp); // złącze
+        g.cube(c - Vec3::Z * 0.06 * s, Vec3::new(0.05, 0.05, 0.012), GREY, gp); // wspornik
+    }
     // siłowniki sterowania kołem po obu stronach kołnierza
     for z in [0.21f32, -0.21] {
         g.rod(Vec3::new(x + 0.32, -4.05, z), Vec3::new(x + 0.02, -4.1, z * 1.05), 0.045, GREY, gp);
@@ -444,7 +562,7 @@ fn nose_leg(g: &mut G) {
     }
     // tłoczysko z kołami (skręca razem z dolną częścią goleni)
     g.rod(Vec3::new(x + 0.035, -4.1, 0.0), Vec3::new(x + 0.08, NY + 0.12, 0.0), 0.09, CHROME, gl);
-    g.pin(Vec3::new(x + 0.08, NY, 0.0), Vec3::Z, 0.065, 0.98, STEEL, gl);
+    g.pin(Vec3::new(x + 0.08, NY, 0.0), Vec3::Z, 0.065, 1.06, STEEL, gl);
     g.cube(Vec3::new(x + 0.08, NY + 0.1, 0.0), Vec3::new(0.15, 0.11, 0.16), GREY, gl);
     // ucho holownicze: tu zaczepia się dyszel ciągnika przy wypychaniu
     g.cube(Vec3::new(x - 0.12, NY + 0.02, 0.0), Vec3::new(0.08, 0.05, 0.1), DARK, gl);
@@ -453,9 +571,74 @@ fn nose_leg(g: &mut G) {
     g.rod(Vec3::new(x - 0.12, -4.5, 0.0), Vec3::new(x - 0.36, -4.92, 0.0), 0.035, GREY, gl);
     g.rod(Vec3::new(x - 0.36, -4.92, 0.0), Vec3::new(x - 0.06, NY + 0.2, 0.0), 0.035, GREY, gl);
     g.pin(Vec3::new(x - 0.36, -4.92, 0.0), Vec3::Z, 0.035, 0.12, STEEL, gl);
-    for z in [0.375f32, -0.375] {
+    for z in [0.405f32, -0.405] {
         wheel(g, Vec3::new(x + 0.08, NY, z), R_NOSE, 0.33, z.signum(), false, gl, node::WHEEL[6]);
     }
+}
+
+/// Czerwona flaga REMOVE BEFORE FLIGHT zwisająca od `top`; `n` – kierunek, z którego ją widać (napis po obu
+/// stronach, czytany z góry na dół).
+fn flag(m: &mut MeshBuilder, top: Vec3, n: Vec3, len: f32) {
+    use super::a350::stencil::{width, Canvas, WHITE};
+    let part = id(node::GEAR_PINS);
+    let u = -Vec3::Y;
+    let w = n.cross(u).normalize();
+    for p in obox(top + u * (len / 2.0), [w, Vec3::Y, n], Vec3::new(0.026, len / 2.0, 0.002)) {
+        m.add(&p, FLAG, part);
+    }
+    let txt = "REMOVE BEFORE FLIGHT";
+    let h = 0.019;
+    for nn in [n, -n] {
+        let v = nn.cross(u);
+        let at = move |a: f32, b: f32, lift: f32| top + u * a + v * b + nn * lift;
+        let mut c = Canvas { m: &mut *m, part, at: &at, lift: 0.0035 };
+        c.text(WHITE, txt, (len - width(txt) * h) / 2.0, -0.5 * h, h);
+    }
+}
+
+/// Zabezpieczenia naziemne (węzeł widoczny tylko na postoju): bolce w kolanach zastrzałów blokujących obu
+/// goleni głównych i przedniej oraz kołnierze na tłoczyskach siłowników przednich drzwi wnęki przedniej –
+/// każde z linką i czerwoną flagą.
+fn ground_locks(m: &mut MeshBuilder) {
+    let part = id(node::GEAR_PINS);
+    let add = |m: &mut MeshBuilder, p: Piece, mat: Mat| m.add(&p, mat, part);
+    // bolec wzdłuż osi `ax` przez punkt `c`: trzpień, łeb, kółko, linka do flagi
+    let pin = |m: &mut MeshBuilder, c: Vec3, ax: Vec3, n: Vec3| {
+        add(m, Piece::cylinder(c, ax, 0.013, 0.24, 10), SAFETY);
+        let head = c + ax * 0.13;
+        add(m, Piece::cylinder(head, ax, 0.032, 0.025, 14), SAFETY);
+        let ring: Vec<Vec3> = (0..=12).map(|k| {
+            let a = k as f32 / 12.0 * std::f32::consts::TAU;
+            head + ax * 0.03 + (Vec3::Y * a.cos() - Vec3::Y * 1.0 + n * a.sin()) * 0.022
+        }).collect();
+        add(m, sweep(&ring, 0.003, 4), SAFETY);
+        let top = head + ax * 0.03 - Vec3::Y * 0.2;
+        add(m, sweep(&[head + ax * 0.03 - Vec3::Y * 0.044, head + ax * 0.05 - Vec3::Y * 0.12, top], 0.0025, 4), SAFETY);
+        flag(m, top, n, 0.44);
+    };
+    for s in [1.0f32, -1.0] {
+        let mz = Vec3::new(1.0, 1.0, s);
+        for k in 0..2 {
+            let (_, lk, _) = lock_pts(k);
+            let ax = Vec3::X * if k == 0 { -1.0 } else { 1.0 };
+            pin(m, lk * mz, ax, Vec3::Z * s);
+        }
+        // kołnierz na tłoczysku siłownika drzwi: dwie połówki z bolcami, linka i flaga
+        let (ca, hd) = ndoor_act_pts(s);
+        let dir = (hd - ca).normalize();
+        let c = ca.lerp(hd, 0.66);
+        add(m, Piece::cylinder(c, dir, 0.032, 0.1, 14), SAFETY);
+        for t in [-0.035f32, 0.035] {
+            let q = c + dir * t;
+            let side = dir.cross(Vec3::Y).normalize() * s;
+            add(m, Piece::cylinder(q + side * 0.034, side, 0.008, 0.03, 8), SAFETY);
+        }
+        let top = c - Vec3::Y * 0.12;
+        add(m, sweep(&[c - Vec3::Y * 0.03, c - Vec3::Y * 0.08 + dir * 0.02, top], 0.0025, 4), SAFETY);
+        flag(m, top, Vec3::Z * s, 0.36);
+    }
+    let (_, lk, _) = nlock_pts();
+    pin(m, lk, Vec3::Z, Vec3::Z);
 }
 
 /// Drzwi wnęk i ciemne wnęki pod nimi.
@@ -506,6 +689,41 @@ fn bays(g: &mut G) {
             g.add(&patch.flipped(), BAY, dark);
         }
     }
+    // drzwi wnęki przedniej od środka: zawiasy (po trzy na skrzydło, okucia na drzwiach i w konstrukcji),
+    // płyta ochronna i ogranicznik na przednich, ogranicznik i okucie drążka na tylnych; siłowniki przednich
+    for (k, s) in [1.0f32, -1.0].into_iter().enumerate() {
+        for (xa, xb, n) in [(NB.0, NB.1, node::NOSE_DOOR[k]), (NB.1, NB.2, node::NOSE_DOOR[2 + k])] {
+            let (h0, d) = nose_hinge(xa, xb);
+            let d = d * Vec3::new(1.0, 1.0, s);
+            for t in [0.12f32, 0.5, 0.88] {
+                let x = xa + t * (xb - xa);
+                let q = fus_bottom(x, s * (NB.3 - 0.05), 0.008);
+                g.cube(q + Vec3::Y * 0.05, Vec3::new(0.025, 0.05, 0.04), FITTING, n);
+                let hp = fus_bottom(x, s * NB.3, 0.006) + Vec3::Y * 0.03;
+                g.pin(hp, d, 0.014, 0.09, STEEL, n);
+                g.cube(fus_bottom(x, s * (NB.3 + 0.05), 0.0) + Vec3::Y * 0.07, Vec3::new(0.022, 0.05, 0.035), FITTING, node::STATIC);
+            }
+            let _ = h0;
+        }
+        let pl = fus_bottom((NB.0 + NB.1) / 2.0 + 0.15, s * 0.3, 0.008) + Vec3::Y * 0.008;
+        g.cube(pl, Vec3::new(0.45, 0.006, 0.045), FITTING, node::NOSE_DOOR[k]); // płyta ochronna
+        g.cube(fus_bottom(NB.1 - 0.04, s * 0.2, 0.008) + Vec3::Y * 0.03, Vec3::new(0.015, 0.03, 0.02), FITTING, node::NOSE_DOOR[k]); // ogranicznik
+        g.cube(fus_bottom(NB.1 + 0.04, s * 0.3, 0.008) + Vec3::Y * 0.03, Vec3::new(0.015, 0.03, 0.02), FITTING, node::NOSE_DOOR[2 + k]); // ogranicznik między drzwiami
+        let rf = fus_bottom(NB.1 + 0.55 * (NB.2 - NB.1), s * 0.38, 0.008);
+        g.cube(rf + Vec3::Y * 0.05, Vec3::new(0.03, 0.05, 0.02), FITTING, node::NOSE_DOOR[2 + k]); // okucie drążka
+        // siłownik: dźwignia na drzwiach przy przednim zawiasie, cylinder w konstrukcji, tłoczysko
+        let (ca, hd) = ndoor_act_pts(s);
+        let p0 = fus_bottom(NB.0 + 0.1, s * NB.3, 0.006);
+        g.rod(p0, hd, 0.02, FITTING, node::NOSE_DOOR[k]);
+        let dir = (hd - ca).normalize();
+        g.rod(ca, ca + dir * 0.24, 0.032, DARK, node::N_DOOR_ACT[k][0]);
+        g.pin(ca, Vec3::X, 0.035, 0.08, STEEL, node::N_DOOR_ACT[k][0]);
+        g.cube(ca + Vec3::Y * 0.06, Vec3::new(0.04, 0.04, 0.04), GREY, node::STATIC);
+        g.rod(hd - dir * 0.27, hd, 0.014, CHROME, node::N_DOOR_ACT[k][1]);
+        g.pin(hd, Vec3::X, 0.022, 0.06, STEEL, node::N_DOOR_ACT[k][1]);
+    }
+    ground_locks(g.m);
+
     // ostrzeżenie na lewym przednim skrzydle drzwi (czytane spod samolotu: u – do tyłu, v – w lewo)
     use super::a350::stencil::{Canvas, BLACK};
     let at = |u: f32, v: f32, lift: f32| fus_bottom(NB.0 + u, v, lift);
@@ -559,6 +777,20 @@ pub struct GearPose {
     pub steer: f32,
     /// Kąt obrotu kół (rad, toczenie do przodu +): główne lewe, prawe, przednie.
     pub wheel: [f32; 3],
+    /// Postój: założone bolce i kołnierze zabezpieczające z flagami.
+    pub pins: bool,
+}
+
+/// Dwa ramiona przegubu złożonego (zastrzał): końce a0, b0 przechodzą w a, b, kolano k0 zostaje po tej samej
+/// stronie linii końców (w płaszczyźnie prostopadłej do osi `ax`: 0 – x, 2 – z). Macierze ramion: od a i do b.
+fn fold2(a0: Vec3, k0: Vec3, b0: Vec3, a: Vec3, b: Vec3, ax: usize) -> (Mat4, Mat4) {
+    let axv = if ax == 0 { Vec3::X } else { Vec3::Z };
+    let flat = |v: Vec3| v - axv * v.dot(axv);
+    let side = |a: Vec3, b: Vec3, c: Vec3| flat(b - a).cross(flat(c - a)).dot(axv);
+    let s0 = side(a0, b0, k0) > 0.0;
+    let mut k = knee(a, b, flat(k0 - a0).length(), flat(b0 - k0).length(), ax, |c1, _| (side(a, b, c1) > 0.0) == s0);
+    k[ax] = k0[ax] + ((a - a0)[ax] + (b - b0)[ax]) / 2.0;
+    (rigid(a0, k0, a, k), rigid(k0, b0, k, b))
 }
 
 pub fn pose(out: &mut [Mat4], p: &GearPose) {
@@ -585,7 +817,7 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
     let low = leg * Mat4::from_translation(Vec3::Y * s_main);
     let bp = Vec3::new(MX, WY + 0.12, MZ);
     let bogie = low * Mat4::from_translation(bp) * Mat4::from_rotation_z(tilt) * Mat4::from_translation(-bp);
-    let rp = Vec3::new(MX + 1.5, WY, MZ);
+    let rp = Vec3::new(MX + AXLE, WY, MZ);
     let rear_m = |a: f32| bogie * Mat4::from_translation(rp) * Mat4::from_rotation_y(a) * Mat4::from_translation(-rp);
     // nożyce (w układzie goleni)
     let (tu, tk0, tp0) = torque_pts();
@@ -593,17 +825,17 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
     let tk = knee(tu, tp, tu.distance(tk0), tk0.distance(tp0), 2, |a, b| a.x < b.x);
     let t_up = leg * rigid(tu, tk0, tu, tk);
     let t_lo = leg * rigid(tk0, tp0, tk, tp);
-    // zastrzał: punkt na goleni obraca się z nią, kolano po zewnętrznej stronie linii zastrzału
-    let (sa, sk0, sb0) = stay_pts();
-    let sb = leg.transform_point3(sb0);
-    let proj = |p: Vec3, q: Vec3| ((p - q).length_squared() - (p.x - q.x).powi(2)).max(1e-6).sqrt();
-    let mut sk = knee(sa, sb, proj(sa, sk0), proj(sk0, sb0), 0, |c1, _| {
-        let (vy, vz) = (sb.y - sa.y, sb.z - sa.z);
-        vy * (c1.z - sa.z) - vz * (c1.y - sa.y) > 0.0
-    });
-    sk.x = sk0.x;
-    let s_up = rigid(sa, sk0, sa, sk);
-    let s_lo = rigid(sk0, sb0, sk, sb);
+    // zastrzały boczne: punkt na goleni obraca się z nią, kolano składa się do środka; zastrzały blokujące
+    // między uchem na goleni a dolnym ramieniem zastrzału
+    let mut stay_m = [[Mat4::IDENTITY; 2]; 2];
+    let mut lock_m = [[Mat4::IDENTITY; 2]; 2];
+    for (k, (sa, sk0, sb0)) in stays().into_iter().enumerate() {
+        let (u, l) = fold2(sa, sk0, sb0, sa, leg.transform_point3(sb0), 0);
+        let (g0, lk0, e0) = lock_pts(k);
+        let (lu, ll) = fold2(g0, lk0, e0, leg.transform_point3(g0), l.transform_point3(e0), 0);
+        stay_m[k] = [u, l];
+        lock_m[k] = [lu, ll];
+    }
     // siłownik chowania: cylinder obraca się wokół zawieszenia, tłoczysko trzyma się ucha na goleni
     let (ra, rb0, _) = ret_pts();
     let rb = leg.transform_point3(rb0);
@@ -622,13 +854,19 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
         out[node::REAR_AXLE[i] as usize] = m(rear_m(if i == 0 { rear } else { -rear }));
         out[node::TORQUE_UP[i] as usize] = m(t_up);
         out[node::TORQUE_LO[i] as usize] = m(t_lo);
-        out[node::STAY_UP[i] as usize] = m(s_up);
-        out[node::STAY_LO[i] as usize] = m(s_lo);
+        out[node::STAY_UP[i] as usize] = m(stay_m[0][0]);
+        out[node::STAY_LO[i] as usize] = m(stay_m[0][1]);
+        out[node::STAY2_UP[i] as usize] = m(stay_m[1][0]);
+        out[node::STAY2_LO[i] as usize] = m(stay_m[1][1]);
+        for k in 0..2 {
+            out[node::LOCK[i][2 * k] as usize] = m(lock_m[k][0]);
+            out[node::LOCK[i][2 * k + 1] as usize] = m(lock_m[k][1]);
+        }
         out[node::RET_BODY[i] as usize] = m(r_body);
         out[node::RET_ROD[i] as usize] = m(r_rod);
         out[node::MAIN_DOOR[i] as usize] = m(d_main);
         // koła toczą się wokół swoich osi (odbicie z nie zmienia obrotu wokół osi z)
-        for (j, dx) in [-1.5f32, 0.0, 1.5].into_iter().enumerate() {
+        for (j, dx) in [-AXLE, 0.0, AXLE].into_iter().enumerate() {
             let axle = if j == 2 { rear_m(if i == 0 { rear } else { -rear }) } else { bogie };
             let c = Vec3::new(MX + dx, WY, MZ);
             let spin = axle * Mat4::from_translation(c) * Mat4::from_rotation_z(p.wheel[i]) * Mat4::from_translation(-c);
@@ -640,6 +878,22 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
     let np = Vec3::new(NL, NP, 0.0);
     let nleg = Mat4::from_translation(np) * Mat4::from_rotation_z(-std::f32::consts::FRAC_PI_2 * sw) * Mat4::from_translation(-np);
     out[node::NOSE_GEAR as usize] = nleg;
+    // zastrzał przedni i zastrzał blokujący składają się w płaszczyźnie symetrii; siłownik chowania obraca się
+    // wokół zawieszenia, a tłoczysko trzyma się dźwigni nad osią obrotu
+    let (da, dk0, db0) = ndrag_pts();
+    let (du, dl) = fold2(da, dk0, db0, da, nleg.transform_point3(db0), 2);
+    out[node::N_DRAG[0] as usize] = du;
+    out[node::N_DRAG[1] as usize] = dl;
+    let (g0, lk0, e0) = nlock_pts();
+    let (lu, ll) = fold2(g0, lk0, e0, nleg.transform_point3(g0), dl.transform_point3(e0), 2);
+    out[node::N_LOCK[0] as usize] = lu;
+    out[node::N_LOCK[1] as usize] = ll;
+    let (na, nb0, _) = nret_pts();
+    let nb = nleg.transform_point3(nb0);
+    let q = Quat::from_rotation_arc((nb0 - na).normalize(), (nb - na).normalize());
+    out[node::N_RET[0] as usize] = Mat4::from_translation(na) * Mat4::from_quat(q) * Mat4::from_translation(-na);
+    out[node::N_RET[1] as usize] = Mat4::from_translation(nb) * Mat4::from_quat(q) * Mat4::from_translation(-nb0);
+    out[node::GEAR_PINS as usize] = if p.pins && r <= 0.001 { Mat4::IDENTITY } else { hide };
     let ax = Vec3::new(NX, 0.0, 0.0);
     out[node::NOSE_LOW as usize] = nleg * Mat4::from_translation(Vec3::Y * s_nose) * Mat4::from_translation(ax) * Mat4::from_rotation_y(p.steer * (1.0 - r)) * Mat4::from_translation(-ax);
     let nc = Vec3::new(NL + 0.08, NY, 0.0);
@@ -650,6 +904,14 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
         let (p0, d) = nose_hinge(xa, xb);
         let (p0, d) = (p0 * Vec3::new(1.0, 1.0, side), d * Vec3::new(1.0, 1.0, side));
         out[node::NOSE_DOOR[k] as usize] = Mat4::from_translation(p0) * Mat4::from_axis_angle(d, -side * 1.45 * u) * Mat4::from_translation(-p0);
+    }
+    // siłowniki przednich drzwi: cylinder obraca się wokół zawieszenia, tłoczysko trzyma się dźwigni drzwi
+    for (k, s) in [1.0f32, -1.0].into_iter().enumerate() {
+        let (ca, hd0) = ndoor_act_pts(s);
+        let hd = out[node::NOSE_DOOR[k] as usize].transform_point3(hd0);
+        let q = Quat::from_rotation_arc((hd0 - ca).normalize(), (hd - ca).normalize());
+        out[node::N_DOOR_ACT[k][0] as usize] = Mat4::from_translation(ca) * Mat4::from_quat(q) * Mat4::from_translation(-ca);
+        out[node::N_DOOR_ACT[k][1] as usize] = Mat4::from_translation(hd) * Mat4::from_quat(q) * Mat4::from_translation(-hd0);
     }
     out[node::BAY as usize] = if door <= 0.002 { hide } else { Mat4::IDENTITY };
     out[node::BAY_NOSE as usize] = if aft <= 0.002 { hide } else { Mat4::IDENTITY };
@@ -664,7 +926,7 @@ mod tests {
         let mut out = vec![Mat4::IDENTITY; node::COUNT];
         for up in [0.0f32, 0.3, 0.5, 0.8, 1.0] {
             for stroke in [-0.46f32, 0.0, 0.1] {
-                pose(&mut out, &GearPose { up, stroke, stroke_nose: 0.0, air: 0.0, steer: 0.0, wheel: [0.0; 3] });
+                pose(&mut out, &GearPose { up, stroke, stroke_nose: 0.0, air: 0.0, steer: 0.0, wheel: [0.0; 3], pins: false });
                 // nożyce: końce ramion na cylindrze i na tłoczysku, wspólne kolano
                 let (tu, tk, tp) = torque_pts();
                 let leg = out[node::MAIN_GEAR[0] as usize];
@@ -674,15 +936,23 @@ mod tests {
                 let k1 = out[node::TORQUE_UP[0] as usize].transform_point3(tk);
                 let k2 = out[node::TORQUE_LO[0] as usize].transform_point3(tk);
                 assert!(k1.distance(k2) < 1e-3, "{up} {stroke}: {k1:?} {k2:?}");
-                // zastrzał: kolano wspólne, dół na goleni
-                let (_, sk, sb) = stay_pts();
-                let a = out[node::STAY_UP[0] as usize].transform_point3(sk);
-                let b = out[node::STAY_LO[0] as usize].transform_point3(sk);
-                assert!(a.distance(b) < 2e-3, "{up}: {a:?} {b:?}");
-                assert!(out[node::STAY_LO[0] as usize].transform_point3(sb).distance(leg.transform_point3(sb)) < 2e-3);
-                // prawa strona lustrzanie
-                let r = out[node::STAY_LO[1] as usize].transform_point3(sb * Vec3::new(1.0, 1.0, -1.0));
-                assert!((r * Vec3::new(1.0, 1.0, -1.0)).distance(leg.transform_point3(sb)) < 2e-3);
+                // zastrzały boczne i blokujące: kolana wspólne, końce na goleni i na zastrzale
+                let ss = stays();
+                for (k, (up_n, lo_n)) in [(node::STAY_UP, node::STAY_LO), (node::STAY2_UP, node::STAY2_LO)].into_iter().enumerate() {
+                    let (_, sk, sb) = ss[k];
+                    let a = out[up_n[0] as usize].transform_point3(sk);
+                    let b = out[lo_n[0] as usize].transform_point3(sk);
+                    assert!(a.distance(b) < 2e-3, "{up} {k}: {a:?} {b:?}");
+                    assert!(out[lo_n[0] as usize].transform_point3(sb).distance(leg.transform_point3(sb)) < 2e-3);
+                    // prawa strona lustrzanie
+                    let r = out[lo_n[1] as usize].transform_point3(sb * Vec3::new(1.0, 1.0, -1.0));
+                    assert!((r * Vec3::new(1.0, 1.0, -1.0)).distance(leg.transform_point3(sb)) < 2e-3);
+                    let (lg, lk, le) = lock_pts(k);
+                    let (lu, ll) = (out[node::LOCK[0][2 * k] as usize], out[node::LOCK[0][2 * k + 1] as usize]);
+                    assert!(lu.transform_point3(lg).distance(leg.transform_point3(lg)) < 2e-3);
+                    assert!(lu.transform_point3(lk).distance(ll.transform_point3(lk)) < 2e-3, "{up} {k} zamek");
+                    assert!(ll.transform_point3(le).distance(out[lo_n[0] as usize].transform_point3(le)) < 0.03, "{up} {k} zamek–zastrzał");
+                }
             }
         }
     }
@@ -690,10 +960,10 @@ mod tests {
     #[test]
     fn wheels_spin_about_axles() {
         let mut out = vec![Mat4::IDENTITY; node::COUNT];
-        pose(&mut out, &GearPose { up: 0.0, stroke: 0.05, stroke_nose: 0.0, air: 0.0, steer: 0.5, wheel: [1.0, 2.0, 0.7] });
+        pose(&mut out, &GearPose { up: 0.0, stroke: 0.05, stroke_nose: 0.0, air: 0.0, steer: 0.5, wheel: [1.0, 2.0, 0.7], pins: false });
         for i in 0..2 {
             let side = if i == 0 { 1.0 } else { -1.0 };
-            for (j, dx) in [-1.5f32, 0.0, 1.5].into_iter().enumerate() {
+            for (j, dx) in [-AXLE, 0.0, AXLE].into_iter().enumerate() {
                 let axle = out[if j == 2 { node::REAR_AXLE[i] } else { node::BOGIE[i] } as usize];
                 let w = out[node::WHEEL[i * 3 + j] as usize];
                 // środek koła zostaje na osi, punkt na oponie się przesuwa
@@ -708,17 +978,42 @@ mod tests {
         let nc = Vec3::new(NL + 0.08, NY, 0.375);
         assert!(out[node::WHEEL[6] as usize].transform_point3(nc).distance(out[node::NOSE_LOW as usize].transform_point3(nc)) < 1e-3);
         // toczenie do przodu: górny punkt koła idzie w stronę nosa (−x)
-        pose(&mut out, &GearPose { up: 0.0, stroke: 0.0, stroke_nose: 0.0, air: 0.0, steer: 0.0, wheel: [0.1, 0.1, 0.1] });
+        pose(&mut out, &GearPose { up: 0.0, stroke: 0.0, stroke_nose: 0.0, air: 0.0, steer: 0.0, wheel: [0.1, 0.1, 0.1], pins: false });
         let top = Vec3::new(MX, WY + R_MAIN, MZ);
         assert!(out[node::WHEEL[1] as usize].transform_point3(top).x < out[node::BOGIE[0] as usize].transform_point3(top).x);
+    }
+
+    /// Zastrzały przedniej goleni: kolana wspólne, końce na swoich miejscach, kolano zastrzału zostaje we wnęce
+    /// (między spodem kadłuba a podłogą kokpitu) w całym chowaniu.
+    #[test]
+    fn nose_braces_fold_inside() {
+        let mut out = vec![Mat4::IDENTITY; node::COUNT];
+        for k in 0..=20 {
+            let up = k as f32 / 20.0;
+            pose(&mut out, &GearPose { up, stroke: 0.0, stroke_nose: 0.0, air: 1.0, steer: 0.0, wheel: [0.0; 3], pins: false });
+            let leg = out[node::NOSE_GEAR as usize];
+            let (da, dk, db) = ndrag_pts();
+            let (du, dl) = (out[node::N_DRAG[0] as usize], out[node::N_DRAG[1] as usize]);
+            assert!(du.transform_point3(da).distance(da) < 1e-3);
+            let kk = du.transform_point3(dk);
+            assert!(kk.distance(dl.transform_point3(dk)) < 2e-3, "{up}: {kk:?} {:?} b {:?} a {da:?}", dl.transform_point3(dk), leg.transform_point3(db));
+            assert!(dl.transform_point3(db).distance(leg.transform_point3(db)) < 2e-3, "{up}");
+            let (yc, h, _) = fus_sec(kk.x);
+            assert!(kk.y > yc - h + 0.05 && kk.y < -1.2, "{up}: kolano {kk:?}");
+            let (lg, lk, le) = nlock_pts();
+            let (lu, ll) = (out[node::N_LOCK[0] as usize], out[node::N_LOCK[1] as usize]);
+            assert!(lu.transform_point3(lg).distance(leg.transform_point3(lg)) < 2e-3);
+            assert!(lu.transform_point3(lk).distance(ll.transform_point3(lk)) < 2e-3, "{up}");
+            assert!(ll.transform_point3(le).distance(dl.transform_point3(le)) < 0.03, "{up}");
+        }
     }
 
     #[test]
     fn stowed_gear_fits_inside() {
         let mut out = vec![Mat4::IDENTITY; node::COUNT];
-        pose(&mut out, &GearPose { up: 1.0, stroke: 0.0, stroke_nose: 0.0, air: 1.0, steer: 0.0, wheel: [0.0; 3] });
+        pose(&mut out, &GearPose { up: 1.0, stroke: 0.0, stroke_nose: 0.0, air: 1.0, steer: 0.0, wheel: [0.0; 3], pins: false });
         // koła główne nad spodem owiewki, przednie nad spodem kadłuba
-        for dx in [-1.5f32, 0.0, 1.5] {
+        for dx in [-AXLE, 0.0, AXLE] {
             for dz in [-0.72f32, 0.72] {
                 let c = out[node::BOGIE[0] as usize].transform_point3(Vec3::new(MX + dx, WY, MZ + dz));
                 assert!(c.y > crate::model::a350::belly_y(c.x, c.z) + 0.6 && c.z < 3.0, "{c:?}");
