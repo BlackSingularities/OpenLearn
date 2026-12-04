@@ -96,6 +96,8 @@ pub struct Draw {
     pub blur: (u32, u32),
     /// Ugięcie końca skrzydła (m) – tylko siatka samolotu (węzeł 255 to wtedy macierz świata).
     pub flex: f32,
+    /// Siatka cała mimo przekroju samolotu płaszczyzną symetrii (kontenery w ładowni przeciętego samolotu).
+    pub whole: bool,
 }
 
 /// Wszystko, co zmienia się z klatki na klatkę.
@@ -542,7 +544,7 @@ impl Renderer {
         }
         let draws: Vec<&Draw> = f.draws.iter().filter(|d| d.mesh < self.meshes.len()).take(MAX_DRAWS).collect();
         for (k, d) in draws.iter().enumerate() {
-            let mut b = NodeBlock { m: [Mat4::IDENTITY.to_cols_array(); MAX_NODES], extra: [if d.mirror { 1.0 } else { 0.0 }, d.part_base as f32, if d.cut { 1.0 } else { 0.0 }, d.flame], blur: [d.blur.0 as f32, d.blur.1 as f32, d.flex, 0.0] };
+            let mut b = NodeBlock { m: [Mat4::IDENTITY.to_cols_array(); MAX_NODES], extra: [if d.mirror { 1.0 } else { 0.0 }, d.part_base as f32, if d.cut { 1.0 } else { 0.0 }, d.flame], blur: [d.blur.0 as f32, d.blur.1 as f32, d.flex, if d.whole { 1.0 } else { 0.0 }] };
             for (i, m) in d.nodes.iter().take(MAX_NODES).enumerate() {
                 b.m[i] = m.to_cols_array();
             }

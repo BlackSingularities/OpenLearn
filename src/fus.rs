@@ -57,11 +57,11 @@ pub fn stages(m: FusMode) -> &'static [Stage] {
         }
         FusMode::Cargo => {
             const S: &[Stage] = &[
-                st("Drzwi ładowni", [56, 189, 248], 5.0, "Drzwi ładowni w prawym boku kadłuba otwierają się do góry. Przy każdych stoi podnośnik: przedni pomost trzyma wysokość progu drzwi, a tylna platforma zjeżdża na dół po kontener."),
-                st("Kontenery LD3", [167, 139, 250], 5.0, "Bagaż i ładunek jadą w kontenerach LD3, które z jednej strony są ścięte, żeby pasowały do zaokrąglonego kadłuba. Przywozi je mały ciągnik z wózkami."),
-                st("Ładownia przednia", [245, 158, 11], 12.0, "Kontener zsuwa się z wózka na platformę, platforma unosi go do progu, a kontener wjeżdża przez drzwi i jedzie po rolkach w podłodze na swoje miejsce, gdzie blokują go zaczepy. Ładownię zapełnia się od jej końca."),
-                st("Ładownia tylna", [34, 197, 94], 10.0, "Tak samo zapełnia się tylną ładownię, za wnęką podwozia. Każdy kontener ma swoje miejsce w planie załadunku."),
-                st("Środek ciężkości", [239, 68, 68], 7.0, "Od tego, jak ciężar rozłoży się między przodem a tyłem, zależy środek ciężkości samolotu – gdyby był za daleko z przodu albo z tyłu, samolotem trudno byłoby sterować. Za tylną ładownią jest jeszcze schowek na bagaż bez kontenerów."),
+                st("Drzwi ładowni", [56, 189, 248], 5.0, "Drzwi ładowni w prawym boku kadłuba otwierają się do góry. Przy każdych stoi podnośnik: przedni pomost podjeżdża do progu drzwi i trzyma jego wysokość, a tylna platforma czeka na dole na kontener."),
+                st("Kontenery LD3", [167, 139, 250], 6.0, "Bagaż i ładunek jadą w kontenerach LD3, które z jednej strony są ścięte, żeby pasowały do zaokrąglonego kadłuba. Przywozi je mały ciągnik z pociągiem czterech wózków. Kontener zsuwa się z wózka na platformę, a ciągnik podsuwa następny wózek."),
+                st("Ładownia przednia", [245, 158, 11], 16.0, "Platforma unosi kontener do progu, kontener przejeżdża przez pomost i drzwi, a potem jedzie po rolkach w podłodze na swoje miejsce, gdzie blokują go zaczepy. Ładownię zapełnia się od jej końca: najpierw miejsca najdalej od drzwi. Gdy pociąg jest pusty, odjeżdża, a podjeżdża następny."),
+                st("Ładownia tylna", [34, 197, 94], 14.0, "W tym samym czasie przy drugich drzwiach, za wnęką podwozia, zapełnia się tylna ładownia. Każdy kontener ma swoje miejsce w planie załadunku – obsługa sprawdza numer kontenera, zanim go zablokuje."),
+                st("Środek ciężkości", [239, 68, 68], 8.0, "Pomosty zjeżdżają, drzwi się zamykają i ryglują, a ciągniki odjeżdżają z pustymi wózkami. Od tego, jak ciężar rozłoży się między przodem a tyłem, zależy środek ciężkości samolotu – gdyby był za daleko z przodu albo z tyłu, samolotem trudno byłoby sterować."),
             ];
             S
         }
@@ -100,7 +100,16 @@ pub fn views(m: FusMode) -> Vec<(Vec3, Vec3)> {
             v([D[2] - 1.4, 1.6, -8.5], [D[2] + 2.6, -1.0, 1.0]),
             v([WASTE_X - 3.5, -5.2, -6.5], [WASTE_X + 0.3, -2.2, 0.3]),
         ],
-        FusMode::Cargo => vec![v([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]), v([-6.0, 4.5, 58.0], [-6.0, -4.2, 6.0]), v([CARGO_X[0] + 5.2, 0.0, 16.0], [CARGO_X[0] + 1.2, -2.4, 0.0]), v([CARGO_X[1] + 1.4, 0.0, 16.0], [CARGO_X[1] - 2.6, -2.4, 0.0]), v([-6.0, 6.0, 48.0], [-4.0, -2.4, 0.0])],
+        FusMode::Cargo => vec![
+            // drzwi i podnośniki – z zewnątrz, od prawej burty
+            v([CARGO_X[0] + 7.0, -0.6, -15.0], [CARGO_X[0] + 0.5, -2.6, -4.5]),
+            // pociąg wózków dojeżdża do podnośnika
+            v([CARGO_X[0] + 15.0, 3.5, -28.0], [CARGO_X[0] + 1.0, -3.6, -8.0]),
+            // od środka ładowni: kontenery wjeżdżają przez drzwi
+            v([CARGO_X[0] + 5.2, 0.0, 16.0], [CARGO_X[0] + 1.2, -2.4, 0.0]),
+            v([CARGO_X[1] + 1.4, 0.0, 16.0], [CARGO_X[1] - 2.6, -2.4, 0.0]),
+            v([-6.0, 6.0, 48.0], [-4.0, -2.4, 0.0]),
+        ],
         FusMode::Fire => vec![
             v([-14.2, -1.4, -4.6], [-17.0, -2.0, 0.6]),
             v([-14.5, -0.9, -4.4], [-17.0, -1.75, 0.0]),
@@ -283,14 +292,26 @@ pub fn tuc(cab: f32) -> Option<f32> {
     Some(12.0)
 }
 
-/// Załadunek: granice widocznych kontenerów (ładownia przednia do x, tylna od x) w chwili `t`.
-pub fn cargo_fill(t: f32) -> (f32, f32) {
-    let s: f32 = stages(FusMode::Cargo).iter().take(2).map(|s| s.dur).sum();
-    let fwd_t = (t - s) / 12.0;
-    let aft_t = (t - s - 12.0) / 10.0;
-    let fwd = if t < 0.0 { -100.0 } else { -21.3 + 11.4 * fwd_t.clamp(0.0, 1.0) };
-    let aft = if t < 0.0 { 100.0 } else { 13.8 - 10.0 * aft_t.clamp(0.0, 1.0) };
-    (fwd, aft)
+/// Załadunek: chwila `t` zakładki (−1 – przed startem) → czas załadunku w scenie obsługi naziemnej
+/// (`cy::cargo_door`, `cy::can_pose`). Otwarcie drzwi i pierwszy kontener w prawdziwym tempie, właściwy
+/// załadunek obu ładowni naraz przyspieszony, na końcu zamknięcie drzwi i odjazd ciągników.
+pub fn cargo_t(t: f32) -> f32 {
+    if t < 0.0 {
+        return 0.0;
+    }
+    let d: Vec<f32> = stages(FusMode::Cargo).iter().map(|s| s.dur).collect();
+    let (s1, s2) = (d[0], d[0] + d[1]);
+    let s4 = s2 + d[2] + d[3];
+    let (c1, c2, c4) = (crate::cy::CARGO_T0, crate::cy::CARGO_T0 + d[1], crate::cy::cargo_end());
+    if t < s1 {
+        c1 * t / s1
+    } else if t < s2 {
+        c1 + (t - s1)
+    } else if t < s4 {
+        c2 + (c4 - c2) * (t - s2) / (s4 - s2)
+    } else {
+        c4 + (t - s4)
+    }
 }
 
 #[cfg(test)]

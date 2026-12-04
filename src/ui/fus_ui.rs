@@ -14,7 +14,8 @@ use super::tl_ui::{f, Ctx, Info};
 use crate::app::App;
 use crate::fus::{self, FusMode};
 use crate::model::a350::{self, PAX_DOORS as D};
-use crate::model::cabin::{AFT_HOLD_X, AFT_SLOTS, CARGO_DOORS, FLOOR, FWD_HOLD_X, FWD_SLOTS, HOLD_FLOOR, WASTE_X, WATER_X};
+use crate::cy::{self, N_CAN};
+use crate::model::cabin::{AFT_SLOTS, CARGO_DOORS, FLOOR, FWD_HOLD_X, FWD_SLOTS, HOLD_FLOOR, WASTE_X, WATER_X};
 use crate::story;
 
 const CYAN: Color32 = Color32::from_rgb(34, 211, 238);
@@ -81,20 +82,6 @@ fn cuboid(c: &Ctx, lo: Vec3, hi: Vec3, col: Color32) {
     let verts: Vec<(Vec3, Color32)> = v.iter().map(|&q| (q, col)).collect();
     let idx = [0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6, 0, 4, 5, 0, 5, 1, 3, 2, 6, 3, 6, 7, 0, 3, 7, 0, 7, 4, 1, 5, 6, 1, 6, 2];
     particles::mesh(&verts, &idx);
-}
-
-/// Krawędzie prostopadłościanu (układ samolotu).
-fn frame_box(c: &Ctx, lo: Vec3, hi: Vec3, col: Color32, w: f32) {
-    let p = |x: f32, y: f32, z: f32| c.world.transform_point3(Vec3::new(x, y, z));
-    for (y, z) in [(lo.y, lo.z), (hi.y, lo.z), (lo.y, hi.z), (hi.y, hi.z)] {
-        particles::line(&[p(lo.x, y, z), p(hi.x, y, z)], col, w);
-    }
-    for (x, z) in [(lo.x, lo.z), (hi.x, lo.z), (lo.x, hi.z), (hi.x, hi.z)] {
-        particles::line(&[p(x, lo.y, z), p(x, hi.y, z)], col, w);
-    }
-    for (x, y) in [(lo.x, lo.y), (hi.x, lo.y), (lo.x, hi.y), (hi.x, hi.y)] {
-        particles::line(&[p(x, y, lo.z), p(x, y, hi.z)], col, w);
-    }
 }
 
 /// Wykres: serie (punkty, kolor), zakresy osi, poziome linie odniesienia (wartość, kolor, podpis), znacznik x.
@@ -571,64 +558,57 @@ fn fire(c: &Ctx, t: f32, stage: i32, ts: f32) {
 
 /* ======================= ładownie i załadunek ======================= */
 
-/// Kontenery LD3 załadowane do chwili `t`: x stanowisk w ładowni przedniej i tylnej.
-fn loaded(t: f32) -> (Vec<f32>, Vec<f32>) {
-    let (fx, ax) = fus::cargo_fill(t);
-    (FWD_SLOTS.iter().copied().filter(|&x| x + 0.76 < fx).collect(), AFT_SLOTS.iter().copied().filter(|&x| x + 0.76 > ax).collect())
+/// Masa kontenera `j` ładowni `h` (t): bagaż i poczta, ok. 0,6–1,6 t, stała dla kontenera.
+fn can_mass(h: usize, j: usize) -> f32 {
+    0.6 + ((h * 14 + j) * 37 % 11) as f32 / 10.0
 }
 
-/// Masa pary kontenerów na stanowisku (t): bagaż i poczta, ok. 0,6–1,6 t na kontener, stała dla miejsca.
-fn pair_mass(x: f32) -> f32 {
-    let k = ((x + 30.0) * 10.0) as i32;
-    (0..2).map(|r| 0.6 + ((k * 2 + r) * 37 % 11) as f32 / 10.0).sum()
+/// Kontenery stojące już w ładowniach w chwili `ct` załadunku: (ładownia, miejsce, masa).
+fn loaded(ct: f32) -> Vec<(usize, Vec3, f32)> {
+    (0..2).flat_map(|h| (0..N_CAN[h]).filter(move |&j| cy::stowed(h, j, ct)).map(move |j| (h, cy::stow_pos(h, j), can_mass(h, j)))).collect()
 }
 
-/// Środek ciężkości (% średniej cięciwy) po załadunku kontenerów (po dwa na stanowisko).
-fn cg(fwd: &[f32], aft: &[f32]) -> f32 {
+/// Środek ciężkości (% średniej cięciwy) pustego samolotu z paliwem i pasażerami plus załadowane kontenery.
+fn cg(cans: &[(usize, Vec3, f32)]) -> f32 {
     let (m0, x0, mac, cg0) = (220.0f32, -6.0f32, 7.6f32, 32.0f32);
     let (mut mm, mut mx) = (m0, m0 * x0);
-    for &x in fwd.iter().chain(aft.iter()) {
-        let m = pair_mass(x);
+    for (_, q, m) in cans {
         mm += m;
-        mx += m * (x + 0.76);
+        mx += m * q.x;
     }
     cg0 + (mx / mm - x0) / mac * 100.0
 }
 
 fn cargo(c: &Ctx, t: f32, stage: i32) {
-    let time = c.app.time as f32;
+    let ct = fus::cargo_t(t);
     let g = a350::GROUND;
-    // kontener w drodze: z wózka przez podnośnik do drzwi ładowni (prawa burta) – w 3D
-    if (2..=3).contains(&stage) {
-        let door = CARGO_DOORS[(stage - 2) as usize];
-        let ph = (time * 0.45).fract();
-        let q = if ph < 0.4 {
-            Vec3::new(door, g + 1.0, -6.0).lerp(Vec3::new(door, g + 1.0, -4.2), ph / 0.4)
-        } else if ph < 0.7 {
-            Vec3::new(door, g + 1.0, -4.2).lerp(Vec3::new(door, -2.3, -4.2), (ph - 0.4) / 0.3)
-        } else {
-            Vec3::new(door, -2.3, -4.2).lerp(Vec3::new(door, -2.3, -2.4), (ph - 0.7) / 0.3)
-        };
-        cuboid(c, q - Vec3::new(0.76, 0.81, 0.78), q + Vec3::new(0.76, 0.81, 0.78), Color32::from_rgb(185, 192, 200));
-        frame_box(c, q - Vec3::new(0.76, 0.81, 0.78), q + Vec3::new(0.76, 0.81, 0.78), Color32::from_rgb(90, 96, 104), 1.5);
-        // podnośnik: platforma (jeździ z kontenerem) i pomost przy progu
-        let py = if ph < 0.4 { g + 0.2 } else if ph < 0.7 { g + 0.2 + (-3.11 - g) * (ph - 0.4) / 0.3 } else { -3.11 };
-        cuboid(c, Vec3::new(door - 1.2, py - 0.15, -6.6), Vec3::new(door + 1.2, py, -3.4), Color32::from_rgba_unmultiplied(250, 204, 21, 150));
-        frame_box(c, Vec3::new(door - 1.2, g, -6.6), Vec3::new(door + 1.2, -3.1, -3.4), Color32::from_rgb(250, 204, 21), 1.5);
-        c.tag(Vec3::new(door, -1.2, -4.6), "drzwi ładowni · podnośnik", PALE);
+    // podpisy sprzętu (drzwi, podnośniki i wózki rysuje model załadunku w scenie)
+    if stage == 0 {
+        for (h, x) in CARGO_DOORS.iter().enumerate() {
+            c.tag(Vec3::new(*x, -0.9, -3.0), if h == 0 { "drzwi ładowni przedniej" } else { "drzwi ładowni tylnej" }, PALE);
+            c.tag(Vec3::new(*x, g + 1.4, cy::LZ - 1.4), "podnośnik: pomost i platforma", Color32::from_rgb(250, 204, 21));
+        }
     }
-    let (fwd, aft) = loaded(t);
-    let now = cg(&fwd, &aft);
+    if stage == 1 {
+        for h in 0..2 {
+            let lead = (0..4).find_map(|m| cy::train_lead(h, m, ct));
+            if let Some((x, z, _)) = lead.and_then(|s| cy::train_at(h, s + cy::TUG_D)) {
+                c.tag(Vec3::new(x, g + 2.4, z), "ciągnik z wózkami", PALE);
+            }
+        }
+    }
+    let cans = loaded(ct);
+    let now = cg(&cans);
     let mut i = Info::new(&c.p, 0.0);
-    let mf: f32 = fwd.iter().map(|&x| pair_mass(x)).sum();
-    let ma: f32 = aft.iter().map(|&x| pair_mass(x)).sum();
-    // drzwi: otwierają się w etapie 1, zamykają na końcu ostatniego
-    let total: f32 = fus::stages(FusMode::Cargo).iter().map(|s| s.dur).sum();
-    let door = if t < 0.0 { 0.0 } else { ((t / 3.0).min(1.0) * (1.0 - ((t - (total - 3.0)) / 3.0).clamp(0.0, 1.0))).clamp(0.0, 1.0) };
-    i.head(format!("kontenery: {} z 44 · ładunek ok. {} t", (fwd.len() + aft.len()) * 2, f(mf + ma, 1)), theme::PAPER);
+    // (+ 0,0: suma pustej listy to −0,0)
+    let mf: f32 = cans.iter().filter(|k| k.0 == 0).map(|k| k.2).sum::<f32>() + 0.0;
+    let ma: f32 = cans.iter().filter(|k| k.0 == 1).map(|k| k.2).sum::<f32>() + 0.0;
+    let (nf, na) = (cans.iter().filter(|k| k.0 == 0).count(), cans.iter().filter(|k| k.0 == 1).count());
+    let door = cy::cargo_door(ct);
+    i.head(format!("kontenery: {} z {} · ładunek ok. {} t", nf + na, N_CAN[0] + N_CAN[1], f(mf + ma, 1)), theme::PAPER);
     i.line(
         format!(
-            "drzwi ładowni: {} · przód {} t, tył {} t{}",
+            "drzwi ładowni: {} · przód {nf} ({} t), tył {na} ({} t){}",
             if door < 0.02 { "zamknięte".to_string() } else if door > 0.98 { "otwarte".to_string() } else { format!("{}%", f(door * 100.0, 0)) },
             f(mf, 1),
             f(ma, 1),
@@ -643,23 +623,28 @@ fn cargo(c: &Ctx, t: f32, stage: i32) {
         c.cg_mark(Vec3::new(cg_x, -0.4, 0.0), 9.0);
         c.tag(Vec3::new(cg_x, 0.4, 0.0), &format!("środek ciężkości {}%", f(now, 0)), Color32::from_rgb(239, 68, 68));
     }
-    // plan załadunku: stanowiska w obu ładowniach (widok z góry, nos z lewej)
-    let (nf, na) = (fwd.len(), aft.len());
+    // plan załadunku: stanowiska obu ładowni (widok z góry, nos z lewej, górny rząd – lewa burta);
+    // obwódka – miejsce z planu, wypełnienie – kontener już stoi
+    let planned: Vec<(usize, Vec3)> = (0..2).flat_map(|h| (0..N_CAN[h]).map(move |j| (h, cy::stow_pos(h, j)))).collect();
+    let filled: Vec<(usize, Vec3)> = cans.iter().map(|k| (k.0, k.1)).collect();
     i.draw(58.0, move |p, r| {
         let total = 12.0 + 10.0 + 1.5;
         let w = r.width() / total;
-        let cell = |k: f32, row: f32, on: bool| {
-            let rr = Rect::from_min_size(pos2(r.left() + k * w + 1.0, r.top() + 14.0 + row * 20.0), vec2(w - 2.0, 18.0));
-            p.rect_filled(rr, 3.0, if on { Color32::from_rgb(167, 139, 250) } else { Color32::from_white_alpha(14) });
-        };
-        for k in 0..12 {
-            for row in 0..2 {
-                cell(k as f32, row as f32, k < nf);
-            }
-        }
-        for k in 0..10 {
-            for row in 0..2 {
-                cell(13.5 + k as f32, row as f32, k >= 10 - na);
+        let slots = |h: usize| if h == 0 { &FWD_SLOTS[..] } else { &AFT_SLOTS[..] };
+        let at = |list: &[(usize, Vec3)], h: usize, x: f32, row: usize| list.iter().any(|(hh, q)| *hh == h && (q.x - x - 0.765).abs() < 0.3 && (q.z > 0.0) == (row == 0));
+        for h in 0..2 {
+            for (k, &x) in slots(h).iter().enumerate() {
+                for row in 0..2 {
+                    let rr = Rect::from_min_size(pos2(r.left() + (k as f32 + if h == 0 { 0.0 } else { 13.5 }) * w + 1.0, r.top() + 14.0 + row as f32 * 20.0), vec2(w - 2.0, 18.0));
+                    if at(&filled, h, x, row) {
+                        p.rect_filled(rr, 3.0, Color32::from_rgb(167, 139, 250));
+                    } else {
+                        p.rect_filled(rr, 3.0, Color32::from_white_alpha(10));
+                        if at(&planned, h, x, row) {
+                            p.rect_stroke(rr, 3.0, Stroke::new(1.0_f32, Color32::from_rgb(167, 139, 250).gamma_multiply(0.7)), egui::StrokeKind::Inside);
+                        }
+                    }
+                }
             }
         }
         txt(p, r.min, Align2::LEFT_TOP, "ładownia przednia", 10.5, theme::PAPER_3);
@@ -667,8 +652,8 @@ fn cargo(c: &Ctx, t: f32, stage: i32) {
     });
     // środek ciężkości w miarę załadunku
     let total: f32 = fus::stages(FusMode::Cargo).iter().map(|s| s.dur).sum();
-    let n = 80;
-    let curve: Vec<(f32, f32)> = (0..=n).map(|k| { let s = total * k as f32 / n as f32; let (a, b) = loaded(s); (s, cg(&a, &b)) }).collect();
+    let n = 100;
+    let curve: Vec<(f32, f32)> = (0..=n).map(|k| { let s = total * k as f32 / n as f32; (s, cg(&loaded(fus::cargo_t(s)))) }).collect();
     chart(&mut i, 110.0, Chart {
         xr: (0.0, total),
         yr: (0.0, 50.0),
@@ -679,8 +664,6 @@ fn cargo(c: &Ctx, t: f32, stage: i32) {
         label: "środek ciężkości (% cięciwy), zielone – dozwolone".into(),
         xlabel: "przebieg załadunku",
     });
-    i.note("Najpierw ładownia przednia przesuwa środek ciężkości do przodu, tylna przywraca równowagę. Dlatego plan załadunku układa się przed lotem, a nie „jak leci”. Liczby są przybliżone.");
+    i.note("Obie ładownie ładuje się naraz, każdą przez swoje drzwi – środek ciężkości tylko lekko się waha. Dziś leci 26 kontenerów, a zmieściłoby się 44: miejsca wybiera plan załadunku przygotowany przed lotem. Liczby są przybliżone.");
     i.show(c.app, "Załadunek");
-    let _ = FLOOR;
-    let _ = AFT_HOLD_X;
 }

@@ -502,8 +502,8 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     if ((flags & 32u) != 0u && g.p2.y > 0.5) {
         discard;
     }
-    // przekrój samolotu płaszczyzną symetrii
-    if (g.p2.z != 0.0 && f.world.z * g.p2.z < -0.01) {
+    // przekrój samolotu płaszczyzną symetrii (nie dotyczy siatek oznaczonych jako całe)
+    if (g.p2.z != 0.0 && nb.blur.w < 0.5 && f.world.z * g.p2.z < -0.01) {
         discard;
     }
     // plaster skrzydła: widać tylko wąski wycinek między z0 a z1

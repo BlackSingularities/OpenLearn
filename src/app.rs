@@ -434,6 +434,8 @@ impl App {
                 }
                 crate::story::Story::Fus(fm) => {
                     goal.plane.masks = if fm == crate::fus::FusMode::Decomp { crate::fus::decomp(t).masks } else { 0.0 };
+                    // załadunek: lampy ładowni świecą przy otwartych drzwiach
+                    goal.plane.cargo_fl = fm == crate::fus::FusMode::Cargo && crate::cy::cargo_door(crate::fus::cargo_t(t)) > 0.05;
                 }
                 crate::story::Story::Door(dm) => {
                     for k in 0..8 {
@@ -747,6 +749,19 @@ impl App {
         self.cy = Some(st);
     }
 
+    /// Siatki lotniska i załadunku na karcie graficznej (raz, przy pierwszym użyciu).
+    fn upload_world(&mut self, rs: &eframe::egui_wgpu::RenderState) {
+        if self.world_ready {
+            return;
+        }
+        if let Some(r) = self.scene.renderer.as_mut() {
+            for (k, b) in crate::model::world::build().iter().enumerate() {
+                r.set_mesh(rs, 2 + k, &b.verts, &b.idx);
+            }
+            self.world_ready = true;
+        }
+    }
+
     /// Rysuje scenę 3D w prostokącie `rect`.
     pub fn draw_scene(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, rect: egui::Rect) {
         let Some(rs) = frame.wgpu_render_state() else { return };
@@ -773,7 +788,7 @@ impl App {
         let cutaway = lesson && self.tab().cutaway && !in_ck;
         let mut draws = Vec::new();
         if plane {
-            draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: self.live.plane.flex });
+            draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: self.live.plane.flex, whole: false });
         }
         // silniki: ten sam szczegółowy model na obu skrzydłach (lewy – z przekrojem, prawy – lustrzany)
         // kręcące się wirniki rozmyte jak w oku: kilka próbek w czasie naświetlania 1/120 s, każda na swoich pikselach
@@ -784,7 +799,7 @@ impl App {
                 continue;
             }
             let mount = self.eng_on_wing(left);
-            let d = |nodes: &[glam::Mat4], blur: (u32, u32)| crate::render::Draw { mesh: 1, nodes: nodes.iter().map(|n| mount * *n).collect(), mirror: !left, part_base: ENG_BASE, cut: left, flame: self.eng.flame, blur, flex: 0.0 };
+            let d = |nodes: &[glam::Mat4], blur: (u32, u32)| crate::render::Draw { mesh: 1, nodes: nodes.iter().map(|n| mount * *n).collect(), mirror: !left, part_base: ENG_BASE, cut: left, flame: self.eng.flame, blur, flex: 0.0, whole: false };
             match &blur {
                 None => draws.push(d(&self.eng.nodes, (0, 1))),
                 Some((base, samples)) => {
@@ -793,6 +808,19 @@ impl App {
                         draws.push(d(s, (i as u32, BLUR_K as u32)));
                     }
                 }
+            }
+        }
+        // moduł kadłuba, załadunek: drzwi ładowni, podnośniki, pociągi wózków i kontenery z modelu obsługi
+        // naziemnej, ustawione przy samolocie (bez lotniska); załadowane kontenery zostają w ładowniach
+        let fus_cargo = (lesson && !in_ck && self.tab().story == Some(crate::story::Story::Fus(crate::fus::FusMode::Cargo)))
+            .then(|| crate::fus::cargo_t(if self.target.on(crate::lesson::EP::Run) { self.story_t } else { -1.0 }));
+        if let Some(ct) = fus_cargo {
+            self.upload_world(rs);
+            let mut st = crate::cy::St::parked();
+            st.cargo = Some(ct);
+            if let Some(n) = crate::model::world::pose_cargo_keep(&st, true) {
+                let anchor = self.scene.nodes[node::STATIC as usize];
+                draws.push(crate::render::Draw { mesh: 3, nodes: n.into_iter().map(|m| anchor * m).collect(), mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: 0.0, whole: true });
             }
         }
         // lotnisko, pojazdy i ludzie (siatki wysyłane na kartę przy pierwszym użyciu)
@@ -806,7 +834,7 @@ impl App {
                 }
             }
             if st.airport() {
-                let d = |mesh: usize, nodes: Vec<glam::Mat4>| crate::render::Draw { mesh, nodes, mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: 0.0 };
+                let d = |mesh: usize, nodes: Vec<glam::Mat4>| crate::render::Draw { mesh, nodes, mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: 0.0, whole: false };
                 draws.push(d(2, crate::model::world::pose(&st, self.time as f32)));
                 if let Some(n) = crate::model::world::pose_cargo(&st) {
                     draws.push(d(3, n));
@@ -822,7 +850,7 @@ impl App {
                     self.jet_ready = true;
                 }
                 let v = crate::wl::vortex(&crate::tl::Params::of(&self.target));
-                draws.push(crate::render::Draw { mesh: JET_MESH, nodes: vec![v.follower(self.time as f32)], mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: 0.0 });
+                draws.push(crate::render::Draw { mesh: JET_MESH, nodes: vec![v.follower(self.time as f32)], mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: 0.0, whole: false });
             }
         }
         let axis = self.eng_mount().transform_point3(Vec3::ZERO);
@@ -843,7 +871,8 @@ impl App {
             inside: self.scene.cam.inside,
             half: if lesson && emode.is_none() && !in_ck { self.tab().half } else { 0.0 },
             cargo: match if lesson { self.tab().story } else { None } {
-                Some(crate::story::Story::Fus(crate::fus::FusMode::Cargo)) => crate::fus::cargo_fill(if self.target.on(crate::lesson::EP::Run) { self.story_t } else { -1.0 }),
+                // kontenery w ładowniach rysuje model załadunku – własne kontenery samolotu schowane
+                Some(crate::story::Story::Fus(crate::fus::FusMode::Cargo)) => (-100.0, 100.0),
                 _ => (100.0, -100.0),
             },
             // plaster skrzydła; w widoku 3D – większy wycinek od silnika do tej samej ścianki

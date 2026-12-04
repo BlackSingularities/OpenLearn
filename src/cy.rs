@@ -1132,22 +1132,38 @@ pub fn train_lead(h: usize, m: usize, t: f32) -> Option<f32> {
     (e < 1.0).then_some(s + 110.0 * e * e)
 }
 
+/// Odległość środka kontenera od osi kadłuba (m): podstawa kontenera od −0,78 do 0,8 wokół środka.
+const SLOT_Z: f32 = 0.83;
+
 /// Miejsce kontenera w ładowni: kolejność od miejsc najdalszych od drzwi; (x, z).
 fn slot(h: usize, j: usize) -> (f32, f32) {
     static S: OnceLock<[Vec<(f32, f32)>; 2]> = OnceLock::new();
     S.get_or_init(|| {
         [0usize, 1].map(|h| {
             let xs: &[f32] = if h == 0 { &crate::model::cabin::FWD_SLOTS } else { &crate::model::cabin::AFT_SLOTS };
-            let mut v: Vec<(f32, f32)> = xs.iter().flat_map(|x| [(x + 0.765, 1.0), (x + 0.765, -1.0)]).collect();
+            // środek kontenera dokładnie na stanowisku ładowni: x – połowa długości 1,53 m za początkiem
+            // stanowiska, z – podstawa od 5 cm przy osi do burty (jak kontenery ładowni w modelu kabiny)
+            let mut v: Vec<(f32, f32)> = xs.iter().flat_map(|x| [(x + 0.765, SLOT_Z), (x + 0.765, -SLOT_Z)]).collect();
             v.sort_by(|a, b| (b.0 - CARGO_X[h]).abs().total_cmp(&(a.0 - CARGO_X[h]).abs()).then(b.1.total_cmp(&a.1)));
             v
         })
     })[h][j]
 }
 
+/// Miejsce kontenera `j` ładowni `h` po załadunku (środek podstawy na podłodze ładowni).
+pub fn stow_pos(h: usize, j: usize) -> Vec3 {
+    let (x, z) = slot(h, j);
+    Vec3::new(x, SILL_Y, z)
+}
+
+/// Czy kontener `j` ładowni `_h` stoi już na swoim miejscu w chwili `t` (obie ładownie w tym samym tempie).
+pub fn stowed(_h: usize, j: usize, t: f32) -> bool {
+    t >= can_start(j) + CARGO_CT
+}
+
 /// Strona skosu kontenera (1 – lewa burta, −1 – prawa).
 pub fn can_side(h: usize, j: usize) -> f32 {
-    slot(h, j).1
+    slot(h, j).1.signum()
 }
 
 /// Kontener `j` ładowni `h`: położenie środka podstawy i obrót; None – schowany w ładowni albo odjechał.

@@ -741,6 +741,12 @@ pub fn pose(st: &St, time: f32) -> Vec<Mat4> {
 
 /// Węzły załadunku (pusto, gdy nie ma podnośników).
 pub fn pose_cargo(st: &St) -> Option<Vec<Mat4>> {
+    pose_cargo_keep(st, false)
+}
+
+/// Węzły załadunku; `keep` – załadowane kontenery zostają widoczne na swoich miejscach w ładowniach
+/// (moduł kadłuba: ładownie samolotu są wtedy puste, w scenie lotniska – pełne).
+pub fn pose_cargo_keep(st: &St, keep: bool) -> Option<Vec<Mat4>> {
     let t = st.cargo?;
     let gate = cy::gate_mat(st);
     let mut o = vec![HIDE; c::COUNT];
@@ -769,6 +775,8 @@ pub fn pose_cargo(st: &St) -> Option<Vec<Mat4>> {
         for j in 0..N_CAN[h] {
             if let Some((p, yaw)) = cy::can_pose(h, j, t, st.unload) {
                 o[c::CAN[h] as usize + j] = gate * at(p, yaw);
+            } else if keep && !st.unload && cy::stowed(h, j, t) {
+                o[c::CAN[h] as usize + j] = gate * at(cy::stow_pos(h, j), 0.0);
             }
         }
     }
