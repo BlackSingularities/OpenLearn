@@ -20,7 +20,7 @@ pub fn topic() -> Topic {
         labels: vec![
             (Part::Fuselage, glam::Vec3::new(-12.0, 3.2, 0.0)),
             (Part::Wing, glam::Vec3::new(9.0, 0.6, 22.0)),
-            (Part::Engine, glam::Vec3::new(-8.5, -1.6, 10.6)),
+            (Part::Engine, glam::Vec3::new(-10.3, -1.6, 10.5)),
             (Part::Tail, glam::Vec3::new(35.2, 10.4, 0.0)),
             (Part::Gear, glam::Vec3::new(1.3, -5.0, 6.2)),
             (Part::Apu, glam::Vec3::new(36.0 + AFT, 1.2, 0.0)),

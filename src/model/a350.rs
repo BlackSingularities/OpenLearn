@@ -521,12 +521,14 @@ enum Surf {
 const W_SIDE: f32 = 2.98;
 const W_Y0: f32 = -1.55;
 const W_DIH_TAN: f32 = 0.0963;
-/// Koniec skrzydła przed wingletem – rozpiętość z wingletami 64,75 m.
-pub const W_TIP: f32 = 30.745;
-pub const W_ENG: f32 = 10.6;
-const W_WL: f32 = 4.24;
-const W_WL_R: f32 = 1.5;
-const W_WL_A: f32 = 1.361;
+/// Koniec skrzydła przed wingletem (2,88 m od końca rozpiętości 64,75 m, wg rysunku Airbusa z góry).
+pub const W_TIP: f32 = 29.5;
+/// Oś silnika 10,50 m od osi samolotu.
+pub const W_ENG: f32 = 10.5;
+/// Winglet: długość, promień łuku ku górze i kąt łuku – łagodny łuk skośny (ok. 66° nad poziomem).
+const W_WL: f32 = 4.5;
+const W_WL_R: f32 = 2.6;
+const W_WL_A: f32 = 1.05;
 pub const W_REND: f32 = W_TIP + W_WL;
 const HTP_TIP: f32 = 9.385;
 const VTP_TIP: f32 = 10.92;
@@ -545,12 +547,13 @@ pub fn wing_mac() -> (f32, f32) {
     (c / a, b / a)
 }
 
+/// Krawędź natarcia: cięciwa przy kadłubie 13,47 m od 25,9 m za nosem (rysunek Airbusa z góry).
 fn w_le(z: f32) -> f32 {
-    -9.6 + 0.675 * (z - W_SIDE)
+    -9.95 + 0.72 * (z - W_SIDE)
 }
+/// Krawędź spływu: przy kadłubie prostopadła do osi, dalej dwa odcinki skośne (załamanie za silnikiem).
 fn w_te(z: f32) -> f32 {
-    let ext = 0.8 * (1.0 - ((z - W_SIDE) / (W_TIP - W_SIDE)).clamp(0.0, 1.0));
-    (if z <= W_ENG { 4.0 + (z - W_SIDE) / (W_ENG - W_SIDE) } else { 5.0 + 0.3275 * (z - W_ENG) }) + ext
+    crate::geom::lerp_table(&[(W_SIDE, 3.52), (7.6, 3.52), (17.44, 6.7), (W_TIP, 11.55)], z)
 }
 fn w_t(z: f32) -> f32 {
     if z <= W_ENG { 0.135 - 0.03 * ((z - W_SIDE) / (W_ENG - W_SIDE)) } else { 0.105 - 0.015 * ((z - W_ENG) / (W_TIP - W_ENG)) }
@@ -579,14 +582,16 @@ impl Surf {
                 let rest = q - qa;
                 z += rest * a.cos();
                 y += rest * a.sin();
+                // w rzucie z góry krawędź natarcia wygina się do tyłu: koniec spływu końcówki 50,58 m za nosem
                 let u = q / W_WL;
                 let c0 = w_te(W_TIP) - w_le(W_TIP);
-                Station { x: w_le(W_TIP) + 1.75 * u.powf(1.35), y, z, c: c0 - 1.6 * u.powf(0.9), t: 0.09, n: Vec3::new(0.0, a.cos(), -a.sin()), inc: (-1.8f32).to_radians() }
+                Station { x: w_le(W_TIP) + 4.69 * u.powf(1.6), y, z, c: c0 - (c0 - 0.8) * u.powf(0.9), t: 0.09, n: Vec3::new(0.0, a.cos(), -a.sin()), inc: (-1.8f32).to_radians() }
             }
             Surf::Htp => {
-                // krawędź natarcia przy kadłubie ok. 28,6 m, koniec spływu końcówki ok. 0,9 m za stożkiem ogonowym
-                let u = ((r - 1.0) / 8.45).max(0.0);
-                Station { x: TAIL_X - 8.6 + 0.85 * (r - 1.0), y: 0.85 + 0.105 * (r - 1.0), z: r, c: 6.6 - 4.3 * u, t: 0.1 - 0.012 * u, n: Vec3::new(0.0, 0.995, -0.104), inc: 0.0 }
+                // wg rysunku z góry: krawędź natarcia przedłużona do osi 9,62 m przed końcem spływu końcówki,
+                // cięciwa końcówki 2,46 m; koniec spływu końcówki to najdalszy punkt samolotu (73,79 m od nosa)
+                let u = ((r - 1.0) / (HTP_TIP - 1.0)).max(0.0);
+                Station { x: TAIL_X - 8.08 + 0.763 * r, y: 0.85 + 0.105 * (r - 1.0), z: r, c: 7.27 - 4.81 * u, t: 0.1 - 0.012 * u, n: Vec3::new(0.0, 0.995, -0.104), inc: 0.0 }
             }
             Surf::Vtp => {
                 // wg rysunku Airbusa: nasada 1,5 m nad osią, cięciwa nasady 7,79 m, końcówki 3,04 m, końcówka
@@ -790,7 +795,8 @@ pub fn engine_mount(left: bool) -> Mat4 {
 /// Oś lewego silnika w samolocie (pylon sięga do spodu skrzydła 2,4 j. nad osią).
 pub fn engine_origin() -> Vec3 {
     let low = Surf::Wing.pt(W_ENG, 0.35, false).y;
-    Vec3::new(w_le(W_ENG) - 0.6 * ENG_K, low - 2.4 * ENG_K, W_ENG)
+    // wlot gondoli 25,78 m za nosem (rysunek Airbusa z góry)
+    Vec3::new(w_le(W_ENG) - 2.5 * ENG_K, low - 2.4 * ENG_K, W_ENG)
 }
 
 /* ------------------------------------------------------------------ materiały */
@@ -1011,9 +1017,9 @@ impl Plane {
         let droop = wing::DROOP;
         let flap_in = (3.4, 10.25);
         let flap_out = (11.0, 21.6);
-        let ail = (21.8, 29.945);
+        let ail = (21.8, W_TIP - 0.8);
         let (_, _, hr0, hr1) = wing::HOLE;
-        let breaks = [1.2, 3.4, hr0, 9.3, 10.25, 11.0, 11.9, hr1, 21.6, 21.8, 29.945, 30.145, W_TIP];
+        let breaks = [1.2, 3.4, hr0, 9.3, 10.25, 11.0, 11.9, hr1, 21.6, 21.8, W_TIP - 0.8, W_TIP - 0.6, W_TIP];
         let inside = |r: f32, (a, b): (f32, f32)| r > a && r < b;
         let add_wing = |m: &mut MeshBuilder, piece: Piece, mat: Mat, nd: [u32; 2]| {
             m.add(&piece, mat, p(Part::Wing) | (nd[0] << 16));
@@ -1577,7 +1583,10 @@ mod tests {
     #[test]
     fn engine_sits_under_wing() {
         let e = engine_origin();
-        assert!((e.x - -4.997).abs() < 0.02 && (e.y - -3.382).abs() < 0.02, "{e:?}");
+        assert!((e.x - -6.789).abs() < 0.02 && (e.y - -3.35).abs() < 0.02 && e.z == 10.5, "{e:?}");
+        // wlot gondoli (przód obrysu, 64 j. tablicowe) 25,78 m za nosem
+        let lip = engine_mount(true).transform_point3(Vec3::new((64.0 - 480.0) * 0.009, 0.0, 0.0));
+        assert!((lip.x - NOSE_X - 25.78).abs() < 0.03, "{lip:?}");
     }
 
     #[test]

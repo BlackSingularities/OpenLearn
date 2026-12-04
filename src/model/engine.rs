@@ -1179,13 +1179,15 @@ impl Engine {
             let top_r = lerp_table(NAC_OUT, 220.0) * (fan_r / 166.0);
             // na samolocie górna krawędź pylonu chowa się w skrzydle
             let lift = if cfg.wing { 75.0 } else { 100.0 };
-            let xs = lin(150.0, 760.0, 24);
+            // na samolocie silnik wisi daleko przed skrzydłem – pylon ciągnie się dalej do tyłu, pod skrzydło
+            let x_end = if cfg.wing { 760.0 } else { 960.0 };
+            let xs = lin(150.0, x_end, 30);
             let rows: Vec<Vec<Vec3>> = xs.iter().map(|&x| {
                 let bot = if x <= 600.0 { lerp_table(NAC_OUT, x) * (fan_r / 166.0) - 6.0 } else { lerp_table(COWL, x.min(765.0)) + 20.0 };
                 // przód pylonu: skośna owiewka wznosząca się od grzbietu gondoli do skrzydła
                 let nac_top = lerp_table(NAC_OUT, x.min(600.0)) * (fan_r / 166.0);
                 let top = nac_top + (top_r + lift - nac_top) * smooth(150.0, 360.0, x).max(0.08);
-                let wf = smooth(150.0, 300.0, x) * (1.0 - 0.6 * smooth(690.0, 760.0, x));
+                let wf = smooth(150.0, 300.0, x) * (1.0 - 0.6 * smooth(x_end - 70.0, x_end, x));
                 let hw = 4.0 + 16.0 * wf;
                 let (yc, hh) = ((top + bot) / 2.0, (top - bot) / 2.0);
                 (0..20).map(|k| {
