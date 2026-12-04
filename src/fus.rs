@@ -127,7 +127,10 @@ pub fn flows(m: FusMode) -> Vec<(usize, Vec<Vec3>, [u8; 3])> {
             out.push((3, vec![v(-27.0, 2.18, 0.3), v(22.0, 2.18, 0.3)], [34, 211, 238]));
             for k in 0..10 {
                 let x = -22.0 + k as f32 * 4.6;
-                out.push((4, vec![v(x, 1.7, 2.2), v(x, 0.6, 2.45), v(x, -0.7, 2.4), v(x, -1.0, 2.2)], [224, 242, 254]));
+                // obie burty: nawiew nad schowkami, opadanie wzdłuż okien, kratki wywiewne przy podłodze
+                for s in [1.0f32, -1.0] {
+                    out.push((4, vec![v(x, 1.7, 2.2 * s), v(x, 0.6, 2.45 * s), v(x, -0.7, 2.4 * s), v(x, -1.0, 2.2 * s)], [224, 242, 254]));
+                }
             }
             out.push((5, vec![v(-2.0, -1.4, 2.2), v(8.0, -1.5, 2.0), v(15.0, -2.4, 1.0), v(18.7, -3.0, -0.6)], [148, 163, 184]));
         }
@@ -146,9 +149,11 @@ pub fn flows(m: FusMode) -> Vec<(usize, Vec<Vec3>, [u8; 3])> {
             out.push((4, vec![v(D[2] - 1.5, -0.2, 1.1), v(D[2] - 1.5, -1.5, 0.6), v(WASTE_X - 2.0, -1.5, 0.4), v(WASTE_X - 0.5, -1.85, 0.4)], [161, 98, 7]));
             let lav = crate::cy::belly_port(WASTE_X + 0.7);
             out.push((5, vec![v(WASTE_X, -2.2, 0.0), v(lav.x, lav.y + 0.2, -0.3), v(lav.x, lav.y - 0.5, -0.6)], [120, 113, 108]));
+            // odpowietrzenie zbiorników ścieków za burtę – to przez nie w locie działa podciśnienie
+            let vent = crate::cy::belly_port(WASTE_X + 2.6);
+            out.push((5, vec![v(WASTE_X + 0.4, -1.3, 0.6), v(WASTE_X + 1.6, -1.6, 0.9), v(vent.x, vent.y + 0.3, 0.6), v(vent.x, vent.y - 0.3, 0.6)], [203, 213, 225]));
         }
         FusMode::Fire => {
-            out.push((2, vec![v(-9.0, -1.3, 1.2), v(-17.0, -1.3, 1.2), v(-25.0, -1.3, 1.2)], [148, 163, 184]));
             out.push((3, vec![v(FIRE_BOTTLES_X, -2.6, 0.8), v(FIRE_BOTTLES_X - 0.6, -1.35, 0.8), v(-26.0, -1.35, 0.0)], [226, 232, 240]));
             out.push((4, vec![v(FIRE_BOTTLES_X, -2.6, -0.8), v(FIRE_BOTTLES_X - 0.6, -1.4, -0.4), v(-26.0, -1.4, -0.4)], [165, 180, 252]));
         }
@@ -190,6 +195,76 @@ pub fn decomp(t: f32) -> Decomp {
     let masks = if t < d_mask { 0.0 } else { ((t - d_mask) / 0.7).clamp(0.0, 1.0) };
     let vs = if u < 0.0 { 0.0 } else if u < 4.0 * tau { (alt - cab_max) / tau * (-u / tau).exp() * 60.0 } else if t > des0 && t < des1 { -6000.0 } else { 0.0 };
     Decomp { alt, cab, dp, fog, masks, cab_vs: vs.clamp(-9999.0, 9999.0) }
+}
+
+/// Ciśnienie w kabinie w locie pokazowym: wysokość lotu i kabiny (ft), ΔP (psi), V/S kabiny (ft/min),
+/// otwarcie zaworu wylotowego 0–1.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Press {
+    pub alt: f32,
+    pub cab: f32,
+    pub dp: f32,
+    pub cab_vs: f32,
+    pub valve: f32,
+}
+
+/// Wysokość przelotu i kabiny w przelocie (ft).
+const CRZ: f32 = 41000.0;
+const CAB_MAX: f32 = 6000.0;
+
+/// Różnica ciśnień kabina – zewnątrz (psi) na wysokości lotu `h` (ft), przy zwykłym programie kabiny.
+pub fn cabin_dp(h: f32) -> f32 {
+    let cab = (h / CRZ).clamp(0.0, 1.0) * CAB_MAX;
+    (p_isa(cab) - p_isa(h)).clamp(0.0, 8.6)
+}
+
+/// Długość lotu pokazowego zakładki o ciśnieniu (s) – tyle, ile trwają jej etapy.
+pub fn press_total() -> f32 {
+    stages(FusMode::Press).iter().map(|s| s.dur).sum()
+}
+
+/// Lot pokazowy: wznoszenie przez pierwsze 3/8, przelot, zniżanie przez ostatnie 3/8 (`t` < 0 – przelot).
+pub fn press(t: f32) -> Press {
+    let total = press_total();
+    let (c0, c1) = (total * 0.375, total * 0.625);
+    let t = if t < 0.0 { total * 0.5 } else { t.min(total) };
+    let (alt, climb) = if t < c0 {
+        (CRZ * smooth(t / c0), 1.0)
+    } else if t < c1 {
+        (CRZ, 0.0)
+    } else {
+        (CRZ * (1.0 - smooth((t - c1) / (total - c1))), -1.0)
+    };
+    let k = alt / CRZ;
+    let cab = k * CAB_MAX;
+    // kabina wznosi się spokojnie (ok. 500 ft/min), zniża jeszcze łagodniej – uszy nie bolą
+    let cab_vs = if climb > 0.0 && t < c0 * 0.97 { 500.0 } else if climb < 0.0 && t < total * 0.98 { -350.0 } else { 0.0 };
+    // na ziemi zawór otwarty na oścież, w przelocie przymknięty – sterownik ciągle nim lekko porusza
+    let valve = 1.0 + (0.16 + 0.05 * (t * 0.9).sin() - 1.0) * smooth(k * 3.0);
+    Press { alt, cab, dp: cabin_dp(alt), cab_vs, valve }
+}
+
+/// Stężenie gazu gaśniczego w ładowni (%) w chwili `t` zakładki o pożarze: wyrzut z pierwszej butli
+/// na początku etapu 4, potem gaz ucieka, a druga butla trzyma stężenie powyżej 3%.
+pub fn agent(t: f32) -> f32 {
+    let s = stages(FusMode::Fire);
+    let dis: f32 = s.iter().take(3).map(|s| s.dur).sum::<f32>() + 0.3;
+    let meter: f32 = s.iter().take(4).map(|s| s.dur).sum();
+    if t < dis {
+        return 0.0;
+    }
+    let u = t - dis;
+    if u < 1.2 {
+        return 5.8 * smooth(u / 1.2);
+    }
+    let fall = 5.8 - (u - 1.2) * 0.32;
+    if t < meter {
+        fall.max(2.6)
+    } else {
+        // dozowanie: stężenie łagodnie wraca nad 3,5% i tak zostaje
+        let m = smooth((t - meter) / 3.0);
+        fall.max(2.6) * (1.0 - m) + (3.6 + 0.15 * ((t - meter) * 0.8).sin()) * m
+    }
 }
 
 /// Czas użytecznej świadomości bez tlenu (s) na wysokości kabiny (ft).
