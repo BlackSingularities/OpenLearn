@@ -16,7 +16,7 @@ use crate::geom::{smooth, Mat, MeshBuilder, Piece};
 
 /// Goleń główna lewa: oś (x, z), przegub w skrzydle (y), dół cylindra, środek kół.
 pub const MX: f32 = 1.3;
-pub const MZ: f32 = 4.75;
+pub const MZ: f32 = 5.37;
 pub const TOP: f32 = -1.62;
 const CYL_END: f32 = -4.0;
 const WY: f32 = GROUND + 0.7;
@@ -38,7 +38,7 @@ const BAY_X: (f32, f32) = (MX - 2.25, MX + 2.25);
 const BAY_Z0: f32 = 0.15;
 const BAY_A1: f32 = 1.45;
 /// Wnęka przednia: przód, podział drzwi, tył (x) i półszerokość (z).
-const NB: (f32, f32, f32, f32) = (-35.0, -31.95, -31.0, 0.56);
+const NB: (f32, f32, f32, f32) = (-35.0 + super::a350::FWD, -31.95, -31.0, 0.56);
 
 const GREY: Mat = Mat::metal(0xb9bfc7, 0.6);
 const STEEL: Mat = Mat::metal(0xa4adb7, 0.7);
@@ -243,7 +243,7 @@ fn torque_pts() -> (Vec3, Vec3, Vec3) {
 }
 /// Zastrzał boczny: zawieszenie w konstrukcji skrzydła, kolano, punkt na goleni.
 fn stay_pts() -> (Vec3, Vec3, Vec3) {
-    (Vec3::new(MX + 0.3, -1.95, 3.6), Vec3::new(MX + 0.2, -3.05, 3.65), Vec3::new(MX, -3.6, MZ - 0.18))
+    (Vec3::new(MX + 0.3, -1.95, MZ - 1.15), Vec3::new(MX + 0.2, -3.05, MZ - 1.1), Vec3::new(MX, -3.6, MZ - 0.18))
 }
 /// Siłownik chowania: cylinder zawieszony w skrzydle (a), ucho na goleni (b), długość cylindra.
 fn ret_pts() -> (Vec3, Vec3, f32) {
@@ -345,9 +345,9 @@ fn main_leg(g: &mut G, i: usize) {
     g.pin(sk, Vec3::X, 0.09, 0.24, STEEL, node::STAY_LO[i]);
     g.pin(sb, Vec3::X, 0.08, 0.22, STEEL, gp);
     let lock = node::STAY_LO[i];
-    g.pipe(&[sk, Vec3::new(MX + 0.05, -3.2, 4.3), Vec3::new(MX, -3.05, MZ - 0.2)], 0.03, DARK, lock);
-    g.spring(Vec3::new(MX + 0.32, -2.95, 3.6), Vec3::new(MX + 0.12, -3.3, 4.32), 0.035, 9, lock);
-    g.spring(Vec3::new(MX + 0.08, -2.95, 3.6), Vec3::new(MX - 0.08, -3.3, 4.32), 0.035, 9, lock);
+    g.pipe(&[sk, Vec3::new(MX + 0.05, -3.2, MZ - 0.45), Vec3::new(MX, -3.05, MZ - 0.2)], 0.03, DARK, lock);
+    g.spring(Vec3::new(MX + 0.32, -2.95, MZ - 1.15), Vec3::new(MX + 0.12, -3.3, MZ - 0.43), 0.035, 9, lock);
+    g.spring(Vec3::new(MX + 0.08, -2.95, MZ - 1.15), Vec3::new(MX - 0.08, -3.3, MZ - 0.43), 0.035, 9, lock);
     // siłownik chowania: cylinder w skrzydle i chromowane tłoczysko zaczepione u góry goleni
     let (ra, rb, body) = ret_pts();
     let d0 = (rb - ra).normalize();
@@ -388,7 +388,7 @@ fn main_leg(g: &mut G, i: usize) {
             let (hx, kx) = if dx > 1.0 { (dx + 0.3, dx - 0.6) } else { (dx + 0.3, dx + 0.62) };
             g.hose(&[Vec3::new(MX + hx, WY + 0.22, MZ + 0.06 * s), Vec3::new(MX + hx + 0.12, WY + 0.34, MZ + 0.24 * s), Vec3::new(MX + hx, WY + 0.3, MZ + 0.38 * s)], 0.014, HOSE, n);
             g.rod(Vec3::new(MX + dx, WY - 0.3, MZ + 0.34 * s), Vec3::new(MX + kx, WY - 0.06, MZ + 0.14 * s), 0.028, ROD, n);
-            wheel(g, Vec3::new(MX + dx, WY, MZ + 0.63 * s), 0.7, 0.5, s, true, n);
+            wheel(g, Vec3::new(MX + dx, WY, MZ + 0.72 * s), 0.7, 0.5, s, true, n);
         }
     }
     // ucho holownicze z przodu belki, ucha siłownika z tyłu
@@ -448,7 +448,7 @@ fn nose_leg(g: &mut G) {
     g.rod(Vec3::new(x - 0.12, -4.5, 0.0), Vec3::new(x - 0.36, -4.92, 0.0), 0.035, GREY, gl);
     g.rod(Vec3::new(x - 0.36, -4.92, 0.0), Vec3::new(x - 0.06, NY + 0.2, 0.0), 0.035, GREY, gl);
     g.pin(Vec3::new(x - 0.36, -4.92, 0.0), Vec3::Z, 0.035, 0.12, STEEL, gl);
-    for z in [0.34f32, -0.34] {
+    for z in [0.375f32, -0.375] {
         wheel(g, Vec3::new(x + 0.08, NY, z), 0.53, 0.33, z.signum(), false, gl);
     }
 }
@@ -665,7 +665,7 @@ mod tests {
         pose(&mut out, &GearPose { up: 1.0, stroke: 0.0, stroke_nose: 0.0, air: 1.0, steer: 0.0 });
         // koła główne nad spodem owiewki, przednie nad spodem kadłuba
         for dx in [-1.5f32, 0.0, 1.5] {
-            for dz in [-0.63f32, 0.63] {
+            for dz in [-0.72f32, 0.72] {
                 let c = out[node::BOGIE[0] as usize].transform_point3(Vec3::new(MX + dx, WY, MZ + dz));
                 assert!(c.y > crate::model::a350::belly_y(c.x, c.z) + 0.6 && c.z < 3.0, "{c:?}");
             }

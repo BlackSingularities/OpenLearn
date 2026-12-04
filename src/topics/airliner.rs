@@ -4,7 +4,7 @@
 use crate::dr::DoorMode;
 use crate::tl::TlMode;
 use crate::lesson::{view, Anim, Ctl, Field, Module, Tab, Topic, EP};
-use crate::model::a350::Part;
+use crate::model::a350::{Part, AFT, FWD};
 use crate::ui::theme::icon;
 
 const FLAPS: &[(&str, f32)] = &[("0", 0.0), ("1", 0.2), ("2", 0.45), ("3", 0.7), ("FULL", 1.0)];
@@ -21,12 +21,12 @@ pub fn topic() -> Topic {
             (Part::Fuselage, glam::Vec3::new(-12.0, 3.2, 0.0)),
             (Part::Wing, glam::Vec3::new(9.0, 0.6, 22.0)),
             (Part::Engine, glam::Vec3::new(-8.5, -1.6, 10.6)),
-            (Part::Tail, glam::Vec3::new(31.0, 10.5, 0.0)),
+            (Part::Tail, glam::Vec3::new(35.2, 10.4, 0.0)),
             (Part::Gear, glam::Vec3::new(1.3, -5.0, 6.2)),
-            (Part::Apu, glam::Vec3::new(36.0, 1.2, 0.0)),
-            (Part::Cockpit, glam::Vec3::new(-34.0, 1.4, 0.9)),
+            (Part::Apu, glam::Vec3::new(36.0 + AFT, 1.2, 0.0)),
+            (Part::Cockpit, glam::Vec3::new(-34.0 + FWD, 1.4, 0.9)),
             (Part::Lights, glam::Vec3::new(4.3, 0.4, 33.0)),
-            (Part::Doors, glam::Vec3::new(-30.4, 1.4, 3.0)),
+            (Part::Doors, glam::Vec3::new(-30.4 + FWD, 1.4, 3.0)),
         ],
     }
 }
@@ -375,7 +375,7 @@ Poszycie ogona jest tu prześwietlone. W środku widać **siłowniki** sterów (
                 p.tail_open = true;
             })
             .auto(Anim::ControlsCycle)
-            .spot([30.0, 6.0, 0.0]),
+            .spot([32.0, 6.0, 0.0]),
             Tab::new(
                 "Trzy osie i trzy stery",
                 view([64.0, 26.0, 52.0], [2.0, 0.0, 0.0]),
@@ -485,7 +485,7 @@ Im szybciej leci samolot, tym dłuższe są te wahania, a im lepiej szybuje, tym
             .spot([-8.0, 4.4, 2.6]),
             Tab::new(
                 "Statecznik pionowy",
-                view([58.0, 14.0, -18.0], [30.0, 6.0, 0.0]),
+                view([60.0, 14.0, -18.0], [32.0, 6.0, 0.0]),
                 "Wysoki **statecznik pionowy** działa jak lotka strzały: gdy samolot zaczyna obracać się nosem w bok, napływające powietrze naciska na płetwę i ustawia samolot z powrotem.
 
 **Ster kierunku** jest najważniejszy, gdy jeden silnik przestanie działać – drugi, pracujący, ciągnie samolot w bok, a ster kierunku to równoważy. Dlatego statecznik dwusilnikowego samolotu jest tak duży.",
@@ -496,7 +496,7 @@ Im szybciej leci samolot, tym dłuższe są te wahania, a im lepiej szybuje, tym
                 p.gear_up = 1.0;
             })
             .ctl(Ctl::Slider { field: Field::Yaw, label: "Ster kierunku (nos w lewo +)", min: -1.0, max: 1.0, unit: "°", scale: 30.0 })
-            .spot([30.0, 9.0, 0.0]),
+            .spot([34.0, 9.0, 0.0]),
             Tab::new(
                 "Wznios i statecznik pionowy",
                 view([88.0, 20.0, 12.0], [0.0, 0.0, 7.0]),
@@ -559,7 +559,7 @@ Pod nosem stoi **podwozie przednie** z dwoma kołami. Można nim skręcać, gdy 
             .spot([1.3, -3.4, 6.0]),
             Tab::new(
                 "Amortyzator",
-                view([10.5, -4.9, 13.5], [1.3, -4.3, 4.75]),
+                view([10.5, -4.9, 13.5], [1.3, -4.3, 5.37]),
                 "W każdej goleni jest **amortyzator**: cylinder wypełniony sprężonym azotem i olejem. Gdy goleń przyjmuje ciężar, błyszczące **tłoczysko** wsuwa się w cylinder, gaz się ściska i odpycha coraz mocniej – działa jak sprężyna.
 
 Olej przeciska się przy tym przez małe otwory i stawia opór – zamienia energię uderzenia w ciepło. Dzięki temu samolot po przyziemieniu nie podskakuje, tylko łagodnie siada. **Nożyce** z przodu goleni pozwalają tłoczysku wsuwać się i wysuwać, ale nie obracać.
@@ -587,7 +587,7 @@ Przed lądowaniem podwozie wypuszcza się kilka kilometrów przed pasem. Gdyby z
             .spot([-2.0, -3.6, 2.0]),
             Tab::new(
                 "Koła i hamulce",
-                view([-6.0, -4.6, 12.0], [1.3, -5.3, 4.75]),
+                view([-6.0, -4.6, 12.0], [1.3, -5.3, 5.37]),
                 "Opony mają ok. **1,4 m** średnicy i są pompowane azotem do ciśnienia ok. **15 barów** – ponad sześć razy więcej niż w samochodzie. Azot nie zawiera wilgoci ani tlenu, więc opona nie zapali się od gorących hamulców.
 
 Hamulce są w każdym kole głównym: pakiet tarcz z węgla, który przy hamowaniu po lądowaniu rozgrzewa się do kilkuset stopni. **Autobrake** – automatyczne hamowanie – sam dobiera siłę hamowania do wybranego przez pilota poziomu.",
@@ -863,16 +863,16 @@ fn apu() -> Module {
         tabs: vec![
             cut(Tab::new(
                 "APU w stożku ogonowym",
-                view([44.0, 3.0, -10.0], [34.0, 0.5, 0.0]),
+                view([44.0, 3.0, -10.0], [34.0 + AFT, 0.5, 0.0]),
                 "**APU** (ang. Auxiliary Power Unit – pomocniczy zespół napędowy) to mały silnik turbinowy schowany w końcówce kadłuba, za ścianą ogniową. Stożek ogonowy jest tu przecięty, żeby było widać wnętrze. Uruchamia go akumulator, a potem pracuje na paliwie z tych samych zbiorników co duże silniki.
 
 Daje dwie rzeczy: **prąd** z własnej prądnicy i **sprężone powietrze** – do klimatyzacji kabiny na postoju i do rozruchu głównych silników. Bez APU samolot na postoju byłby zdany na zasilanie z lotniska, a rozruch silników wymagałby wózka ze sprężarką. W locie APU zwykle stoi, ale gdyby zawiódł generator silnika, można je uruchomić i w powietrzu.",
             ))
             .focus(Part::Apu)
-            .spot([35.5, 1.2, 0.6]),
+            .spot([35.5 + AFT, 1.2, 0.6]),
             ap_tab(
                 "Rozruch APU",
-                view([39.2, 0.23, -7.4], [34.4, 0.33, -0.2]),
+                view([39.2 + AFT, 0.23, -7.4], [34.4 + AFT, 0.33, -0.2]),
                 "Samolot stoi na płycie bez zasilania z lotniska. Zobacz, jak załoga uruchamia APU – kamera zagląda do kokpitu, a pilot wciska przyciski **panelu nad głowami pilotów**. Najpierw **MASTER SW** (główny wyłącznik APU): komputer APU włącza pompę paliwa i otwiera **klapkę wlotu powietrza** (trwa to ok. 20 s). Potem **START**: rozrusznik zasilany z akumulatorów zaczyna kręcić wirnikiem APU.
 
 Przy ok. **7% obrotów** świece dają iskrę i do komory trafia paliwo. Na ekranie APU rośnie **EGT** – temperatura spalin. Na chwilę skacze wysoko, bo powietrza jest jeszcze mało. Od ok. **55%** obrotów rozrusznik się odłącza, a APU samo rozpędza się do pełnych obrotów.
@@ -881,10 +881,10 @@ Gdy obroty przekroczą **95%**, na przycisku START zapala się zielony napis **A
                 TlMode::ApStart,
                 true,
             )
-            .spot([33.86, -0.47, 0.9]),
+            .spot([33.86 + AFT, -0.47, 0.9]),
             ap_tab(
                 "Przepływ przez APU",
-                view([37.3, 1.93, -4.6], [34.2, 0.33, -0.1]),
+                view([37.3 + AFT, 1.93, -4.6], [34.2 + AFT, 0.33, -0.1]),
                 "APU to mały silnik turbinowy, ale nie pcha samolotu – cała jego moc idzie na obracanie wału. Powietrze wpada przez **klapkę wlotu** i dzieli się na dwie drogi.
 
 **Droga do spalania** (żółte i czerwone smugi): sprężarka ściska powietrze ok. 4 razy, w **komorze spalania** dochodzi paliwo, a gorące gazy kręcą **turbiną** i wylatują przez tłumik na końcu ogona. **Sprężarka obciążeniowa** (błękitne smugi) ściska osobny strumień – to sprężone powietrze dla samolotu, do klimatyzacji i uruchamiania silników.
@@ -893,7 +893,7 @@ Liczby w różnych miejscach APU to ciśnienie i temperatura w tej chwili. Za sp
                 TlMode::ApFlow,
                 false,
             )
-            .spot([34.4, 1.18, 0.6]),
+            .spot([34.4 + AFT, 1.18, 0.6]),
             ap_tab(
                 "Prąd i powietrze dla samolotu",
                 view([46.0, 26.0, 40.0], [10.0, -0.5, 2.0]),
@@ -906,10 +906,10 @@ Zobacz, jak każde obciążenie podnosi temperaturę spalin (**EGT**) i zużycie
                 true,
             )
             .ctl(Ctl::Slider { field: Field::E(EP::ApLoad), label: "Pobór prądu w samolocie", min: 0.0, max: 150.0, unit: "kVA", scale: 1.0 })
-            .spot([33.1, 1.38, 0.4]),
+            .spot([33.1 + AFT, 1.38, 0.4]),
             ap_tab(
                 "Wyłączanie i zabezpieczenia",
-                view([39.5, 1.53, -7.2], [34.0, 0.43, -0.1]),
+                view([39.5 + AFT, 1.53, -7.2], [34.0 + AFT, 0.43, -0.1]),
                 "APU pracuje i zasila klimatyzację. Przy zwykłym wyłączeniu załoga wciska **MASTER SW**. Napis AVAIL gaśnie, ale jeśli APU przed chwilą dawało powietrze, pracuje jeszcze ok. **60 s** bez obciążenia, żeby ostygnąć. Dopiero potem komputer odcina paliwo, wirnik zwalnia, a klapka wlotu się zamyka.
 
 Komputer APU pilnuje go przez cały czas. Gdy APU kręci się za szybko, przegrzewa się albo traci ciśnienie oleju, komputer sam je wyłącza, a na przycisku MASTER SW zapala się FAULT (usterka). Przy **pożarze** na ziemi APU wyłącza się samo, a po ok. 3 sekundach butla wypuszcza środek gaśniczy. W locie robi to pilot: wciska przycisk **APU FIRE**, a potem **AGENT**, który uruchamia gaśnicę.
@@ -919,7 +919,7 @@ Wybierz scenariusz. Przy usterce załoga postępuje według listy na ekranie ECA
                 true,
             )
             .ctl(Ctl::Choice { field: Field::E(EP::ApFault), label: "Scenariusz", options: crate::ap::FAULT_OPTS })
-            .spot([32.35, 1.43, -0.1]),
+            .spot([32.35 + AFT, 1.43, -0.1]),
         ],
     }
 }

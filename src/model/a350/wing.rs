@@ -19,7 +19,7 @@ pub const S_RS: f32 = 0.6;
 pub const HOLE: (f32, f32, f32, f32) = (0.17, 0.58, 4.6, 19.2);
 /// Rozpiętość noska opuszczanego i slotów; sześć slotów z wąskimi przerwami.
 pub const DROOP: (f32, f32) = (3.4, 9.3);
-pub const SLAT_SPAN: (f32, f32) = (11.9, 29.8);
+pub const SLAT_SPAN: (f32, f32) = (11.9, 30.145);
 
 pub fn slats() -> Vec<(f32, f32)> {
     let (a, b) = SLAT_SPAN;
@@ -316,7 +316,7 @@ fn oval(r: f32, s: f32, upper: bool, ax: f32, az: f32, lift: f32) -> Piece {
 /// Drobne elementy poszycia obu skrzydeł. `panel` – część węzła zdejmowanego panelu (lewe skrzydło).
 pub fn details(m: &mut MeshBuilder, part: u32, panel: u32) {
     // wyładowniki statyczne: cienkie pręciki za krawędzią spływu końcówki i wingletu
-    for r in [29.75, 30.25, W_TIP + 1.6, W_TIP + 2.6, W_TIP + 3.6] {
+    for r in [30.095, 30.595, W_TIP + 1.6, W_TIP + 2.6, W_TIP + 3.6] {
         let p = Surf::Wing.mid(r, 0.985);
         m.add_sym(&Piece::tube(p - Vec3::X * 0.12, p + Vec3::X * 0.24, 0.009, 5), ROD, part);
     }

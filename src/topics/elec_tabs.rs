@@ -71,12 +71,12 @@ Samolot stoi na płycie i jest zasilany z wózka GPU. Kliknij podpisy części. 
             .spot([-31.5, -4.3, -2.6]),
             Tab::new(
                 "Generator APU",
-                view([44.0, 4.0, -18.0], [32.0, 0.8, 0.0]),
+                view([44.0, 4.0, -18.0], [32.0 + crate::model::a350::AFT, 0.8, 0.0]),
                 "Przed odlotem samolot musi stać się niezależny od lotniska. **APU** w ogonie rusza na prądzie z akumulatora, jego generator przejmuje zasilanie całego samolotu – bez nawet chwilowej przerwy – a wózek GPU odjeżdża.",
             )
             .elec(EMode::Apu)
             .ctl(run())
-            .spot([32.6, 1.8, -0.6]),
+            .spot([32.6 + crate::model::a350::AFT, 1.8, -0.6]),
             Tab::new(
                 "Generatory silników",
                 view([e.x - 9.0, e.y + 2.0, -e.z - 10.0], [e.x + 1.0, e.y, -e.z]),

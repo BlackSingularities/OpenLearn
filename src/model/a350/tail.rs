@@ -3,7 +3,7 @@
 //! siłowniki sterów oraz oś obrotu i śruba trymera przestawianego statecznika poziomego (pokazywane
 //! w prześwietleniu, gdy usterzenie jest „otwarte”).
 
-use super::{fus_sec, se, Surf, HTP_TIP, PA, VTP_TIP};
+use super::{fus_sec, se, Surf, HTP_TIP, TAIL_X, VTP_TIP};
 use crate::geom::{refine, Mat, MeshBuilder, Piece};
 use glam::Vec3;
 
@@ -127,7 +127,9 @@ fn seam(sf: Surf, (r0, r1): (f32, f32), s: f32, upper: bool) -> Piece {
 /// Płetwa grzbietowa: zaczyna się płasko na grzbiecie kadłuba, łagodnie (wklęsło) rośnie i wchodzi
 /// w krawędź natarcia statecznika pionowego – jej koniec leży już wewnątrz statecznika.
 fn dorsal(m: &mut MeshBuilder, part: u32) {
-    let (x0, x1) = (12.0 + PA, 21.4 + PA);
+    // koniec płetwy leży już w stateczniku (krawędź natarcia na wysokości jej grzbietu jest bliżej)
+    let x1 = TAIL_X - 8.9;
+    let x0 = x1 - 5.0;
     let ths: Vec<f32> = (0..=24).map(|i| i as f32 / 24.0 * std::f32::consts::TAU).collect();
     let rows: Vec<Vec<Vec3>> = refine(&[x0, x1], 0.25)
         .iter()

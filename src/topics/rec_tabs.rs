@@ -72,7 +72,7 @@ Kliknij podpisy części. Numery na modelu prowadzą do zakładek: co zapisuje r
             ))
             .rec(RecMode::Voice)
             .ctl(run())
-            .spot([-33.0, 1.6, 0.8]),
+            .spot([-33.0 + crate::model::a350::FWD, 1.6, 0.8]),
             Tab::new(
                 "Co jest w środku",
                 view([b.x + 3.4, top + 1.5, b.z + 5.0], [b.x - 0.6, top + 1.3, b.z - 2.2]),

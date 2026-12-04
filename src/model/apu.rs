@@ -5,25 +5,25 @@
 
 use glam::{Mat4, Quat, Vec3};
 
-use super::a350::{fus_pt, node, Part};
+use super::a350::{fus_pt, node, Part, AFT};
 use crate::geom::{Mat, MeshBuilder, Piece};
 
 /// Oś APU (y) i położenia elementów wzdłuż osi (x).
 pub const AY: f32 = 0.41;
-pub const X_WALL: f32 = 32.75;
-pub const X_GEN: (f32, f32) = (32.92, 33.3);
-pub const X_GB: (f32, f32) = (33.28, 33.48);
-pub const X_LC: (f32, f32) = (33.48, 33.76);
-pub const X_PL: (f32, f32) = (33.76, 33.96);
-pub const X_PC: (f32, f32) = (33.96, 34.22);
-pub const X_CB: (f32, f32) = (34.22, 34.58);
-pub const X_TB: (f32, f32) = (34.58, 34.86);
-pub const X_EXH: f32 = 36.1;
+pub const X_WALL: f32 = 32.75 + AFT;
+pub const X_GEN: (f32, f32) = (32.92 + AFT, 33.3 + AFT);
+pub const X_GB: (f32, f32) = (33.28 + AFT, 33.48 + AFT);
+pub const X_LC: (f32, f32) = (33.48 + AFT, 33.76 + AFT);
+pub const X_PL: (f32, f32) = (33.76 + AFT, 33.96 + AFT);
+pub const X_PC: (f32, f32) = (33.96 + AFT, 34.22 + AFT);
+pub const X_CB: (f32, f32) = (34.22 + AFT, 34.58 + AFT);
+pub const X_TB: (f32, f32) = (34.58 + AFT, 34.86 + AFT);
+pub const X_EXH: f32 = 36.1 + AFT;
 /// Klapa wlotu (na spodzie stożka, lewa burta): zakres x i kątów θ (od grzbietu ku lewej burcie).
-pub const FLAP: (f32, f32, f32, f32) = (33.62, 34.02, 2.22, 2.62);
+pub const FLAP: (f32, f32, f32, f32) = (33.62 + AFT, 34.02 + AFT, 2.22, 2.62);
 /// Butla gaśnicza i środek przepustnicy zaworu upustowego.
-pub const BOTTLE: Vec3 = Vec3::new(32.4, 0.75, 0.3);
-pub const VALVE: Vec3 = Vec3::new(33.3, AY + 0.62, 0.0);
+pub const BOTTLE: Vec3 = Vec3::new(32.4 + AFT, 0.75, 0.3);
+pub const VALVE: Vec3 = Vec3::new(33.3 + AFT, AY + 0.62, 0.0);
 
 const CASE: Mat = Mat::metal(0x9aa3ad, 0.6);
 const CASE_D: Mat = Mat::metal(0x7f8790, 0.55);
@@ -99,12 +99,12 @@ pub fn build(m: &mut MeshBuilder) {
     rev(m, &[(X_CB.0 + 0.04, 0.28), (X_CB.0 + 0.14, 0.34), (X_CB.1 - 0.06, 0.33), (X_CB.1 - 0.02, 0.27)], LINER, p);
     rev(m, &[(X_TB.0, 0.33), (X_TB.0 + 0.12, 0.31), (X_TB.1, 0.29)], TURB, p);
     // kanał wylotowy z tłumikiem do wylotu na końcu stożka
-    pipe(m, &[Vec3::new(X_TB.1 - 0.02, AY, 0.0), Vec3::new(35.3, AY + 0.03, 0.0), Vec3::new(35.8, AY + 0.08, 0.0), Vec3::new(X_EXH + 0.2, 0.53, 0.0)], 0.2, EXH, p);
-    m.add(&Piece::tube(Vec3::new(35.05, AY + 0.02, 0.0), Vec3::new(35.6, AY + 0.06, 0.0), 0.26, 20), EXH, p);
+    pipe(m, &[Vec3::new(X_TB.1 - 0.02, AY, 0.0), Vec3::new(35.3 + AFT, AY + 0.03, 0.0), Vec3::new(35.8 + AFT, AY + 0.08, 0.0), Vec3::new(X_EXH + 0.2, 0.53, 0.0)], 0.2, EXH, p);
+    m.add(&Piece::tube(Vec3::new(35.05 + AFT, AY + 0.02, 0.0), Vec3::new(35.6 + AFT, AY + 0.06, 0.0), 0.26, 20), EXH, p);
     // wlot: od klapy do komory wlotowej między sprężarkami
-    pipe(m, &[flap_mid(), Vec3::new(33.82, -0.05, 0.32), Vec3::new((X_PL.0 + X_PL.1) / 2.0, AY - 0.3, 0.1)], 0.11, DUCT, p);
+    pipe(m, &[flap_mid(), Vec3::new(33.82 + AFT, -0.05, 0.32), Vec3::new((X_PL.0 + X_PL.1) / 2.0, AY - 0.3, 0.1)], 0.11, DUCT, p);
     // przewód upustowy: od sprężarki obciążeniowej przez zawór i gródź do przodu
-    pipe(m, &[Vec3::new(X_LC.0 + 0.14, AY + 0.36, 0.0), Vec3::new(X_LC.0 + 0.1, AY + 0.55, 0.0), Vec3::new(33.0, AY + 0.62, 0.0), Vec3::new(32.0, AY + 0.7, 0.0), Vec3::new(30.6, AY + 0.82, 0.0)], 0.075, DUCT, p);
+    pipe(m, &[Vec3::new(X_LC.0 + 0.14, AY + 0.36, 0.0), Vec3::new(X_LC.0 + 0.1, AY + 0.55, 0.0), Vec3::new(33.0 + AFT, AY + 0.62, 0.0), Vec3::new(32.0 + AFT, AY + 0.7, 0.0), Vec3::new(30.6 + AFT, AY + 0.82, 0.0)], 0.075, DUCT, p);
     m.add(&Piece::cylinder(VALVE, Vec3::X, 0.095, 0.06, 16), Mat::metal(0x4b5563, 0.5), p);
     m.add(&Piece::cylinder(VALVE, Vec3::X, 0.07, 0.012, 16), RED, valve);
     // wał z wirnikami: sprężarka obciążeniowa, napędowa, turbina
@@ -114,8 +114,8 @@ pub fn build(m: &mut MeshBuilder) {
     rotor(m, X_TB.0 + 0.14, 0.28, 0.08, 24, false, rot);
     // butla gaśnicza z przewodem do przedziału i pętla czujnika pożaru
     m.add(&Piece::sphere(BOTTLE, 0.14, 12), RED, p);
-    pipe(m, &[BOTTLE + Vec3::new(0.12, -0.05, 0.0), Vec3::new(X_WALL + 0.1, 0.62, 0.3), Vec3::new(33.6, 0.85, 0.25)], 0.018, DUCT, p);
-    pipe(m, &[Vec3::new(33.0, AY + 0.45, 0.42), Vec3::new(34.4, AY + 0.5, 0.36), Vec3::new(34.4, AY - 0.42, 0.36), Vec3::new(33.0, AY - 0.45, 0.42)], 0.012, Mat::new(0xd9a33a, 0.4), p);
+    pipe(m, &[BOTTLE + Vec3::new(0.12, -0.05, 0.0), Vec3::new(X_WALL + 0.1, 0.62, 0.3), Vec3::new(33.6 + AFT, 0.85, 0.25)], 0.018, DUCT, p);
+    pipe(m, &[Vec3::new(33.0 + AFT, AY + 0.45, 0.42), Vec3::new(34.4 + AFT, AY + 0.5, 0.36), Vec3::new(34.4 + AFT, AY - 0.42, 0.36), Vec3::new(33.0 + AFT, AY - 0.45, 0.42)], 0.012, Mat::new(0xd9a33a, 0.4), p);
     // klapa wlotu: płat poszycia z zawiasem na tylnej krawędzi (rysowany względem zawiasu)
     let (h, _) = flap_hinge();
     let xs: Vec<f32> = (0..=4).map(|i| FLAP.0 + (FLAP.1 - FLAP.0) * i as f32 / 4.0).collect();

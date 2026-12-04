@@ -8,11 +8,9 @@ use glam::{Mat4, Vec3};
 
 use super::{half_w, FLOOR};
 use crate::geom::{Mat, MeshBuilder, Piece};
-use crate::model::a350::{fus_sec, PAX_DOORS};
+use crate::model::a350::{fus_sec, PA, PAX_DOORS, PF};
 
 const FUS_DY: f32 = -0.67;
-const PF: f32 = 3.5;
-const PA: f32 = 3.49;
 /// Przedział odpoczynku personelu pokładowego nad tylną kabiną.
 pub const CREW_REST_AFT: [f32; 2] = [14.0, 18.7];
 

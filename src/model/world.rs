@@ -271,9 +271,9 @@ fn vehicles(b: &mut B) {
         }
     };
     let reach = |dx: f32, r: f32| dx + (r * r - (r - 0.2) * (r - 0.2)).sqrt() + 0.03;
-    chock(NOSE, 0.0, reach(0.0, 0.53), 0.95);
+    chock(NOSE, 0.0, reach(0.0, 0.53), 1.05);
     for s in [-1.0f32, 1.0] {
-        chock(cy::MLG.0, s * cy::MLG.1, reach(1.0, 0.69), 1.5);
+        chock(cy::MLG.0, s * cy::MLG.1, reach(1.0, 0.69), 1.7);
     }
     // pachołki: podstawa, stożek, odblaskowy pas
     let e = a350::engine_origin();

@@ -104,7 +104,7 @@ impl Roll {
 /// Położenie kół: przednie (x) i środek wózków głównych (x, z), koło skrajne wózka (z), końcówka skrzydła.
 pub const NOSE_X: f32 = -31.4;
 pub const MLG_X: f32 = 1.3;
-pub const MLG_Z: f32 = 4.75;
+pub const MLG_Z: f32 = crate::model::gear::MZ;
 pub const MAIN_OUT: f32 = MLG_Z + 0.6;
 pub const TYRE_HALF: f32 = 0.25;
 /// Wymagany zapas od krawędzi nawierzchni (m).

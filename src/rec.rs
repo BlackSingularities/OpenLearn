@@ -83,7 +83,7 @@ pub const CVR_P: Vec3 = Vec3::new(23.3, 1.42, 0.2);
 pub const ELT_X: f32 = 20.3;
 /// Jednostka zbierająca dane (przedział awioniki) i mikrofon kokpitu.
 pub const DAU_P: Vec3 = Vec3::new(-28.3, -2.0, 0.55);
-pub const MIC_P: Vec3 = Vec3::new(-33.35, 0.92, 0.0);
+pub const MIC_P: Vec3 = Vec3::new(-33.35 + a350::FWD, 0.92, 0.0);
 
 pub fn elt_ant() -> Vec3 {
     a350::fus_pt(ELT_X, 0.0, 0.0)
@@ -105,7 +105,7 @@ pub fn test_p() -> Vec3 {
     Vec3::new(22.85, top(), 5.4)
 }
 fn pitot() -> Vec3 {
-    a350::fus_pt(-33.6, 1.45, 0.04)
+    a350::fus_pt(-33.6 + a350::FWD, 1.45, 0.04)
 }
 fn statics() -> Vec3 {
     a350::fus_pt(-31.0, 1.7, 0.03)
@@ -122,7 +122,7 @@ pub fn sensor_paths() -> Vec<Vec<Vec3>> {
     let elev = a350::htp_pt(5.0, 0.88);
     let rud = a350::vtp_pt(6.5, 0.88);
     vec![
-        vec![pitot(), Vec3::new(-33.5, -1.8, 0.9), Vec3::new(-29.6, -2.0, 0.6), DAU_P],
+        vec![pitot(), Vec3::new(-33.5 + a350::FWD, -1.8, 0.9), Vec3::new(-29.6, -2.0, 0.6), DAU_P],
         vec![statics(), Vec3::new(-30.2, -2.0, 0.6), DAU_P],
         vec![e, e + Vec3::new(1.2, 1.6, 0.0), Vec3::new(-4.0, -1.4, 2.2), Vec3::new(-24.0, -1.9, 0.6), DAU_P],
         vec![ail, Vec3::new(ail.x - 5.0, ail.y - 0.3, ail.z * 0.55), Vec3::new(-2.0, -1.3, 2.6), Vec3::new(-24.0, -1.9, 0.6), DAU_P],
@@ -140,7 +140,7 @@ pub fn cvr_path() -> Vec<Vec3> {
     aft_run(CVR_P)
 }
 pub fn mic_path() -> Vec<Vec3> {
-    vec![MIC_P, Vec3::new(-32.6, 0.4, 0.7), Vec3::new(-30.2, -1.2, 0.7), DAU_P]
+    vec![MIC_P, Vec3::new(-32.6 + a350::FWD, 0.4, 0.7), Vec3::new(-30.2, -1.2, 0.7), DAU_P]
 }
 pub fn to_bench_path() -> Vec<Vec3> {
     let b = bench();

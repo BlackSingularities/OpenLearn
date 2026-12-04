@@ -38,20 +38,20 @@ fn radome_open(p: Vec3) -> Vec3 {
 
 fn elements() -> Vec<Element> {
     let pv = m::radar_pivot();
-    let (yc, _, _) = m::fus_sec(-35.5);
+    let (yc, _, _) = m::fus_sec(-35.5 + m::FWD);
     let el = |name, desc, at| Element { name, desc, at };
     vec![
-        el("owiewka (radom)", "Osłona nosa z tworzywa przepuszczającego fale radiowe. Na ziemi podnosi się ją jak maskę samochodu.", radome_open(Vec3::new(-36.4, yc + 0.3, 0.75))),
+        el("owiewka (radom)", "Osłona nosa z tworzywa przepuszczającego fale radiowe. Na ziemi podnosi się ją jak maskę samochodu.", radome_open(Vec3::new(-36.4 + m::FWD, yc + 0.3, 0.75))),
         el("antena", "Płaska antena szczelinowa (ok. 76 cm). Wysyła wąską wiązkę fal (ok. 3,5°) i odbiera echo od kropel deszczu.", pv + Vec3::new(-m::RADAR_ARM - 0.05, 0.25, 0.3)),
         el("napęd anteny", "Silniki obracają antenę na boki (±80°) i pochylają ją w górę i w dół.", pv + Vec3::new(0.08, 0.2, 0.12)),
-        el("nadajniki-odbiorniki", "Dwa zestawy (drugi zapasowy): wytwarzają impulsy fal radiowych i liczą z echa obraz pogody.", Vec3::new(-35.8, yc - 0.72, 0.4)),
-        el("gródź ciśnieniowa", "Ściana zamykająca kabinę pod ciśnieniem – przed nią owiewka nie jest szczelna.", Vec3::new(-35.48, yc + 0.75, 0.75)),
+        el("nadajniki-odbiorniki", "Dwa zestawy (drugi zapasowy): wytwarzają impulsy fal radiowych i liczą z echa obraz pogody.", Vec3::new(-35.8 + m::FWD, yc - 0.72, 0.4)),
+        el("gródź ciśnieniowa", "Ściana zamykająca kabinę pod ciśnieniem – przed nią owiewka nie jest szczelna.", Vec3::new(-35.48 + m::FWD, yc + 0.75, 0.75)),
     ]
 }
 
 pub fn radar() -> Module {
     let pv = m::radar_pivot();
-    let (yc, h, _) = m::fus_sec(-35.5);
+    let (yc, h, _) = m::fus_sec(-35.5 + m::FWD);
     let sp = |v: Vec3| v.to_array();
     Module {
         id: "radar",
@@ -63,7 +63,7 @@ pub fn radar() -> Module {
         tabs: vec![
             Tab::new(
                 "Radar w nosie samolotu",
-                view([-42.2, 1.6, 6.2], [-35.8, 0.2, 0.0]),
+                view([-42.2, 1.6, 6.2], [-35.8 + m::FWD, 0.2, 0.0]),
                 "W samym nosie samolotu, pod opływową osłoną (**radomem**), pracuje **radar pogodowy**. Na ziemi osłonę można podnieść jak maskę samochodu – tak jest tutaj. Do ściany kadłuba przymocowana jest okrągła, płaska **antena**, która obraca się na boki i pochyla w górę i w dół, a pod nią stoją dwa **nadajniki-odbiorniki** (drugi jest zapasowy).
 
 Radar wysyła przed samolot krótkie impulsy fal radiowych i odbiera ich odbicie od kropel deszczu i gradu. Na ekranie nawigacyjnym w kokpicie rysuje opady kolorami – od zielonego (słaby deszcz) po fioletowy (ulewa, grad). Ostrzega też przed silnymi turbulencjami i przed groźną, nagłą zmianą wiatru przy lądowaniu, tzw. **uskokiem wiatru**.
@@ -73,7 +73,7 @@ Kliknij podpisy części. Numery na modelu prowadzą do zakładek: jak radar „
             .radar(RMode::Home)
             .focus(Part::Radar)
             .ctl(Ctl::Toggle { field: e(EP::Open), label: "Owiewka podniesiona" })
-            .spot(sp(Vec3::new(-35.45, yc + h - 0.2, 1.0))),
+            .spot(sp(Vec3::new(-35.45 + m::FWD, yc + h - 0.2, 1.0))),
             flight(Tab::new(
                 "Wiązka i przemiatanie",
                 view([6.0, 26.0, 46.0], [-70.0, -8.0, -4.0]),
@@ -99,7 +99,7 @@ Pod mapą jest **przekrój pionowy**: pogoda wzdłuż trasy, od ziemi do ok. 14 
             ))
             .radar(RMode::Colors)
             .ctl(Ctl::Choice { field: e(EP::Storm), label: "Pogoda przed samolotem", options: STORM })
-            .spot([-36.1, -1.2, 1.1]),
+            .spot([-36.1 + m::FWD, -1.2, 1.1]),
             flight(Tab::new(
                 "Pochylenie anteny i profil pionowy",
                 view([40.0, 52.0, 82.0], [-85.0, -10.0, 0.0]),
@@ -125,7 +125,7 @@ Duże różnice prędkości to **turbulencja**. W trybie WX+T ekran maluje ją n
             ))
             .radar(RMode::Turb)
             .ctl(Ctl::Toggle { field: e(EP::Wxt), label: "Tryb WX+T (turbulencje)" })
-            .spot([-35.9, -0.6, -0.9]),
+            .spot([-35.9 + m::FWD, -0.6, -0.9]),
             flight(Tab::new(
                 "Uskok wiatru przy podejściu",
                 view([60.0, 45.0, 115.0], [-100.0, -25.0, -10.0]),
@@ -142,7 +142,7 @@ Wyłącz ostrzeganie radarowe: samolot wleci w uskok i dopiero tam alarm **WINDS
                 p.landing = true;
             })
             .ctl(Ctl::Toggle { field: e(EP::PwsOn), label: "PWS – wykrywanie uskoku wiatru" })
-            .spot(sp(Vec3::new(-35.65, yc - h + 0.5, 0.7))),
+            .spot(sp(Vec3::new(-35.65 + m::FWD, yc - h + 0.5, 0.7))),
             flight(Tab::new(
                 "Omijanie burzy",
                 view([40.0, 70.0, 110.0], [-120.0, -20.0, -10.0]),
@@ -154,7 +154,7 @@ Po minięciu burzy samolot wraca na trasę. Wybierz stronę obejścia i porówna
             ))
             .radar(RMode::Avoid)
             .ctl(Ctl::Choice { field: e(EP::Side), label: "Strona obejścia", options: SIDE })
-            .spot([-36.4, -0.3, 0.2]),
+            .spot([-36.4 + m::FWD, -0.3, 0.2]),
         ],
     }
 }

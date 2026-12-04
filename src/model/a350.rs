@@ -15,14 +15,19 @@ mod truck;
 mod wing;
 
 pub const GROUND: f32 = -6.13;
-/// Wstawki kadłuba wersji -1000 względem -900 (przed i za skrzydłem).
-const PF: f32 = 3.5;
-const PA: f32 = 3.49;
+/// Wstawki kadłuba wersji -1000 względem -900 (przed i za skrzydłem): kadłub 72,25 m, nos 4,63 m przed
+/// goleniami przednimi (dokumentacja lotniskowa Airbusa).
+pub const PF: f32 = 2.55;
+pub const PA: f32 = 2.9;
+/// Przesunięcie elementów przy nosie (+ do tyłu) i przy ogonie względem pierwszej wersji modelu, w której
+/// wstawki miały 3,5 i 3,49 m – położenia rysowane od tamtej geometrii dodają je do swoich współrzędnych.
+pub const FWD: f32 = 3.5 - PF;
+pub const AFT: f32 = PA - 3.49;
 /// Oś kadłuba leży 0,67 m poniżej osi układu (prześwity wg dokumentacji lotniskowej Airbusa).
 pub const FUS_DY: f32 = -0.67;
 pub const NOSE_X: f32 = -33.4 - PF;
 pub const TAIL_X: f32 = 33.4 + PA;
-const RADOME_X: f32 = -35.5;
+const RADOME_X: f32 = -35.5 + FWD;
 const FUS_N: f32 = 2.2;
 
 /* ------------------------------------------------------------------ części */
@@ -516,13 +521,14 @@ enum Surf {
 const W_SIDE: f32 = 2.98;
 const W_Y0: f32 = -1.55;
 const W_DIH_TAN: f32 = 0.0963;
-pub const W_TIP: f32 = 30.4;
+/// Koniec skrzydła przed wingletem – rozpiętość z wingletami 64,75 m.
+pub const W_TIP: f32 = 30.745;
 pub const W_ENG: f32 = 10.6;
 const W_WL: f32 = 4.24;
 const W_WL_R: f32 = 1.5;
 const W_WL_A: f32 = 1.361;
 pub const W_REND: f32 = W_TIP + W_WL;
-const HTP_TIP: f32 = 9.45;
+const HTP_TIP: f32 = 9.385;
 const VTP_TIP: f32 = 10.92;
 
 /// Średnia cięciwa aerodynamiczna skrzydła (SCA): x krawędzi natarcia i długość.
@@ -578,12 +584,15 @@ impl Surf {
                 Station { x: w_le(W_TIP) + 1.75 * u.powf(1.35), y, z, c: c0 - 1.6 * u.powf(0.9), t: 0.09, n: Vec3::new(0.0, a.cos(), -a.sin()), inc: (-1.8f32).to_radians() }
             }
             Surf::Htp => {
+                // krawędź natarcia przy kadłubie ok. 28,6 m, koniec spływu końcówki ok. 0,9 m za stożkiem ogonowym
                 let u = ((r - 1.0) / 8.45).max(0.0);
-                Station { x: 24.4 + PA + 0.7 * (r - 1.0), y: 0.85 + 0.105 * (r - 1.0), z: r, c: 6.6 - 4.3 * u, t: 0.1 - 0.012 * u, n: Vec3::new(0.0, 0.995, -0.104), inc: 0.0 }
+                Station { x: TAIL_X - 8.6 + 0.85 * (r - 1.0), y: 0.85 + 0.105 * (r - 1.0), z: r, c: 6.6 - 4.3 * u, t: 0.1 - 0.012 * u, n: Vec3::new(0.0, 0.995, -0.104), inc: 0.0 }
             }
             Surf::Vtp => {
-                let u = ((r - 1.6) / 9.32).max(0.0);
-                Station { x: 16.3 + PA + 1.43 * (r - 1.6), y: r, z: 0.0, c: 11.6 - 8.2 * u, t: 0.11 - 0.02 * u, n: Vec3::Z, inc: 0.0 }
+                // wg rysunku Airbusa: nasada 1,5 m nad osią, cięciwa nasady 7,79 m, końcówki 3,04 m, końcówka
+                // 9,42 m wyżej i 9,09 m dalej; koniec spływu końcówki to najdalszy punkt samolotu (73,59 m od nosa)
+                let u = ((r - 1.5) / 9.42).max(0.0);
+                Station { x: TAIL_X - 10.79 + 0.965 * (r - 1.5), y: r, z: 0.0, c: 7.79 - 4.75 * u, t: 0.11 - 0.02 * u, n: Vec3::Z, inc: 0.0 }
             }
         }
     }
@@ -937,10 +946,10 @@ impl Plane {
             }
         }
 
-        let body_x = refine(&[-30.5, -15.0, 6.0 + PA, 33.6], 0.45);
+        let body_x = refine(&[-30.5, -15.0, 6.0 + PA, 33.6 + AFT], 0.45);
         // poszycie prześwietlane przy otwartym usterzeniu (tylko za grodzią, patrz `Frame::xray_x`)
         m.add(&Piece::grid(&body_x, &th_coarse, surf, None), PAINT, p(Part::Fuselage) | F_SKIN);
-        let cone_x = refine(&[33.6, TAIL_X], 0.2);
+        let cone_x = refine(&[33.6 + AFT, TAIL_X], 0.2);
         m.add(&Piece::grid(&cone_x, &th_coarse, surf, None), PAINT, p(Part::Apu));
         // wylot APU na końcu stożka
         let (yc, h, w) = fus_sec(TAIL_X);
@@ -1002,9 +1011,9 @@ impl Plane {
         let droop = wing::DROOP;
         let flap_in = (3.4, 10.25);
         let flap_out = (11.0, 21.6);
-        let ail = (21.8, 29.6);
+        let ail = (21.8, 29.945);
         let (_, _, hr0, hr1) = wing::HOLE;
-        let breaks = [1.2, 3.4, hr0, 9.3, 10.25, 11.0, 11.9, hr1, 21.6, 21.8, 29.6, 29.8, W_TIP];
+        let breaks = [1.2, 3.4, hr0, 9.3, 10.25, 11.0, 11.9, hr1, 21.6, 21.8, 29.945, 30.145, W_TIP];
         let inside = |r: f32, (a, b): (f32, f32)| r > a && r < b;
         let add_wing = |m: &mut MeshBuilder, piece: Piece, mat: Mat, nd: [u32; 2]| {
             m.add(&piece, mat, p(Part::Wing) | (nd[0] << 16));
@@ -1612,11 +1621,10 @@ mod tests {
         let ar = a * Vec3::new(1.0, 1.0, -1.0);
         assert!(m[node::AIL[1] as usize].transform_point3(ar).y > ar.y);
         // schowane podwozie: koła wysoko nad ziemią i bliżej osi samolotu
-        let wheel = Vec3::new(1.3, GROUND + 0.2, 4.75);
+        let wheel = Vec3::new(1.3, GROUND + 0.2, crate::model::gear::MZ);
         let w = m[node::MAIN_GEAR[0] as usize].transform_point3(wheel);
         assert!(w.y > -4.5 && w.z.abs() < 4.0, "{w:?}");
         let n = m[node::NOSE_GEAR as usize].transform_point3(Vec3::new(-31.4, GROUND + 0.2, 0.0));
         assert!(n.y > -4.5, "{n:?}");
     }
 }
-

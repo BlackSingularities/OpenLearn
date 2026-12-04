@@ -5,7 +5,7 @@ use glam::Vec3;
 
 use crate::fus::FusMode;
 use crate::lesson::{view, Ctl, Element, Field, Module, Tab, EP};
-use crate::model::a350::{Part, FUS_DY, PAX_DOORS};
+use crate::model::a350::{Part, FUS_DY, FWD, PA, PAX_DOORS};
 use crate::story::Story;
 use crate::ui::theme::icon;
 
@@ -36,10 +36,10 @@ fn flight(t: Tab) -> Tab {
 
 fn elements() -> Vec<Element> {
     let el = |name, desc, at: [f32; 3]| Element { name, desc, at: Vec3::from_array(at) };
-    let pa = 3.49;
+    let pa = PA;
     vec![
-        el("radar pogodowy", "Pod opływową osłoną obraca się płyta anteny. Przeszukuje przestrzeń przed samolotem i pokazuje opady na ekranie nawigacyjnym w kokpicie.", [-36.0, -0.35 + FUS_DY, 0.3]),
-        el("gródź przednia", "Płaska, usztywniona ściana, od której z przodu zaczyna się szczelna część kadłuba. Przed nią, pod osłoną radaru, jest zwykłe ciśnienie zewnętrzne.", [-35.4, 0.4 + FUS_DY, 0.3]),
+        el("radar pogodowy", "Pod opływową osłoną obraca się płyta anteny. Przeszukuje przestrzeń przed samolotem i pokazuje opady na ekranie nawigacyjnym w kokpicie.", [-36.0 + FWD, -0.35 + FUS_DY, 0.3]),
+        el("gródź przednia", "Płaska, usztywniona ściana, od której z przodu zaczyna się szczelna część kadłuba. Przed nią, pod osłoną radaru, jest zwykłe ciśnienie zewnętrzne.", [-35.4 + FWD, 0.4 + FUS_DY, 0.3]),
         el("przedział awioniki", "Pod podłogą, tuż za wnęką podwozia przedniego, stoją regały z komputerami samolotu: do sterowania, nawigacji, łączności i prowadzenia lotu. Każdy komputer to skrzynka, którą wsuwa się na półkę i wymienia w kilka minut.", [-28.75, -2.8 + FUS_DY, 0.3]),
         el("odpoczynek pilotów", "Mały przedział z dwiema kojami nad kabiną, tuż za kokpitem – piloci odpoczywają na zmianę w długich lotach.", [-28.8, 2.75 + FUS_DY, 0.3]),
         el("klasa biznes", "Fotele w układzie 1-2-1, ustawione skośnie jak jodełka – z każdego można wyjść prosto do przejścia. Fotel rozkłada się w płaskie łóżko. Rzędy są co ok. 2 m.", [-23.0, 0.9, 0.3]),

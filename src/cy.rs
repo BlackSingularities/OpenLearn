@@ -16,7 +16,7 @@ use crate::story::sm;
 
 /// Koło przednie i podwozie główne (x, ±z).
 pub const NOSE: f32 = -31.4;
-pub const MLG: (f32, f32) = (1.3, 4.75);
+pub const MLG: (f32, f32) = (1.3, crate::model::gear::MZ);
 /// Zjazd z pasa, droga równoległa, łącznik do progu i linia oczekiwania przed pasem.
 pub const EXIT_U: f32 = 1850.0;
 pub const EXIT_R: f32 = 50.0;
@@ -838,7 +838,7 @@ fn anchor(a: An, st: &St) -> (Vec3, bool, Vec3, f32) {
     let e = a350::engine_origin();
     let up = |i: usize, side: f32| sill(i, side) + v(0.0, 2.3, side * 0.3);
     match a {
-        An::Cockpit => (v(-35.2, 2.2, 1.2), false, v(-1.0, 0.4, 0.55), 24.0),
+        An::Cockpit => (v(-35.2 + a350::FWD, 2.2, 1.2), false, v(-1.0, 0.4, 0.55), 24.0),
         An::Beacon => (v(-6.0, 3.6, 0.0), false, v(0.35, 0.75, 0.6), 55.0),
         An::Nose => (v(NOSE - 1.5, G + 2.4, 0.0), false, v(-0.75, 0.25, 0.6), 17.0),
         An::Lead => (v(NOSE - 9.0, G + 0.8, 0.0), false, v(-0.2, 0.75, 0.65), 42.0),
@@ -860,7 +860,7 @@ fn anchor(a: An, st: &St) -> (Vec3, bool, Vec3, f32) {
             let l = (p[0] * 0.4).hypot(p[1]).max(1.0);
             (v(p[0], G + 2.4, p[1]), true, v(p[0] * 0.4 / l, 0.45, p[1] / l), 16.0)
         }
-        An::Apu => (v(34.5, 1.6, 0.0), false, v(0.85, 0.35, 0.55), 24.0),
+        An::Apu => (v(34.5 + a350::AFT, 1.6, 0.0), false, v(0.85, 0.35, 0.55), 24.0),
         An::Tug => (v(NOSE - 9.0, G + 3.0, 0.0), false, v(-0.8, 0.45, -0.55), 30.0),
         An::EngL => (e + v(-1.0, 2.0, 0.0), false, v(-0.75, 0.25, 0.75), 19.0),
         An::EngR => (v(e.x - 1.0, e.y + 2.0, -e.z), false, v(-0.75, 0.25, -0.75), 19.0),

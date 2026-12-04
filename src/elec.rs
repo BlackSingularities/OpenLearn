@@ -194,7 +194,7 @@ pub fn state(m: EMode, t: f32) -> State {
 
 /// Przedział awioniki (szafy rozdzielcze pod kokpitem).
 pub const EBAY: Vec3 = Vec3::new(-28.6, -2.15, 0.0);
-pub const APU_GEN: Vec3 = Vec3::new(32.6, 1.05, 0.0);
+pub const APU_GEN: Vec3 = Vec3::new(32.6 + a350::AFT, 1.05, 0.0);
 pub const RAT_X: f32 = -9.2;
 pub const RAT_Z: f32 = -1.35;
 pub const RAT_L: f32 = 1.45;
