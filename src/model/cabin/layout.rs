@@ -82,15 +82,18 @@ pub fn zones() -> Vec<Zone> {
 /// schowków środkowych). Wchodzi się do niego z przejścia przy drzwiach 4: drzwiami zamykanymi na kod
 /// i stromymi schodami w zabudowie pośrodku kabiny (`Kind::RestStair`).
 pub const CREW_REST_AFT: [f32; 2] = [PAX_DOORS[3] - 7.6, PAX_DOORS[3] - 0.8];
-/// Podłoga przedziału odpoczynku (tuż nad panelami sufitu kabiny) i jego strop.
-pub const REST_FLOOR: f32 = -1.08 + 2.56;
-pub const REST_TOP: f32 = -1.08 + 3.2;
+/// Podłoga przedziału odpoczynku i jego strop. Pod przedziałem środek sufitu kabiny jest obniżony do 2,15 m
+/// nad podłogą (zwykle 2,45–2,6 m), dzięki czemu przedział ma ok. 1 m wysokości pod poszyciem.
+pub const REST_FLOOR: f32 = -1.08 + 2.15;
+pub const REST_TOP: f32 = -1.08 + 3.16;
+/// Półszerokość przedziału odpoczynku = szerokość środkowego panelu sufitu (dalej są boczne panele nad schowkami).
+pub const REST_HW: f32 = 0.88;
 /// Zabudowa ze schodami do przedziału odpoczynku personelu (x od–do, z od–do).
 pub const REST_STAIR: [f32; 4] = [PAX_DOORS[3] - 2.1, PAX_DOORS[3] - 0.8, -0.6, 0.6];
 
-/// Czy nad punktem x sufit kabiny jest otwarty (wylot schodów do przedziału odpoczynku).
-pub fn rest_hatch(x: f32) -> bool {
-    x > REST_STAIR[0] && x < REST_STAIR[1]
+/// Czy nad punktem x środek sufitu kabiny jest obniżony (pod przedziałem odpoczynku personelu).
+pub fn rest_zone(x: f32) -> bool {
+    x > CREW_REST_AFT[0] && x < CREW_REST_AFT[1]
 }
 
 /// Schowki środkowe (nad czwórkami) są od klasy premium do tyłu, z przerwą pod odpoczynkiem personelu.

@@ -81,7 +81,8 @@ pub fn stages(m: RecMode) -> &'static [Stage] {
 /// odpoczynku personelu).
 pub const FDR_P: Vec3 = Vec3::new(23.45, 1.42, 0.2);
 pub const CVR_P: Vec3 = Vec3::new(24.2, 1.42, 0.2);
-pub const ELT_X: f32 = 20.3;
+/// Nadajnik ELT w grzbiecie nad drzwiami 4 (za przedziałem odpoczynku personelu, nad kanałem klimatyzacji).
+pub const ELT_X: f32 = 23.7;
 /// Jednostka zbierająca dane (przedział awioniki) i mikrofon kokpitu.
 pub const DAU_P: Vec3 = Vec3::new(-28.3, -2.0, 0.55);
 pub const MIC_P: Vec3 = Vec3::new(-33.35 + a350::FWD, 0.92, 0.0);

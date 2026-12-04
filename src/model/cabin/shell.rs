@@ -170,10 +170,10 @@ pub fn build(m: &mut MeshBuilder, part: u32) {
         }
     }
     // środek sufitu: schowki środkowe tam, gdzie są w układzie kabiny, gdzie indziej panel sufitu;
-    // nad schodami do odpoczynku personelu sufit jest otwarty
+    // pod odpoczynkiem personelu środek sufitu jest obniżony (panel rysuje przedział odpoczynku)
     let step = 0.05;
     let n = ((back - front) / step) as usize;
-    let kind = |x: f32| if layout::rest_hatch(x) { None } else { Some(layout::centre_bins(x) && layout::bin_free(x, 0.0)) };
+    let kind = |x: f32| if layout::rest_zone(x) { None } else { Some(layout::centre_bins(x) && layout::bin_free(x, 0.0)) };
     let mut x0 = front;
     for i in 1..=n {
         let x = front + step * i as f32;

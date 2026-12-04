@@ -18,6 +18,11 @@ const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8UnormSrgb;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const SAMPLES: u32 = 4;
 const SHADOW_SIZE: u32 = 4096;
+/// Reflektory rzucające cień (najmocniejsze zapalone) i rozmiar ich map cieni.
+pub const SPOT_SHADOWS: usize = 8;
+const SPOT_SIZE: u32 = 1024;
+/// Odstęp macierzy reflektorów w buforze (wyrównanie przesunięć dynamicznych).
+const SPOT_STRIDE: u64 = 256;
 pub const MAX_NODES: usize = 512;
 
 #[repr(C)]
@@ -49,6 +54,10 @@ struct Globals {
     lights: [[f32; 4]; 3 * MAX_LIGHTS],
     /// Liczba źródeł światła (x).
     nlight: [f32; 4],
+    /// Rzut z reflektorów rzucających cień.
+    spot_vp: [[[f32; 4]; 4]; SPOT_SHADOWS],
+    /// Warstwa mapy cieni każdego źródła światła + 1 (0 – bez cienia), po cztery w wektorze.
+    lshadow: [[f32; 4]; MAX_LIGHTS / 4],
 }
 
 /// Najwięcej źródeł światła w klatce (reflektory i lampy samolotu).
@@ -197,6 +206,10 @@ pub struct Renderer {
     bind: wgpu::BindGroup,
     shadow_bind: wgpu::BindGroup,
     shadow_view: wgpu::TextureView,
+    spot_pipe: wgpu::RenderPipeline,
+    spot_layers: Vec<wgpu::TextureView>,
+    spot_buf: wgpu::Buffer,
+    spot_bind: wgpu::BindGroup,
     meshes: Vec<Mesh>,
     target: Option<Target>,
     /// Ekrany kokpitu (atlas obrazu), tworzone przy pierwszym użyciu.
@@ -223,6 +236,32 @@ impl Renderer {
             view_formats: &[],
         });
         let shadow_view = shadow_tex.create_view(&Default::default());
+        // mapy cieni reflektorów: jedna warstwa na reflektor
+        let spot_tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("mapy cieni reflektorów"),
+            size: wgpu::Extent3d { width: SPOT_SIZE, height: SPOT_SIZE, depth_or_array_layers: SPOT_SHADOWS as u32 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let spot_view = spot_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
+        let spot_layers: Vec<wgpu::TextureView> = (0..SPOT_SHADOWS as u32)
+            .map(|l| spot_tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2), base_array_layer: l, array_layer_count: Some(1), ..Default::default() }))
+            .collect();
+        let dummy_arr = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("cienie reflektorów-zaślepka"),
+            size: wgpu::Extent3d { width: 1, height: 1, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: DEPTH,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
+        let dummy_arr_view = dummy_arr.create_view(&wgpu::TextureViewDescriptor { dimension: Some(wgpu::TextureViewDimension::D2Array), ..Default::default() });
         // osobny pusty cień do przebiegu cieni (nie można czytać i pisać tej samej tekstury naraz)
         let dummy = device.create_texture(&wgpu::TextureDescriptor {
             label: Some("cień-zaślepka"),
@@ -255,10 +294,11 @@ impl Renderer {
                 wgpu::BindGroupLayoutEntry { binding: 8, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 9, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 10, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 11, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
             ],
         });
         let tx = tex::load(device, &rs.queue);
-        let make_bind = |view: &wgpu::TextureView| {
+        let make_bind = |view: &wgpu::TextureView, spots: &wgpu::TextureView| {
             device.create_bind_group(&wgpu::BindGroupDescriptor {
                 label: Some("scena"),
                 layout: &layout,
@@ -274,11 +314,24 @@ impl Renderer {
                     wgpu::BindGroupEntry { binding: 8, resource: wgpu::BindingResource::TextureView(&tx.nmats) },
                     wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::TextureView(&tx.npanels) },
                     wgpu::BindGroupEntry { binding: 10, resource: wgpu::BindingResource::TextureView(&tx.cabin) },
+                    wgpu::BindGroupEntry { binding: 11, resource: wgpu::BindingResource::TextureView(spots) },
                 ],
             })
         };
-        let bind = make_bind(&shadow_view);
-        let shadow_bind = make_bind(&dummy.create_view(&Default::default()));
+        let bind = make_bind(&shadow_view, &spot_view);
+        let shadow_bind = make_bind(&dummy.create_view(&Default::default()), &dummy_arr_view);
+        // rzut reflektora rysującego swoją mapę cieni (grupa 1, przesunięcie dynamiczne)
+        let spot_buf = device.create_buffer(&wgpu::BufferDescriptor { label: Some("rzut reflektora"), size: SPOT_STRIDE * SPOT_SHADOWS as u64, usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST, mapped_at_creation: false });
+        let spot_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("reflektor"),
+            entries: &[wgpu::BindGroupLayoutEntry { binding: 0, visibility: wgpu::ShaderStages::VERTEX, ty: wgpu::BindingType::Buffer { ty: wgpu::BufferBindingType::Uniform, has_dynamic_offset: true, min_binding_size: NonZeroU64::new(64) }, count: None }],
+        });
+        let spot_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("reflektor"),
+            layout: &spot_layout,
+            entries: &[wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::Buffer(wgpu::BufferBinding { buffer: &spot_buf, offset: 0, size: NonZeroU64::new(64) }) }],
+        });
+        let spot_pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("cienie reflektorów"), bind_group_layouts: &[&layout, &spot_layout], push_constant_ranges: &[] });
         let pl = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor { label: Some("scena"), bind_group_layouts: &[&layout], push_constant_ranges: &[] });
 
         let vlayout = wgpu::VertexBufferLayout {
@@ -328,9 +381,26 @@ impl Renderer {
             cache: None,
         });
 
+        let spot_pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("cienie reflektorów"),
+            layout: Some(&spot_pl),
+            vertex: wgpu::VertexState { module: &shader, entry_point: Some("vs_spot"), compilation_options: Default::default(), buffers: std::slice::from_ref(&vlayout) },
+            fragment: None,
+            primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: DEPTH,
+                depth_write_enabled: true,
+                depth_compare: wgpu::CompareFunction::LessEqual,
+                stencil: Default::default(),
+                bias: wgpu::DepthBiasState { constant: 4, slope_scale: 2.5, clamp: 0.0 },
+            }),
+            multisample: Default::default(),
+            multiview: None,
+            cache: None,
+        });
         let meshes = vec![upload(device, verts, idx)];
         log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), idx.len() / 3);
-        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, meshes, target: None, screens: None, tex_mean: tx.means, nrm_layer: tx.nrm_layer }
+        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, spot_pipe, spot_layers, spot_buf, spot_bind, meshes, target: None, screens: None, tex_mean: tx.means, nrm_layer: tx.nrm_layer }
     }
 
     /// Wstawia albo podmienia siatkę w gnieździe `slot` (np. silnik przebudowany po zmianie parametrów).
@@ -393,6 +463,19 @@ impl Renderer {
         let light_view = Mat4::look_at_rh(sun_dir * 120.0 + Vec3::new(0.0, -2.0, 0.0), Vec3::new(0.0, -2.0, 0.0), Vec3::Y);
         let light_proj = Mat4::orthographic_rh(-46.0, 46.0, -46.0, 46.0, 1.0, 260.0);
         let light_vp = light_proj * light_view;
+        // reflektory rzucające cień: najmocniejsze zapalone stożki, każdy z własną mapą głębi
+        let mut order: Vec<usize> = (0..f.lights.len().min(MAX_LIGHTS)).filter(|&i| f.lights[i].cone > 0.0).collect();
+        order.sort_by(|&a, &b| f.lights[b].power.total_cmp(&f.lights[a].power));
+        order.truncate(SPOT_SHADOWS);
+        let spot_vps: Vec<Mat4> = order
+            .iter()
+            .map(|&i| {
+                let l = &f.lights[i];
+                let up = if l.dir.y.abs() > 0.9 { Vec3::X } else { Vec3::Y };
+                let fov = (2.0 * l.cone * 1.15 + 4.0).min(170.0).to_radians();
+                Mat4::perspective_rh(fov, 1.0, 0.12, l.range.max(1.0)) * Mat4::look_to_rh(l.pos, l.dir, up)
+            })
+            .collect();
         let day_top = Vec3::new(0.16, 0.36, 0.72);
         let day_hor = Vec3::new(0.62, 0.74, 0.86);
         let night_top = Vec3::new(0.004, 0.007, 0.02);
@@ -427,9 +510,20 @@ impl Renderer {
                 a
             },
             nlight: [f.lights.len().min(MAX_LIGHTS) as f32, 0.0, 0.0, 0.0],
+            spot_vp: std::array::from_fn(|k| spot_vps.get(k).copied().unwrap_or(Mat4::IDENTITY).to_cols_array_2d()),
+            lshadow: {
+                let mut a = [[0.0f32; 4]; MAX_LIGHTS / 4];
+                for (k, &i) in order.iter().enumerate() {
+                    a[i / 4][i % 4] = (k + 1) as f32;
+                }
+                a
+            },
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));
+        for (k, m) in spot_vps.iter().enumerate() {
+            queue.write_buffer(&self.spot_buf, k as u64 * SPOT_STRIDE, bytemuck::cast_slice(&m.to_cols_array()));
+        }
         let draws: Vec<&Draw> = f.draws.iter().filter(|d| d.mesh < self.meshes.len()).take(MAX_DRAWS).collect();
         for (k, d) in draws.iter().enumerate() {
             let mut b = NodeBlock { m: [Mat4::IDENTITY.to_cols_array(); MAX_NODES], extra: [if d.mirror { 1.0 } else { 0.0 }, d.part_base as f32, if d.cut { 1.0 } else { 0.0 }, d.flame], blur: [d.blur.0 as f32, d.blur.1 as f32, d.flex, 0.0] };
@@ -466,6 +560,29 @@ impl Renderer {
                     pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
                     pass.draw_indexed(0..m.opaque, 0, 0..1);
                 }
+            }
+        }
+        // mapy cieni reflektorów
+        for k in 0..spot_vps.len() {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("cień reflektora"),
+                color_attachments: &[],
+                depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                    view: &self.spot_layers[k],
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(1.0), store: wgpu::StoreOp::Store }),
+                    stencil_ops: None,
+                }),
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass.set_pipeline(&self.spot_pipe);
+            pass.set_bind_group(1, &self.spot_bind, &[(k as u64 * SPOT_STRIDE) as u32]);
+            for (j, d) in draws.iter().enumerate().filter(|(_, d)| d.blur.0 == 0) {
+                pass.set_bind_group(0, &self.shadow_bind, &[(j as u64 * BLOCK_STRIDE) as u32]);
+                let m = &self.meshes[d.mesh];
+                pass.set_vertex_buffer(0, m.vbuf.slice(..));
+                pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
+                pass.draw_indexed(0..m.opaque, 0, 0..1);
             }
         }
         {

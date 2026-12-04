@@ -34,7 +34,42 @@ struct Globals {
     // źródła światła: położenie i zasięg, kierunek i cos stożka (< −1 – punktowe), kolor i natężenie
     lights: array<vec4<f32>, 144>,
     nlight: vec4<f32>,
+    // rzut z reflektorów rzucających cień i warstwa mapy cieni każdego źródła + 1 (0 – bez cienia)
+    spot_vp: array<mat4x4<f32>, 8>,
+    lshadow: array<vec4<f32>, 12>,
 };
+
+@group(0) @binding(11) var spot_maps: texture_depth_2d_array;
+// rzut reflektora, którego mapę cieni właśnie rysujemy
+@group(1) @binding(0) var<uniform> spot_cur: mat4x4<f32>;
+
+@vertex
+fn vs_spot(v: VIn) -> @builtin(position) vec4<f32> {
+    let m = nb.m[node_of(v.part)];
+    let bent = flex(v.part, (m * vec4<f32>(v.pos, 1.0)).xyz, vec3<f32>(0.0, 1.0, 0.0));
+    return spot_cur * vec4<f32>(bent.p, 1.0);
+}
+
+/// Cień od reflektora (PCF 3×3) – 1 oświetlone, 0 zasłonięte.
+fn spot_shadow(layer: u32, p: vec3<f32>, n: vec3<f32>, dist: f32) -> f32 {
+    let c = g.spot_vp[layer] * vec4<f32>(p + n * (0.02 + 0.004 * dist), 1.0);
+    if (c.w <= 0.0) {
+        return 1.0;
+    }
+    let lp = c.xyz / c.w;
+    let uv = vec2<f32>(lp.x * 0.5 + 0.5, 0.5 - lp.y * 0.5);
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || lp.z > 1.0) {
+        return 1.0;
+    }
+    let texel = 1.0 / vec2<f32>(textureDimensions(spot_maps));
+    var s = 0.0;
+    for (var y = -1; y <= 1; y++) {
+        for (var x = -1; x <= 1; x++) {
+            s += textureSampleCompareLevel(spot_maps, shadow_cmp, uv + vec2<f32>(f32(x), f32(y)) * texel, i32(layer), lp.z - 0.000005);
+        }
+    }
+    return s / 9.0;
+}
 
 /// Światło reflektorów i lamp samolotu w punkcie `p` o normalnej `n`: rozproszone (rgb) i odbite (połysk).
 struct Lit {
@@ -79,6 +114,10 @@ fn lamps_at(p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32, f0: vec3<f32>,
         }
         if (k <= 1e-5) {
             continue;
+        }
+        let sl = u32(g.lshadow[i / 4u][i % 4u]);
+        if (sl > 0u) {
+            k *= spot_shadow(sl - 1u, p, n, sqrt(dist2));
         }
         let col = c.rgb * k;
         o.diff += col * ndl;
@@ -624,6 +663,14 @@ fn fbm(p0: vec2<f32>) -> f32 {
 /// (szum zawinięty wokół osi), nasada niebieska, dalej biało-żółty, pomarańczowy i ciemnoczerwony koniec.
 @fragment
 fn fs_flame(f: VOut) -> @location(0) vec4<f32> {
+    // płomień podlega tym samym przekrojom co silnik (połowa samolotu, plaster skrzydła) – inaczej widać go
+    // w miejscu zdjętego silnika
+    if (g.p2.z != 0.0 && f.world.z * g.p2.z < -0.01) {
+        discard;
+    }
+    if (g.p3.w > g.p3.z && (f.world.z < g.p3.z || f.world.z > g.p3.w)) {
+        discard;
+    }
     let k = nb.extra.w;
     let t = f.col.r;
     let cs = f.col.g * 2.0 - 1.0;
