@@ -158,6 +158,28 @@ pub(crate) fn lift(c: &Ctx, pr: &Params) {
     };
     i.head(st, cl);
     i.line(format!("masa {} t · do lotu poziomego potrzeba v = {} km/h · q = ½ρv² = {} kPa", f(s.m / 1000.0, 0), f(s.v_req * 3.6, 0), f(s.q / 1000.0, 1)), theme::PAPER_2);
+    // ten sam wzór dla innych samolotów: masa w tym samym % maks., ta sama wysokość i CL
+    let planes: [(&str, f32, f32); 4] = [("Cessna 172", 16.2, 1111.0), ("Airbus A320", 122.6, 78000.0), ("Boeing 747-400", 525.0, 396900.0), ("Airbus A350-1000", wl::S, wl::MTOW)];
+    let rows: Vec<(String, f32, f32)> = planes
+        .iter()
+        .map(|(n, area, mtow)| {
+            let w = mtow * pr.mass / 100.0 * crate::tl::G0;
+            let v = (2.0 * w / (s.rho * area * s.cl)).sqrt() * 3.6;
+            (n.to_string(), v, w / area / crate::tl::G0)
+        })
+        .collect();
+    let vmax = rows.iter().map(|r| r.1).fold(1.0f32, f32::max);
+    i.text("Inne samoloty przy tej samej wysokości, CL i % masy – prędkość lotu poziomego:", 11.5, theme::PAPER_3, false);
+    i.draw(rows.len() as f32 * 19.0, move |p, r| {
+        for (k, (n, v, load)) in rows.iter().enumerate() {
+            let y = r.top() + k as f32 * 19.0;
+            let bar = Rect::from_min_size(pos2(r.left() + 118.0, y + 4.0), vec2((r.width() - 230.0) * v / vmax, 9.0));
+            p.rect_filled(bar, 3.0, if k == 3 { GREEN } else { SKY.gamma_multiply(0.7) });
+            p.text(pos2(r.left(), y), egui::Align2::LEFT_TOP, n, egui::FontId::proportional(11.5), theme::PAPER_2);
+            p.text(pos2(r.right(), y), egui::Align2::RIGHT_TOP, format!("{} km/h · {} kg/m²", f(*v, 0), f(*load, 0)), egui::FontId::proportional(11.5), theme::PAPER);
+        }
+    });
+    i.note("kg/m² – obciążenie powierzchni: ile masy niesie każdy metr kwadratowy skrzydła. Im większe, tym szybciej trzeba lecieć – stąd Cessna lata ok. 4 razy wolniej niż odrzutowiec.");
     i.show(c.app, "Wzór na siłę nośną");
 }
 
@@ -462,18 +484,45 @@ pub(crate) fn vortex(c: &Ctx, pr: &Params) {
     let tilt = v.eps * 5.0;
     c.arrow(st, Vec3::new(tilt.sin() * ll, tilt.cos() * ll, 0.0), GREEN, 3.0);
     c.arrow(st, Vec3::new(tilt.sin() * ll, 0.0, 0.0), ORANGE, 2.5);
-    c.tag(st + Vec3::new(-1.0, ll + 1.0, 0.0), "siła nośna (odchylona o ε)", GREEN);
-    c.tag(st + Vec3::new(tilt.sin() * ll + 2.5, -0.8, 0.0), "opór indukowany", ORANGE);
+    // podpisy przy powierzchni skrzydła tylko z bliska (ujęcie na końcówkę) – z daleka nachodzą na siebie
+    if pr.cam == 3 {
+        c.tag(st + Vec3::new(-1.0, ll + 1.0, 0.0), "siła nośna (odchylona o ε)", GREEN);
+        c.tag(st + Vec3::new(tilt.sin() * ll + 2.5, -0.8, 0.0), "opór indukowany", ORANGE);
+        c.tag_w(tip + Vec3::new(2.0, 2.4, 1.0), "przelewanie z dołu na górę", GOLD);
+        c.tag_w(wing(14.0, 0.5, true, 1.2), "nad skrzydłem – ku kadłubowi", PALE);
+        c.tag_w(wing(20.0, 0.5, false, 1.4), "pod skrzydłem – ku końcówce", PINK);
+    }
     c.tag_w(tip + Vec3::new(30.0, 5.0, 0.0), "wir brzegowy", theme::PAPER);
-    c.tag_w(tip + Vec3::new(2.0, 2.4, 1.0), "przelewanie z dołu na górę", GOLD);
-    c.tag_w(wing(14.0, 0.5, true, 1.2), "nad skrzydłem – ku kadłubowi", PALE);
-    c.tag_w(wing(20.0, 0.5, false, 1.4), "pod skrzydłem – ku końcówce", PINK);
     c.tag_w(Vec3::new(70.0, -8.0, 0.0), "odchylenie strumienia w dół", Color32::from_rgb(96, 165, 250));
     c.tag_w(Vec3::new(110.0, -4.0, v.b0 / 2.0), "warstwa wirowa zwija się w wir", Color32::from_rgb(203, 213, 225));
     let mut i = Info::new(&c.p, 410.0);
     i.head(format!("{} · v ≈ {} km/h · masa 220 t", if v.approach { "podejście do lądowania" } else { "przelot" }, f(v.v * 3.6, 0)), theme::PAPER);
     i.line(format!("cyrkulacja wiru Γ ≈ {} m²/s · rozstaw wirów b₀ = π/4·b ≈ {} m · wiry opadają ok. {} m/s", f(v.gamma, 0), f(v.b0, 1), f(v.sink, 1)), theme::PAPER_2);
     i.line(format!("odchylenie strumienia ε ≈ {}° · CDi = CL²/(π·e·λ) = {} (λ = {}, e = {}) · ok. {}% całego oporu", f(v.eps.to_degrees(), 1), f(v.cdi, 4), f(v.ar, 1), f(v.e, 2), f(v.cdi / (v.cdi + v.cd0) * 100.0, 0)), theme::PAPER_2);
+    // wydłużenie λ = b²/S: im dłuższe i smuklejsze skrzydło, tym mniejszy opór indukowany
+    let (cl, e, ar) = (v.cl, v.e, v.ar);
+    let cdi = move |l: f32| cl * cl / (std::f32::consts::PI * e * l) * 100.0;
+    let curve = samples(cdi, 3.0, 30.0);
+    let ymax = (cdi(3.0) * 1.05).max(0.5);
+    // myśliwiec, Cessna 172, A350-1000, szybowiec
+    let pts: [(f32, &str, bool); 4] = [(3.2, "myśliwiec", false), (7.3, "Cessna", false), (ar, "A350", true), (25.0, "szybowiec", false)];
+    let marks: Vec<(f32, f32, Color32)> = pts.iter().map(|&(l, _, me)| (l, cdi(l), if me { GREEN } else { SKY })).collect();
+    i.draw(130.0, move |p, r| {
+        mini_chart(p, r, &[(curve.clone(), ORANGE, 2.2)], (3.0, 30.0), (0.0, ymax), &marks, None, "wydłużenie skrzydła λ = b²/S", "100 × CDi przy tym samym CL");
+        let inner = r.shrink2(vec2(6.0, 14.0));
+        for (l, n, me) in pts {
+            let x = inner.left() + (l - 3.0) / 27.0 * inner.width();
+            let y = inner.bottom() - (cdi(l) / ymax).min(1.0) * inner.height();
+            // Cessna nad punktem z lewej, A350 pod punktem z prawej – leżą blisko siebie
+            let (pos, al) = if me { (pos2(x + 5.0, y + 3.0), egui::Align2::LEFT_TOP) } else if l < 5.0 { (pos2(x + 6.0, y), egui::Align2::LEFT_CENTER) } else { (pos2(x - 3.0, y - 4.0), egui::Align2::RIGHT_BOTTOM) };
+            let pos = if l > 20.0 { pos2(x, y - 6.0) } else { pos };
+            let al = if l > 20.0 { egui::Align2::CENTER_BOTTOM } else { al };
+            p.text(pos, al, n, egui::FontId::proportional(10.5), if me { GREEN } else { theme::PAPER_2 });
+        }
+    });
+    if pr.cam != 3 {
+        i.note("Ujęcie „końcówka skrzydła” pokazuje z bliska przelewanie powietrza z dołu na górę i odchyloną siłę nośną.");
+    }
     i.note(format!(
         "{} A350-1000 należy do kategorii turbulencji Heavy (RECAT-EU: „Upper Heavy”) – za nim kontrolerzy zachowują odstęp 4–6 NM, zależnie od wielkości kolejnego samolotu.",
         if pr.winglets { "Winglety rozpraszają wir i zmniejszają opór indukowany o kilka procent." } else { "Bez wingletów wir jest bardziej skupiony, a opór indukowany większy (model samolotu zostaje ten sam – zmieniają się obliczenia i wir)." }
@@ -721,9 +770,35 @@ pub(crate) fn slice(c: &Ctx, pr: &Params, mode: crate::tl::TlMode) {
                 let cm = (sec.up[40] + sec.lo[40]) / 2.0;
                 c.tag(at(cm) + Vec3::new(1.2, 1.6, 0.0), "linia szkieletowa", PURPLE);
             }
+            // wygięcie profilu A350: największa odległość linii szkieletowej od cięciwy
+            let d = (sec.te - sec.le) / sec.c;
+            let nrm = Vec3::new(-d.y, d.x, 0.0);
+            let camb = sec.up.iter().zip(&sec.lo).map(|(u, l)| ((*u + *l) / 2.0 - sec.le).dot(nrm) / sec.c).fold(0.0f32, f32::max);
+            // profil NACA o tej samej cięciwie nałożony na przekrój (krawędzie natarcia i spływu wspólne)
+            let naca = pr.profile.checked_sub(1).map(|k| &wl::NACA[k]);
+            if let Some(n) = naca {
+                let (up, lo, cam) = n.shape(60);
+                let q = |(x, y): (f32, f32)| at(sec.le + d * x * sec.c + nrm * y * sec.c) + Vec3::Z * 0.02;
+                let outline: Vec<Pos2> = up.iter().chain(lo.iter().rev()).filter_map(|p| c.pr(q(*p))).collect();
+                let ncol = Color32::from_rgb(253, 224, 71);
+                c.p.add(Shape::closed_line(outline, Stroke::new(2.5_f32, ncol)));
+                let cl: Vec<Pos2> = cam.iter().filter_map(|p| c.pr(q(*p))).collect();
+                c.p.add(Shape::dashed_line(&cl, Stroke::new(1.5_f32, ncol.gamma_multiply(0.8)), 6.0, 4.0));
+                if pr.labels {
+                    // pod profilem, między krawędzią natarcia a cięciwą (nad profilem są już podpisy grubości)
+                    c.tag(q((0.3, -0.42)), n.name, ncol);
+                }
+            }
             let mut i = Info::new(&c.p, 390.0);
             i.head("Przekrój prawdziwego skrzydła", theme::PAPER);
             i.line(format!("Cienki plaster lewego skrzydła, {} m od osi kadłuba. Cięciwa ma tu {} m, grubość ok. {}% cięciwy. To profil nadkrytyczny: płaski z wierzchu, z wybrzuszonym spodem przy krawędzi spływu – opóźnia powstawanie fali uderzeniowej przy prędkości bliskiej dźwięku.", f(wl::SLICE_R, 1), f(sec.c, 1), f(t * 100.0, 0)), theme::PAPER_2);
+            if let Some(n) = naca {
+                i.head(n.name, Color32::from_rgb(253, 224, 71));
+                i.line(n.note, theme::PAPER_2);
+                i.line(format!("grubość: A350 {}% · NACA {}% cięciwy", f(t * 100.0, 0), f(n.t * 100.0, 0)), theme::PAPER_2);
+                i.line(format!("wygięcie: A350 ok. {}% · NACA {}% cięciwy", f(camb * 100.0, 1), f(n.m * 100.0, 0)), theme::PAPER_2);
+                i.line(format!("przy α = {}°: CL A350 ≈ {} · NACA ≈ {} (siła nośna zeruje się przy α = {}°)", f(a_deg, 0), f(wl::cl_of(a_deg), 2), f(n.cl(a_deg), 2), f(n.alpha0(), 1)), theme::PAPER_2);
+            }
             i.note("Kąt natarcia α to kąt między cięciwą a napływem powietrza – tu cały samolot unosi nos, a powietrze płynie poziomo.");
             i.show(c.app, "Budowa profilu");
         }

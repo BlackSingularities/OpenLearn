@@ -246,6 +246,8 @@ pub struct Params {
     pub cfg: usize,
     pub follower: bool,
     pub stick: f32,
+    /// Profil NACA do porównania (0 – bez porównania, 1–4 – `wl::NACA`).
+    pub profile: usize,
     pub load: f32,
     pub land: bool,
     pub ab: usize,
@@ -289,6 +291,7 @@ impl Params {
             cfg: (s.e(EP::WCfg).round() as usize).min(3),
             follower: s.on(EP::WFollow),
             stick: s.e(EP::WStick).clamp(-1.0, 1.0),
+            profile: (s.e(EP::WProfile).round() as usize).min(crate::wl::NACA.len()),
             load: s.e(EP::GLoad) / 100.0,
             land: s.on(EP::GLand),
             ab: (s.e(EP::GAb).round() as usize).min(3),

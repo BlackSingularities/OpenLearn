@@ -110,6 +110,7 @@ Po starcie wszystkie nogi chowają się do kadłuba, żeby nie stawiały oporu.
 const SPOILER_USE: &[(&str, f32)] = &[("hamulce w locie", 0.0), ("po przyziemieniu", 1.0), ("pomoc lotkom", 2.0)];
 const VORTEX_CAM: &[(&str, f32)] = &[("z tyłu", 0.0), ("z boku", 1.0), ("z góry", 2.0), ("końcówka skrzydła", 3.0)];
 
+const PROFILE_CMP: &[(&str, f32)] = &[("bez porównania", 0.0), ("NACA 0012 – symetryczny", 1.0), ("NACA 2412 – lekko wygięty", 2.0), ("NACA 4412 – mocno wygięty", 3.0), ("NACA 6409 – cienki, wygięty", 4.0)];
 const FLOW_VIEW: &[(&str, f32)] = &[("smugi (tory cząstek)", 0.0), ("linie czasu", 1.0)];
 const DIM: &[(&str, f32)] = &[("2D – przekrój", 0.0), ("3D – kawałek skrzydła", 1.0)];
 
@@ -157,6 +158,7 @@ Z lewego skrzydła zdjęliśmy kawałek górnego poszycia – widać, co jest w 
             .focus(Part::Wing)
             .plane(|p| p.wing_open = true)
             .auto(Anim::FlapsCycle)
+            .ctl(Ctl::Toggle { field: Field::E(EP::WAnim), label: "Ruch mechanizacji" })
             .spot([0.0, 1.0, 8.0]),
             Tab::new(
                 "Konstrukcja z bliska",
@@ -193,11 +195,14 @@ Siła nośna rośnie z kwadratem prędkości: dwa razy szybciej – cztery razy 
 
 Profil jest lekko **wygięty**, jak łuk. Od wygięcia i grubości zależy, jak mocno skrzydło niesie samolot i ile stawia oporu. Skrzydła odrzutowców pasażerskich mają profil spłaszczony z wierzchu, z wybrzuszeniem od spodu przy tylnej krawędzi – dobry do lotu z prędkością bliską prędkości dźwięku.
 
-Najważniejszy kąt w lotnictwie to **kąt natarcia α** – kąt między cięciwą a kierunkiem, z którego napływa powietrze. Przesuń suwak: samolot unosi nos, a powietrze dalej płynie poziomo – kąt natarcia rośnie.",
+Najważniejszy kąt w lotnictwie to **kąt natarcia α** – kąt między cięciwą a kierunkiem, z którego napływa powietrze. Przesuń suwak: samolot unosi nos, a powietrze dalej płynie poziomo – kąt natarcia rośnie.
+
+Wybierz profil do porównania: na przekrój A350 nałoży się kontur klasycznego profilu **NACA** o tej samej cięciwie. Cyfry w nazwie kodują jego wymiary – np. w NACA 2412 wygięcie to 2% cięciwy, leży w 40% jej długości, a grubość to 12%.",
                 TlMode::Profile,
                 5.0,
             )
             .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -5.0, max: 20.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Choice { field: Field::E(EP::WProfile), label: "Porównaj z profilem", options: PROFILE_CMP })
             .ctl(Ctl::Toggle { field: Field::E(EP::WLabels), label: "Opisy" })
             .ctl(dim()),
             slice_tab(

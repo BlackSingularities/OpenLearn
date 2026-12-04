@@ -181,6 +181,57 @@ pub fn section() -> Section {
     Section { c: te.x - le.x, pivot: (le + te) / 2.0, up, lo, le, te }
 }
 
+/// Profile NACA czterocyfrowe do porównania z profilem A350: nazwa, wygięcie m, jego miejsce p, grubość t
+/// (ułamki cięciwy), opis.
+pub struct Naca {
+    pub name: &'static str,
+    pub m: f32,
+    pub p: f32,
+    pub t: f32,
+    pub note: &'static str,
+}
+
+pub const NACA: [Naca; 4] = [
+    Naca { name: "NACA 0012 (symetryczny)", m: 0.0, p: 0.4, t: 0.12, note: "Symetryczny – górna i dolna powierzchnia są lustrzanym odbiciem. Przy α = 0 nie daje siły nośnej. Taki profil ma usterzenie i samoloty akrobacyjne (lecą tak samo „na plecach”)." },
+    Naca { name: "NACA 2412 (lekko wygięty)", m: 0.02, p: 0.4, t: 0.12, note: "Wygięcie 2% cięciwy w 40% jej długości, grubość 12%. Daje siłę nośną nawet przy α = 0. Klasyczny profil małych samolotów, m.in. Cessny 172." },
+    Naca { name: "NACA 4412 (mocno wygięty)", m: 0.04, p: 0.4, t: 0.12, note: "Większe wygięcie to więcej siły nośnej przy małych kątach, ale też większy opór i moment pochylający nosem w dół. Dobry dla wolnych samolotów." },
+    Naca { name: "NACA 6409 (cienki, bardzo wygięty)", m: 0.06, p: 0.4, t: 0.09, note: "Cienki i mocno wygięty – jak skrzydło szybowca modelarskiego czy ptaka. Dużo siły nośnej przy małej prędkości, ale przy prędkości odrzutowca dawałby ogromny opór." },
+];
+
+impl Naca {
+    /// Górna i dolna powierzchnia oraz linia szkieletowa: punkty (x, y) w ułamkach cięciwy, od krawędzi natarcia.
+    pub fn shape(&self, n: usize) -> (Vec<(f32, f32)>, Vec<(f32, f32)>, Vec<(f32, f32)>) {
+        let (m, p, t) = (self.m, self.p, self.t);
+        let (mut up, mut lo, mut cam) = (Vec::new(), Vec::new(), Vec::new());
+        for i in 0..=n {
+            let x = (1.0 - (i as f32 / n as f32 * std::f32::consts::PI).cos()) / 2.0;
+            let yt = 5.0 * t * (0.2969 * x.sqrt() - 0.126 * x - 0.3516 * x * x + 0.2843 * x.powi(3) - 0.1036 * x.powi(4));
+            let (yc, dy) = if m == 0.0 {
+                (0.0, 0.0)
+            } else if x < p {
+                (m / (p * p) * (2.0 * p * x - x * x), 2.0 * m / (p * p) * (p - x))
+            } else {
+                (m / ((1.0 - p) * (1.0 - p)) * (1.0 - 2.0 * p + 2.0 * p * x - x * x), 2.0 * m / ((1.0 - p) * (1.0 - p)) * (p - x))
+            };
+            let th = dy.atan();
+            up.push((x - yt * th.sin(), yc + yt * th.cos()));
+            lo.push((x + yt * th.sin(), yc - yt * th.cos()));
+            cam.push((x, yc));
+        }
+        (up, lo, cam)
+    }
+    /// Kąt zerowej siły nośnej (°) z teorii cienkiego profilu – ok. tyle stopni, ile procent wygięcia.
+    pub fn alpha0(&self) -> f32 {
+        -self.m * 100.0 * 1.05
+    }
+    /// Współczynnik siły nośnej przy kącie natarcia `a` (°): ok. 0,105 na stopień od kąta zerowej siły
+    /// nośnej, z przeciągnięciem jak w krzywej A350 (cienki profil przeciąga się wcześniej).
+    pub fn cl(&self, a: f32) -> f32 {
+        let crit = if self.t < 0.1 { 12.0 } else { 15.0 };
+        cl_gen(a, 0.105 * (-self.alpha0() - 2.0), crit)
+    }
+}
+
 /// Liczby zespolone (opływ profilu Żukowskiego).
 #[derive(Clone, Copy, Debug)]
 pub struct C {

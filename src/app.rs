@@ -396,6 +396,19 @@ impl App {
                 r.start += full_dt as f64;
             }
         }
+        // przełącznik „Ruch mechanizacji”: zatrzymuje albo wznawia zapętloną animację zakładki
+        if self.screen == Screen::Lesson {
+            let tab = self.tab();
+            let has = tab.controls.iter().any(|c| matches!(c, crate::lesson::Ctl::Toggle { field: crate::lesson::Field::E(crate::lesson::EP::WAnim), .. }));
+            if let (true, Some(a)) = (has, tab.auto) {
+                let on = self.target.on(crate::lesson::EP::WAnim);
+                match (&self.running, on) {
+                    (Some(r), false) if r.looping => self.running = None,
+                    (None, true) => self.running = Some(Running { anim: a, start: self.time, looping: true }),
+                    _ => {}
+                }
+            }
+        }
         let mut goal = self.target;
         if let Some(r) = &self.running {
             let mut t = (self.time - r.start) as f32;
