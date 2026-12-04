@@ -196,6 +196,8 @@ pub mod node {
     pub const N_RET: [u32; 2] = [272, 273];
     /// Siłowniki przednich drzwi wnęki przedniej: [lewe, prawe][cylinder, tłoczysko].
     pub const N_DOOR_ACT: [[u32; 2]; 2] = [[274, 275], [276, 277]];
+    /// Siłowniki drzwi wnęk podwozia głównego na belce kilowej: [lewe, prawe][cylinder, tłoczysko].
+    pub const MAIN_DOOR_ACT: [[u32; 2]; 2] = [[286, 287], [288, 289]];
     /// Zabezpieczenia naziemne podwozia (bolce z flagami, kołnierze na siłownikach drzwi) – tylko na postoju.
     pub const GEAR_PINS: u32 = 278;
     /// Światła zewnętrzne z dokumentacji Airbusa: logo, reflektory skrzydła i silnika, startowe, zjazdu z pasa

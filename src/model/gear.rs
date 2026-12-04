@@ -81,6 +81,9 @@ const PAINT: Mat = Mat::new(0xeef1f4, 0.62);
 const BAY: Mat = Mat::new(0x0d1013, 0.1);
 const SEAM: Mat = Mat::new(0x59616a, 0.2);
 const FITTING: Mat = Mat::metal(0xb08a3a, 0.5);
+/// Wnętrze drzwi wnęk: podkład antykorozyjny (zielonkawoszary).
+const PRIMER: Mat = Mat::new(0x9fb3a6, 0.35);
+const RUBBER: Mat = Mat::new(0x16191d, 0.15);
 const PANEL: Mat = Mat::new(0xc3c8ce, 0.5);
 const SAFETY: Mat = Mat::new(0xf08a1c, 0.5);
 const FLAG: Mat = Mat::new(0xd91c1c, 0.35);
@@ -316,6 +319,23 @@ fn ndoor_act_pts(s: f32) -> (Vec3, Vec3) {
 /// Siłownik chowania: cylinder zawieszony w skrzydle (a), ucho na goleni (b), długość cylindra.
 fn ret_pts() -> (Vec3, Vec3, f32) {
     (Vec3::new(MX - 0.3, TOP + 0.3, MZ + 0.9), Vec3::new(MX - 0.3, TOP - 1.0, MZ), 1.1)
+}
+/// Otwarcie drzwi wnęk w fazie chowania `r` (0 – wypuszczone, 1 – schowane): drzwi wnęk głównych i przednie
+/// skrzydła wnęki przedniej otwierają się na początku (0–0,12) i zamykają na końcu (0,88–1) – tak samo przy
+/// wypuszczaniu, w odwrotnej kolejności; tylne skrzydła wnęki przedniej są otwarte, dopóki goleń jest wypuszczona.
+pub fn doors(r: f32) -> (f32, f32) {
+    let door = smooth(0.0, 1.0, r / 0.12).min(smooth(0.0, 1.0, (1.0 - r) / 0.12));
+    let aft = 1.0 - smooth(0.0, 1.0, (r - 0.86) / 0.12);
+    (door, aft)
+}
+/// Siłownik drzwi wnęki głównej (strona `s`, + lewa): zawieszenie na belce kilowej nad zawiasem i ucho na
+/// dźwigni drzwi przy tylnej krawędzi wnęki.
+fn main_door_act_pts(s: f32) -> (Vec3, Vec3) {
+    let x = BAY_X.1 - 0.45;
+    let h = fair_pt(x, bay_a0(), 0.008);
+    let lug = fair_pt(x, bay_a0() + 0.1, -0.07);
+    let m = Vec3::new(1.0, 1.0, s);
+    ((Vec3::new(x, h.y + 0.5, h.z - 0.1)) * m, lug * m)
 }
 /// Zawias drzwi wnęki głównej (lewej) – oś wzdłuż x.
 fn bay_hinge() -> Vec3 {
@@ -664,7 +684,55 @@ fn bays(g: &mut G) {
         };
         let door = mk(0.008);
         g.add(&door, BELLY, n);
-        g.add(&door.clone().flipped(), BELLY, n);
+        g.add(&mk(0.0).flipped(), PRIMER, n); // wewnętrzne poszycie w podkładzie
+        let pt = |x: f32, a: f32, out: f32| fair_pt(x, a, out) * Vec3::new(1.0, 1.0, side);
+        // konstrukcja od środka: rama na obwodzie, żebra poprzeczne co ok. 0,75 m, podłużnica, uszczelka
+        let ain: Vec<f32> = (0..=14).map(|k| a0 + 0.02 + k as f32 / 14.0 * (BAY_A1 - a0 - 0.04)).collect();
+        let xin: Vec<f32> = (0..=12).map(|k| BAY_X.0 + 0.04 + k as f32 / 12.0 * (BAY_X.1 - BAY_X.0 - 0.08)).collect();
+        let mut frame: Vec<Vec3> = xin.iter().map(|&x| pt(x, ain[0], -0.025)).collect();
+        frame.extend(ain.iter().map(|&a| pt(*xin.last().unwrap(), a, -0.025)));
+        frame.extend(xin.iter().rev().map(|&x| pt(x, *ain.last().unwrap(), -0.025)));
+        frame.extend(ain.iter().rev().map(|&a| pt(xin[0], a, -0.025)));
+        g.pipe(&frame, 0.024, PRIMER, n);
+        let mut seal = frame.clone();
+        for q in seal.iter_mut() {
+            *q = *q + (*q - Vec3::new(q.x, fair_sec(q.x).0, 0.0)).normalize_or_zero() * 0.02;
+        }
+        g.pipe(&seal, 0.008, RUBBER, n);
+        for k in 1..6 {
+            let x = BAY_X.0 + k as f32 / 6.0 * (BAY_X.1 - BAY_X.0);
+            let rib: Vec<Vec3> = ain.iter().map(|&a| pt(x, a, -0.03)).collect();
+            g.pipe(&rib, 0.016, PRIMER, n);
+        }
+        let am = (a0 + BAY_A1) / 2.0;
+        let lon: Vec<Vec3> = xin.iter().map(|&x| pt(x, am, -0.032)).collect();
+        g.pipe(&lon, 0.014, PRIMER, n);
+        // zawiasy: okucia na drzwiach i na belce kilowej, sworznie wzdłuż osi zawiasu
+        for x in [BAY_X.0 + 0.35, MX, BAY_X.1 - 0.35] {
+            let hp = fair_pt(x, a0, 0.008) * Vec3::new(1.0, 1.0, side);
+            g.cube(pt(x, a0 + 0.035, -0.04), Vec3::new(0.035, 0.035, 0.03), FITTING, n);
+            g.pin(hp, Vec3::X, 0.018, 0.12, STEEL, n);
+            g.cube(hp + Vec3::new(0.0, 0.07, -side * 0.03), Vec3::new(0.03, 0.06, 0.025), FITTING, node::STATIC);
+        }
+        // zamek drzwi: rolka na wolnej krawędzi i hak w konstrukcji owiewki
+        let rl = pt(MX, BAY_A1 - 0.05, -0.05);
+        g.cube(rl, Vec3::new(0.05, 0.03, 0.03), FITTING, n);
+        g.pin(rl + Vec3::Y * 0.03, Vec3::X, 0.025, 0.06, STEEL, n);
+        let hk = pt(MX, BAY_A1 - 0.05, -0.16);
+        g.cube(hk, Vec3::new(0.07, 0.06, 0.05), GREY, node::STATIC);
+        g.cube(hk + Vec3::new(0.0, -0.06, 0.0), Vec3::new(0.02, 0.03, 0.04), DARK, node::STATIC);
+        // siłownik drzwi: dźwignia na drzwiach, cylinder zawieszony na belce kilowej, tłoczysko
+        let (ca, lug) = main_door_act_pts(side);
+        let i = if side > 0.0 { 0 } else { 1 };
+        g.rod(pt(BAY_X.1 - 0.45, a0 + 0.02, -0.03), lug, 0.025, FITTING, n);
+        g.cube(lug, Vec3::splat(0.03), FITTING, n);
+        let dir = (lug - ca).normalize();
+        g.rod(ca, ca + dir * 0.42, 0.04, DARK, node::MAIN_DOOR_ACT[i][0]);
+        g.pin(ca, Vec3::X, 0.04, 0.1, STEEL, node::MAIN_DOOR_ACT[i][0]);
+        g.cube(ca + Vec3::Y * 0.07, Vec3::new(0.06, 0.05, 0.05), GREY, node::STATIC);
+        g.rod(lug - dir * 0.45, lug, 0.018, CHROME, node::MAIN_DOOR_ACT[i][1]);
+        g.pin(lug, Vec3::X, 0.024, 0.07, STEEL, node::MAIN_DOOR_ACT[i][1]);
+        g.hose(&[ca + Vec3::new(0.08, 0.05, 0.0), ca + Vec3::new(0.25, 0.2, 0.0), ca + Vec3::new(0.5, 0.3, 0.0)], 0.01, HOSE, node::STATIC);
         // szczelina dookoła drzwi – zamknięte drzwi widać na spodzie owiewki
         let e = |x: f32, a: f32| fair_pt(x, a, 0.01) * Vec3::new(1.0, 1.0, side);
         let mut rim: Vec<Vec3> = xs.iter().map(|&x| e(x, a0)).collect();
@@ -687,7 +755,22 @@ fn bays(g: &mut G) {
             };
             let door = mk(0.008);
             g.add(&door, PAINT, open[k]);
-            g.add(&door.clone().flipped(), PAINT, open[k]);
+            g.add(&mk(0.0).flipped(), PRIMER, open[k]); // wewnętrzne poszycie w podkładzie
+            // usztywnienia od środka: dwie podłużnice, poprzeczki przy krawędziach i uszczelka na obwodzie
+            for t in [0.3f32, 0.72] {
+                let st: Vec<Vec3> = xs.iter().map(|&x| fus_bottom(x, side * NB.3 * t, -0.02)).collect();
+                g.pipe(&st, 0.012, PRIMER, open[k]);
+            }
+            for x in [xa + 0.05, xb - 0.05, (xa + xb) / 2.0] {
+                let cr: Vec<Vec3> = zs.iter().map(|&z| fus_bottom(x, z, -0.02)).collect();
+                g.pipe(&cr, 0.012, PRIMER, open[k]);
+            }
+            let ei = |x: f32, z: f32| fus_bottom(x, z, -0.004);
+            let mut seal: Vec<Vec3> = xs.iter().map(|&x| ei(x, zs[0])).collect();
+            seal.extend(zs.iter().map(|&z| ei(xb - 0.01, z)));
+            seal.extend(xs.iter().rev().map(|&x| ei(x, zs[5])));
+            seal.extend(zs.iter().rev().map(|&z| ei(xa + 0.01, z)));
+            g.pipe(&seal, 0.007, RUBBER, open[k]);
             let e = |x: f32, z: f32| fus_bottom(x, z, 0.01);
             let mut rim: Vec<Vec3> = xs.iter().map(|&x| e(x, zs[0])).collect();
             rim.extend(zs.iter().map(|&z| e(xb, z)));
@@ -807,8 +890,7 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
     let r = p.up;
     // chowanie: drzwi otwierają się (0–0,12), goleń obraca się (0,15–0,85), drzwi się zamykają (0,88–1)
     let sw = smooth(0.0, 1.0, (r - 0.15) / 0.7);
-    let door = smooth(0.0, 1.0, r / 0.12).min(smooth(0.0, 1.0, (1.0 - r) / 0.12));
-    let aft = 1.0 - smooth(0.0, 1.0, (r - 0.86) / 0.12);
+    let (door, aft) = doors(r);
     // amortyzatory: w powietrzu wysunięte, przy chowaniu wracają do długości z postoju
     let fold = 1.0 - smooth(0.0, 1.0, sw / 0.7);
     let s_main = p.stroke.min(-STROKE_AIR * p.air) * fold;
@@ -875,6 +957,12 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
         out[node::RET_BODY[i] as usize] = m(r_body);
         out[node::RET_ROD[i] as usize] = m(r_rod);
         out[node::MAIN_DOOR[i] as usize] = m(d_main);
+        // siłownik drzwi: cylinder obraca się wokół zawieszenia, tłoczysko trzyma się ucha na dźwigni drzwi
+        let (ca, lug0) = main_door_act_pts(if i == 0 { 1.0 } else { -1.0 });
+        let lug = out[node::MAIN_DOOR[i] as usize].transform_point3(lug0);
+        let q = Quat::from_rotation_arc((lug0 - ca).normalize(), (lug - ca).normalize());
+        out[node::MAIN_DOOR_ACT[i][0] as usize] = Mat4::from_translation(ca) * Mat4::from_quat(q) * Mat4::from_translation(-ca);
+        out[node::MAIN_DOOR_ACT[i][1] as usize] = Mat4::from_translation(lug) * Mat4::from_quat(q) * Mat4::from_translation(-lug0);
         // koła toczą się wokół swoich osi (odbicie z nie zmienia obrotu wokół osi z)
         for (j, dx) in [-AXLE, 0.0, AXLE].into_iter().enumerate() {
             let axle = if j == 2 { rear_m(if i == 0 { rear } else { -rear }) } else { bogie };

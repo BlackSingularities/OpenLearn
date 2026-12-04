@@ -606,6 +606,10 @@ impl App {
             self.live.plane = goal.plane;
         }
         self.live.plane.wheel = wheel;
+        // zrzuty do dokumentacji: OPENLEARN_GEAR=0…1 – podwozie zatrzymane w danej fazie chowania
+        if let Some(g) = std::env::var_os("OPENLEARN_SHOT").and(std::env::var("OPENLEARN_GEAR").ok()).and_then(|v| v.parse::<f32>().ok()) {
+            self.live.plane.gear_up = g.clamp(0.0, 1.0);
+        }
         self.live.plane.roll_wheels(&mut self.wheel_omega, full_dt);
         self.live.plane.bend_wing(&mut self.wing_flex, full_dt);
         self.live.night = goal.night;

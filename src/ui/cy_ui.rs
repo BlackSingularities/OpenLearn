@@ -137,6 +137,7 @@ fn screens(app: &App, _p: &egui::Painter, st: &St, seg: usize) -> Vec<Rect> {
             steer: !st.flight,
             park_brk: st.h == 0.0 && st.ias < 0.5,
             gear: if st.gear_up > 0.98 { ecam::GearInd::Up } else if st.gear_up > 0.02 { ecam::GearInd::Transit } else { ecam::GearInd::Down },
+            doors: crate::model::gear::doors(st.gear_up).0,
             accu: (3.0, 3.0),
         }),
     };

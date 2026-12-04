@@ -27,7 +27,7 @@ fn wheel_ecam(c: &Ctx, temp: f32, steer: bool) {
         thr_mode: None,
         n1: (21.0, 21.0),
         egt: (430.0, 432.0),
-        page: Some(ecam::SdPage::Wheel(ecam::Wheel { brake_t: [temp; 12], tyre: [212.0; 12], steer, park_brk: false, gear: ecam::GearInd::Down, accu: (3.5, 3.5) })),
+        page: Some(ecam::SdPage::Wheel(ecam::Wheel { brake_t: [temp; 12], tyre: [212.0; 12], steer, park_brk: false, gear: ecam::GearInd::Down, doors: 0.0, accu: (3.5, 3.5) })),
         tat: 18.0,
         sat: 18.0,
         isa: 3.0,

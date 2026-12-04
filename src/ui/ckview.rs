@@ -97,6 +97,7 @@ fn sd(app: &App, page: ecam::Page) -> ecam::SdPage {
                 steer: true,
                 park_brk: !air && !hot,
                 gear: if p.gear_up < 0.02 { ecam::GearInd::Down } else if p.gear_up > 0.98 { ecam::GearInd::Up } else { ecam::GearInd::Transit },
+                doors: crate::model::gear::doors(p.gear_up).0,
                 accu: (3.5, 3.5),
             })
         }

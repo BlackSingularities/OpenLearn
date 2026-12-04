@@ -48,6 +48,8 @@ pub struct Wheel {
     pub steer: bool,
     pub park_brk: bool,
     pub gear: GearInd,
+    /// Otwarcie drzwi wnęk podwozia głównego i przednich skrzydeł wnęki przedniej (0 – zamknięte, 1 – otwarte).
+    pub doors: f32,
     pub accu: (f32, f32),
 }
 
@@ -389,10 +391,22 @@ fn page_wheel(s: &Scr, w: &Wheel) {
     let y0 = SEP;
     let (g, wh, c) = (col::GREEN, col::WHITE, col::CYAN);
     let gear_c = if w.gear == GearInd::Transit { col::RED } else { g };
+    // drzwi wnęki nad goleniją: zamknięte – zielona kreska między znacznikami, otwarte – bursztynowe skrzydła
+    // opuszczone w dół (kąt zależy od otwarcia)
+    let door_c = if w.doors > 0.02 { col::AMBER } else { g };
     let gear_sym = |cx: f32, cy: f32| {
-        s.line(cx - 18.0, cy - 8.0, cx + 18.0, cy - 8.0, 1.4, wh);
         s.line(cx - 12.0, cy - 12.0, cx - 12.0, cy - 4.0, 1.4, wh);
         s.line(cx + 12.0, cy - 12.0, cx + 12.0, cy - 4.0, 1.4, wh);
+        if w.doors <= 0.02 {
+            s.line(cx - 18.0, cy - 8.0, cx + 18.0, cy - 8.0, 1.4, wh);
+            s.line(cx - 11.0, cy - 8.0, cx + 11.0, cy - 8.0, 2.2, door_c);
+        } else {
+            let a = w.doors.min(1.0) * 1.2;
+            s.line(cx - 18.0, cy - 8.0, cx - 12.0, cy - 8.0, 1.4, wh);
+            s.line(cx + 12.0, cy - 8.0, cx + 18.0, cy - 8.0, 1.4, wh);
+            s.line(cx - 12.0, cy - 8.0, cx - 12.0 + 11.0 * a.cos(), cy - 8.0 + 11.0 * a.sin(), 2.2, door_c);
+            s.line(cx + 12.0, cy - 8.0, cx + 12.0 - 11.0 * a.cos(), cy - 8.0 + 11.0 * a.sin(), 2.2, door_c);
+        }
         if w.gear != GearInd::Up {
             let tri = [(cx - 11.0, cy - 2.0), (cx + 11.0, cy - 2.0), (cx, cy + 12.0)];
             if w.gear == GearInd::Down {
