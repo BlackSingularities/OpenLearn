@@ -484,7 +484,8 @@ const WIN_Y: f32 = 0.05;
 /// Owiewka centropłata (brzuch między skrzydłami).
 pub(crate) fn fair_sec(x: f32) -> (f32, f32, f32) {
     let b = smooth(-14.5, -8.5, x) * (1.0 - smooth(3.5, 9.5, x));
-    (-2.05 - 0.75 * b, 0.95 + 0.6 * b, 1.6 + 1.75 * b)
+    // najniższy punkt owiewki 1,96 m nad ziemią (BF2 w dokumentacji lotniskowej)
+    (-2.05 - 0.6 * b, 0.95 + 0.57 * b, 1.6 + 1.75 * b)
 }
 
 /* ------------------------------------------------------------------ powierzchnie nośne */
@@ -520,15 +521,16 @@ enum Surf {
 
 const W_SIDE: f32 = 2.98;
 const W_Y0: f32 = -1.55;
-const W_DIH_TAN: f32 = 0.0963;
+const W_DIH_TAN: f32 = 0.0922;
 /// Koniec skrzydła przed wingletem (2,88 m od końca rozpiętości 64,75 m, wg rysunku Airbusa z góry).
 pub const W_TIP: f32 = 29.5;
 /// Oś silnika 10,50 m od osi samolotu.
 pub const W_ENG: f32 = 10.5;
-/// Winglet: długość, promień łuku ku górze i kąt łuku – łagodny łuk skośny (ok. 66° nad poziomem).
-const W_WL: f32 = 4.5;
-const W_WL_R: f32 = 2.6;
-const W_WL_A: f32 = 1.05;
+/// Winglet: jeden łagodny łuk ku górze (koniec ok. 75° nad poziomem) – 2,88 m w bok i 2,43 m w górę
+/// (na postoju z pełnym obciążeniem koniec skrzydła 7,02 m, koniec wingletu 9,45 m nad ziemią).
+const W_WL: f32 = 4.0;
+const W_WL_R: f32 = 3.32;
+const W_WL_A: f32 = 1.204;
 pub const W_REND: f32 = W_TIP + W_WL;
 const HTP_TIP: f32 = 9.385;
 const VTP_TIP: f32 = 10.92;
@@ -615,7 +617,7 @@ impl Surf {
 }
 
 /// Owiewki prowadnic klap – stacje rozpiętości.
-const W_CANOES: [f32; 4] = [6.7, 13.5, 17.1, 20.5];
+const W_CANOES: [f32; 4] = [7.86, 12.75, 17.02, 20.5];
 
 /// Punkt spodu lewego skrzydła odsunięty wzdłuż normalnej skrzydła (dodatnie – w głąb skrzydła, ujemne – pod nie).
 fn wing_lo(r: f32, s: f32, off: f32) -> Vec3 {
@@ -641,7 +643,8 @@ fn canoe(r: f32) -> (Piece, Piece, Piece) {
         Vec3::new(x, e.y - st.n.y * d, e.z - st.n.z * d)
     };
     // największa głębokość i szerokość (przy złączu) – na zewnętrznych stacjach owiewki są mniejsze
-    let (dm, wm) = (0.3 + 0.022 * st.c, 0.1 + 0.012 * st.c);
+    // spody owiewek 3,76, 4,57 i 5,21 m nad ziemią (prowadnice 1–3 w dokumentacji lotniskowej)
+    let (dm, wm) = (0.15 + 0.085 * st.c, 0.1 + 0.012 * st.c);
     let up = (xs - x0) / (x1 - x0);
     let size = |x: f32| -> (f32, f32) {
         let u = ((x - x0) / (x1 - x0)).clamp(0.0, 1.0);
@@ -796,7 +799,8 @@ pub fn engine_mount(left: bool) -> Mat4 {
 pub fn engine_origin() -> Vec3 {
     let low = Surf::Wing.pt(W_ENG, 0.35, false).y;
     // wlot gondoli 25,78 m za nosem (rysunek Airbusa z góry)
-    Vec3::new(w_le(W_ENG) - 2.5 * ENG_K, low - 2.4 * ENG_K, W_ENG)
+    // spód gondoli ok. 0,76 m nad ziemią (N1 w dokumentacji lotniskowej)
+    Vec3::new(w_le(W_ENG) - 2.5 * ENG_K, low - 2.7 * ENG_K, W_ENG)
 }
 
 /* ------------------------------------------------------------------ materiały */
@@ -1583,7 +1587,7 @@ mod tests {
     #[test]
     fn engine_sits_under_wing() {
         let e = engine_origin();
-        assert!((e.x - -6.789).abs() < 0.02 && (e.y - -3.35).abs() < 0.02 && e.z == 10.5, "{e:?}");
+        assert!((e.x - -6.789).abs() < 0.02 && (e.y - -3.651).abs() < 0.02 && e.z == 10.5, "{e:?}");
         // wlot gondoli (przód obrysu, 64 j. tablicowe) 25,78 m za nosem
         let lip = engine_mount(true).transform_point3(Vec3::new((64.0 - 480.0) * 0.009, 0.0, 0.0));
         assert!((lip.x - NOSE_X - 25.78).abs() < 0.03, "{lip:?}");
