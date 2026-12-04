@@ -420,58 +420,149 @@ fn sink(k: &mut K, g: &Bay, af: f32, w: f32, sw: f32, steel: Mat, chrome: Mat) {
     g.b(k, 0xf8fafc, g.d - 0.112, 1.36, w, 0.004, 0.03, 0.14);
 }
 
-/// Toaleta przy burcie, drzwiami do przejścia: muszla przy tylnej ściance, umywalka z szafką i lustrem przy
-/// przedniej. Toalety po stronie patrzącego w przekroju (lewa burta) bez ściany od przejścia, drzwi złożone.
+/// Toaleta przy burcie, drzwiami do przejścia, jak w A350: ściany z pasem dekoru i listwami, podłoga z odpływem,
+/// oświetlenie nastrojowe u sufitu i pod szafką; muszla z osłoną zespołu próżniowego, deską i podniesioną klapą,
+/// podświetlany przycisk spłukiwania, papier na rolce, poręcz, podajnik nakładek i złożony przewijak; szafka
+/// z blatem, umywalką, kranem z czujnikiem, mydłem, chusteczkami, klapką na odpady i kosmetykami; lustro w ramie
+/// ze światłem, podajnik ręczników; w suficie lampa, czujka dymu i schowek z maskami tlenowymi; znak „wróć na
+/// miejsce” i przycisk wezwania personelu. Toalety po stronie patrzącego w przekroju (lewa burta) bez ściany od
+/// przejścia, drzwi złożone; pozostałe z zamkniętymi drzwiami: zamek ze wskaźnikiem, uchwyt, popielniczka, znaki.
 fn lavatory(k: &mut K, mo: &Mono) {
-    const WALL: u32 = 0xe8e3d8;
+    const WALL: u32 = 0xeeeae2;
+    const DECOR: u32 = 0x9db8c9;
+    const TRIM: u32 = 0xc8c3b8;
+    let chrome = Mat::metal(0xe2e8f0, 0.85);
+    let porcelain = Mat::new(0xf8fafc, 0.8);
     let g = Bay::new(mo);
     let (d, wm, ww, w0, w1) = (g.d, g.wm(), g.ww(), g.w0, g.w1);
+    // --- ściany, sufit, podłoga, listwy, pas dekoru
     g.b(k, WALL, d - 0.02, H / 2.0, wm, 0.04, H, ww); // ściana od burty
     for w in [w0 + 0.02, w1 - 0.02] {
         g.b(k, WALL, d / 2.0, H / 2.0, w, d, H, 0.04);
     }
     g.b(k, WALL, d / 2.0, H - 0.02, wm, d, 0.04, ww); // sufit
-    g.b(k, 0x64748b, d / 2.0, 0.01, wm, d - 0.04, 0.02, ww - 0.04); // podłoga
+    g.b(k, 0x475569, d / 2.0, 0.01, wm, d - 0.04, 0.02, ww - 0.04); // podłoga
+    for j in 0..((d - 0.1) / 0.12) as i32 {
+        g.b(k, 0x3f4b5c, 0.08 + j as f32 * 0.12, 0.021, wm, 0.012, 0.002, ww - 0.1); // rowki antypoślizgowe
+    }
+    g.mv(k, chrome, d * 0.4, 0.022, wm, 0.08, 0.004); // odpływ w podłodze
+    g.b(k, TRIM, d - 0.045, 0.05, wm, 0.01, 0.1, ww - 0.08); // listwy przypodłogowe
+    for w in [w0 + 0.045, w1 - 0.045] {
+        g.b(k, TRIM, d / 2.0, 0.05, w, d - 0.08, 0.1, 0.01);
+    }
+    g.b(k, DECOR, d - 0.042, 1.02, wm, 0.006, 0.06, ww - 0.08); // pas dekoru
+    g.b(k, DECOR, d / 2.0 + 0.1, 1.02, w1 - 0.042, d - 0.3, 0.06, 0.006);
+    g.e(k, 0xcfe6ff, d - 0.05, H - 0.07, wm, 0.01, 0.012, ww - 0.12); // światło nastrojowe u sufitu
+    g.e(k, 0xcfe6ff, d / 2.0, H - 0.07, w1 - 0.05, d - 0.2, 0.012, 0.01);
+
+    // --- drzwi
     if mo.z0 > 0.0 {
         // otwarte drzwi składane (przy przedniej ściance), nadproże z lampką „wolne”
         g.b(k, 0xe7e2d6, 0.22, 0.97, w0 + 0.07, 0.4, 1.86, 0.04);
         g.b(k, 0xd6d1c4, 0.22, 0.97, w0 + 0.1, 0.36, 1.86, 0.02);
+        g.mv(k, chrome, 0.4, 1.0, w0 + 0.12, 0.02, 0.3); // uchwyt
         g.b(k, WALL, 0.02, H - 0.1, wm, 0.04, 0.2, ww);
         g.e(k, 0x22c55e, -0.005, H - 0.1, w0 + 0.3, 0.01, 0.06, 0.12);
+        g.e(k, 0xf8fafc, -0.005, H - 0.1, wm + 0.15, 0.008, 0.08, 0.12); // znak toalety
     } else {
         g.b(k, WALL, 0.02, H / 2.0, wm, 0.04, H, ww);
-        g.b(k, 0xd6d1c4, -0.005, 0.97, wm, 0.01, 1.86, ww - 0.2); // drzwi
+        let dw = ww - 0.2;
+        g.b(k, 0xd6d1c4, -0.005, 0.97, wm, 0.01, 1.86, dw); // drzwi składane
+        g.b(k, 0xb8b2a6, -0.011, 0.97, wm, 0.004, 1.84, 0.008); // zgięcie skrzydeł
+        for dy in [0.45f32, 1.45] {
+            g.b(k, 0xe4dfd4, -0.012, dy, wm - dw / 4.0, 0.003, 0.7, dw / 2.0 - 0.1); // płyciny
+            g.b(k, 0xe4dfd4, -0.012, dy, wm + dw / 4.0, 0.003, 0.7, dw / 2.0 - 0.1);
+        }
+        let hw_ = w0 + 0.2;
+        g.mv(k, chrome, -0.04, 1.0, hw_, 0.022, 0.32); // uchwyt
+        for dy in [0.86f32, 1.14] {
+            g.m(k, chrome, -0.025, dy, hw_, 0.03, 0.02, 0.02);
+        }
+        g.b(k, 0x1f2937, -0.013, 1.25, hw_, 0.006, 0.05, 0.1); // zamek ze wskaźnikiem
+        g.e(k, 0x22c55e, -0.017, 1.25, hw_, 0.003, 0.03, 0.07); // „wolne”
+        g.m(k, chrome, -0.02, 0.72, hw_ + 0.03, 0.03, 0.06, 0.1); // popielniczka
+        g.b(k, 0xf8fafc, -0.012, 1.5, wm + 0.05, 0.003, 0.1, 0.1); // znak „nie palić”
+        g.b(k, 0xdc2626, -0.014, 1.5, wm + 0.05, 0.002, 0.06, 0.06);
         g.e(k, 0x22c55e, -0.012, H - 0.1, w0 + 0.3, 0.01, 0.06, 0.12);
+        g.e(k, 0xf8fafc, -0.012, H - 0.1, wm + 0.15, 0.008, 0.08, 0.12); // znak toalety
     }
-    // muszla: obudowa, misa, deska, podniesiona klapa, przycisk spłukiwania próżniowego, papier, uchwyt
+
+    // --- muszla przy ścianie w1: osłona zespołu próżniowego, misa, deska, klapa, spłukiwanie
     let ta = (d * 0.55).max(0.4);
-    g.b(k, 0xe5e7eb, ta, 0.2, w1 - 0.27, 0.42, 0.4, 0.44);
-    g.cyl(k, 0xf8fafc, ta, 0.43, w1 - 0.32, 0.38, 0.07, false);
-    g.cyl(k, 0x334155, ta, 0.466, w1 - 0.32, 0.24, 0.005, false);
-    g.b(k, 0xf1f5f9, ta, 0.72, w1 - 0.06, 0.36, 0.48, 0.03);
-    g.b(k, 0x2563eb, ta + 0.25, 1.12, w1 - 0.045, 0.1, 0.06, 0.01);
-    g.b(k, 0xcbd5e1, d - 0.06, 0.68, w1 - 0.25, 0.04, 0.12, 0.14);
-    g.b(k, 0x9ca3af, d - 0.06, 1.0, w1 - 0.45, 0.03, 0.03, 0.42);
-    // umywalka: szafka z drzwiczkami, blat z misą, kran, lustro z lampą, ręczniki, kosz
-    let sa = d * 0.5;
-    let sl = (d - 0.25).min(0.72);
-    g.b(k, 0xded8cc, sa, 0.42, w0 + 0.2, sl, 0.84, 0.32);
-    for da in [0.18f32, -0.18] {
-        g.b(k, 0xece7dc, sa + da, 0.42, w0 + 0.365, 0.33, 0.74, 0.01);
-        g.b(k, 0x9ca3af, sa + da * 0.15, 0.66, w0 + 0.375, 0.015, 0.12, 0.01);
+    let tw = w1 - 0.3;
+    g.b(k, 0xe5e7eb, ta, 0.38, w1 - 0.1, 0.48, 0.76, 0.16); // osłona przy ścianie
+    g.b(k, 0xd1d5db, ta, 0.765, w1 - 0.1, 0.5, 0.02, 0.17);
+    g.b(k, 0xe5e7eb, ta, 0.2, tw + 0.04, 0.36, 0.4, 0.26); // cokół muszli
+    g.mv(k, porcelain, ta, 0.2, tw - 0.02, 0.36, 0.4); // przód misy
+    g.mv(k, Mat::new(0xf1f5f9, 0.5), ta, 0.415, tw - 0.01, 0.4, 0.03); // deska
+    g.mv(k, Mat::new(0x94a3b8, 0.6), ta, 0.432, tw - 0.01, 0.25, 0.006); // otwór
+    g.b(k, 0xf1f5f9, ta, 0.72, w1 - 0.2, 0.38, 0.5, 0.03); // podniesiona klapa
+    g.b(k, 0xcbd5e1, ta, 0.47, w1 - 0.215, 0.1, 0.03, 0.03); // zawiasy
+    g.b(k, 0x1e3a8a, ta + 0.25, 1.1, w1 - 0.044, 0.11, 0.07, 0.008); // przycisk spłukiwania
+    g.e(k, 0x60a5fa, ta + 0.25, 1.1, w1 - 0.049, 0.07, 0.035, 0.003);
+    // papier na rolce, poręcz, podajnik nakładek, przewijak, wezwanie personelu
+    g.m(k, chrome, d - 0.07, 0.68, w1 - 0.26, 0.06, 0.13, 0.16);
+    g.mw(k, porcelain, d - 0.11, 0.65, w1 - 0.26, 0.11, 0.12);
+    g.mw(k, chrome, d - 0.07, 0.98, w1 - 0.45, 0.03, 0.42); // poręcz
+    for dw in [-0.2f32, 0.2] {
+        g.m(k, chrome, d - 0.055, 0.98, w1 - 0.45 + dw, 0.03, 0.04, 0.03);
     }
-    g.b(k, 0xf1f5f9, sa, 0.86, w0 + 0.2, sl + 0.02, 0.04, 0.34);
-    g.cyl(k, 0x94a3b8, sa, 0.882, w0 + 0.21, 0.24, 0.01, false);
-    g.cyl(k, 0xd1d5db, sa, 0.95, w0 + 0.08, 0.035, 0.14, false);
-    g.b(k, 0xd1d5db, sa, 1.0, w0 + 0.13, 0.022, 0.02, 0.1);
-    g.b(k, 0x9ca3af, sa, 1.45, w0 + 0.045, (sl - 0.02).min(0.7), 0.68, 0.01);
-    g.b(k, 0xbfdbfe, sa, 1.45, w0 + 0.052, (sl - 0.1).min(0.62), 0.6, 0.01);
-    g.e(k, 0xfff2cc, sa, 1.82, w0 + 0.06, (sl - 0.1).min(0.6), 0.03, 0.02);
-    g.b(k, 0xd1d5db, d - 0.07, 1.25, w0 + 0.3, 0.06, 0.3, 0.24);
-    g.b(k, 0x9ca3af, sa, 0.55, w0 + 0.37, 0.2, 0.14, 0.02);
-    // sufit: lampa, czujka dymu
-    g.e(k, 0xfff2cc, d / 2.0, H - 0.05, wm, 0.2, 0.01, 0.4);
+    g.b(k, 0xf1f5f9, d - 0.05, 1.35, w1 - 0.28, 0.02, 0.32, 0.26); // podajnik nakładek na deskę
+    g.b(k, 0x94a3b8, d - 0.062, 1.47, w1 - 0.28, 0.004, 0.012, 0.18);
+    g.b(k, 0xe9e4d8, ta, 1.45, w1 - 0.07, 0.62, 0.5, 0.06); // złożony przewijak
+    g.b(k, 0xd6d1c4, ta, 1.45, w1 - 0.1, 0.56, 0.44, 0.004);
+    g.b(k, 0x3b82f6, ta, 1.6, w1 - 0.103, 0.08, 0.08, 0.003); // znak przewijaka
+    g.m(k, chrome, ta, 1.71, w1 - 0.11, 0.18, 0.03, 0.03); // uchwyt przewijaka
+    g.b(k, 0xf1f5f9, ta - 0.34, 1.2, w1 - 0.043, 0.07, 0.07, 0.006); // wezwanie personelu
+    g.e(k, 0xf59e0b, ta - 0.34, 1.2, w1 - 0.047, 0.035, 0.035, 0.003);
+
+    // --- szafka z umywalką przy ścianie w0
+    let sa = d * 0.42;
+    let sl = (d * 0.55).min(0.72);
+    g.b(k, 0xded8cc, sa, 0.43, w0 + 0.2, sl, 0.8, 0.32);
+    g.e(k, 0xcfe6ff, sa, 0.035, w0 + 0.365, sl - 0.04, 0.008, 0.008); // światło pod szafką
+    g.b(k, 0x9ca3af, sa, 0.04, w0 + 0.35, sl - 0.02, 0.06, 0.01); // cokół szafki
+    g.b(k, 0xece7dc, sa - sl / 4.0, 0.38, w0 + 0.363, sl / 2.0 - 0.02, 0.6, 0.008); // drzwiczki
+    g.m(k, chrome, sa - sl / 4.0 + sl / 4.0 - 0.06, 0.55, w0 + 0.372, 0.015, 0.12, 0.012);
+    g.m(k, chrome, sa + sl / 4.0, 0.62, w0 + 0.366, sl / 2.0 - 0.06, 0.22, 0.008); // klapka na odpady
+    g.b(k, 0x111827, sa + sl / 4.0, 0.7, w0 + 0.371, sl / 2.0 - 0.12, 0.02, 0.003);
+    g.b(k, 0xe8e2d6, sa, 0.8, w0 + 0.362, sl - 0.04, 0.06, 0.006); // pas z otworem na chusteczki
+    g.b(k, 0x1f2937, sa - sl / 4.0, 0.8, w0 + 0.366, 0.14, 0.015, 0.003);
+    g.b(k, 0xf8fafc, sa, 0.85, w0 + 0.2, sl + 0.02, 0.04, 0.35); // blat
+    g.b(k, 0xf8fafc, sa, 0.92, w0 + 0.05, sl + 0.02, 0.1, 0.02); // rant przy ścianie
+    g.mv(k, porcelain, sa, 0.865, w0 + 0.21, 0.27, 0.012); // umywalka
+    g.mv(k, Mat::new(0xb6c2cf, 0.7), sa, 0.872, w0 + 0.21, 0.22, 0.004);
+    g.mv(k, chrome, sa, 0.876, w0 + 0.21, 0.035, 0.002); // odpływ
+    g.mv(k, chrome, sa, 0.94, w0 + 0.08, 0.04, 0.14); // kran
+    g.mw(k, chrome, sa, 1.0, w0 + 0.13, 0.025, 0.11); // wylewka
+    g.b(k, 0x111827, sa, 0.965, w0 + 0.102, 0.012, 0.012, 0.004); // czujnik
+    g.mv(k, chrome, sa + 0.18, 0.92, w0 + 0.08, 0.05, 0.1); // mydło
+    g.m(k, chrome, sa + 0.18, 0.98, w0 + 0.1, 0.02, 0.012, 0.04);
+    for (i, c) in [0x7c3aed, 0x0f766e].into_iter().enumerate() {
+        g.mv(k, Mat::glass(c), sa - 0.2 + i as f32 * 0.06, 0.93, w0 + 0.08, 0.04, 0.11); // kosmetyki
+        g.mv(k, chrome, sa - 0.2 + i as f32 * 0.06, 0.995, w0 + 0.08, 0.025, 0.02);
+    }
+    // lustro w ramie ze światłem, podajnik ręczników
+    let ml = (sl - 0.02).min(0.7);
+    g.m(k, chrome, sa, 1.45, w0 + 0.044, ml + 0.03, 0.71, 0.01);
+    k.mb(Mat::glass(0xc7dcef), g.at(sa, 1.45, w0 + 0.051), g.sz(ml - 0.02, 0.66, 0.004));
+    g.e(k, 0xfff2cc, sa, 1.84, w0 + 0.06, ml - 0.06, 0.03, 0.02);
+    for da in [-(ml / 2.0 + 0.03), ml / 2.0 + 0.03] {
+        g.e(k, 0xfff7e0, sa + da, 1.45, w0 + 0.046, 0.015, 0.6, 0.006); // światła przy lustrze
+    }
+    let pa = (sa + ml / 2.0 + 0.16).min(d - 0.12);
+    g.m(k, chrome, pa, 1.3, w0 + 0.06, 0.24, 0.34, 0.04); // podajnik ręczników
+    g.b(k, 0x111827, pa, 1.15, w0 + 0.081, 0.16, 0.012, 0.003);
+    g.b(k, 0xf8fafc, pa, 1.14, w0 + 0.085, 0.13, 0.03, 0.004);
+    // --- sufit: lampa, czujka dymu, maski tlenowe, znak „wróć na miejsce”
+    g.e(k, 0xfff2cc, d / 2.0, H - 0.05, wm, 0.22, 0.01, 0.42);
+    g.b(k, 0xd1d5db, d / 2.0, H - 0.044, wm, 0.26, 0.004, 0.46);
     g.cyl(k, 0xf8fafc, d * 0.3, H - 0.06, wm + 0.25, 0.1, 0.03, false);
+    g.e(k, 0xef4444, d * 0.3 + 0.03, H - 0.076, wm + 0.25, 0.008, 0.004, 0.008);
+    g.b(k, 0xe5e7eb, d * 0.7, H - 0.045, wm - 0.2, 0.26, 0.012, 0.16); // schowek z maskami
+    g.b(k, 0x9ca3af, d * 0.7, H - 0.052, wm - 0.2, 0.2, 0.003, 0.004);
+    g.b(k, 0xf8fafc, d - 0.045, 1.72, wm + 0.18, 0.006, 0.1, 0.22); // znak „wróć na miejsce”
+    g.e(k, 0xf59e0b, d - 0.049, 1.72, wm + 0.12, 0.003, 0.05, 0.05);
 }
 
 /// Schowek (np. na wózki inwalidzkie i bagaż załogi): zamknięta szafa z drzwiami górnymi i dolnymi.
