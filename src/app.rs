@@ -73,6 +73,8 @@ pub struct App {
     pub fan_angle: f32,
     /// Prędkość kątowa wentylatora samolotu (rad/s).
     pub fan_omega: f32,
+    /// Prędkość kątowa kół (rad/s): główne lewe, prawe, przednie.
+    pub wheel_omega: [f32; 3],
     pub help: bool,
     /// Ustawienia widoku z górnego paska (wspólne dla całej aplikacji, zapamiętywane): cząsteczki,
     /// obracanie widoku.
@@ -155,6 +157,7 @@ impl App {
             time: 0.0,
             fan_angle: 0.0,
             fan_omega: 0.0,
+            wheel_omega: [0.0; 3],
             help: false,
             particles_on: view.0,
             rotate_on: view.1,
@@ -508,6 +511,7 @@ impl App {
             goal.plane.stroke_nose = ps.stroke_nose;
             goal.plane.steer = ps.steer;
             goal.plane.slide = ps.slide;
+            goal.plane.ground_v = ps.roll;
             if let Some([nav, beacon, strobe, landing, taxi]) = ps.lights {
                 goal.plane.nav = nav;
                 goal.plane.beacon = beacon;
@@ -550,11 +554,14 @@ impl App {
         if let Some(m) = if self.screen == Screen::Lesson { self.tab().cy } else { None } {
             self.tick_cycle(m, &mut goal.plane, dt);
         }
+        let wheel = self.live.plane.wheel;
         self.live.plane.approach(&goal.plane, full_dt);
         if self.cy.is_some() {
             // stan jest funkcją czasu cyklu – bez dodatkowej bezwładności (przeskok do etapu od razu)
             self.live.plane = goal.plane;
         }
+        self.live.plane.wheel = wheel;
+        self.live.plane.roll_wheels(&mut self.wheel_omega, full_dt);
         self.live.night = goal.night;
         let nt = if goal.night { 1.0 } else { 0.0 };
         self.night += (nt - self.night) * (full_dt * 2.5).min(1.0);
@@ -642,8 +649,8 @@ impl App {
     fn tick_cycle(&mut self, m: crate::lesson::CyMode, p: &mut PlaneState, dt: f32) {
         use crate::cy;
         use crate::lesson::{CyMode, EP};
-        let st = if m == CyMode::Home {
-            cy::St::showcase()
+        let (st, gv) = if m == CyMode::Home {
+            (cy::St::showcase(), 0.0)
         } else {
             // etap wybrany na liście – przeskok na jego początek
             let want = self.target.e(EP::CyStage).round() as i32;
@@ -663,7 +670,11 @@ impl App {
                 let (eye, target) = cy::anchor_view(cy::segs()[i].events[k].1, if soon.high == st.high { &soon } else { &st });
                 self.fly(Shot { eye, target }, false);
             }
-            st
+            // prędkość po ziemi (do przodu +, przy wypychaniu ujemna) z położenia chwilę wcześniej i później
+            let hh = 0.05;
+            let (a, b) = if t > hh { (cy::state(i, t - hh), st) } else { (st, cy::state(i, t + hh)) };
+            let gv = if st.h > 0.01 { 0.0 } else { ((b.u - a.u) * st.psi.cos() + (b.v - a.v) * st.psi.sin()) / hh };
+            (st, gv)
         };
         *p = PlaneState {
             flaps: st.flaps,
@@ -686,6 +697,7 @@ impl App {
             stroke: -st.h.min(0.4),
             stroke_nose: -(st.pitch * 0.1).clamp(0.0, 0.3).max(st.h.min(0.3)),
             steer: st.steer,
+            ground_v: [gv; 3],
             doors: st.doors,
             gpu: st.gpu,
             truck: st.fuel,

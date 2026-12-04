@@ -178,8 +178,10 @@ pub mod node {
     pub const CK_LIGHT: [u32; 8] = [101, 102, 103, 104, 105, 106, 107, 108];
     /// Dźwignie przełączników NAV · BEACON i SEAT BELTS w położeniu OFF – widoczne, dopóki ich grupa (5, 6) nie jest zapalona.
     pub const CK_UNLIT: [u32; 2] = [109, 110];
+    /// Koła toczące się po ziemi: wózek lewy (osie przednia, środkowa, tylna), wózek prawy, para kół przednich.
+    pub const WHEEL: [u32; 7] = [111, 112, 113, 114, 115, 116, 117];
     /// Elementy sterujące kokpitu używane w scenach (model/ck_ctl.rs): po dwa węzły – bryła i świecąca legenda.
-    pub const CK_CTL0: u32 = 111;
+    pub const CK_CTL0: u32 = 118;
     pub const COUNT: usize = CK_CTL0 as usize + 2 * crate::model::ck_ctl::N;
 }
 
@@ -245,6 +247,10 @@ pub struct PlaneState {
     pub stroke_nose: f32,
     pub steer: f32,
     pub slide: (f32, f32),
+    /// Prędkość toczenia po ziemi (m/s, do przodu +): koła główne lewe, prawe, przednie – i kąty obrotu kół (rad),
+    /// które z niej narastają (liczone poza `approach`, bo cykl lotu nadpisuje stan co klatkę).
+    pub ground_v: [f32; 3],
+    pub wheel: [f32; 3],
     /// Widoczność świateł pozycyjnych (lewe, prawe, tylne) z miejsca obserwatora – sektory świecenia.
     pub nav_vis: [bool; 3],
     /// APU: kąt wirnika (rad), otwarcie klapy wlotu i zaworu upustowego (0–1).
@@ -262,11 +268,24 @@ pub struct PlaneState {
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, trim: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), ground_v: [0.0; 3], wheel: [0.0; 3], nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, trim: 0.0 }
     }
 }
 
 impl PlaneState {
+    /// Toczenie kół: prędkość kątowa `omega` (rad/s) dochodzi do prędkości toczenia bez poślizgu (v / r),
+    /// a kąty kół narastają. Przy przyziemieniu koło rozkręca się w ułamku sekundy; w powietrzu kręci się
+    /// siłą rozpędu, a po schowaniu podwozia hamulce zatrzymują je szybciej.
+    pub fn roll_wheels(&mut self, omega: &mut [f32; 3], dt: f32) {
+        let r = [crate::model::gear::R_MAIN, crate::model::gear::R_MAIN, crate::model::gear::R_NOSE];
+        let contact = self.air < 0.5 || self.ground_v.iter().any(|v| *v != 0.0);
+        let k = if contact { 14.0 } else if self.gear_up > 0.05 { 4.0 } else { 0.8 };
+        for i in 0..3 {
+            omega[i] += (self.ground_v[i] / r[i] - omega[i]) * (k * dt).min(1.0);
+            self.wheel[i] = (self.wheel[i] + omega[i] * dt).rem_euclid(std::f32::consts::TAU);
+        }
+    }
+
     /// Płynne dojście do stanu docelowego (ruch siłowników trwa sekundy, nie klatkę).
     pub fn approach(&mut self, to: &PlaneState, dt: f32) {
         let go = |a: &mut f32, b: f32, rate: f32| {
@@ -298,6 +317,7 @@ impl PlaneState {
         self.stroke_nose = to.stroke_nose;
         self.steer += (to.steer - self.steer) * (4.0 * dt).min(1.0);
         self.slide = to.slide;
+        self.ground_v = to.ground_v;
         self.nav_vis = to.nav_vis;
         self.apu = to.apu;
         self.doors = to.doors;
@@ -1389,7 +1409,7 @@ impl Plane {
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };
         out[node::HOSE as usize] = if st.hose && st.truck > 0.99 { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
-        crate::model::gear::pose(&mut out, &crate::model::gear::GearPose { up: st.gear_up, stroke: st.stroke, stroke_nose: st.stroke_nose, air: st.air, steer: st.steer });
+        crate::model::gear::pose(&mut out, &crate::model::gear::GearPose { up: st.gear_up, stroke: st.stroke, stroke_nose: st.stroke_nose, air: st.air, steer: st.steer, wheel: st.wheel });
         // światła: wyłączone = zerowa skala (znikają), błyski stroboskopów i obrotowego beaconu
         let off = Mat4::from_scale(Vec3::ZERO);
         let blink = |on: bool, period: f32, width: f32, phase: f32| on && ((time + phase) % period) < width;

@@ -146,6 +146,8 @@ pub struct Pose {
     pub stroke_nose: f32,
     pub steer: f32,
     pub slide: (f32, f32),
+    /// Prędkość toczenia kół po ziemi (m/s, do przodu +): główne lewe, prawe, przednie.
+    pub roll: [f32; 3],
     pub pivot: Option<glam::Vec3>,
     pub thrust: Option<f32>,
     /// Światła: pozycyjne, beacon, strobo, lądowania, kołowania; widoczność pozycyjnych (sektory).
@@ -368,11 +370,11 @@ impl Sim {
             }
             TlMode::Shock => {
                 use crate::gl;
-                let (h, l, pitch) = if pr.land {
-                    let (h, l, pitch, _) = gl::landing(self.t % gl::LAND_CYCLE);
-                    (h, l, pitch)
+                let (h, l, pitch, v) = if pr.land {
+                    let (h, l, pitch, v) = gl::landing(self.t % gl::LAND_CYCLE);
+                    (h, l, pitch, if h <= 0.0 { v } else { 0.0 })
                 } else {
-                    (0.0, pr.load, 0.0)
+                    (0.0, pr.load, 0.0, 0.0)
                 };
                 if self.hist.len() > 300 {
                     self.hist.remove(0);
@@ -387,6 +389,8 @@ impl Sim {
                     pitch,
                     stroke: rel,
                     stroke_nose: if nose_on { rel * 0.6 } else { -gl::STROKE_STATIC * 0.6 },
+                    // koła główne rozkręcają się w chwili przyziemienia, przednie – gdy opadnie nos
+                    roll: [v, v, if nose_on { v } else { 0.0 }],
                     pivot: Some(glam::Vec3::new(gl::MLG_X, crate::model::a350::GROUND, 0.0)),
                     spoil: if pr.land && self.t % gl::LAND_CYCLE > 3.0 { 1.0 } else { 0.0 },
                     flaps: 1.0,
@@ -406,7 +410,7 @@ impl Sim {
                 }
                 self.hist.push(self.roll.v);
                 let r = self.roll;
-                self.pose = Pose { ground: true, spoil: if r.t > 1.0 && r.v > 8.0 { 1.0 } else { 0.0 }, flaps: 1.0, thrust: Some(0.1), ..Default::default() };
+                self.pose = Pose { ground: true, roll: [r.v; 3], spoil: if r.t > 1.0 && r.v > 8.0 { 1.0 } else { 0.0 }, flaps: 1.0, thrust: Some(0.1), ..Default::default() };
             }
             TlMode::Steer => {
                 use crate::gl;
@@ -419,10 +423,15 @@ impl Sim {
                 let sign = if pr.tiller >= 0.0 { 1.0 } else { -1.0 };
                 let mut slide = (0.0, 0.0);
                 let mut yaw = 0.0;
+                let mut roll = [0.0; 3];
                 if let Some(u) = gl::u_turn(pr.tiller) {
                     let limit = gl::first_off(&u, gl::LEVELS[pr.lvl].1 + gl::LEVELS[pr.lvl].2).map(|o| o.0).unwrap_or(std::f32::consts::PI);
                     if self.th < limit {
                         self.th = (self.th + dt * gl::TURN_V * gl::TURN_K / u.r.nose).min(limit);
+                        // każde koło toczy się z prędkością proporcjonalną do odległości od środka zakrętu
+                        let om = gl::TURN_V * gl::TURN_K / u.r.nose;
+                        let main = |z: f32| om * (crate::model::gear::MX - gl::TURN_X).hypot(z - u.r.rc * sign);
+                        roll = [main(crate::model::gear::MZ), main(-crate::model::gear::MZ), om * u.r.nose];
                     } else {
                         self.wait += dt;
                         if self.wait > 2.5 {
@@ -437,7 +446,7 @@ impl Sim {
                     let p = c + glam::Quat::from_rotation_y(yaw) * (cg - c) - cg;
                     slide = (p.x, p.z);
                 }
-                self.pose = Pose { ground: true, yaw: yaw.to_degrees(), steer: pr.tiller.to_radians(), slide, thrust: Some(0.2), ..Default::default() };
+                self.pose = Pose { ground: true, yaw: yaw.to_degrees(), steer: pr.tiller.to_radians(), slide, roll, thrust: Some(0.2), ..Default::default() };
             }
             TlMode::ApStart | TlMode::ApFlow | TlMode::ApLoads | TlMode::ApStop => {
                 use crate::ap::ApMode;
@@ -468,6 +477,7 @@ impl Sim {
                 let s = crate::ll::approach(self.t % crate::ll::LAND_CYCLE);
                 self.pose = Pose {
                     ground: s.h <= 0.0,
+                    roll: [if s.h <= 0.0 { s.v } else { 0.0 }; 3],
                     lift: s.h.max(0.0),
                     pitch: s.pitch,
                     flaps: 1.0,

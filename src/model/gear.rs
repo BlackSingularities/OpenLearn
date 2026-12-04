@@ -22,6 +22,9 @@ const CYL_END: f32 = -4.0;
 const WY: f32 = GROUND + 0.7;
 /// Kąt obrotu goleni głównej przy chowaniu (do środka kadłuba).
 const SWING: f32 = 79.0 * std::f32::consts::PI / 180.0;
+/// Promienie kół: głównych i przednich (m).
+pub const R_MAIN: f32 = 0.7;
+pub const R_NOSE: f32 = 0.53;
 /// Pełny skok amortyzatora od postoju do lotu (m).
 pub const STROKE_AIR: f32 = 0.46;
 
@@ -180,7 +183,8 @@ fn obox(c: Vec3, ax: [Vec3; 3], h: Vec3) -> Vec<Piece> {
 
 /// Koło: opona z rowkami bieżnika, felga ze szprychami, piasta ze śrubami, od strony wózka hamulec z tłoczkami.
 /// Oś koła wzdłuż z, `hub` – strona zewnętrzna (+1 / −1), `brake` – koło główne z hamulcem węglowym.
-fn wheel(g: &mut G, c: Vec3, r: f32, w: f32, hub: f32, brake: bool, n: u32) {
+/// Opona, felga i piasta toczą się na węźle `nr`; obudowa hamulca z tłoczkami zostaje na osi (węzeł `n`).
+fn wheel(g: &mut G, c: Vec3, r: f32, w: f32, hub: f32, brake: bool, n: u32, nr: u32) {
     let hw = w / 2.0;
     let ri = r * 0.6;
     let rc = (hw * 0.6).min(r * 0.2);
@@ -194,30 +198,30 @@ fn wheel(g: &mut G, c: Vec3, r: f32, w: f32, hub: f32, brake: bool, n: u32) {
         prof.push((hw - rc + t.sin() * rc, r - rc + t.cos() * rc));
     }
     prof.push((hw * 0.82, ri));
-    g.rev_z(c, &prof, 44, TYRE, n);
+    g.rev_z(c, &prof, 44, TYRE, nr);
     // cztery rowki wzdłuż obwodu (opony lotnicze nie mają poprzecznego wzoru)
     for u in [-0.3f32, -0.1, 0.1, 0.3] {
-        g.ring_z(c + Vec3::Z * u * w, r + 0.001, 0.009, 56, GROOVE, n);
+        g.ring_z(c + Vec3::Z * u * w, r + 0.001, 0.009, 56, GROOVE, nr);
     }
     // felga: obręcz, ciemne wnętrze, szprychy, kołnierz
-    g.rev_z(c, &[(-0.42 * w, ri * 1.01), (0.42 * w, ri * 1.01)], 40, RIM, n);
+    g.rev_z(c, &[(-0.42 * w, ri * 1.01), (0.42 * w, ri * 1.01)], 40, RIM, nr);
     let face = c + Vec3::Z * hub * w * 0.36;
-    g.rev_z(face, &[(0.0, 0.0), (0.0, ri * 0.98)], 40, RIM_FACE, n);
+    g.rev_z(face, &[(0.0, 0.0), (0.0, ri * 0.98)], 40, RIM_FACE, nr);
     let sp = c + Vec3::Z * hub * w * 0.375;
     for i in 0..12 {
         let t = i as f32 / 12.0 * std::f32::consts::TAU;
         let rad = Vec3::new(t.cos(), t.sin(), 0.0);
         let tan = Vec3::new(-t.sin(), t.cos(), 0.0);
-        g.all(obox(sp + rad * ri * 0.62, [rad, tan, Vec3::Z], Vec3::new(ri * 0.36, ri * 0.065, 0.015)), SPOKE, n);
+        g.all(obox(sp + rad * ri * 0.62, [rad, tan, Vec3::Z], Vec3::new(ri * 0.36, ri * 0.065, 0.015)), SPOKE, nr);
     }
-    g.ring_z(sp, ri * 0.97, 0.025, 40, SPOKE, n);
+    g.ring_z(sp, ri * 0.97, 0.025, 40, SPOKE, nr);
     // piasta z kołpakiem i dziesięcioma śrubami
     let a = hub * w * 0.4;
-    g.rev_z(c, &[(a - 0.045 * hub, r * 0.24), (a + 0.045 * hub, r * 0.17), (a + 0.045 * hub, 0.0)], 28, HUB, n);
-    g.rev_z(c, &[(a + 0.045 * hub, r * 0.12), (a + 0.085 * hub, r * 0.08), (a + 0.085 * hub, 0.0)], 20, STEEL, n);
+    g.rev_z(c, &[(a - 0.045 * hub, r * 0.24), (a + 0.045 * hub, r * 0.17), (a + 0.045 * hub, 0.0)], 28, HUB, nr);
+    g.rev_z(c, &[(a + 0.045 * hub, r * 0.12), (a + 0.085 * hub, r * 0.08), (a + 0.085 * hub, 0.0)], 20, STEEL, nr);
     for i in 0..10 {
         let t = i as f32 / 10.0 * std::f32::consts::TAU;
-        g.pin(c + Vec3::new(t.cos() * r * 0.205, t.sin() * r * 0.205, hub * w * 0.43), Vec3::Z, 0.016, 0.05, DARK, n);
+        g.pin(c + Vec3::new(t.cos() * r * 0.205, t.sin() * r * 0.205, hub * w * 0.43), Vec3::Z, 0.016, 0.05, DARK, nr);
     }
     if brake {
         // pakiet tarcz węglowych i obudowa tłoczków od strony wózka
@@ -228,7 +232,7 @@ fn wheel(g: &mut G, c: Vec3, r: f32, w: f32, hub: f32, brake: bool, n: u32) {
             g.pin(c + Vec3::new(t.cos() * ri * 0.62, t.sin() * ri * 0.62, -hub * w * 0.5), Vec3::Z, 0.035, 0.06, PISTON, n);
         }
     } else {
-        g.rev_z(c - Vec3::Z * hub * w * 0.36, &[(0.0, 0.0), (0.0, ri * 0.98)], 40, RIM_FACE, n);
+        g.rev_z(c - Vec3::Z * hub * w * 0.36, &[(0.0, 0.0), (0.0, ri * 0.98)], 40, RIM_FACE, nr);
     }
 }
 
@@ -377,8 +381,9 @@ fn main_leg(g: &mut G, i: usize) {
         g.add(&if e < 0.0 { p.flipped() } else { p }, GREY, b);
     }
     g.cube(Vec3::new(MX, WY + 0.1, MZ), Vec3::new(0.31, 0.18, 0.18), GREY, b);
-    for dx in [-1.5f32, 0.0, 1.5] {
+    for (j, dx) in [-1.5f32, 0.0, 1.5].into_iter().enumerate() {
         let n = if dx > 1.0 { node::REAR_AXLE[i] } else { b };
+        let nr = node::WHEEL[i * 3 + j];
         g.pin(Vec3::new(MX + dx, WY, MZ), Vec3::Z, 0.17, 0.4, GREY, b);
         g.add(&Piece::sphere(Vec3::new(MX + dx, WY - 0.19, MZ), 0.07, 8), STEEL, b);
         g.cube(Vec3::new(MX + dx + 0.24, WY + 0.2, MZ), Vec3::new(0.08, 0.04, 0.1), MANIFOLD, b);
@@ -388,7 +393,7 @@ fn main_leg(g: &mut G, i: usize) {
             let (hx, kx) = if dx > 1.0 { (dx + 0.3, dx - 0.6) } else { (dx + 0.3, dx + 0.62) };
             g.hose(&[Vec3::new(MX + hx, WY + 0.22, MZ + 0.06 * s), Vec3::new(MX + hx + 0.12, WY + 0.34, MZ + 0.24 * s), Vec3::new(MX + hx, WY + 0.3, MZ + 0.38 * s)], 0.014, HOSE, n);
             g.rod(Vec3::new(MX + dx, WY - 0.3, MZ + 0.34 * s), Vec3::new(MX + kx, WY - 0.06, MZ + 0.14 * s), 0.028, ROD, n);
-            wheel(g, Vec3::new(MX + dx, WY, MZ + 0.72 * s), 0.7, 0.5, s, true, n);
+            wheel(g, Vec3::new(MX + dx, WY, MZ + 0.72 * s), R_MAIN, 0.5, s, true, n, nr);
         }
     }
     // ucho holownicze z przodu belki, ucha siłownika z tyłu
@@ -449,7 +454,7 @@ fn nose_leg(g: &mut G) {
     g.rod(Vec3::new(x - 0.36, -4.92, 0.0), Vec3::new(x - 0.06, NY + 0.2, 0.0), 0.035, GREY, gl);
     g.pin(Vec3::new(x - 0.36, -4.92, 0.0), Vec3::Z, 0.035, 0.12, STEEL, gl);
     for z in [0.375f32, -0.375] {
-        wheel(g, Vec3::new(x + 0.08, NY, z), 0.53, 0.33, z.signum(), false, gl);
+        wheel(g, Vec3::new(x + 0.08, NY, z), R_NOSE, 0.33, z.signum(), false, gl, node::WHEEL[6]);
     }
 }
 
@@ -540,6 +545,8 @@ pub struct GearPose {
     pub air: f32,
     /// Skręt koła przedniego (rad, w lewo +).
     pub steer: f32,
+    /// Kąt obrotu kół (rad, toczenie do przodu +): główne lewe, prawe, przednie.
+    pub wheel: [f32; 3],
 }
 
 pub fn pose(out: &mut [Mat4], p: &GearPose) {
@@ -608,6 +615,13 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
         out[node::RET_BODY[i] as usize] = m(r_body);
         out[node::RET_ROD[i] as usize] = m(r_rod);
         out[node::MAIN_DOOR[i] as usize] = m(d_main);
+        // koła toczą się wokół swoich osi (odbicie z nie zmienia obrotu wokół osi z)
+        for (j, dx) in [-1.5f32, 0.0, 1.5].into_iter().enumerate() {
+            let axle = if j == 2 { rear_m(if i == 0 { rear } else { -rear }) } else { bogie };
+            let c = Vec3::new(MX + dx, WY, MZ);
+            let spin = axle * Mat4::from_translation(c) * Mat4::from_rotation_z(p.wheel[i]) * Mat4::from_translation(-c);
+            out[node::WHEEL[i * 3 + j] as usize] = m(spin);
+        }
     }
 
     // przednie: chowa się do przodu
@@ -616,6 +630,8 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
     out[node::NOSE_GEAR as usize] = nleg;
     let ax = Vec3::new(NX, 0.0, 0.0);
     out[node::NOSE_LOW as usize] = nleg * Mat4::from_translation(Vec3::Y * s_nose) * Mat4::from_translation(ax) * Mat4::from_rotation_y(p.steer * (1.0 - r)) * Mat4::from_translation(-ax);
+    let nc = Vec3::new(NL + 0.08, NY, 0.0);
+    out[node::WHEEL[6] as usize] = out[node::NOSE_LOW as usize] * Mat4::from_translation(nc) * Mat4::from_rotation_z(p.wheel[2]) * Mat4::from_translation(-nc);
     // drzwi wnęki przedniej: przednie otwarte tylko w czasie ruchu, tylne – dopóki goleń jest wypuszczona
     for (k, (xa, xb, u)) in [(NB.0, NB.1, door), (NB.0, NB.1, door), (NB.1, NB.2, aft), (NB.1, NB.2, aft)].into_iter().enumerate() {
         let side = if k % 2 == 0 { 1.0 } else { -1.0 };
@@ -636,7 +652,7 @@ mod tests {
         let mut out = vec![Mat4::IDENTITY; node::COUNT];
         for up in [0.0f32, 0.3, 0.5, 0.8, 1.0] {
             for stroke in [-0.46f32, 0.0, 0.1] {
-                pose(&mut out, &GearPose { up, stroke, stroke_nose: 0.0, air: 0.0, steer: 0.0 });
+                pose(&mut out, &GearPose { up, stroke, stroke_nose: 0.0, air: 0.0, steer: 0.0, wheel: [0.0; 3] });
                 // nożyce: końce ramion na cylindrze i na tłoczysku, wspólne kolano
                 let (tu, tk, tp) = torque_pts();
                 let leg = out[node::MAIN_GEAR[0] as usize];
@@ -660,9 +676,35 @@ mod tests {
     }
 
     #[test]
+    fn wheels_spin_about_axles() {
+        let mut out = vec![Mat4::IDENTITY; node::COUNT];
+        pose(&mut out, &GearPose { up: 0.0, stroke: 0.05, stroke_nose: 0.0, air: 0.0, steer: 0.5, wheel: [1.0, 2.0, 0.7] });
+        for i in 0..2 {
+            let side = if i == 0 { 1.0 } else { -1.0 };
+            for (j, dx) in [-1.5f32, 0.0, 1.5].into_iter().enumerate() {
+                let axle = out[if j == 2 { node::REAR_AXLE[i] } else { node::BOGIE[i] } as usize];
+                let w = out[node::WHEEL[i * 3 + j] as usize];
+                // środek koła zostaje na osi, punkt na oponie się przesuwa
+                for dz in [0.72f32, -0.72] {
+                    let c = Vec3::new(MX + dx, WY, (MZ + dz) * side);
+                    assert!(w.transform_point3(c).distance(axle.transform_point3(c)) < 1e-3, "{i} {j}");
+                }
+                let rim = Vec3::new(MX + dx, WY + R_MAIN, MZ * side);
+                assert!(w.transform_point3(rim).distance(axle.transform_point3(rim)) > 0.3);
+            }
+        }
+        let nc = Vec3::new(NL + 0.08, NY, 0.375);
+        assert!(out[node::WHEEL[6] as usize].transform_point3(nc).distance(out[node::NOSE_LOW as usize].transform_point3(nc)) < 1e-3);
+        // toczenie do przodu: górny punkt koła idzie w stronę nosa (−x)
+        pose(&mut out, &GearPose { up: 0.0, stroke: 0.0, stroke_nose: 0.0, air: 0.0, steer: 0.0, wheel: [0.1, 0.1, 0.1] });
+        let top = Vec3::new(MX, WY + R_MAIN, MZ);
+        assert!(out[node::WHEEL[1] as usize].transform_point3(top).x < out[node::BOGIE[0] as usize].transform_point3(top).x);
+    }
+
+    #[test]
     fn stowed_gear_fits_inside() {
         let mut out = vec![Mat4::IDENTITY; node::COUNT];
-        pose(&mut out, &GearPose { up: 1.0, stroke: 0.0, stroke_nose: 0.0, air: 1.0, steer: 0.0 });
+        pose(&mut out, &GearPose { up: 1.0, stroke: 0.0, stroke_nose: 0.0, air: 1.0, steer: 0.0, wheel: [0.0; 3] });
         // koła główne nad spodem owiewki, przednie nad spodem kadłuba
         for dx in [-1.5f32, 0.0, 1.5] {
             for dz in [-0.72f32, 0.72] {

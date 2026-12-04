@@ -22,6 +22,7 @@ const INLET: Mat = Mat::new(0x262b31, 0.3);
 const OUTFLOW: Mat = Mat::new(0x5b636c, 0.4);
 const JOINT: Mat = Mat::new(0xc8cdd3, 0.4);
 const BELLY_SEAM: Mat = Mat::new(0x8d96a0, 0.2);
+const RADOME: Mat = Mat::new(0xd9dde2, 0.5);
 
 /* ------------------------------------------------------------------ nakładki z pola odległości */
 
@@ -413,6 +414,26 @@ pub fn details(m: &mut MeshBuilder, part: u32) {
         }
         let b = fus_pt(x, th, 0.0);
         m.add(&mast(b - n * 0.01 + ex * 0.04, b + n * 0.09 + ex * 0.08, ex, (0.09, 0.04), (0.012, 0.007)), ANT, part);
+    }
+    // owiewka anteny łączności satelitarnej (internet na pokładzie): płaski garb z kompozytu na grzbiecie za
+    // skrzydłem, przed drzwiami 3 – tępy z przodu, dłuższy i łagodniejszy z tyłu; pod nim płaska antena
+    // obracana silnikami w stronę satelity
+    {
+        let (xc, hf, hr, hw, h) = (4.0f32, 1.1f32, 1.7f32, 0.62f32, 0.36f32);
+        let rs = refine(&[0.0, 0.6, 1.0], 0.06);
+        let phis = refine(&[0.0, std::f32::consts::TAU], 0.1);
+        m.add(
+            &Piece::grid(&rs, &phis, |r, phi| {
+                let (c, sn) = (phi.cos(), phi.sin());
+                let x = xc + r * c * if c > 0.0 { hr } else { hf };
+                let z = r * sn * hw;
+                let e = (1.0 - r * r).max(0.0);
+                let lift = 0.002 + h * e.sqrt() * crate::geom::smooth(0.0, 0.3, 1.0 - r);
+                fus_pt(x, fus_theta_z(x, z.abs()) * z.signum(), lift)
+            }, None),
+            RADOME,
+            part,
+        );
     }
     // anteny łopatkowe na grzbiecie i pod kadłubem: opływowe płetwy wyrastające z poszycia, odchylone do tyłu
     // (wcześniej obrócone prostopadłościany – pod kadłubem wyglądały jak wiszące ciemne kwadraty)
