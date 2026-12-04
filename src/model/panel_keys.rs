@@ -266,3 +266,25 @@ pub const EFIS_R: [Key; 22] = [
     Key { u: 0.55698, v: 0.82547, w: 0.09219, h: 0.16981, kind: 8, group: 255, legend: 255, tag: "" },
     Key { u: 0.19078, v: 0.82547, w: 0.09219, h: 0.16981, kind: 8, group: 255, legend: 255, tag: "" },
 ];
+
+pub const REAR: [Key; 1] = [
+    Key { u: 0.31000, v: 0.73214, w: 0.15000, h: 0.10714, kind: 5, group: 255, legend: 255, tag: "" },
+];
+
+pub const REAR_R: [Key; 2] = [
+    Key { u: 0.35000, v: 0.75000, w: 0.06000, h: 0.04286, kind: 2, group: 255, legend: 255, tag: "" },
+    Key { u: 0.75000, v: 0.92143, w: 0.07000, h: 0.05000, kind: 5, group: 255, legend: 255, tag: "" },
+];
+
+pub const CENTER: [Key; 10] = [
+    Key { u: 0.11364, v: 0.11864, w: 0.05303, h: 0.05932, kind: 1, group: 255, legend: 255, tag: "" },
+    Key { u: 0.11364, v: 0.22034, w: 0.05303, h: 0.05932, kind: 1, group: 255, legend: 255, tag: "" },
+    Key { u: 0.11364, v: 0.32203, w: 0.05303, h: 0.05932, kind: 1, group: 255, legend: 255, tag: "" },
+    Key { u: 0.88636, v: 0.11864, w: 0.05303, h: 0.05932, kind: 1, group: 255, legend: 255, tag: "" },
+    Key { u: 0.88636, v: 0.22034, w: 0.05303, h: 0.05932, kind: 1, group: 255, legend: 255, tag: "" },
+    Key { u: 0.88636, v: 0.32203, w: 0.05303, h: 0.05932, kind: 1, group: 255, legend: 255, tag: "" },
+    Key { u: 0.75758, v: 0.60169, w: 0.08333, h: 0.09322, kind: 1, group: 255, legend: 255, tag: "" },
+    Key { u: 0.18939, v: 0.91525, w: 0.06061, h: 0.06780, kind: 5, group: 255, legend: 255, tag: "" },
+    Key { u: 0.50000, v: 0.91525, w: 0.06061, h: 0.06780, kind: 5, group: 255, legend: 255, tag: "" },
+    Key { u: 0.81061, v: 0.91525, w: 0.06061, h: 0.06780, kind: 5, group: 255, legend: 255, tag: "" },
+];

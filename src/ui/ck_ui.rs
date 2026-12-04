@@ -96,6 +96,8 @@ enum Fmt {
     Oit,
     Map,
     Isis,
+    /// Zapasowy wyświetlacz nawigacyjny (kurs) – po prawej od dolnego ekranu; ISIS – po lewej.
+    Sby,
     /// Okienka LCD na FCU: SPD i HDG, ALT i V/S.
     FcuL,
     FcuR,
@@ -115,6 +117,7 @@ impl Fmt {
             Fmt::Oit => [0.0, 964.0, 760.0, 480.0],
             Fmt::Map => [764.0, 964.0, 760.0, 480.0],
             Fmt::Isis => [1528.0, 964.0, 200.0, 200.0],
+            Fmt::Sby => [1528.0, 1170.0, 200.0, 200.0],
             Fmt::FcuL => [0.0, 1460.0, 770.0, 140.0],
             Fmt::FcuR => [780.0, 1460.0, 770.0, 140.0],
         }
@@ -190,6 +193,7 @@ fn draw_fmt(p: &Painter, r: Rect, f: Fmt, d: &Displays, wx: &mut Option<&mut nd:
         Fmt::Oit => mfd::oit(&scr(760.0, 480.0)),
         Fmt::Map => mfd::map(&scr(760.0, 480.0), s),
         Fmt::Isis => mfd::isis(&scr(200.0, 200.0), s),
+        Fmt::Sby => standby_nav(&scr(200.0, 200.0), s),
         Fmt::FcuL | Fmt::FcuR => fcu_lcd(&Scr::new(p, r, 770.0, 140.0), f == Fmt::FcuR, d),
     }
 }
@@ -229,6 +233,28 @@ fn fcu_lcd(sc: &Scr, right: bool, d: &Displays) {
             seg(sc, 430.0, "-----");
         }
     }
+}
+
+/// Zapasowy wskaźnik kursu: róża kompasowa z bieżącym kursem i znacznikiem samolotu.
+fn standby_nav(sc: &Scr, s: &CkState) {
+    use egui::Color32;
+    let (cx, cy, r) = (100.0f32, 108.0f32, 72.0f32);
+    sc.circle(cx, cy, r, 2.0, Color32::from_rgb(200, 205, 210));
+    for k in 0..36 {
+        let a = (k as f32 * 10.0 - s.hdg).to_radians();
+        let (sn, cs) = a.sin_cos();
+        let l = if k % 3 == 0 { 12.0 } else { 6.0 };
+        sc.line(cx + sn * r, cy - cs * r, cx + sn * (r - l), cy - cs * (r - l), 1.6, Color32::WHITE);
+        if k % 9 == 0 {
+            let t = ["N", "E", "S", "W"][k / 9];
+            sc.p.text(sc.pt(cx + sn * (r - 24.0), cy - cs * (r - 24.0)), egui::Align2::CENTER_CENTER, t, FontId::proportional(16.0 * sc.k), Color32::WHITE);
+        }
+    }
+    // samolot i kreska kursu
+    sc.poly(&[(cx, cy - 26.0), (cx, cy + 22.0)], 3.0, col::YELLOW, false);
+    sc.poly(&[(cx - 18.0, cy - 4.0), (cx + 18.0, cy - 4.0)], 3.0, col::YELLOW, false);
+    sc.fill(&[(cx - 6.0, 22.0), (cx + 6.0, 22.0), (cx, 34.0)], col::YELLOW);
+    sc.p.text(sc.pt(cx, 14.0), egui::Align2::CENTER_CENTER, format!("{:03}", (s.hdg.round() as i32).rem_euclid(360)), FontId::monospace(16.0 * sc.k), col::GREEN);
 }
 
 /// Kreski z kropką „prowadzi komputer”.
@@ -298,7 +324,7 @@ pub fn screens(app: &mut App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedP
     let mut wx = Some(&mut wx_layer);
     let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("ekrany kokpitu"));
     let p = Painter::new(ctx.clone(), layer, Rect::from_min_size(Pos2::ZERO, vec2(ATLAS[0] as f32, ATLAS[1] as f32)));
-    for f in [Fmt::Pfd, Fmt::Nd, Fmt::Ecam, Fmt::Memo, Fmt::Fpln, Fmt::Mfd, Fmt::Mbx, Fmt::Vd, Fmt::Oit, Fmt::Map, Fmt::Isis, Fmt::FcuL, Fmt::FcuR] {
+    for f in [Fmt::Pfd, Fmt::Nd, Fmt::Ecam, Fmt::Memo, Fmt::Fpln, Fmt::Mfd, Fmt::Mbx, Fmt::Vd, Fmt::Oit, Fmt::Map, Fmt::Isis, Fmt::Sby, Fmt::FcuL, Fmt::FcuR] {
         let r = f.r();
         p.rect_filled(r, 0.0, col::BG);
         draw_fmt(&p.with_clip_rect(r), r, f, &d, &mut wx);
@@ -319,6 +345,14 @@ pub fn screens(app: &mut App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedP
         })
         .collect();
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
+    // małe ekrany po bokach dolnego ekranu (jak na zdjęciach A350): z lewej ISIS, z prawej zapasowy kurs
+    for (s, f) in [(-1.0f32, Fmt::Isis), (1.0, Fmt::Sby)] {
+        let d5 = &DUS[5];
+        let (cx, cy, h) = (s * 0.225, 0.07, 0.021);
+        let c = [(-h, h), (h, h), (h, -h), (-h, -h)].map(|(u, v)| world.transform_point3(du_point(d5, cx + u, cy + v, -0.0255)));
+        let q = f.rect();
+        quads.push(Quad { corners: c, uv: [q[0], q[1], q[0] + q[2], q[1] + q[3]], bright: d.s.screens_on });
+    }
     for (i, f) in [Fmt::FcuL, Fmt::FcuR].into_iter().enumerate() {
         if let Some(c) = crate::model::ck_ctl::lcd(i) {
             let q = f.rect();

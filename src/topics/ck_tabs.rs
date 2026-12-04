@@ -189,7 +189,7 @@ Samolot stoi „zimny i ciemny”, bez prądu. Zobacz, w jakiej kolejności pilo
                 [0.0, 0.48, -0.25],
                 "Między fotelami stoi **pulpit środkowy**. Na przodzie są dwie **dźwignie ciągu** – po jednej na silnik. W Airbusie dźwignie mają stałe położenia (zapadki): TOGA, FLX, CL i IDLE. W locie stoją zwykle w CL i się nie ruszają, bo moc ustawia autociąg.
 
-Po bokach dźwigni ciągu są dźwignie **klap** (z prawej) i **hamulców aerodynamicznych** (z lewej). Za nimi – przełączniki **ENG MASTER** do uruchamiania silników, a dalej dwie **klawiatury z kulką** (KCCU), którymi piloci obsługują ekrany.
+Obok dźwigni ciągu leżą dwie **klawiatury z kulką** (KCCU) z jasną podpórką dłoni – nimi piloci obsługują ekrany. Tuż za dźwigniami jest panel **ENG** z przełącznikami **ENG MASTER** do uruchamiania silników, za nim panel sterowania ECAM, a po bokach panele radiowe. Dalej z lewej stoi dźwignia **hamulców aerodynamicznych** (SPEED BRAKE) i hamulec postojowy (PARK BRK), z prawej – dźwignia **klap** (FLAPS). Na samym końcu pośrodku są przełączniki transpondera i radaru (SURV), okrągły wskaźnik ciśnienia w hamulcach i pokrętło trymu steru kierunku.
 
 Uruchomienie obu silników, ustawienie klap do startu, a potem start – z ruchem dźwigni, podwozia i klap.",
                 CkMode::Pedestal,

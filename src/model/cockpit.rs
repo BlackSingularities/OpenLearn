@@ -75,8 +75,10 @@ pub fn du_point(d: &Du, u: f32, v: f32, lift: f32) -> Vec3 {
 /// Przegub drążka (lewy, prawy), dźwigni ciągu, klap i hamulców aerodynamicznych (układ kokpitu).
 pub const STICK: [[f32; 3]; 2] = [[-0.894, 0.546, -0.37], [0.894, 0.546, -0.37]];
 pub const THR: [[f32; 3]; 2] = [[-0.03, 0.4, -0.3], [0.03, 0.4, -0.3]];
-pub const FLAP_LEVER: [f32; 3] = [0.112, 0.4, -0.24];
-pub const SPD_LEVER: [f32; 3] = [-0.112, 0.4, -0.28];
+/// Dźwignie klap i hamulców aerodynamicznych – jak w A350 na tylnych panelach pulpitu (FLAPS z prawej,
+/// SPEED BRAKE z lewej), w szczelinach bliżej środka.
+pub const FLAP_LEVER: [f32; 3] = [0.196, 0.4, 0.109];
+pub const SPD_LEVER: [f32; 3] = [-0.196, 0.4, 0.108];
 
 /* ------------------------------------------------------------------ barwy */
 
@@ -628,6 +630,10 @@ fn glareshield(m: &mut MeshBuilder, p: u32) {
     }
 }
 
+/// Przód panelu ENG na blacie pulpitu (tuż za osłoną dźwigni ciągu) i tył panelu ECAM za nim (m od środka blatu).
+// osłona dźwigni ciągu sięga do b = 0,17
+const ENG_TOP: f32 = 0.168;
+
 fn pedestal(m: &mut MeshBuilder, p: u32) {
     // obudowa dolnego ekranu (czoło pulpitu, mocno odchylone)
     let low = Pl::du(&DUS[5]);
@@ -652,10 +658,10 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     let cells: [(f32, f32, f32, f32); 9] = [
         (-A, (0.47 + b1) / 2.0, W, 0.47 - b1),
         (A, (0.47 + b1) / 2.0, W, 0.47 - b1),
-        (0.0, 0.37, 0.27, 0.2), // dźwignie ciągu, hamulców i klap
+        (0.0, 0.37, 0.27, 0.2), // dźwignie ciągu
         (-A, (b1 + b2) / 2.0, W, b1 - b2),
         (A, (b1 + b2) / 2.0, W, b1 - b2),
-        (0.0, 0.15, 0.27, 0.24), // ENG MASTER, ECP
+        (0.0, 0.15, 0.27, 0.24), // ENG MASTER (z przodu), ECP
         (-A, (b2 - 0.31) / 2.0, W, b2 + 0.31),
         (A, (b2 - 0.31) / 2.0, W, b2 + 0.31),
         (0.0, -0.14, 0.27, 0.34),
@@ -665,19 +671,24 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     }
     let top = top.up(0.008);
     for (k, (a, b, w, h)) in cells.into_iter().enumerate() {
-        let f = [Some(Panel::KccuL), Some(Panel::KccuR), None, Some(Panel::Rmp), Some(Panel::Rmp), None, Some(Panel::Rear), Some(Panel::Rear), Some(Panel::Center)][k];
-        if let Some(f) = f {
-            if k == 8 {
-                // tył środka za panelem ENG: lico w swoich proporcjach, po bokach gładki lakier
-                let l = 0.043 - 0.264 / Panel::Eng.aspect() + 0.31 - 0.012;
-                top.face(m, a, -0.31 + l / 2.0 + 0.003, l * Panel::Center.aspect(), l, f, 0.0005, p);
-            } else {
-                top.face(m, a, b, w - 0.006, h - 0.006, f, 0.0005, p);
+        let f = [Some(Panel::KccuL), Some(Panel::KccuR), None, Some(Panel::Rmp), Some(Panel::Rmp), None, Some(Panel::Rear), Some(Panel::RearR), Some(Panel::Center)][k];
+        match (k, f) {
+            (6, Some(f)) => top.face_keys(m, a, b, w - 0.006, h - 0.006, f, &panel_keys::REAR, p),
+            (7, Some(f)) => top.face_keys(m, a, b, w - 0.006, h - 0.006, f, &panel_keys::REAR_R, p),
+            (8, Some(f)) => {
+                // tył środka za panelem ECAM (SURV, hamulce i trym steru, przełączanie): lico w swoich proporcjach
+                let cw = 0.264;
+                let ch = cw / f.aspect();
+                let front = ENG_TOP - cw / Panel::Eng.aspect() - cw / Panel::Ecp.aspect() - 0.003;
+                top.face_keys(m, a, front - ch / 2.0, cw, ch, f, &panel_keys::CENTER, p);
             }
+            (_, Some(f)) => top.face(m, a, b, w - 0.006, h - 0.006, f, 0.0005, p),
+            _ => {}
         }
     }
     // podpórki dłoni z kulką nad czarnym polem lica KCCU (kapitan – pole bliżej burty, pierwszy oficer – bliżej środka)
-    let rest = Mat::new(0x2e3338, 0.25).tex(T_DARK);
+    // jasnoszare podpórki dłoni (jak na zdjęciach A350)
+    let rest = Mat::new(0x9aa3ab, 0.3).tex(T_LIGHT);
     for (s, u) in [(-1.0f32, 0.31f32), (1.0, 0.69)] {
         let (a, b) = (s * A + (u - 0.5) * W, 0.47 - 0.7 * (0.47 - b1));
         pillow(m, top.p(a, b, 0.018), Vec3::new(0.05, 0.022, 0.06), 0.55, Mat3::IDENTITY, rest, p);
@@ -702,14 +713,14 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
         let base: Vec<Vec3> = side.iter().map(|q| Vec3::new(q.x, FLOOR + 0.392, q.z)).collect();
         m.add(&strip(&[side, base]), Mat::new(0x3d434b, 0.05).tex(T_DARK), p);
     }
-    // panel sterowania ECAM tuż za osłoną dźwigni ciągu, za nim panel ENG z dźwigniami ENG MASTER 1 i 2 i ENG START,
-    // a dalej tył środka pulpitu (lica z tekstury)
+    // jak w A350: tuż za osłoną dźwigni ciągu panel ENG z dźwigniami ENG MASTER 1 i 2 i ENG START, za nim panel
+    // sterowania ECAM, a dalej tył środka pulpitu (lica z tekstury)
     let cw = 0.264;
-    let ch = cw / Panel::Ecp.aspect();
-    top.face_keys(m, 0.0, 0.168 - ch / 2.0, cw, ch, Panel::Ecp, &panel_keys::ECP, p);
     let gh = cw / Panel::Eng.aspect();
-    let gb = 0.043 - gh / 2.0;
+    let gb = ENG_TOP - gh / 2.0;
     top.face_keys(m, 0.0, gb, cw, gh, Panel::Eng, &panel_keys::ENG, p);
+    let ch = cw / Panel::Ecp.aspect();
+    top.face_keys(m, 0.0, ENG_TOP - gh - ch / 2.0, cw, ch, Panel::Ecp, &panel_keys::ECP, p);
     // dźwignie ENG MASTER zbudowane w położeniu OFF (z tyłu szczeliny); ON – przestawione do przodu
     for (u, c) in [(70.0f32 / 270.0, Ctl::EngMaster1), (200.0 / 270.0, Ctl::EngMaster2)] {
         let (x, y) = (-cw / 2.0 + u * cw, gb + gh / 2.0 - 60.0 / 118.0 * gh);
@@ -724,10 +735,7 @@ fn pedestal(m: &mut MeshBuilder, p: u32) {
     for a in [-A, A] {
         top.face_keys_only(m, a, (b1 + b2) / 2.0, W - 0.006, b1 - b2 - 0.006, &panel_keys::RMP, p);
     }
-    // prowadnice dźwigni klap (białe ząbki położeń 0, 1, 2, 3, FULL od strony burty) i hamulców aerodynamicznych
-    for k in 0..5 {
-        top.plate(m, FLAP_LEVER[0] + 0.017, -FLAP_LEVER[2] + 0.06 - k as f32 * 0.03, 0.008, 0.005, 0.004, 0.0, KNOB, p);
-    }
+    // szczeliny dźwigni klap i hamulców aerodynamicznych (podziałka położeń jest na licach FLAPS i SPEED BRAKE)
     top.plate(m, FLAP_LEVER[0], -FLAP_LEVER[2], 0.012, 0.14, 0.004, 0.0, BLACK, p);
     top.plate(m, SPD_LEVER[0], -SPD_LEVER[2], 0.012, 0.12, 0.004, 0.0, BLACK, p);
 }

@@ -6,7 +6,7 @@
 #   FCU   – panel autopilota (okienka SPD, HDG, ALT, V/S, pokrętła i przyciski AP).
 # Góra obrazu: na pulpicie – przód (ku ekranom), na osłonie – góra.
 
-from lica import (Face, PANEL, INK, LINE, GREEN, AMBER, CYAN, KEY, KEYTXT, BOLD, REGULAR, NARROW, RED,
+from lica import (Face, PANEL, INK, LINE, GREEN, AMBER, CYAN, KEY, KEYTXT, BOLD, REGULAR, NARROW, RED, CAPFACE, DIMWHT, DIMAMB,
                   K_KNOB, K_DKNOB, K_WINDOW, K_TOGGLE)
 
 DARKP = (86, 98, 108)   # ciemniejsze tło klawiatur
@@ -466,4 +466,115 @@ def efis(right=False):
         tri(f, zx + 50 * math.cos(a), 350 + 50 * math.sin(a), ang + 180, 5.5)
     f.fill(f.cbox(zx - 48, 387, 9, 9), TRI)
     gs_knob(f, zx, 350, 36, tag='' if right else 'ND_RANGE')
+    return f.result()
+
+
+# ---------------------------------------------------------------- tył pulpitu (według zdjęć A350)
+# Po bokach za panelami radiowymi: z lewej SPEED BRAKE (dźwignia w szczelinie bliżej środka) i PARK BRK,
+# z prawej FLAPS (szczelina bliżej środka, ząbki położeń od burty) i drzwi kokpitu. Jednostki – mm,
+# lico 200 × 280 (góra obrazu – przód pulpitu).
+
+def slot(f, x, y0, y1, w=9):
+    f.fill(f.box(x - w / 2 - 2, y0 - 2, x + w / 2 + 2, y1 + 2), (64, 72, 80), 110, r=4)
+    f.fill(f.box(x - w / 2, y0, x + w / 2, y1), (10, 11, 13), 20, r=3)
+
+
+def rear(right=False):
+    f = Face(200, 280, 2.2)
+    f.plate(0, 0, 200, 150, screws=True, inset=1.0)
+    f.plate(0, 150, 200, 280, screws=True, inset=1.0)
+    if not right:
+        # SPEED BRAKE: szczelina przy środku pulpitu (x 140), RET z przodu, FULL z tyłu
+        slot(f, 140, 22, 132)
+        for y, t in [(28, 'RET'), (62, '1/2'), (126, 'FULL')]:
+            f.line([(150, y), (162, y)], INK, 0.7)
+            f.text(176, y, t, 4.2)
+        f.text(70, 98, 'SPEED\nBRAKE', 5.4, INK, BOLD)
+        # GND SPLR ARM – zgaszona lampka
+        f.fill(f.cbox(48, 40, 26, 18), CAPFACE, 170, r=1)
+        f.text(48, 36, 'GND SPLR', 2.6, DIMWHT, BOLD)
+        f.text(48, 44, 'ARMED', 2.6, (40, 110, 60), BOLD)
+        # PARK BRK: czarna rękojeść (pokrętło 3D) z napisem
+        f.fill(f.cbox(62, 205, 52, 64), (38, 44, 50), 100, r=6)
+        f.knob(62, 205, 15, dark=True)
+        f.text(62, 168, 'PARK BRK', 4.4, INK, BOLD)
+        f.text(62, 245, 'ON  ·  OFF', 3.4)
+        # L/G GRVTY EXTN: przełącznik pod żółto-czarną osłoną
+        f.fill(f.box(118, 228, 188, 262), (230, 196, 40), 200, r=2)
+        for i in range(7):
+            x = 118 + i * 10
+            f.poly([(x, 262), (x + 5, 262), (x + 15, 228), (x + 10, 228)], (20, 20, 20), 200)
+        f.fill(f.cbox(153, 245, 24, 18), (26, 28, 30), 210, r=2)
+        f.text(153, 214, 'L/G GRVTY EXTN', 3.4, INK, BOLD)
+        f.text(153, 180, 'GEAR\nGRAVITY', 3.0)
+        f.reset(153, 196, 4.0)
+    else:
+        # FLAPS: szczelina przy środku (x 60), położenia 0, 1, 2, 3, FULL od strony burty
+        slot(f, 60, 18, 138)
+        for k, t in enumerate(['0', '1', '2', '3', 'FULL']):
+            y = 26 + k * 28
+            f.line([(70, y), (84, y)], INK, 0.7)
+            f.text(100, y, t, 4.6)
+        f.text(150, 98, 'FLAPS', 6.0, INK, BOLD)
+        # COCKPIT DOOR: przełącznik i lampki
+        f.title(100, 166, 'COCKPIT DOOR', 3.6, wl=40)
+        f.toggle(70, 210, 6)
+        for y, t in [(192, 'UNLOCK'), (210, 'NORM'), (228, 'LOCK')]:
+            f.text(98, y, t, 3.2)
+        for y, a, b in [(196, 'FAULT', ''), (226, 'OPEN', '')]:
+            f.fill(f.cbox(150, y, 30, 18), CAPFACE, 170, r=1)
+            f.text(150, y, a, 3.0, DIMAMB, BOLD)
+        f.text(100, 262, 'VIDEO', 3.0)
+        f.knob(150, 258, 7, dark=True)
+    return f.result()
+
+
+def center():
+    # tył środka pulpitu za panelem ECAM: SURV, ciśnienie hamulców i trym steru, przełączanie systemów
+    import math
+    f = Face(264, 236, 2.4)
+    f.plate(0, 0, 264, 92, screws=True, inset=1.0)
+    f.plate(0, 92, 264, 176, screws=True, inset=1.0)
+    f.plate(0, 176, 264, 236, screws=True, inset=1.0)
+    # SURV: po bokach jasne pokrętła (transponder, TCAS, radar), w środku przyciski z zielonymi paskami
+    f.title(132, 9, 'SURV', 3.2, wl=60)
+    for x, names in ((30, ['XPDR', 'TCAS', 'WXR']), (234, ['SYS', 'ALT RPTG', 'GAIN'])):
+        for j, t in enumerate(names):
+            y = 28 + j * 24
+            f.knob(x, y, 7)
+            f.text(x + (22 if x < 100 else -22), y, t, 2.6)
+    lit = (64, 205, 96)
+    for j, row in enumerate([['STBY', 'AUTO'], ['TA', 'TA/RA'], ['TERR', 'GPWS']]):
+        for i, t in enumerate(row):
+            f.keycap(108 + i * 48, 26 + j * 23, 38, 16, t, 2.8, lit=lit if (i + j) % 2 else None)
+    # ciśnienie hamulców: okrągły wskaźnik z trzema wskazówkami
+    cx, cy, R = 62, 136, 30
+    f.disc(cx, cy, R + 4, (20, 22, 24), 80, outline=(150, 156, 160), w=1.2)
+    f.disc(cx, cy, R, (238, 238, 232), 120)
+    for a in list(range(-60, 61, 20)) + list(range(120, 241, 20)):
+        s_, c_ = math.sin(math.radians(a)), math.cos(math.radians(a))
+        f.line([(cx + (R - 7) * s_, cy - (R - 7) * c_), (cx + (R - 2) * s_, cy - (R - 2) * c_)], (30, 30, 30), 0.8)
+    f.line([(cx, cy), (cx + 11, cy - 17)], (200, 40, 30), 1.4)
+    f.line([(cx, cy), (cx - 11, cy + 17)], (30, 30, 30), 1.4)
+    f.line([(cx, cy), (cx + 11, cy + 17)], (30, 30, 30), 1.4)
+    f.disc(cx, cy, 2.6, (30, 30, 30))
+    f.text(cx, cy - 10, 'ACCU', 2.2, (30, 30, 30), BOLD)
+    f.text(cx, cy + 10, 'BRAKES', 2.2, (30, 30, 30), BOLD)
+    f.text(cx + 52, 104, 'BRAKES\nPRESS', 2.6)
+    # trym steru kierunku: okienko, jasne pokrętło, RESET
+    f.title(200, 100, 'RUD TRIM', 3.0, wl=18)
+    f.window(180, 108, 220, 120, 'L 0.0', (240, 240, 240), 3.2)
+    f.knob(200, 142, 11)
+    f.text(172, 142, 'NOSE\nL', 2.6)
+    f.text(228, 142, 'NOSE\nR', 2.6)
+    f.keycap(200, 166, 30, 11, 'RESET', 2.6)
+    # przełączanie: ATT HDG, AIR DATA, EIS DMC (CAPT – NORM – F/O)
+    f.title(132, 184, 'SWITCHING', 3.0, wl=60)
+    for i, t in enumerate(['ATT HDG', 'AIR DATA', 'EIS DMC']):
+        x = 50 + i * 82
+        f.text(x, 196, t, 2.8)
+        f.knob(x, 216, 8, dark=True)
+        f.text(x - 19, 228, 'CAPT', 2.2)
+        f.text(x, 205, 'NORM', 2.1)
+        f.text(x + 19, 228, 'F/O', 2.2)
     return f.result()

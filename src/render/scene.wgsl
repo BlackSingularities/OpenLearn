@@ -438,9 +438,11 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
         return vec4<f32>(tonemap(cap), 1.0);
     }
     var c = shade(f.world, nrm, base, gloss, flags, facing);
-    // lico panelu (np. górnego, patrzącego w dół) doświetlone lampami kokpitu
+    // lico panelu (np. górnego, patrzącego w dół) doświetlone lampami kokpitu; lica patrzące w górę (pulpit)
+    // dostają światło z okien same – bez dodatkowego rozjaśnienia byłyby szare jak na zdjęciach, a nie wyblakłe
     if (tex == 14u) {
-        c += base * 0.35;
+        let up = clamp(normalize(f.nrm).y, 0.0, 1.0);
+        c += base * 0.35 * (1.0 - 0.85 * up);
     }
     // wnętrze przekroju doświetlone (inaczej ginie w cieniu gondoli i skrzydła)
     // (tylko w wycinku 11:30–4:30 – poza nim ściana kanału świeciłaby jak jasna płyta za łopatkami)
