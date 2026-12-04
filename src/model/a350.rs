@@ -5,11 +5,12 @@
 //!
 //! Układ: x – od nosa do ogona (nos ok. −36,9 m), y – w górę, z – w lewo (lewe skrzydło +z), metry.
 
-use glam::{Mat4, Quat, Vec3};
+use glam::{Mat4, Quat, Vec2, Vec3};
 
 use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece, F_SKIN};
 
 mod fus;
+pub(crate) mod stencil;
 mod tail;
 mod truck;
 mod wing;
@@ -1080,6 +1081,7 @@ impl Plane {
                 m.add(&side_rect(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.0, side, 0.007), PAINT, p(Part::Doors) | nd);
                 m.add(&side_outline(dx, DOOR_YB, DOOR_YT, DOOR_HW, 0.2, 0.028, side), SEAM, p(Part::Doors) | nd);
                 m.add(&window(dx, 0.35, 0.12, 0.17, side), WINDOW, p(Part::Doors) | nd);
+                door_marks(&mut m, dx, side, p(Part::Doors) | nd);
             }
         }
         // drzwi ładowni (prawa burta) i małe drzwi ładowni luzem (lewa burta, 56,89 m od nosa)
@@ -1087,6 +1089,7 @@ impl Plane {
             m.add(&side_outline(dx, crate::cy::CARGO_Y.0, crate::cy::CARGO_Y.1, crate::cy::CARGO_HW, 0.12, 0.025, -1.0), SEAM, p(Part::Fuselage));
         }
         m.add(&side_outline(NOSE_X + 56.89, -2.75, -1.85, 0.48, 0.08, 0.025, 1.0), SEAM, p(Part::Fuselage));
+        hatch_marks(&mut m, p(Part::Fuselage));
 
         // ---- skrzydła z mechanizacją (lewe + odbicie)
         let slat_span = wing::SLAT_SPAN;
@@ -1483,6 +1486,86 @@ impl Plane {
         }
         out
     }
+}
+
+/// Płaszczyzna napisów na burcie wokół `x0` (u – w prawo dla patrzącego z zewnątrz, v – wysokość y).
+fn side_canvas(x0: f32, side: f32) -> impl Fn(f32, f32, f32) -> Vec3 {
+    move |u, v, lift| side_pt(x0 + u * side, v, lift) * Vec3::new(1.0, 1.0, side)
+}
+
+/// Oznaczenia drzwi pasażerskich (na skrzydle drzwi, otwierają się z nim): wnęka klamki z kierunkami OPEN
+/// i CLOSE, zielona linia położenia klamki i znak wyjścia, instrukcja otwierania, czerwone ostrzeżenie przed
+/// otwieraniem przy ciśnieniu w kabinie i miejsce do pchania przy zamykaniu.
+fn door_marks(m: &mut MeshBuilder, dx: f32, side: f32, part: u32) {
+    use stencil::*;
+    let at = side_canvas(dx, side);
+    let mut c = Canvas { m, part, at: &at, lift: 0.0115 };
+    let v2 = |u: f32, v: f32| Vec2::new(u, v);
+    // wnęka klamki
+    c.frame(GREY, v2(0.1, 0.0), v2(0.22, 0.14), 0.06, 0.014, 0.0);
+    c.shape(BLACK, [-0.1, -0.06, 0.3, 0.06], 0.006, 0.0, &|u, v| {
+        // klamka: belka zwężająca się od osi obrotu
+        let t = ((u + 0.04) / 0.3).clamp(0.0, 1.0);
+        (0.018 - 0.008 * t) - stencil_seg(v2(u, v), v2(-0.04, 0.0), v2(0.26, 0.0))
+    });
+    c.disc(GREY, v2(-0.04, 0.0), 0.026, 0.0, 0.001);
+    c.arrow(GREEN, v2(0.0, 0.11), v2(0.27, 0.11), 0.007);
+    c.text(BLACK, "OPEN", 0.12, 0.04, 0.018);
+    c.text(BLACK, "CLOSE", 0.1, -0.1, 0.018);
+    c.exit_sign(v2(-0.32, 0.05), 0.07, -1.0);
+    // instrukcja otwierania i ostrzeżenie
+    c.lines(BLACK, &["TO OPEN", "I. - PUSH FLAP TO GRASP HANDLE", "II. - LIFT HANDLE FULLY UP", "      TO HORIZONTAL GREEN LINE"], -0.42, -0.21, 0.02);
+    c.text(RED, "DANGER", -0.42, -0.42, 0.032);
+    c.lines(RED, &["DO NOT OPEN DOOR", "IF RED WARNING LIGHT IS FLASHING", "CABIN PRESSURIZED"], -0.42, -0.48, 0.02);
+    // pchać tutaj (zamykanie od zewnątrz)
+    c.text(BLACK, "PUSH HERE", -0.4, -0.78, 0.028);
+    c.arrow(BLACK, v2(-0.04, -0.765), v2(0.3, -0.765), 0.022);
+}
+
+/// Oznaczenia przy drzwiach ładowni (prawa burta: panel sterowania drzwiami za nimi), przy drzwiach ładowni
+/// luzem (lewa burta: drzwi otwierane ręcznie, instrukcja obok) i luk przedziału awioniki w spodzie za
+/// wnęką podwozia przedniego (czerwona przerywana obwódka, śruby, ostrzeżenie).
+fn hatch_marks(m: &mut MeshBuilder, part: u32) {
+    use stencil::*;
+    let v2 = |u: f32, v: f32| Vec2::new(u, v);
+    let hw = crate::cy::CARGO_HW;
+    for cx in crate::cy::CARGO_X {
+        let at = side_canvas(cx, -1.0);
+        let mut c = Canvas { m: &mut *m, part, at: &at, lift: 0.006 };
+        let u0 = -hw - 0.75;
+        c.lines(BLACK, &["DOOR CONTROL", "ACCESS PANEL"], u0, -2.25, 0.035);
+        c.frame(BLACK, v2(u0 + 0.3, -2.62), v2(0.3, 0.2), 0.03, 0.012, 0.0);
+        c.shape(GREEN, [u0 - 0.02, -2.9, u0 + 0.62, -2.84], 0.01, 0.0, &|u, v| 0.007 - stencil_seg(v2(u, v), v2(u0, -2.87), v2(u0 + 0.6, -2.87)));
+        c.text(BLACK, "GRIP", u0 + 0.22, -2.98, 0.03);
+        c.arrow(RED, v2(u0 + 0.16, -2.965), v2(u0 + 0.02, -2.965), 0.014);
+    }
+    {
+        let at = side_canvas(NOSE_X + 56.89, 1.0);
+        let mut c = Canvas { m: &mut *m, part, at: &at, lift: 0.006 };
+        c.lines(BLACK, &["TO OPEN", "1. LIFT ACCESS PANEL AT GRIP", "2. LIFT CATCH AND PULL HANDLE", "3. SUPPORT DOOR BY HAND", "4. INSTALL DOOR SUPPORT ROD"], 0.6, -1.86, 0.02);
+        c.lines(BLACK, &["TO CLOSE", "1. REMOVE AND STOW DOOR SUPPORT ROD", "2. LIFT DOOR UNTIL FLUSH", "3. PUSH ACCESS PANEL", "4. CLOSE ACCESS PANEL", "5. CHECK: HOOK LATCHES - LOCKED", "   CHECK: VENT PANEL - CLOSED"], 0.6, -2.08, 0.02);
+    }
+    // luk awioniki (czytany spod samolotu jak ostrzeżenie na drzwiach wnęki przedniej): u – do tyłu (+x),
+    // v – w lewo (+z)
+    let hx = NOSE_X + 6.54;
+    let at = move |u: f32, v: f32, lift: f32| {
+        let x = hx + u;
+        let t = std::f32::consts::PI - fus_theta_z(x, v.abs());
+        fus_pt(x, if v < 0.0 { -t } else { t }, lift)
+    };
+    let mut c = Canvas { m, part, at: &at, lift: 0.006 };
+    c.frame(SEAM_MARK, v2(0.0, 0.0), v2(0.35, 0.3), 0.06, 0.016, 0.0);
+    c.frame(RED, v2(0.0, 0.0), v2(0.47, 0.42), 0.08, 0.014, 0.05);
+    for k in 0..8 {
+        let a = k as f32 / 8.0 * std::f32::consts::TAU;
+        c.disc(BLACK, v2(0.31 * a.cos(), 0.26 * a.sin()), 0.012, 0.0, 0.0);
+    }
+    c.warning(v2(-0.62, 0.3), 0.1);
+    c.lines(RED, &["DO NOT REMOVE HATCH WHILE AVIONICS IS HOT", "DISCONNECT MAIN FANS ON", "MAINTENANCE STAND, REPLACE BOLTS AFTER MAINTENANCE"], -0.48, -0.56, 0.018);
+}
+
+fn stencil_seg(p: Vec2, a: Vec2, b: Vec2) -> f32 {
+    fus::seg_dist(p, a, b)
 }
 
 /// Rozpiętości spojlerów 1–7: dwa nad klapą wewnętrzną, pięć nad zewnętrzną (równe części).

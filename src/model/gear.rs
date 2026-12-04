@@ -506,6 +506,18 @@ fn bays(g: &mut G) {
             g.add(&patch.flipped(), BAY, dark);
         }
     }
+    // ostrzeżenie na lewym przednim skrzydle drzwi (czytane spod samolotu: u – do tyłu, v – w lewo)
+    use super::a350::stencil::{Canvas, BLACK};
+    let at = |u: f32, v: f32, lift: f32| fus_bottom(NB.0 + u, v, lift);
+    let mut c = Canvas { m: &mut *g.m, part: id(node::NOSE_DOOR[0]), at: &at, lift: 0.0125 };
+    c.text(BLACK, "WARNING", 0.45, 0.43, 0.04);
+    c.lines(
+        BLACK,
+        &["FOR MAINTENANCE OPEN THE FRONT GEAR DOORS ON", "MAINTENANCE STAND ONLY, MAKE SURE THE AIRCRAFT", "IS NOT ON INTERNAL POWER, MAKE SURE NO FOREIGN", "OBJECTS ARE LEFT IN THE HOUSING AFTER MAINTENANCE."],
+        0.45,
+        0.36,
+        0.024,
+    );
 }
 
 /* ------------------------------------------------------------------ ruch */
