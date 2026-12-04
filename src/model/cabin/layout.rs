@@ -78,22 +78,28 @@ pub fn zones() -> Vec<Zone> {
     ]
 }
 
-/// Przedział odpoczynku personelu nad obniżonym sufitem tylnej kabiny, tuż przed drzwiami 4 (tam nie ma
-/// schowków środkowych). Wchodzi się do niego z przejścia przy drzwiach 4: drzwiami zamykanymi na kod
-/// i stromymi schodami w zabudowie pośrodku kabiny (`Kind::RestStair`).
-pub const CREW_REST_AFT: [f32; 2] = [PAX_DOORS[3] - 7.6, PAX_DOORS[3] - 0.8];
-/// Podłoga przedziału odpoczynku i jego strop. Pod przedziałem środek sufitu kabiny jest obniżony do 2,15 m
-/// nad podłogą (zwykle 2,45–2,6 m), dzięki czemu przedział ma ok. 1 m wysokości pod poszyciem.
-pub const REST_FLOOR: f32 = -1.08 + 2.15;
-pub const REST_TOP: f32 = -1.08 + 3.16;
-/// Półszerokość przedziału odpoczynku = szerokość środkowego panelu sufitu (dalej są boczne panele nad schowkami).
-pub const REST_HW: f32 = 0.88;
-/// Zabudowa ze schodami do przedziału odpoczynku personelu (x od–do, z od–do).
+/// Przedział odpoczynku personelu nad obniżonym sufitem tylnej kabiny, przed drzwiami 4 (tam nie ma schowków
+/// środkowych): od przodu sześć koi, przy drzwiach 4 przedsionek z wyjściem schodów. Wchodzi się z przejścia
+/// przy drzwiach 4 – drzwiami zamykanymi na kod i stromymi schodami w zabudowie pośrodku kabiny.
+pub const CREW_REST_AFT: [f32; 2] = [PAX_DOORS[3] - 8.9, PAX_DOORS[3] - 0.8];
+/// Odpoczynek pilotów nad wejściem przy drzwiach 1: przedsionek z wyjściem schodów i fotelem, za nim dwie koje.
+/// Schody w zabudowie przy lewej burcie, drzwi od strony kokpitu.
+pub const CREW_REST_FWD: [f32; 2] = [-30.95, -26.2];
+/// Podłoga przedziałów odpoczynku. Pod nimi środek sufitu kabiny jest obniżony do ok. 2,03 m nad podłogą (zwykle
+/// 2,45–2,6 m), a strop idzie tuż pod wręgami – w przejściu przedziału jest ok. 1–1,1 m.
+pub const REST_FLOOR: f32 = -1.08 + 2.1;
+/// Najwyżej położony strop przedziału (pośrodku, gdzie kadłub ma pełną średnicę).
+pub const REST_TOP: f32 = -1.08 + 3.22;
+/// Półszerokość przedziałów (i obniżonego sufitu pod nimi).
+pub const REST_HW: f32 = 1.1;
+/// Zabudowy ze schodami (x od–do, z od–do): tylna pośrodku przed drzwiami 4, przednia przy lewej burcie
+/// tuż za kokpitem (przejście do drzwi kokpitu zostaje wolne).
 pub const REST_STAIR: [f32; 4] = [PAX_DOORS[3] - 2.1, PAX_DOORS[3] - 0.8, -0.6, 0.6];
+pub const REST_STAIR_FWD: [f32; 4] = [-30.9, -29.75, 0.45, 1.08];
 
-/// Czy nad punktem x środek sufitu kabiny jest obniżony (pod przedziałem odpoczynku personelu).
+/// Czy nad punktem x środek sufitu kabiny jest obniżony (pod przedziałem odpoczynku).
 pub fn rest_zone(x: f32) -> bool {
-    x > CREW_REST_AFT[0] && x < CREW_REST_AFT[1]
+    [CREW_REST_AFT, CREW_REST_FWD].iter().any(|r| x > r[0] && x < r[1])
 }
 
 /// Schowki środkowe (nad czwórkami) są od klasy premium do tyłu, z przerwą pod odpoczynkiem personelu.
@@ -143,7 +149,7 @@ pub fn monuments() -> Vec<Mono> {
     use Face::*;
     use Kind::*;
     let mut v = vec![
-        // przed drzwiami 1: kuchnia przy prawej burcie (przy lewej są schody do odpoczynku pilotów)
+        // przed drzwiami 1: kuchnia przy prawej burcie (przy lewej – zabudowa ze schodami do odpoczynku pilotów)
         m(Galley, d[0] - 2.4, d[0] - 1.5, -2.6, -0.45, Aft),
         // za drzwiami 1: schowek pośrodku, toaleta z prawej, kuchnia z lewej
         m(Stowage, d[0] + 0.85, d[0] + 1.9, -0.55, 0.55, Aft),
@@ -158,6 +164,7 @@ pub fn monuments() -> Vec<Mono> {
         m(Galley, d[2] + 0.8, d[2] + 1.6, -0.75, 0.75, Fwd),
         // przed drzwiami 4: pośrodku wejście ze schodami do odpoczynku personelu; za nimi duża kuchnia
         m(RestStair, REST_STAIR[0], REST_STAIR[1], REST_STAIR[2], REST_STAIR[3], Aft),
+        m(RestStair, REST_STAIR_FWD[0], REST_STAIR_FWD[1], REST_STAIR_FWD[2], REST_STAIR_FWD[3], Fwd),
         m(Galley, d[3] + 0.8, d[3] + 1.7, -1.0, 1.0, Fwd),
     ];
     // toalety (przy burtach, drzwi od przejścia): za drzwiami 1 z prawej, przy drzwiach 2 i 3 po obu

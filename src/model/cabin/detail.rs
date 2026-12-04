@@ -8,7 +8,7 @@
 
 use glam::{Mat4, Vec3};
 
-use super::layout::{self, Class, Face, Kind, Mono, CREW_REST_AFT, REST_FLOOR, REST_HW, REST_STAIR, REST_TOP};
+use super::layout::{self, Class, Face, Kind, Mono, CREW_REST_AFT, CREW_REST_FWD, REST_FLOOR, REST_HW, REST_STAIR, REST_STAIR_FWD, REST_TOP};
 use super::{half_w, FLOOR, WASTE_X, WATER_X};
 use crate::geom::{Mat, MeshBuilder, Piece};
 use crate::model::a350::{fus_sec, PAX_DOORS};
@@ -524,7 +524,7 @@ fn cabin_dressing(k: &mut K) {
         }
     }
     // światło sufitu (w szczelinie pośrodku) – do obniżonego sufitu pod odpoczynkiem personelu
-    let (cx0, cx1) = (PAX_DOORS[0] + 1.5, CREW_REST_AFT[0]);
+    let (cx0, cx1) = ((PAX_DOORS[0] + 1.5).max(CREW_REST_FWD[1] + 0.1), CREW_REST_AFT[0]);
     let mid = (cx0 + cx1) / 2.0;
     k.e(0x93c5fd, [mid, 2.14 + FUS_DY, 0.0], [cx1 - cx0, 0.02, 0.28]);
 }
@@ -532,14 +532,14 @@ fn cabin_dressing(k: &mut K) {
 /// Instalacje nad sufitem: kanał klimatyzacji z kołnierzami, wieszakami i odgałęzieniami do nawiewów;
 /// korytka kablowe z wiązkami zasilania i światłowodem.
 fn overhead(k: &mut K) {
-    let (d0, d1) = (PAX_DOORS[0] + 2.1, PAX_DOORS[3] + 1.5);
+    let (d0, d1) = ((PAX_DOORS[0] + 2.1).max(CREW_REST_FWD[1] + 0.3), PAX_DOORS[3] + 1.5);
     let dy = 2.42 + FUS_DY;
     let dr = 0.22;
     let mut x = d0;
     let mut seg = 0;
     // przy przedziale odpoczynku personelu kanał rozdziela się na dwa mniejsze, biegnące za jego ścianami
     let split = |xm: f32| xm > CREW_REST_AFT[0] - 0.7 && xm < CREW_REST_AFT[1] + 0.7;
-    let (sy, sz) = (FLOOR + 2.83, REST_HW + 0.3);
+    let (sy, sz) = (FLOOR + 2.75, REST_HW + 0.25);
     while x < d1 - 0.6 {
         let xm = x + 0.62;
         let (yc, h, _) = fus_sec(xm);
@@ -596,35 +596,53 @@ fn overhead(k: &mut K) {
     }
 }
 
-/// Odpoczynek załóg: pilotów nad wejściem za kokpitem (ze schodami od drzwi 1) i personelu nad tylną kabiną.
+/// Wysokość poszycia od środka (bez wręg) nad punktem `z` przekroju w miejscu `x`.
+fn skin_y(x: f32, z: f32) -> f32 {
+    let (yc, h, w) = fus_sec(x);
+    yc + h * (1.0 - (z.abs() / w).min(1.0).powf(2.2)).max(0.0).powf(1.0 / 2.2)
+}
+
+/// Strop przedziału odpoczynku: pod wręgami, pośrodku najwyżej, ku ścianom bocznym (|z| = `REST_HW`) niżej.
+fn rest_roof(x: f32, z: f32) -> f32 {
+    let c = (skin_y(x, 0.3) - 0.17).min(REST_TOP);
+    let e = (skin_y(x, REST_HW) - 0.17).min(c);
+    c + (e - c) * (z.abs() / REST_HW).min(1.0)
+}
+
+/// Płyta `outer` (x od–do, z od–do) na wysokości `y` z prostokątnym otworem `hole`.
+fn slab_with_hole(k: &mut K, col: u32, y: f32, th: f32, o: [f32; 4], h: [f32; 4]) {
+    let h = [h[0].max(o[0]), h[1].min(o[1]), h[2].max(o[2]), h[3].min(o[3])];
+    let mut part = |x0: f32, x1: f32, z0: f32, z1: f32| {
+        if x1 - x0 > 0.005 && z1 - z0 > 0.005 {
+            k.b(col, [(x0 + x1) / 2.0, y, (z0 + z1) / 2.0], [x1 - x0, th, z1 - z0]);
+        }
+    };
+    part(o[0], h[0], o[2], o[3]);
+    part(h[1], o[1], o[2], o[3]);
+    part(h[0], h[1], o[2], h[2]);
+    part(h[0], h[1], h[3], o[3]);
+}
+
+/// Przedział odpoczynku załogi nad obniżonym sufitem kabiny.
+struct Rest {
+    x0: f32,
+    x1: f32,
+    /// Zabudowa schodów pod przedziałem (x od–do, z od–do).
+    stair: [f32; 4],
+    /// Schody wychodzą do przodu (wyjście przy `stair[0]`), inaczej do tyłu (przy `stair[1]`).
+    up_fwd: bool,
+    /// Środki koi (po jednej przy każdej burcie).
+    bunks: &'static [f32],
+    /// Fotel w przedsionku (odpoczynek pilotów).
+    seat: bool,
+}
+
+/// Odpoczynek załóg: personelu nad tylną kabiną (wejście przy drzwiach 4) i pilotów nad wejściem przy drzwiach 1.
 fn crew_rests(k: &mut K) {
-    // przedział pilotów: dwie koje wzdłuż, ściana od burty (od strony patrzącego otwarte)
-    let (x0, x1, yf, yc) = (-30.2f32, -27.4f32, 1.72 + FUS_DY, 2.52 + FUS_DY);
-    let xm = (x0 + x1) / 2.0;
-    let h = yc - yf;
-    k.b(0xc8c2b6, [xm, yf, 0.0], [x1 - x0, 0.06, 2.3]); // podłoga
-    k.b(0xe8e3d8, [xm, yc, 0.0], [x1 - x0, 0.04, 2.3]); // sufit
-    for x in [x0, x1] {
-        k.b(0xe8e3d8, [x, yf + h / 2.0, 0.0], [0.04, h, 2.3]);
-    }
-    k.b(0xe8e3d8, [xm, yf + h / 2.0, 1.15], [x1 - x0, h, 0.04]);
-    for z in [0.55f32, -0.55] {
-        bunk(k, -28.8, yf + 0.04, z, 0.72, h);
-    }
-    // strome schody od drzwi 1 do przedziału pilotów
-    let (xb, xt) = (-31.9f32, -30.3f32);
-    let (rise, run) = (yf - FLOOR, xt - xb);
-    for i in 1..=11 {
-        let f = i as f32 / 11.5;
-        k.b(0x9ca3af, [xb + run * f, FLOOR + rise * f, 1.0], [0.2, 0.035, 0.55]); // stopnie
-    }
-    let len = run.hypot(rise);
-    let ang = rise.atan2(run);
-    for z in [0.71f32, 1.29] {
-        k.r(0x6b7280, [(xb + xt) / 2.0, (FLOOR + yf) / 2.0, z], [len, 0.07, 0.04], [0.0, 0.0, ang], false);
-    }
-    k.r(0xd1d5db, [(xb + xt) / 2.0, (FLOOR + yf) / 2.0 + 0.7, 1.3], [len, 0.03, 0.03], [0.0, 0.0, ang], false); // poręcz
-    cabin_crew_rest(k);
+    const AFT_BUNKS: [f32; 3] = [CREW_REST_AFT[0] + 1.02, CREW_REST_AFT[0] + 3.0, CREW_REST_AFT[0] + 4.98];
+    const FWD_BUNKS: [f32; 1] = [CREW_REST_FWD[1] - 1.02];
+    rest_room(k, &Rest { x0: CREW_REST_AFT[0], x1: CREW_REST_AFT[1], stair: REST_STAIR, up_fwd: true, bunks: &AFT_BUNKS, seat: false });
+    rest_room(k, &Rest { x0: CREW_REST_FWD[0], x1: CREW_REST_FWD[1], stair: REST_STAIR_FWD, up_fwd: false, bunks: &FWD_BUNKS, seat: true });
 }
 
 /// Koja wzdłuż samolotu (środek `bx`, poduszka z przodu): rama, materac, poduszka, koc, pas, lampka do czytania
@@ -636,129 +654,205 @@ fn bunk(k: &mut K, bx: f32, yf: f32, z: f32, w: f32, h: f32) {
     k.b(0xf8fafc, [bx - 0.78, yf + 0.22, z], [0.3, 0.08, (w - 0.2).max(0.3)]); // poduszka
     k.b(0x1e3a8a, [bx + 0.3, yf + 0.195, z], [1.2, 0.025, w - 0.02]); // koc
     k.b(0x334155, [bx - 0.1, yf + 0.215, z], [0.06, 0.01, w + 0.01]); // pas
-    k.e(0xfff2cc, [bx - 0.6, yf + h - 0.03, z], [0.1, 0.02, 0.1]); // lampka
+    k.e(0xfff2cc, [bx - 0.6, yf + h - 0.03, z + s * 0.15], [0.1, 0.02, 0.1]); // lampka
     // zasłona od przejścia zsunięta w harmonijkę przy wezgłowiu, z szyną pod stropem
     k.b(0x8b9bb4, [bx - 0.86, yf + h / 2.0 + 0.05, z - s * (w / 2.0 + 0.01)], [0.18, h - 0.12, 0.04]);
     k.b(0x9ca3af, [bx, yf + h - 0.04, z - s * (w / 2.0 + 0.01)], [1.9, 0.015, 0.015]);
+    // siatka na drobiazgi przy ścianie
+    k.b(0x7c8aa0, [bx + 0.35, yf + 0.4, z + s * (w / 2.0 - 0.02)], [0.45, 0.16, 0.012]);
 }
 
-/// Odpoczynek personelu nad obniżonym sufitem tylnej kabiny: sześć koi wzdłuż burt (po trzy z każdej strony
-/// przejścia), przegrody między nimi, maski tlenowe, interkom, czujka dymu, światła i otwór schodów z poręczą.
-/// Od spodu – obniżony środkowy panel sufitu kabiny z oświetleniem (z otworem nad zabudową schodów).
-fn cabin_crew_rest(k: &mut K) {
-    let [x0, x1] = CREW_REST_AFT;
-    let (yf, yc) = (REST_FLOOR, REST_TOP);
-    let h = yc - yf;
-    let xm = (x0 + x1) / 2.0;
-    const HW: f32 = REST_HW;
+/// Przedział odpoczynku nad obniżonym sufitem kabiny: od spodu obniżony panel sufitu (z otworem nad zabudową
+/// schodów), podłoga z otworem na schody, strop pod wręgami, ściany. Schody wychodzą do przedsionka
+/// (poręcz wokół otworu, schowki na rzeczy osobiste, panel z interkomem i światłem, gaśnica, kaptur
+/// przeciwdymny, u pilotów fotel); od przedsionka zasłona do części z kojami (przegrody, maski tlenowe,
+/// lampki, siatki). W przekroju połowę zdejmuje cięcie.
+fn rest_room(k: &mut K, r: &Rest) {
     const WALL: u32 = 0xe8e3d8;
-    // obniżony sufit kabiny pod przedziałem; nad zabudową schodów (aż do tylnej ściany) go nie ma
-    let (sx0, sz) = (REST_STAIR[0], REST_STAIR[3]);
+    const HW: f32 = REST_HW;
+    let (x0, x1, yf) = (r.x0, r.x1, REST_FLOOR);
     let cy = yf - 0.07;
-    k.b(0xeeeae0, [(x0 + sx0) / 2.0, cy, 0.0], [sx0 - x0, 0.03, 2.0 * HW]);
-    for s in [1.0f32, -1.0] {
-        k.b(0xeeeae0, [(sx0 + x1) / 2.0, cy, s * (sz + HW) / 2.0], [x1 - sx0, 0.03, HW - sz]);
+    let st = r.stair;
+    // otwór nad schodami: tyle, ile stopnie (szerokość jak w `rest_stair`)
+    let zc = (st[2] + st[3]) / 2.0;
+    let sw = (st[3] - st[2] - 0.16).min(0.84);
+    let hatch = [st[0], st[1], zc - sw / 2.0 - 0.05, zc + sw / 2.0 + 0.05];
+    // obniżony sufit kabiny (z otworem nad zabudową) i podłoga przedziału (z otworem nad schodami)
+    slab_with_hole(k, 0xeeeae0, cy, 0.03, [x0, x1, -HW, HW], st);
+    slab_with_hole(k, 0xc8c2b6, yf - 0.025, 0.05, [x0, x1, -HW, HW], hatch);
+    // strop i ściany boczne odcinkami, za poszyciem
+    let n = ((x1 - x0) / 0.35).ceil() as usize;
+    let dx = (x1 - x0) / n as f32;
+    for i in 0..n {
+        let xm = x0 + dx * (i as f32 + 0.5);
+        let (c, e) = (rest_roof(xm, 0.0), rest_roof(xm, HW));
+        let l = HW.hypot(c - e);
+        let ang = ((c - e) / l).asin();
+        for s in [1.0f32, -1.0] {
+            k.r(WALL, [xm, (c + e) / 2.0 + 0.015, s * HW / 2.0], [dx + 0.004, 0.03, l], [s * ang, 0.0, 0.0], false);
+            k.b(WALL, [xm, (cy + e) / 2.0, s * HW], [dx + 0.004, e - cy, 0.05]);
+        }
+        k.e(0xfff2cc, [xm, c - 0.02, 0.0], [dx * 0.7, 0.01, 0.05]); // światło w przejściu
     }
-    k.e(0xfff7e6, [(x0 + sx0) / 2.0, cy - 0.018, 0.0], [sx0 - x0 - 0.4, 0.006, 0.12]); // światło w panelu
-    for dx in [0.9f32, 2.9, 4.6] {
-        k.b(0xd1d5db, [x0 + dx, cy - 0.018, 0.0], [0.3, 0.005, 0.3]); // kratka nawiewu
-    }
-    // podłoga z otworem schodów przy tylnej ścianie
-    let (hx0, hz) = (REST_STAIR[0], 0.32);
-    k.b(0xc8c2b6, [(x0 + hx0) / 2.0, yf - 0.025, 0.0], [hx0 - x0, 0.05, 2.0 * HW]);
-    for s in [1.0f32, -1.0] {
-        k.b(0xc8c2b6, [(hx0 + x1) / 2.0, yf - 0.025, s * (hz + HW) / 2.0], [x1 - hx0, 0.05, HW - hz]);
-    }
-    k.b(0x334155, [(x0 + hx0) / 2.0, yf + 0.004, 0.0], [hx0 - x0 - 0.1, 0.008, 0.5]); // chodnik
-    k.b(WALL, [xm, yc, 0.0], [x1 - x0, 0.04, 2.0 * HW]); // strop
-    // ściany: od spodu obniżonego sufitu do stropu (poniżej sufitu – osłona od strony kabiny)
-    let wy = (cy + yc) / 2.0;
+    // ściany czołowe: do krawędzi stropu i schodkowo pod jego skosem
     for x in [x0, x1] {
-        k.b(WALL, [x, wy, 0.0], [0.04, yc - cy, 2.0 * HW]);
+        let (c, e) = (rest_roof(x, 0.0), rest_roof(x, HW));
+        k.b(WALL, [x, (cy + e) / 2.0, 0.0], [0.04, e - cy, 2.0 * HW]);
+        for j in 0..4 {
+            let (ya, yb) = (e + (c - e) * j as f32 / 4.0, e + (c - e) * (j + 1) as f32 / 4.0);
+            k.b(WALL, [x, (ya + yb) / 2.0, 0.0], [0.04, yb - ya, 2.0 * HW * (1.0 - (j + 1) as f32 / 4.0)]);
+        }
     }
+    // koje (poduszką do przodu), przegrody między nimi, maski tlenowe
+    let bz = HW - 0.37;
+    let (bmin, bmax) = (r.bunks.iter().fold(f32::MAX, |a, &b| a.min(b)) - 0.99, r.bunks.iter().fold(f32::MIN, |a, &b| a.max(b)) + 0.99);
+    for &b in r.bunks {
+        for z in [bz, -bz] {
+            let h = rest_roof(b, z.abs() + 0.2) - yf;
+            bunk(k, b, yf, z, 0.7, h);
+            let ry = rest_roof(b, z.abs());
+            k.b(0x94a3b8, [b - 0.15, ry - 0.025, z], [0.3, 0.02, 0.2]); // schowek masek tlenowych
+            k.e(0x22c55e, [b - 0.3, ry - 0.03, z + 0.12], [0.02, 0.01, 0.02]);
+        }
+    }
+    let mut ends: Vec<f32> = r.bunks.iter().flat_map(|&b| [b - 0.99, b + 0.99]).collect();
+    ends.sort_by(f32::total_cmp);
+    ends.dedup_by(|a, b| (*a - *b).abs() < 0.05);
+    for x in ends {
+        for z in [bz, -bz] {
+            let h = rest_roof(x, z.abs() + 0.35) - yf;
+            k.b(0xd6d1c4, [x, yf + h / 2.0, z], [0.03, h, 0.72]); // przegroda
+        }
+    }
+    k.b(0x334155, [(bmin + bmax) / 2.0, yf + 0.004, 0.0], [bmax - bmin - 0.1, 0.008, 0.6]); // chodnik
+    // przegroda przedsionka z przejściem i zasłoną zsuniętą na bok
+    let xd = if r.up_fwd { bmax + 0.02 } else { bmin - 0.02 };
+    let side = if r.up_fwd { -1.0 } else { 1.0 };
     for s in [1.0f32, -1.0] {
-        k.b(WALL, [xm, wy, s * HW], [x1 - x0, yc - cy, 0.04]);
+        let h = rest_roof(xd, HW) - yf;
+        k.b(0xd6d1c4, [xd, yf + h / 2.0, s * (HW + 0.4) / 2.0], [0.04, h, HW - 0.4]);
     }
-    // koje: po trzy przy każdej burcie, poduszką do przodu, z przegrodami
-    let bz = HW - 0.31;
-    let bx = [x0 + 1.12, x0 + 3.17, x0 + 5.22];
-    for &b in &bx {
-        for z in [bz, -bz] {
-            bunk(k, b, yf, z, 0.58, h);
-            k.b(0x94a3b8, [b - 0.15, yc - 0.025, z], [0.3, 0.02, 0.2]); // schowek masek tlenowych
-            k.e(0x22c55e, [b - 0.3, yc - 0.03, z + 0.12], [0.02, 0.01, 0.02]);
+    let hd = rest_roof(xd, 0.4) - yf;
+    k.b(0x8b9bb4, [xd + side * 0.03, yf + hd / 2.0, 0.33], [0.04, hd - 0.06, 0.14]); // zasłona
+    k.b(0x9ca3af, [xd + side * 0.03, yf + hd - 0.03, 0.0], [0.015, 0.015, 0.8]); // szyna zasłony
+    // przedsionek: poręcz wokół otworu (od strony wyjścia otwarta)
+    let rail = 0xd1d5db;
+    let (ry, rh) = (yf + 0.45, 0.45);
+    for z in [hatch[2] - 0.03, hatch[3] + 0.03] {
+        if z.abs() < HW - 0.03 {
+            k.b(rail, [(hatch[0] + hatch[1]) / 2.0, ry, z], [hatch[1] - hatch[0], 0.03, 0.03]);
+            for x in [hatch[0] + 0.03, hatch[1] - 0.03] {
+                k.b(rail, [x, yf + rh / 2.0, z], [0.03, rh, 0.03]);
+            }
         }
     }
-    for x in [x0 + 0.13, bx[0] + 1.02, bx[1] + 1.02, bx[2] + 1.02] {
-        for z in [bz, -bz] {
-            k.b(0xd6d1c4, [x, yf + h / 2.0, z], [0.03, h - 0.02, 0.58]); // przegroda
+    let xb = if r.up_fwd { hatch[1] - 0.03 } else { hatch[0] + 0.03 };
+    k.b(rail, [xb, ry, (hatch[2] + hatch[3]) / 2.0], [0.03, 0.03, hatch[3] - hatch[2] + 0.06]);
+    // schowki na rzeczy osobiste wzdłuż ścian obok otworu (gdzie jest miejsce)
+    for s in [1.0f32, -1.0] {
+        let (za, zb) = if s > 0.0 { (hatch[3] + 0.08, HW - 0.03) } else { (-HW + 0.03, hatch[2] - 0.08) };
+        if zb - za < 0.3 || (r.seat && s < 0.0) {
+            continue;
+        }
+        let dz = (zb - za).min(0.45);
+        let z = if s > 0.0 { zb - dz / 2.0 } else { za + dz / 2.0 };
+        let h = (rest_roof((hatch[0] + hatch[1]) / 2.0, HW) - yf - 0.08).min(0.6);
+        let len = hatch[1] - hatch[0] - 0.1;
+        let xm = (hatch[0] + hatch[1]) / 2.0;
+        k.b(0xd9d4c7, [xm, yf + h / 2.0, z], [len, h, dz]);
+        let face = z - s * dz / 2.0 - s * 0.004;
+        let nd = (len / 0.4).round().max(1.0) as i32;
+        for j in 0..nd {
+            let xj = xm - len / 2.0 + len * (j as f32 + 0.5) / nd as f32;
+            k.b(0xb8b2a4, [xj + len / nd as f32 / 2.0 - 0.005, yf + h / 2.0, face], [0.006, h - 0.04, 0.006]); // szczelina drzwiczek
+            k.b(0x6b7280, [xj, yf + h - 0.08, face - s * 0.006], [0.1, 0.02, 0.012]); // uchwyt
         }
     }
-    // światła przejścia, czujka dymu, interkom i lampka awaryjna przy schodach
-    k.e(0xfff2cc, [xm, yc - 0.025, 0.0], [x1 - x0 - 0.6, 0.01, 0.05]);
-    k.cyl(0xf8fafc, [x0 + 0.6, yc - 0.03, 0.0], Vec3::Y, 0.1, 0.03, false);
-    k.b(0x1f2937, [x1 - 0.03, yf + 0.38, 0.5], [0.03, 0.16, 0.12]); // interkom
-    k.e(0xef4444, [x1 - 0.045, yf + 0.43, 0.5], [0.01, 0.02, 0.02]);
-    k.e(0xfde68a, [x1 - 0.03, yc - 0.08, -0.3], [0.03, 0.05, 0.16]); // światło awaryjne
-    // poręcz wokół otworu schodów
-    for z in [hz + 0.04, -hz - 0.04] {
-        k.b(0xd1d5db, [(hx0 + x1) / 2.0, yf + 0.42, z], [x1 - hx0 - 0.1, 0.03, 0.03]);
-        for x in [hx0 + 0.05, x1 - 0.1] {
-            k.b(0xd1d5db, [x, yf + 0.21, z], [0.03, 0.42, 0.03]);
-        }
+    // przegroda od strony przedsionka: panel z interkomem i przełącznikami światła, gaśnica i kaptur przeciwdymny
+    let sx = if r.up_fwd { 1.0 } else { -1.0 };
+    let xw = xd + sx * 0.025;
+    let zp = -0.7;
+    k.b(0x1f2937, [xw, yf + 0.42, zp], [0.02, 0.16, 0.2]); // panel
+    k.e(0x22c55e, [xw + sx * 0.012, yf + 0.46, zp + 0.05], [0.004, 0.015, 0.015]);
+    k.e(0xef4444, [xw + sx * 0.012, yf + 0.46, zp - 0.05], [0.004, 0.015, 0.015]);
+    for dz in [-0.06f32, 0.0, 0.06] {
+        k.b(0x9ca3af, [xw + sx * 0.012, yf + 0.38, zp + dz], [0.01, 0.03, 0.03]); // przełączniki
+    }
+    k.cyl(0xdc2626, [xw + sx * 0.07, yf + 0.25, 0.65], Vec3::Y, 0.11, 0.4, false); // gaśnica
+    k.b(0x1f2937, [xw + sx * 0.07, yf + 0.47, 0.65], [0.05, 0.05, 0.05]);
+    k.b(0x9ca3af, [xw + sx * 0.02, yf + 0.25, 0.65], [0.02, 0.06, 0.14]); // uchwyt gaśnicy
+    k.b(0xf59e0b, [xw + sx * 0.06, yf + 0.3, 0.92], [0.1, 0.22, 0.18]); // kaptur przeciwdymny (PBE)
+    // czujka dymu i światło awaryjne nad przedsionkiem
+    let xv = (xw + xd) / 2.0;
+    k.cyl(0xf8fafc, [xv, rest_roof(xv, 0.0) - 0.03, 0.0], Vec3::Y, 0.1, 0.03, false);
+    k.e(0xfde68a, [xv, rest_roof(xv, 0.6) - 0.03, -0.6], [0.16, 0.02, 0.05]);
+    // fotel w przedsionku pilotów: przy prawej ścianie, przodem do środka, z pasem i lampką
+    if r.seat {
+        let xs = (hatch[1].max(hatch[0]) + xd) / 2.0 + if r.up_fwd { -0.3 } else { 0.0 };
+        let zs = -HW + 0.3;
+        let top = (rest_roof(xs, HW) - yf - 0.05).min(0.8);
+        k.b(0x334155, [xs, yf + 0.15, zs], [0.6, 0.3, 0.5]); // podstawa
+        k.b(0x3b4a63, [xs, yf + 0.33, zs + 0.02], [0.56, 0.08, 0.46]); // siedzisko
+        k.b(0x3b4a63, [xs, yf + 0.33 + (top - 0.33) / 2.0, -HW + 0.08], [0.56, top - 0.33, 0.1]); // oparcie
+        k.b(0x1f2937, [xs, yf + 0.38, zs + 0.05], [0.05, 0.01, 0.44]); // pas
+        k.e(0xfff2cc, [xs, rest_roof(xs, HW - 0.3) - 0.03, zs], [0.1, 0.02, 0.1]); // lampka
+        k.b(0x9ca3af, [xs + 0.45, yf + 0.5, -HW + 0.1], [0.3, 0.02, 0.18]); // półka składana
     }
 }
 
-/// Wejście do odpoczynku personelu pośrodku kabiny przed drzwiami 4: zabudowa od podłogi do przedziału nad
-/// obniżonym sufitem, drzwi od przejścia przy drzwiach 4 z zamkiem na kod i tabliczką, w środku strome schody
-/// z poręczami. Zamknięta ze wszystkich stron (w przekroju połowę zdejmuje cięcie).
+/// Wejście do odpoczynku: zabudowa od podłogi do przedziału nad obniżonym sufitem, drzwi z zamkiem na kod
+/// i tabliczką, w środku strome schody (na całą szerokość, z policzkami i poręczami na wspornikach) – w górę
+/// od drzwi do otworu w podłodze przedziału. Zamknięta ze wszystkich stron (w przekroju połowę zdejmuje cięcie).
 fn rest_stair(k: &mut K, mo: &Mono) {
     const WALL: u32 = 0xe7e2d6;
     let g = Bay::new(mo);
     let (d, wm, ww) = (g.d, g.wm(), g.ww());
     let top = REST_FLOOR - FLOOR;
-    g.b(k, WALL, d - 0.03, top / 2.0, wm, 0.06, top, ww); // ściana przednia
+    g.b(k, WALL, d - 0.03, top / 2.0, wm, 0.06, top, ww); // ściana naprzeciw drzwi
     for w in [g.w1 - 0.02, g.w0 + 0.02] {
-        g.b(k, WALL, d / 2.0, top / 2.0, w, d, top, 0.04); // ściany boczne (od przejść)
+        g.b(k, WALL, d / 2.0, top / 2.0, w, d, top, 0.04); // ściany boczne
     }
-    // ściana od przejścia z drzwiami: nadproże, drzwi, zamek na kod, klamka, tabliczka
+    // ściana z drzwiami: nadproże, drzwi, zamek na kod, klamka, tabliczka
     g.b(k, WALL, 0.03, (H + 0.05 + top) / 2.0, wm, 0.06, top - H - 0.05, ww);
     for w in [g.w0 + 0.06, g.w1 - 0.06] {
         g.b(k, WALL, 0.03, H / 2.0, w, 0.06, H + 0.05, 0.12);
     }
     g.b(k, 0xd6d1c4, 0.02, H / 2.0 + 0.02, wm, 0.03, H - 0.04, ww - 0.24); // drzwi
-    g.b(k, 0x1f2937, -0.005, 1.12, g.w1 - 0.22, 0.02, 0.14, 0.08); // zamek na kod
-    g.e(k, 0x22c55e, -0.016, 1.17, g.w1 - 0.22, 0.005, 0.015, 0.015);
-    g.b(k, 0x9ca3af, -0.01, 1.0, g.w1 - 0.22, 0.03, 0.03, 0.14); // klamka
-    g.b(k, 0x1e3a8a, -0.005, H - 0.15, wm, 0.01, 0.12, 0.5); // tabliczka „CREW REST”
-    g.e(k, 0xf8fafc, -0.011, H - 0.15, wm, 0.004, 0.025, 0.36);
-    // schody: od drzwi w górę ku przodowi, do otworu w podłodze przedziału; stopnie na całą szerokość między
-    // policzkami, poręcze na wspornikach przy ścianach bocznych
-    let (xb, xt) = (mo.x1 - 0.3, mo.x0 + 0.14);
-    let (rise, run) = (top, xb - xt);
-    let sw = 2.0 * (g.w1 - 0.12).min(0.42);
+    let wl = if ww > 0.8 { g.w1 - 0.22 } else { g.w1 - 0.14 };
+    g.b(k, 0x1f2937, -0.005, 1.12, wl, 0.02, 0.14, 0.08); // zamek na kod
+    g.e(k, 0x22c55e, -0.016, 1.17, wl, 0.005, 0.015, 0.015);
+    g.b(k, 0x9ca3af, -0.01, 1.0, wl, 0.03, 0.03, 0.14); // klamka
+    g.b(k, 0x1e3a8a, -0.005, H - 0.15, wm, 0.01, 0.12, (ww - 0.3).min(0.5)); // tabliczka „CREW REST”
+    g.e(k, 0xf8fafc, -0.011, H - 0.15, wm, 0.004, 0.025, (ww - 0.4).min(0.36));
+    // schody: od drzwi w górę w głąb zabudowy, do otworu w podłodze przedziału
+    let (a0, a1) = (0.3, d - 0.14);
+    let (rise, run) = (top, a1 - a0);
+    let sw = (ww - 0.16).min(0.84);
+    let sg = g.sg;
+    let xa = |a: f32| g.o + sg * a;
     const N: usize = 10;
     for i in 1..=N {
         let f = i as f32 / N as f32;
-        k.b(0x9ca3af, [xb - run * f, FLOOR + rise * f - 0.02, 0.0], [0.17, 0.035, sw]); // stopnie
-        k.b(0xfacc15, [xb - run * f - 0.075, FLOOR + rise * f - 0.002, 0.0], [0.02, 0.004, sw]); // pasek krawędzi
+        let x = xa(a0 + run * f);
+        k.b(0x9ca3af, [x, FLOOR + rise * f - 0.02, wm], [0.17, 0.035, sw]); // stopnie
+        k.b(0xfacc15, [x + sg * 0.075, FLOOR + rise * f - 0.002, wm], [0.02, 0.004, sw]); // pasek krawędzi
     }
     let len = run.hypot(rise);
-    let ang = -rise.atan2(run);
+    let ang = sg * rise.atan2(run);
     // prostopadle do biegu, w górę: poręcz ok. 0,9 m nad krawędziami stopni
-    let (nx, ny) = (rise / len, run / len);
-    let mid = [(xb + xt) / 2.0, FLOOR + rise / 2.0];
-    let rz = g.w1 - 0.07;
+    let (nx, ny) = (-sg * rise / len, run / len);
+    let mid = [xa((a0 + a1) / 2.0), FLOOR + rise / 2.0];
+    let rz = ww / 2.0 - 0.07;
     for s in [1.0f32, -1.0] {
-        k.r(0x6b7280, [mid[0], mid[1] - 0.03, s * (sw / 2.0 + 0.02)], [len, 0.14, 0.04], [0.0, 0.0, ang], false); // policzki
+        k.r(0x6b7280, [mid[0], mid[1] - 0.03, wm + s * (sw / 2.0 + 0.02)], [len, 0.14, 0.04], [0.0, 0.0, ang], false); // policzki
         // poręcz od pierwszego stopnia do otworu (nie wychodzi przez drzwi ani pod podłogę)
-        let a = [xb - run * 0.1 + 0.3 * nx, FLOOR + rise * 0.1 + 0.3 * ny];
-        let b = [xt + 0.3 * nx, FLOOR + rise + 0.3 * ny];
+        let a = [xa(a0 + run * 0.1) + 0.3 * nx, FLOOR + rise * 0.1 + 0.3 * ny];
+        let b = [xa(a1) + 0.3 * nx, FLOOR + rise + 0.3 * ny];
         let rl = (a[0] - b[0]).hypot(a[1] - b[1]);
-        k.r(0xd1d5db, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, s * rz], [rl, 0.03, 0.03], [0.0, 0.0, ang], false);
+        k.r(0xd1d5db, [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0, wm + s * rz], [rl, 0.03, 0.03], [0.0, 0.0, ang], false);
         for t in [0.15f32, 0.5, 0.85] {
             let (x, y) = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
-            k.b(0x9ca3af, [x, y, s * (rz + 0.035)], [0.025, 0.025, 0.07]); // wspornik do ściany
+            k.b(0x9ca3af, [x, y, wm + s * (rz + 0.035)], [0.025, 0.025, 0.07]); // wspornik do ściany
         }
     }
     g.e(k, 0xfff2cc, d / 2.0, top - 0.15, g.w1 - 0.05, 0.4, 0.03, 0.02); // światło

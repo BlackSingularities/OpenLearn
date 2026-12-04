@@ -85,8 +85,17 @@ fn put(m: &mut MeshBuilder, b: &Block, knots: &[(f32, f32)], part: u32) {
         let [u, v] = uv.map(|c| c.to_be_bytes());
         m.verts.push(Vertex { pos: [x, y, -p[0] * k], nrm: nrm.to_array(), col: [u[0], u[1], v[0], v[1]], part: part | T_CABIN });
     }
-    // X-Plane zapisuje trójkąty zgodnie z ruchem wskazówek zegara – tu strona przednia jest odwrotna
+    // X-Plane zapisuje trójkąty zgodnie z ruchem wskazówek zegara – tu strona przednia jest odwrotna.
+    // Nad obniżonym sufitem pod przedziałami odpoczynku sufit moda (2,6 m nad podłogą) przechodziłby przez
+    // przedział – trójkąty leżące w całości w jego obrysie są pomijane.
+    let inside = |i: u32| {
+        let p = m.verts[(base + i) as usize].pos;
+        layout::rest_zone(p[0]) && p[2].abs() <= layout::REST_HW + 0.06 && p[1] > FLOOR + 2.2
+    };
     for t in b.idx.chunks(3) {
+        if t.iter().all(|&i| inside(i)) {
+            continue;
+        }
         m.idx.extend([t[0] + base, t[2] + base, t[1] + base]);
     }
 }
