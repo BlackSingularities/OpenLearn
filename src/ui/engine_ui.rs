@@ -35,14 +35,20 @@ pub(crate) fn bold(p: &egui::Painter, at: Pos2, a: Align2, s: impl ToString, siz
     p.text(at, a, s.to_string(), FontId::new(size, theme::bold()), c);
 }
 
-/// Ramka z wynikami w lewym dolnym rogu sceny; zwraca wnętrze.
-pub(crate) fn panel(app: &App, p: &egui::Painter, w: f32, h: f32, title: &str) -> Rect {
-    let r = app.scene.rect;
-    let rect = Rect::from_min_size(pos2(r.left() + 16.0, r.bottom() - h - 40.0), vec2(w, h));
-    p.rect_filled(rect, 14.0, theme::GLASS_FILL);
-    p.rect_stroke(rect, 14.0, Stroke::new(1.0_f32, Color32::from_white_alpha(26)), egui::StrokeKind::Inside);
-    bold(p, rect.left_top() + vec2(14.0, 10.0), Align2::LEFT_TOP, title, 13.0, theme::PAPER);
-    Rect::from_min_max(rect.min + vec2(14.0, 32.0), rect.max - vec2(14.0, 12.0))
+/// Ramka z wynikami w panelu bocznym pod tytułem zakładki (na całą szerokość); zwraca malarza ramki
+/// i jej wnętrze. Szerokość `_w` z czasów ramek w scenie – ramka ma teraz szerokość panelu.
+/// Tytuł taki sam jak tytuł zakładki (tuż nad ramką) – pomijany.
+pub(crate) fn panel(app: &App, p: &egui::Painter, _w: f32, h: f32, title: &str) -> (egui::Painter, Rect) {
+    let named = app.loc.module.is_none() || title != app.tab().title;
+    let head = if named { 32.0 } else { 14.0 };
+    let (cp, rect) = super::card::alloc(p.ctx(), h - 32.0 + head);
+    cp.rect_filled(rect, 12.0, Color32::from_white_alpha(9));
+    cp.rect_stroke(rect, 12.0, Stroke::new(1.0_f32, Color32::from_white_alpha(22)), egui::StrokeKind::Inside);
+    if named {
+        bold(&cp, rect.left_top() + vec2(14.0, 10.0), Align2::LEFT_TOP, title, 13.0, theme::PAPER);
+    }
+    let inner = Rect::from_min_max(rect.min + vec2(14.0, head), rect.max - vec2(14.0, 12.0));
+    (cp, inner)
 }
 
 /// Wykres liniowy w prostokącie.
@@ -398,7 +404,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         EMode::View3d => {
             let to = 431.0;
             let thrust = to * c.thrust / sim::cycle(1.0, 0.0, 0.0, 9.3).thrust.max(1.0);
-            let r = panel(app, p, 330.0, 190.0, "Rolls-Royce Trent XWB-97");
+            let (cp, r) = panel(app, p, 330.0, 190.0, "Rolls-Royce Trent XWB-97"); let p = &cp;
             line(p, r, 0, "średnica wentylatora", "3.00 m".to_string());
             line(p, r, 1, "łopaty wentylatora", "22 (kompozyt / tytan)".to_string());
             line(p, r, 2, "masa silnika (ok.)", "7.6 t".to_string());
@@ -408,7 +414,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
             line(p, r, 6, "obroty N1 / N3", format!("{:.0}% / {:.0}%", app.eng.n1 * 100.0, app.eng.n2 * 100.0));
         }
         EMode::Thrust => {
-            let r = panel(app, p, 320.0, 190.0, "F = ṁ · (vⱼ − v₀)");
+            let (cp, r) = panel(app, p, 320.0, 190.0, "F = ṁ · (vⱼ − v₀)"); let p = &cp;
             line(p, r, 0, "powietrze ṁ", format!("{:.0} kg/s", c.mdot));
             line(p, r, 1, "wylot zimny / gorący vⱼ", format!("{:.0} / {:.0} m/s", c.v_bypass, c.v_core));
             line(p, r, 2, "prędkość lotu v₀", format!("{:.0} m/s", c.v0));
@@ -423,7 +429,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
             let x = app.eng.parcel;
             let (part, stage) = if hot { EngScene::zone(x) } else if x < 196.0 { (EPart::Fan, "ssanie") } else { (EPart::Bypass, "obejście – bez spalania") };
             let (pp, tt, _) = if hot { c.at(x) } else { (c.st[1].p * 1.4, c.st[1].t + 30.0, 0.0) };
-            let r = panel(app, p, 340.0, 168.0, "Porcja powietrza");
+            let (cp, r) = panel(app, p, 340.0, 168.0, "Porcja powietrza"); let p = &cp;
             line(p, r, 0, "etap", stage.to_string());
             line(p, r, 1, "część silnika", part.name().to_string());
             line(p, r, 2, "ciśnienie", format!("{:.1} bar", pp / 1e5));
@@ -453,11 +459,11 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         EMode::Stations => {
             let q = t.e(EP::Q).round() as i32;
             let x = t.e(EP::X);
-            let r = panel(app, p, 380.0, 220.0, match q {
+            let (cp, r) = panel(app, p, 380.0, 220.0, match q {
                 4 => "Obieg Braytona: ciśnienie–objętość",
                 5 => "Obieg Braytona: temperatura–entropia",
                 _ => "Wzdłuż silnika",
-            });
+            }); let p = &cp;
             let chart_r = Rect::from_min_size(r.min, vec2(r.width(), 120.0));
             match q {
                 4 | 5 => {
@@ -505,7 +511,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         EMode::Compressor => {
             let stages = t.e(EP::Stages).round() as u32;
             let (pr, flow, _surge, margin) = sim::compressor(stages, t.e(EP::Pis), t.e(EP::N2), t.on(EP::Vsv));
-            let r = panel(app, p, 360.0, 230.0, "Charakterystyka sprężarki WP");
+            let (cp, r) = panel(app, p, 360.0, 230.0, "Charakterystyka sprężarki WP"); let p = &cp;
             let chart_r = Rect::from_min_size(r.min, vec2(r.width(), 130.0));
             let design = t.e(EP::Pis).powi(stages as i32);
             let surge_line: Vec<(f32, f32)> = (0..=40).map(|i| {
@@ -535,7 +541,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         }
         EMode::Combustor => {
             let air = t.e(EP::Air).round() as i32;
-            let r = panel(app, p, 330.0, 200.0, "Komora spalania");
+            let (cp, r) = panel(app, p, 330.0, 200.0, "Komora spalania"); let p = &cp;
             let tit = 600.0 + 1000.0 * t.e(EP::Fuel);
             line(p, r, 0, "temperatura przed turbiną", format!("{tit:.0} °C"));
             line(p, r, 1, "przepływ paliwa", format!("{:.1} kg/s", 0.4 + 2.6 * t.e(EP::Fuel)));
@@ -550,7 +556,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         EMode::Shafts => {
             let (_, name) = layout_of(t.e(EP::Cfg));
             let sp = sim::spools(name, t.e(EP::Throttle));
-            let r = panel(app, p, 330.0, 40.0 + sp.len() as f32 * 34.0, "Obroty wałów");
+            let (cp, r) = panel(app, p, 330.0, 40.0 + sp.len() as f32 * 34.0, "Obroty wałów"); let p = &cp;
             for (i, (label, rpm, col)) in sp.iter().enumerate() {
                 let y = r.top() + i as f32 * 34.0;
                 let c = match col {
@@ -566,7 +572,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         EMode::Bypass => {
             let bpr = t.e(EP::Bpr);
             let v0 = t.e(EP::V0);
-            let r = panel(app, p, 360.0, 230.0, "Po co wielki wentylator");
+            let (cp, r) = panel(app, p, 360.0, 230.0, "Po co wielki wentylator"); let p = &cp;
             let chart_r = Rect::from_min_size(r.min, vec2(r.width(), 120.0));
             let eta: Vec<(f32, f32)> = (0..=52).map(|i| { let b = i as f32 * 0.25; (b, sim::bypass_tradeoff(b, v0).0) }).collect();
             let base = sim::bypass_tradeoff(0.0, v0).1;
@@ -584,7 +590,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         }
         EMode::Reverser => {
             let d = t.e(EP::Deploy);
-            let r = panel(app, p, 330.0, 120.0, "Odwracacz ciągu");
+            let (cp, r) = panel(app, p, 330.0, 120.0, "Odwracacz ciągu"); let p = &cp;
             let kind = ["kaskadowy", "drzwiowy", "klapowy / czaszowy"][(t.e(EP::RType).round() as usize).min(2)];
             line(p, r, 0, "typ", kind.to_string());
             line(p, r, 1, "wysunięcie", format!("{:.0}%", d * 100.0));
@@ -595,7 +601,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
             let ab = t.on(EP::Ab);
             let open = t.e(EP::Nozzle);
             let ok = !ab || open >= 0.65;
-            let r = panel(app, p, 340.0, 140.0, "Dopalacz");
+            let (cp, r) = panel(app, p, 340.0, 140.0, "Dopalacz"); let p = &cp;
             let dry = 80.0;
             let wet = if ab { if ok { dry * 1.5 } else { dry * 1.1 } } else { dry };
             line(p, r, 0, "ciąg", format!("{wet:.0} kN"));
@@ -611,7 +617,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
             // prawdziwy ECAM: N1, EGT, strona ENG i alarm z procedurą
             super::ckview::engine_ecam(app, g, fail);
             if !fail {
-                let r = panel(app, p, 400.0, 74.0, "Rozruch – stan silnika");
+                let (cp, r) = panel(app, p, 400.0, 74.0, "Rozruch – stan silnika"); let p = &cp;
                 let sw = |on: bool, name: &str| format!("{} {name}", if on { "●" } else { "○" });
                 txt(p, r.min, Align2::LEFT_TOP, format!("{}   {}   {}   {}", sw(g.starter, "rozrusznik kręci"), sw(g.ign, "iskra"), sw(g.fuel_on, "paliwo płynie"), sw(g.flame, "płomień")), 12.0, grey);
                 txt(p, r.min + vec2(0.0, 20.0), Align2::LEFT_TOP, format!("scenariusz: {}", match scenario_of(t.e(EP::Scenario)) { "hot" => "gorący start", "hung" => "zawis", "wet" => "mokry start", _ => "prawidłowy rozruch" }), 11.5, theme::PAPER_3);
@@ -625,7 +631,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
             }
         }
         EMode::Accessories => {
-            let r = panel(app, p, 300.0, 96.0, "Obiegi");
+            let (cp, r) = panel(app, p, 300.0, 96.0, "Obiegi"); let p = &cp;
             txt(p, r.min, Align2::LEFT_TOP, "● olej: zbiornik → pompa → filtr → łożyska → wymiennik", 11.5, Color32::from_rgb(250, 204, 21));
             txt(p, r.min + vec2(0.0, 20.0), Align2::LEFT_TOP, "● paliwo: skrzydło → pylon → wymiennik → filtr → regulator", 11.5, Color32::from_rgb(251, 146, 60));
             line(p, Rect::from_min_max(r.min + vec2(0.0, 44.0), r.max), 0, "przepływ paliwa (FF)", if t.on(EP::EngRun) { "ok. 850 kg/h".to_string() } else { "0 – silnik stoi".to_string() });

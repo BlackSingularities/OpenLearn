@@ -158,8 +158,9 @@ pub(crate) struct Info {
 }
 
 impl Info {
-    pub fn new(p: &Painter, w: f32) -> Self {
-        Self { w, items: Vec::new(), p: p.clone() }
+    /// Ramka w panelu bocznym – szerokość `_w` z czasów ramek w scenie, teraz cała szerokość panelu.
+    pub fn new(p: &Painter, _w: f32) -> Self {
+        Self { w: super::card::width(), items: Vec::new(), p: p.clone() }
     }
     pub fn text(&mut self, s: impl ToString, size: f32, c: Color32, strong: bool) {
         let font = if strong { FontId::new(size, theme::bold()) } else { FontId::proportional(size) };
@@ -190,18 +191,18 @@ impl Info {
                 It::Draw(h, _) => *h,
             })
             .sum();
-        let r = panel(app, &self.p, self.w, h + 46.0, title);
+        let (cp, r) = panel(app, &self.p, self.w, h + 46.0, title);
         let mut y = r.top();
         for i in self.items {
             match i {
                 It::G(g) => {
                     let gh = g.size().y;
-                    self.p.galley(pos2(r.left(), y), g, theme::PAPER);
+                    cp.galley(pos2(r.left(), y), g, theme::PAPER);
                     y += gh;
                 }
                 It::Gap(g) => y += g,
                 It::Draw(h, f) => {
-                    f(&self.p, Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), h)));
+                    f(&cp, Rect::from_min_size(pos2(r.left(), y), vec2(r.width(), h)));
                     y += h;
                 }
             }

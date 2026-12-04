@@ -58,7 +58,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
                 ..Default::default()
             };
             super::ckview::put_ecam(app, ec);
-            let fr = panel(app, &p, 340.0, 120.0, "Dekompresja");
+            let (cp, fr) = panel(app, &p, 340.0, 120.0, "Dekompresja"); let p = &cp;
             let line = |i: usize, k: &str, v: String, c: Color32| {
                 let y = fr.top() + i as f32 * 19.0;
                 txt(&p, pos2(fr.left(), y), Align2::LEFT_TOP, k, 12.5, theme::PAPER_2);

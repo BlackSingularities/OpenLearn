@@ -184,7 +184,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     if mode == DoorMode::Evac && stage >= 3 {
         let te = (t - story::start(stages, 3)).max(0.0);
         let out = ((te / 16.0) * 440.0).min(440.0) as i32;
-        let fr = panel(app, &p, 280.0, 64.0, "Ewakuacja");
+        let (cp, fr) = panel(app, &p, 280.0, 64.0, "Ewakuacja"); let p = &cp;
         txt(&p, pos2(fr.left(), fr.top()), Align2::LEFT_TOP, format!("na zewnątrz: {out} z 440 osób"), 13.0, theme::PAPER);
         txt(&p, pos2(fr.left(), fr.top() + 18.0), Align2::LEFT_TOP, "8 wyjść · ok. 110 osób na drzwi", 11.5, theme::PAPER_3);
     }

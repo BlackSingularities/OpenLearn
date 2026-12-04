@@ -3,6 +3,7 @@
 pub mod ck_ui;
 pub mod ckview;
 pub mod ap_ui;
+pub mod card;
 pub mod cockpit;
 pub mod cy_ui;
 pub mod dr_ui;

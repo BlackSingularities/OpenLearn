@@ -437,6 +437,8 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
     };
     ui.label(RichText::new(title).size(24.0).family(theme::bold()));
     ui.add_space(6.0);
+    // ramki z wynikami i wykresami nakładek modułu – pod tytułem, na całą szerokość
+    super::card::show(ui);
     let w = ui.available_width();
     for b in lesson::parse(text) {
         match b {

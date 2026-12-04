@@ -173,7 +173,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
     let o = cf.opts;
     let rows = 3 + usize::from(!pws) + usize::from(!o.auto);
     let h = 62.0 + rows as f32 * 19.0 + if legend { 82.0 } else { 0.0 } + if matches!(mode, RMode::Avoid | RMode::Pws) { 24.0 } else { 0.0 };
-    let r = panel(app, &p, 380.0, h, "Radar pogodowy");
+    let (cp, r) = panel(app, &p, 380.0, h, "Radar pogodowy"); let p = &cp;
     let mut y = r.top();
     if matches!(mode, RMode::Avoid | RMode::Pws) {
         let c = if s.ws == 2 || s.ws_react { Color32::from_rgb(255, 107, 91) } else if s.ws == 1 { Color32::from_rgb(255, 176, 0) } else { Color32::from_rgb(250, 204, 21) };

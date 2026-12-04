@@ -28,8 +28,8 @@ pub struct Inset {
     /// Ekran z prośby modułu (ważna chwila) i podpis.
     focus: Option<Spot>,
     say: Option<&'static str>,
-    /// Ekran pokazywany teraz.
-    cur: Option<Spot>,
+    /// Ekrany pokazywane teraz.
+    cur: Option<View>,
     /// Widoczność (pojawianie się i znikanie).
     pub vis: f32,
     /// Obraz z ostatniej klatki.
@@ -56,24 +56,44 @@ pub fn wanted(app: &App) -> bool {
     app.screen == crate::app::Screen::Lesson && app.loc.module.is_some() && app.plane_visible() && app.tab().ck.is_none() && !app.dir.in_ck && !app.scene.cam.inside
 }
 
-/// Ekran, który najlepiej pokazuje, co się teraz dzieje.
-fn situation(app: &App) -> Spot {
+/// Co widać w okienku: jeden wyświetlacz albo kilka obok siebie – tyle, ile mówi o sytuacji.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum View {
+    Pfd,
+    Nd,
+    Ecam,
+    /// PFD i ND pilota obok siebie (lot: położenie, prędkość, wysokość i droga).
+    Flight,
+}
+
+impl View {
+    fn of(s: Spot) -> Self {
+        match s {
+            Spot::Pfd => Self::Pfd,
+            Spot::Nd => Self::Nd,
+            _ => Self::Ecam,
+        }
+    }
+}
+
+/// Ekrany, które najlepiej pokazują, co się teraz dzieje.
+fn situation(app: &App) -> View {
     let tab = app.tab();
     if tab.radar.is_some_and(|m| m != crate::radar::RMode::Home) {
-        return Spot::Nd;
+        return View::Nd;
     }
     if tab.tl == Some(crate::tl::TlMode::Roll) {
-        return Spot::Pfd;
+        return View::Pfd;
     }
     if super::ckview::tab_page(app).is_some() || tab.refuel || app.engine_mode().is_some() {
-        return Spot::Ecam;
+        return View::Ecam;
     }
-    // cykl lotu i pozostałe zakładki: w powietrzu – PFD, na ziemi – ECAM (drzwi, stan systemów)
+    // cykl lotu i pozostałe zakładki: w powietrzu – PFD z ND, na ziemi – ECAM (drzwi, stan systemów)
     let air = app.cy.map(|s| s.flight).unwrap_or(app.live.plane.air > 0.5);
     if air {
-        Spot::Pfd
+        View::Flight
     } else {
-        Spot::Ecam
+        View::Ecam
     }
 }
 
@@ -91,7 +111,7 @@ pub fn tick(app: &mut App, dt: f32) {
     if !want {
         // ukryte okienko nie rośnie; prośba czeka, aż kamera wyjdzie z kokpitu
         i.k = 0.0;
-        i.cur = i.focus.or(Some(sit));
+        i.cur = Some(i.focus.map(View::of).unwrap_or(sit));
         return;
     }
     let big = i.hold > 0.0;
@@ -104,39 +124,41 @@ pub fn tick(app: &mut App, dt: f32) {
         i.focus = None;
         i.say = None;
     }
-    i.cur = i.focus.or(Some(sit));
+    i.cur = Some(i.focus.map(View::of).unwrap_or(sit));
 }
 
-/// Wycinek ekranu: wyświetlacz, środek (u, v) i rozmiar (m) – PFD i ND to połówki ekranu pilota,
-/// E/WD (ECAM) – lewa połowa ekranu środkowego.
-fn area(s: Spot) -> (usize, f32, f32, f32, f32) {
+/// Wycinek pulpitu: wyświetlacz, środek (u, v) i rozmiar (m) w jego płaszczyźnie – PFD i ND to połówki
+/// ekranu pilota (razem – cały ekran pilota), E/WD (ECAM) – lewa połowa ekranu środkowego.
+fn area(s: View) -> (usize, f32, f32, f32, f32) {
     match s {
-        Spot::Pfd => (1, -0.094, 0.036, 0.184, 0.142),
-        Spot::Nd => (1, 0.094, 0.036, 0.184, 0.142),
-        _ => (2, -0.094, 0.0, 0.184, 0.214),
+        View::Pfd => (1, -0.094, 0.036, 0.184, 0.142),
+        View::Nd => (1, 0.094, 0.036, 0.184, 0.142),
+        View::Flight => (1, 0.0, 0.036, 0.372, 0.142),
+        View::Ecam => (2, -0.094, 0.0, 0.184, 0.214),
     }
 }
 
-fn name(s: Spot) -> &'static str {
+fn name(s: View) -> &'static str {
     match s {
-        Spot::Pfd => "PFD – SZTUCZNY HORYZONT I PRĘDKOŚĆ",
-        Spot::Nd => "ND – MAPA I RADAR",
-        _ => "ECAM – SILNIKI I SYSTEMY",
+        View::Pfd => "PFD – SZTUCZNY HORYZONT I PRĘDKOŚĆ",
+        View::Nd => "ND – MAPA I RADAR",
+        View::Flight => "PFD I ND – LOT I DROGA",
+        View::Ecam => "ECAM – SILNIKI I SYSTEMY",
     }
 }
 
-fn aspect(s: Spot) -> f32 {
+fn aspect(s: View) -> f32 {
     let a = area(s);
     a.3 / a.4
 }
 
 /// Prostokąt okienka w scenie: w rogu i powiększony, przejście płynne.
-fn rect_at(r: egui::Rect, s: Spot, k: f32) -> egui::Rect {
+fn rect_at(r: egui::Rect, s: View, k: f32) -> egui::Rect {
     let asp = aspect(s);
     let top = r.top() + TOP_BAR_H + 16.0;
-    let sh = (r.height() * 0.3).clamp(170.0, 250.0);
+    let sh = (r.height() * 0.3).clamp(170.0, 250.0).min(400.0 / asp);
     let small = egui::Rect::from_min_size(egui::pos2(r.right() - 16.0 - sh * asp, top), egui::vec2(sh * asp, sh));
-    let bh = (r.height() * 0.5).max(sh);
+    let bh = (r.height() * 0.5).min(r.width() * 0.8 / asp).max(sh);
     let big = egui::Rect::from_min_size(egui::pos2(r.center().x - bh * asp / 2.0, top + 14.0), egui::vec2(bh * asp, bh));
     let t = crate::story::sm(k);
     egui::Rect::from_min_max(small.min.lerp(big.min, t), small.max.lerp(big.max, t))
@@ -144,7 +166,7 @@ fn rect_at(r: egui::Rect, s: Spot, k: f32) -> egui::Rect {
 
 /// Rozmiar obrazu (piksele): powiększony – według dużego okienka, w rogu – według małego (ostre napisy).
 pub fn image_size(app: &App, ppp: f32) -> [u32; 2] {
-    let s = app.inset.cur.unwrap_or(Spot::Ecam);
+    let s = app.inset.cur.unwrap_or(View::Ecam);
     let r = rect_at(app.scene.rect, s, if app.inset.k > 0.02 { 1.0 } else { 0.0 });
     [(r.width() * ppp).round() as u32, (r.height() * ppp).round() as u32]
 }
@@ -152,7 +174,7 @@ pub fn image_size(app: &App, ppp: f32) -> [u32; 2] {
 /// Macierz widok×rzut i oko (świat): kamera na wprost wybranego ekranu, kadr dokładnie na jego obraz.
 pub fn view(app: &App) -> (Mat4, Vec3) {
     let world = app.scene.nodes[crate::model::a350::node::STATIC as usize];
-    let s = app.inset.cur.unwrap_or(Spot::Ecam);
+    let s = app.inset.cur.unwrap_or(View::Ecam);
     let (du, cx, cy, w, h) = area(s);
     let d = &DUS[du];
     let c = du_point(d, cx, cy, 0.0);

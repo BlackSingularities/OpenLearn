@@ -1084,6 +1084,7 @@ impl eframe::App for App {
         let dt = ctx.input(|i| i.stable_dt).min(0.1);
         // cząsteczki z poprzedniej klatki idą do renderera, nakładki tej klatki zbierają nowe
         crate::ui::particles::begin_frame();
+        crate::ui::card::begin();
         self.tick(dt);
         ui::keys(self, ctx);
         match self.screen {
