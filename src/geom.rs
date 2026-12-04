@@ -46,6 +46,9 @@ pub const T_FABRIC: u32 = 3 << T_SHIFT;
 pub const T_WALL: u32 = 4 << T_SHIFT;
 /// Wykładzina podłogi.
 pub const T_FLOOR: u32 = 5 << T_SHIFT;
+/// Wyłożenie kabiny pasażerskiej z atlasu kabiny: kolor wierzchołka niesie współrzędne tekstury z dokładnością
+/// 16 bitów (u – kanały r i g, v – kanały b i alfa: starszy i młodszy bajt).
+pub const T_CABIN: u32 = 13 << T_SHIFT;
 /// Lico panelu z atlasu paneli: kolor wierzchołka niesie położenie na licu (r, g: 0–255) i jego numer (b).
 pub const T_PANEL: u32 = 14 << T_SHIFT;
 /// Naklejka: kolor wierzchołka niesie położenie w naklejce (r, g: 0 albo 255) i jej numer w atlasie (b).

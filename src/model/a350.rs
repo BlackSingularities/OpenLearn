@@ -400,6 +400,20 @@ fn sec900(x: f32) -> (f32, f32, f32) {
     ((top + bot) / 2.0, (top - bot) / 2.0, 2.98 * (1.0 - 0.86 * v.powf(1.5)))
 }
 
+/// Podziałka okien kabiny: jedno okno między każdą parą wręgów (wręgi co 25″ = 0,635 m).
+pub const WIN_PITCH: f32 = 0.635;
+/// Pierwszy wręg kabiny (od niego liczone są wręgi i okna).
+pub const FRAME0_X: f32 = -29.8;
+
+/// Środki okien kabiny (te same po obu burtach): w połowie między wręgami, od drzwi 1 do drzwi 4,
+/// z przerwą przy każdych drzwiach (obramowanie drzwi zajmuje ok. 1,5 m w każdą stronę od ich środka).
+pub fn window_xs() -> Vec<f32> {
+    (0..120)
+        .map(|k| FRAME0_X + WIN_PITCH * (k as f32 + 0.5))
+        .filter(|&x| x > PAX_DOORS[0] && x < PAX_DOORS[3] && PAX_DOORS.iter().all(|d| (x - d).abs() > 1.5))
+        .collect()
+}
+
 /// Początek zwężenia ogona: A350-1000 ma pełny przekrój jeszcze przy drzwiach ładowni tylnej (54 m od nosa),
 /// a przy drzwiach 4 (59,5 m) spód dopiero zaczyna się unosić.
 pub const TAPER_X: f32 = 17.5;
@@ -990,14 +1004,10 @@ impl Plane {
         fus::details(&mut m, p(Part::Fuselage));
         fus::livery(&mut m, p(Part::Fuselage), p(Part::Tail) | F_SKIN);
         // okna kabiny (obie burty) – poza drzwiami
-        let mut x = PAX_DOORS[0] + 0.5;
-        while x < PAX_DOORS[3] - 0.5 {
-            if PAX_DOORS.iter().all(|d| (x - d).abs() > 1.0) {
-                for side in [1.0f32, -1.0] {
-                    m.add(&window(x, WIN_Y, 0.16, 0.235, side), WINDOW, p(Part::Fuselage));
-                }
+        for x in window_xs() {
+            for side in [1.0f32, -1.0] {
+                m.add(&window(x, WIN_Y, 0.16, 0.235, side), WINDOW, p(Part::Fuselage));
             }
-            x += 0.533;
         }
         // drzwi pasażerskie: wypełnienie (klikalne), obrys i okienko
         for (i, &dx) in PAX_DOORS.iter().enumerate() {

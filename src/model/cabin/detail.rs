@@ -406,13 +406,13 @@ fn pax_row(k: &mut K, r: &layout::Row) {
         k.b(0x6b7280, [x - 0.02, fl + 0.34, (a + b) / 2.0], [0.04, 0.04, b - a + 0.1]);
     }
     // panel nad fotelami (PSU) pod schowkami: lampki, nawiewy, przyciski wezwania, znaki
-    let y = fl + 1.67 - 0.02;
-    let bin_z = half_w(x, fl + 1.85) - 0.4;
+    // (tuż pod dnem schowka bocznego wyłożenia, które idzie od 2,2 do 2,62 m od osi)
+    let y = fl + 1.455;
+    let bin_z = 2.41 * half_w(x, y) / half_w(0.0, y);
     for sg in [1.0f32, -1.0] {
         let pz = bin_z * sg;
-        // szerokość jak schowek nad nim (szerszy panel wychodził przez poszycie nad oknami)
-        k.b(0xe5e7eb, [x, y, pz], [0.6, 0.04, 0.54]);
-        k.b(0xd6d1c4, [x + 0.12, y - 0.025, pz], [0.3, 0.01, 0.48]); // klapka masek
+        k.b(0xe5e7eb, [x, y, pz], [0.6, 0.03, 0.4]);
+        k.b(0xd6d1c4, [x + 0.12, y - 0.02, pz], [0.3, 0.01, 0.34]); // klapka masek
         for dz in [-0.17f32, 0.0, 0.17] {
             k.cyl(0xfff2cc, [x - 0.16, y - 0.03, pz + dz - 0.04], Vec3::Y, 0.05, 0.02, true); // lampka
             k.cyl(0x9ca3af, [x - 0.16, y - 0.035, pz + dz + 0.04], Vec3::Y, 0.04, 0.03, false); // nawiew
@@ -420,11 +420,6 @@ fn pax_row(k: &mut K, r: &layout::Row) {
         }
         k.e(0xf59e0b, [x + 0.2, y - 0.025, pz - 0.1], [0.08, 0.008, 0.1]); // „zapiąć pasy”
         k.e(0xf59e0b, [x + 0.2, y - 0.025, pz + 0.1], [0.08, 0.008, 0.1]); // „zakaz palenia”
-        // uchwyty klap schowków: bocznych od przejścia i środkowych z obu stron
-        k.b(0x475569, [x, fl + 1.72, (bin_z - 0.29) * sg], [0.28, 0.035, 0.04]);
-        if layout::centre_bins(x) {
-            k.b(0x475569, [x, fl + 1.84, 0.52 * sg], [0.28, 0.035, 0.04]);
-        }
     }
 }
 
@@ -572,22 +567,7 @@ fn cabin_dressing(k: &mut K) {
     }
     let (cx0, cx1) = (PAX_DOORS[0] + 1.5, PAX_DOORS[3] - 0.9);
     let mid = (cx0 + cx1) / 2.0;
-    for s in [1.0f32, -1.0] {
-        k.e(0xbfdbfe, [mid, fl + 2.06, 1.72 * s], [cx1 - cx0, 0.03, 0.05]); // światło nad schowkami
-    }
-    k.e(0x93c5fd, [mid, 2.12 + FUS_DY, 0.0], [cx1 - cx0, 0.02, 0.28]); // światło sufitu
-    // listwa pod oknami
-    let mut x = PAX_DOORS[0] + 0.7;
-    while x < PAX_DOORS[3] - 0.9 {
-        let xm = x + 0.31;
-        if !PAX_DOORS.iter().any(|d| (d - xm).abs() < 0.75) {
-            let zl = hw(fl + 0.66, xm) - 0.06;
-            for sg in [1.0f32, -1.0] {
-                k.b(0xe9e4d8, [xm, fl + 0.66, zl * sg], [0.62, 0.035, 0.1]);
-            }
-        }
-        x += 0.62;
-    }
+    k.e(0x93c5fd, [mid, 2.14 + FUS_DY, 0.0], [cx1 - cx0, 0.02, 0.28]); // światło sufitu (w szczelinie pośrodku)
 }
 
 /// Instalacje nad sufitem: kanał klimatyzacji z kołnierzami, wieszakami i odgałęzieniami do nawiewów;
@@ -613,9 +593,8 @@ fn overhead(k: &mut K) {
         k.b(0x8b939c, [xm, y + dr + 0.01, 0.0], [0.05, 0.02, 0.4]); // obejma
         if seg % 2 == 0 && !up {
             for s in [1.0f32, -1.0] {
+                // odgałęzienie do nawiewów nad fotelami (kończy się nad sufitem)
                 k.r(0xc3ced6, [xm, dy - 0.17, 0.55 * s], [0.13, 0.13, 0.75], [0.5 * s, 0.0, 0.0], false);
-                k.b(0xc3ced6, [xm, 2.0 + FUS_DY, 0.92 * s], [0.13, 0.22, 0.13]);
-                k.b(0x9ca3af, [xm, 1.88 + FUS_DY, 0.98 * s], [0.42, 0.04, 0.16]); // nawiew
             }
         }
         x += 1.24;

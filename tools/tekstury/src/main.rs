@@ -10,6 +10,7 @@
 //! i normalne paneli (BC5: tylko X i Y wektora, Z odtwarza shader).
 //!
 //!   cargo run --release -- <folder z PNG> <plik wyjściowy>
+//!   cargo run --release -- --atlas <obraz PNG> <plik wyjściowy>   (sam atlas, np. kabiny pasażerskiej)
 
 use std::io::Write;
 
@@ -190,6 +191,17 @@ fn write_tex(f: &mut Vec<u8>, imgs: &[image::RgbaImage], alpha: bool) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // jeden atlas (np. kabiny pasażerskiej): `--atlas <obraz PNG> <plik wyjściowy>`
+    if args[1] == "--atlas" {
+        let img = image::open(&args[2]).unwrap_or_else(|e| panic!("{}: {e}", args[2])).to_rgba8();
+        let mut f = Vec::new();
+        f.extend_from_slice(b"OLTX");
+        f.extend_from_slice(&1u32.to_le_bytes());
+        write_tex(&mut f, &[img], false);
+        std::fs::File::create(&args[3]).unwrap().write_all(&f).unwrap();
+        println!("zapisano {}: {} kB", args[3], f.len() / 1024);
+        return;
+    }
     let (dir, out_path) = (std::path::Path::new(&args[1]), &args[2]);
     let load = |name: &str| image::open(dir.join(name)).unwrap_or_else(|e| panic!("{name}: {e}")).to_rgba8();
     let mut mats: Vec<_> = std::fs::read_dir(dir).unwrap().filter_map(|e| e.ok()).map(|e| e.file_name().to_string_lossy().into_owned()).filter(|n| n.starts_with("mat_") && n.ends_with(".png")).collect();

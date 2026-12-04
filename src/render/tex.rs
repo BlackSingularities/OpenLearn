@@ -145,6 +145,8 @@ pub struct Tex {
     /// Mapy normalnych faktur (tylko warstwy, które je mają) i lic paneli.
     pub nmats: wgpu::TextureView,
     pub npanels: wgpu::TextureView,
+    /// Atlas wyłożenia kabiny pasażerskiej (ściany z oknami, schowki, sufit – `assets/kabina.tex`).
+    pub cabin: wgpu::TextureView,
     /// Numer mapy normalnych każdej warstwy faktur plus 1 (0 – warstwa płaska).
     pub nrm_layer: [f32; MAX_LAYERS],
     pub sampler: wgpu::Sampler,
@@ -245,6 +247,14 @@ fn plain_fmt(device: &wgpu::Device, queue: &wgpu::Queue, px: [u8; 4], array: boo
     tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(if array { wgpu::TextureViewDimension::D2Array } else { wgpu::TextureViewDimension::D2 }), ..Default::default() })
 }
 
+/// Atlas kabiny pasażerskiej (BC7 z mipmapami); bez niego wyłożenie jest jasnoszare.
+fn cabin_atlas(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
+    match parse(include_bytes!("../../assets/kabina.tex")) {
+        Some(imgs) if imgs.len() == 1 => upload(device, queue, &imgs[0], "kabina", false, wgpu::TextureFormat::Bc7RgbaUnormSrgb),
+        _ => plain(device, queue, [214, 216, 218, 255], false),
+    }
+}
+
 pub fn load(device: &wgpu::Device, queue: &wgpu::Queue) -> Tex {
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("faktury"),
@@ -279,6 +289,7 @@ pub fn load(device: &wgpu::Device, queue: &wgpu::Queue) -> Tex {
                 panels: upload(device, queue, &imgs[2], "panele", false, srgb),
                 nmats: upload(device, queue, &imgs[3], "normalne faktur", true, rg),
                 npanels: upload(device, queue, &imgs[4], "normalne paneli", false, rg),
+                cabin: cabin_atlas(device, queue),
                 nrm_layer,
                 sampler,
                 means,
@@ -295,6 +306,7 @@ pub fn load(device: &wgpu::Device, queue: &wgpu::Queue) -> Tex {
                 panels: plain(device, queue, [154, 168, 182, 255], false),
                 nmats: plain_fmt(device, queue, flat, true, lin),
                 npanels: plain_fmt(device, queue, flat, false, lin),
+                cabin: plain(device, queue, [214, 216, 218, 255], false),
                 nrm_layer: [0.0; MAX_LAYERS],
                 sampler,
                 means,
@@ -315,5 +327,7 @@ mod tests {
         assert_eq!((imgs[4].w, imgs[4].h), (4096, 4096));
         assert!(super::PANEL_RECTS.len() <= super::MAX_PANELS);
         assert!(super::RECTS.len() <= super::MAX_STICKERS);
+        let cab = super::parse(include_bytes!("../../assets/kabina.tex")).expect("kabina.tex");
+        assert_eq!((cab.len(), cab[0].w, cab[0].h), (1, 2048, 2048));
     }
 }

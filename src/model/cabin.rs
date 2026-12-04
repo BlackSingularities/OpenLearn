@@ -2,15 +2,17 @@
 //! biznes 1-2-1 w jodełkę, premium 2-4-2, ekonomiczna 3-3-3 – zob. `layout`), schowki, kuchnie i toalety
 //! przy drzwiach, odpoczynek załogi, kanał klimatyzacji, przedział awioniki, zbiorniki wody, ładownie
 //! z kontenerami LD3, centropłat, wnęka podwozia z belką kilową, grodzie i gródź ogniowa APU, wręgi i podłużnice.
+//! Ściany z oknami, schowki, sufit i drzwi od środka mają tekstury z autorskiego moda kabiny (zob. `shell`).
 
 use glam::Vec3;
 
 mod detail;
 pub mod layout;
+mod shell;
 
 pub use detail::row_k;
 
-use super::a350::{fus_pt, fus_sec, node, Part, PAX_DOORS};
+use super::a350::{fus_pt, fus_sec, node, Part};
 use crate::geom::{lin, Mat, MeshBuilder, Piece, F_CARGO};
 
 pub const FLOOR: f32 = -1.08;
@@ -84,7 +86,6 @@ fn build_parts(m: &mut MeshBuilder) {
     let p = Part::Fuselage.id();
     let floor_m = Mat::new(0x6b7078, 0.2);
     let carpet = Mat::new(0x3b4a63, 0.1);
-    let bins = Mat::new(0xe8eaed, 0.35);
     let dark = Mat::new(0x4b525b, 0.35);
     let wingbox = Mat::new(0x6b7a6b, 0.35);
     let frame = Mat::new(0x7fa8a3, 0.35);
@@ -96,20 +97,8 @@ fn build_parts(m: &mut MeshBuilder) {
         bx(m, Vec3::new(x, FLOOR - 0.05, 0.0), Vec3::new(0.26, 0.05, hw), floor_m, p);
         bx(m, Vec3::new(x, FLOOR + 0.002, 0.0), Vec3::new(0.26, 0.002, (hw - 0.05).max(0.1)), carpet, p);
     }
-    // schowki nad fotelami: po bokach i pośrodku
-    for x in lin(PAX_DOORS[0] + 1.0, PAX_DOORS[3] - 0.9, 64) {
-        let y = FLOOR + 1.85;
-        let hw = half_w(x, y);
-        for s in [-1.0f32, 1.0] {
-            let z = s * (hw - 0.4);
-            if layout::bin_free(x, z) {
-                bx(m, Vec3::new(x, y, z), Vec3::new(0.38, 0.18, 0.28), bins, p);
-            }
-        }
-        if layout::centre_bins(x) && layout::bin_free(x, 0.0) {
-            bx(m, Vec3::new(x, y + 0.08, 0.0), Vec3::new(0.38, 0.16, 0.5), bins, p);
-        }
-    }
+    // wyłożenie z moda: ściany z oknami, schowki boczne i środkowe, sufit, obramowania drzwi
+    shell::build(m, p);
     // kuchnie, toalety, fotele, panele, instalacje, odpoczynek załóg, awionika
     detail::build(m, p);
     // ładownie: podłoga i kontenery LD3 (po dwa obok siebie)
@@ -171,12 +160,12 @@ fn build_parts(m: &mut MeshBuilder) {
     }
     // wręgi co 0,635 m i podłużnice (szkielet kadłuba widoczny w przekroju)
     let ths = lin(-std::f32::consts::PI, std::f32::consts::PI, 64);
-    let mut x = -29.8;
+    let mut x = super::a350::FRAME0_X;
     while x < BULKHEAD_X {
         let ring = |xx: f32, off: f32| -> Vec<Vec3> { ths.iter().map(|&t| fus_pt(xx, t, off)).collect() };
         let rows = vec![ring(x - 0.025, -0.015), ring(x - 0.025, -0.13), ring(x + 0.025, -0.13), ring(x + 0.025, -0.015)];
         m.add(&Piece::loft(&rows, false), frame, p);
-        x += 0.635;
+        x += super::a350::WIN_PITCH;
     }
     for k in 0..36 {
         let t = -std::f32::consts::PI + (k as f32 + 0.5) / 36.0 * std::f32::consts::TAU;
@@ -191,6 +180,7 @@ fn build_parts(m: &mut MeshBuilder) {
     let mp = p | (node::MASKS << 16);
     for r in layout::rows().iter().filter(|r| r.x > -11.0 && r.x < 2.0) {
         for z in r.zs.iter().map(|z| z * detail::row_k(r.x)) {
+            // (przy burtach wysuwają się przy opadaniu z dna schowka; wszystkie spadają o tyle samo)
             bx(m, Vec3::new(r.x + 0.1, FLOOR + 1.62, z), Vec3::new(0.05, 0.035, 0.05), Mat::new(0xf2c94c, 0.4), mp);
         }
     }

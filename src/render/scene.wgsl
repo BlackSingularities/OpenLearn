@@ -53,6 +53,8 @@ struct NodeBlock {
 // mapy normalnych (tylko X i Y, Z odtwarzane): faktur i lic paneli
 @group(0) @binding(8) var nmats: texture_2d_array<f32>;
 @group(0) @binding(9) var npanels: texture_2d<f32>;
+// atlas wyłożenia kabiny pasażerskiej
+@group(0) @binding(10) var cabin_tex: texture_2d<f32>;
 
 struct VIn {
     @location(0) pos: vec3<f32>,
@@ -335,6 +337,10 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     let duv = vec4<f32>(dpdx(f.col.rg), dpdy(f.col.rg));
     let dwx = dpdx(f.world);
     let dwy = dpdy(f.world);
+    // wyłożenie kabiny: współrzędne atlasu z 16-bitowych par kanałów koloru (starszy i młodszy bajt)
+    let cuv = vec2<f32>(f.col.r * 65280.0 + f.col.g * 255.0, f.col.b * 65280.0 + f.col.a * 255.0) / 65535.0;
+    let dcx = dpdx(cuv);
+    let dcy = dpdy(cuv);
     // odbicie lustrzane odwraca kolejność wierzchołków – strona przednia też się odwraca
     let facing = select(facing0, !facing0, nb.extra.x > 0.5);
     let flags = (f.part >> 8u) & 255u;
@@ -388,7 +394,10 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     var gloss = f.col.a;
     var nrm = f.nrm;
     let tex = (f.part >> 24u) & 15u;
-    if (tex >= 14u) {
+    if (tex == 13u) {
+        base = textureSampleGrad(cabin_tex, tex_samp, cuv, dcx, dcy).rgb;
+        gloss = 0.25;
+    } else if (tex >= 14u) {
         // naklejka (15) albo lico panelu (14): położenie z koloru wierzchołka, numer w kanale niebieskim
         let id = u32(f.col.b * 255.0 + 0.5);
         let r = select(g.prect[min(id, 15u)], g.stick[min(id, 31u)], tex == 15u);
