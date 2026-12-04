@@ -706,47 +706,175 @@ fn pax_row(k: &mut K, r: &layout::Row) {
     }
 }
 
-/// Apartament pierwszej klasy (1-1-1): ścianki z drewnianą listwą i odsuniętymi drzwiami od przejścia,
-/// szeroki fotel z zagłówkiem, konsola z lampką, puf z kocem, duży ekran i składany stolik na przedniej ściance.
+/// Apartament pierwszej klasy (1-1-1) jak w A350-1000 JAL: wysokie jasne ścianki z zaokrągloną krawędzią,
+/// brązową listwą, światłem LED i falistą fakturą od środka; od przejścia przesuwne drzwi z kratką w stylu shoji
+/// i szafa z lustrem; szeroki fotel z pikowanej bordowej skóry z zagłówkiem i poduszką; przed nim czerwony puf
+/// (także siedzisko dla gościa, z pasem) z kocem i dywanik; na przedniej ściance duży ekran (43″); przy burcie
+/// blat z brązową krawędzią, pilotem dotykowym, lampką, wodą i kosmetyczką.
 fn first_suite(k: &mut K, x: f32, z: f32) {
-    const LEATHER: u32 = 0x8a6a52;
-    const SHELL: u32 = 0xe4dccd;
-    const WOOD: u32 = 0x7a5a3c;
+    const SHELL: u32 = 0xdfe2e6;
+    const TILE: u32 = 0xeceef0;
+    const LEATHER: u32 = 0x6e2f37;
+    const SEAM: u32 = 0x4f1f27;
+    const RED: u32 = 0x9b2335;
+    const TOP: u32 = 0xf5f3ef;
+    const DOORWOOD: u32 = 0x5e3d2b;
+    let bronze = Mat::metal(0x9c7650, 0.55);
+    let chrome = Mat::metal(0xd9dde2, 0.8);
     let fl = FLOOR;
-    // strona „zewnętrzna” (do burty; środkowy apartament ma ją po lewej)
+    const WH: f32 = 1.38; // wysokość ścianek
+    // strona „zewnętrzna” (do burty; środkowy apartament ma ją po lewej); `p` – punkt w układzie apartamentu:
+    // dx wzdłuż kabiny (przód = −), y od podłogi, dz w poprzek (+ do strony zewnętrznej)
     let s = if z.abs() < 0.3 { 1.0 } else { z.signum() };
-    let x0 = x - 0.95;
-    let hz = 0.5;
-    k.b(SHELL, [x + 0.92, fl + 0.65, z], [0.06, 1.3, 2.0 * hz]); // tylna ścianka
-    k.b(SHELL, [x, fl + 0.65, z + hz * s], [1.9, 1.3, 0.05]); // ścianka zewnętrzna
-    k.b(WOOD, [x, fl + 1.31, z + hz * s], [1.9, 0.03, 0.09]);
-    k.b(SHELL, [x + 0.45, fl + 0.65, z - hz * s], [1.0, 1.3, 0.05]); // ścianka od przejścia
-    k.b(WOOD, [x + 0.45, fl + 1.31, z - hz * s], [1.0, 0.03, 0.09]);
-    k.b(0xd8cfbe, [x + 0.3, fl + 0.64, z - (hz - 0.04) * s], [0.62, 1.24, 0.02]); // drzwi odsunięte
-    // fotel
-    k.b(0x3b2f28, [x + 0.35, fl + 0.13, z], [0.8, 0.26, 0.62]);
-    k.b(LEATHER, [x + 0.3, fl + 0.45, z], [0.66, 0.14, 0.6]);
-    k.r(LEATHER, [x + 0.7, fl + 0.88, z], [0.14, 0.82, 0.6], [0.0, 0.0, -0.2], false);
-    k.r(0xf1f5f9, [x + 0.8, fl + 1.36, z], [0.12, 0.24, 0.46], [0.0, 0.0, -0.2], false);
-    for sd in [1.0f32, -1.0] {
-        k.b(LEATHER, [x + 0.3, fl + 0.66, z + 0.34 * sd], [0.6, 0.08, 0.1]);
+    let p = |dx: f32, y: f32, dz: f32| [x + dx, fl + y, z + dz * s];
+    let sz = |a: f32, b: f32, c: f32| [a, b, c];
+    // szerokość: środkowy 1,1 m, przy burtach do wyłożenia kabiny (najwyżej 1,2 m)
+    let (ha, ho) = if s.abs() > 0.5 && z.abs() > 0.3 {
+        (0.6, (hw(fl + WH, x) - 0.06 - z.abs()).clamp(0.45, 0.6))
+    } else {
+        (0.55, 0.55)
+    };
+    let zc = (ho - ha) / 2.0; // środek wnętrza (dz)
+    let wi = ha + ho; // szerokość wnętrza
+    let (xf, xb) = (-0.95, 0.95); // przód i tył
+    let len = xb - xf;
+
+    // --- ścianka: płyta, zaokrąglona krawędź, brązowa listwa, cokół; `dz` – jej położenie, `a`,`b` – od–do (dx)
+    let wall_x = |k: &mut K, dz: f32, a: f32, b: f32| {
+        let (m, l) = ((a + b) / 2.0, b - a);
+        k.b(SHELL, p(m, WH / 2.0, dz), sz(l, WH, 0.05));
+        k.mcyl(Mat::new(SHELL, 0.4), p(m, WH, dz), Vec3::X, 0.05, l);
+        k.mb(bronze, p(m, WH - 0.07, dz), sz(l, 0.018, 0.056));
+        k.b(0x3f3a3a, p(m, 0.04, dz), sz(l, 0.08, 0.056));
+    };
+    let wall_z = |k: &mut K, dx: f32| {
+        k.b(SHELL, p(dx, WH / 2.0, zc), sz(0.06, WH, wi + 0.05));
+        k.mcyl(Mat::new(SHELL, 0.4), p(dx, WH, zc), Vec3::Z, 0.06, wi + 0.05);
+        k.mb(bronze, p(dx, WH - 0.07, zc), sz(0.066, 0.018, wi + 0.05));
+    };
+    wall_z(k, xb - 0.03); // tylna
+    wall_z(k, xf + 0.03); // przednia
+    wall_x(k, ho, xf, xb); // zewnętrzna
+    // od przejścia: z przodu szafa, pośrodku przejście z drzwiami, z tyłu stała ścianka
+    let (d0, d1) = (-0.42, 0.33);
+    wall_x(k, -ha, xf, d0);
+    wall_x(k, -ha, d1, xb);
+    k.mb(bronze, p(d0, WH / 2.0, -ha), sz(0.03, WH, 0.06)); // ościeżnica
+    k.mb(bronze, p(d1, WH / 2.0, -ha), sz(0.03, WH, 0.06));
+    // pasek LED od środka pod krawędzią ścianek
+    k.e(0xfff1dc, p(0.0, WH - 0.1, ho - 0.03), sz(len - 0.1, 0.012, 0.006));
+    k.e(0xfff1dc, p(xb - 0.065, WH - 0.1, zc), sz(0.006, 0.012, wi - 0.1));
+    // falista faktura ścianki zewnętrznej od środka: płytki ustawione na przemian pod kątem
+    for i in 0..7 {
+        for j in 0..4 {
+            let a = if (i + j) % 2 == 0 { 0.16 } else { -0.16 };
+            let dx = xf + 0.55 + i as f32 * 0.19;
+            k.r(TILE, p(dx, 0.82 + j as f32 * 0.12, ho - 0.032), sz(0.17, 0.105, 0.008), [0.0, a * s, 0.0], false);
+        }
     }
-    k.r(0xf1f5f9, [x + 0.58, fl + 0.65, z], [0.12, 0.22, 0.4], [0.0, 0.0, -0.25], false); // poduszka
-    // konsola przy ściance zewnętrznej z lampką i panelem fotela
-    k.b(SHELL, [x + 0.3, fl + 0.38, z + 0.4 * s], [0.9, 0.76, 0.14]);
-    k.b(WOOD, [x + 0.3, fl + 0.77, z + 0.4 * s], [0.92, 0.03, 0.16]);
-    k.cyl(0x9ca3af, [x + 0.6, fl + 0.88, z + 0.4 * s], Vec3::Y, 0.03, 0.2, false);
-    k.cyl(0xfff2cc, [x + 0.6, fl + 1.0, z + 0.4 * s], Vec3::Y, 0.12, 0.05, true);
-    k.e(0x3b82f6, [x + 0.1, fl + 0.79, z + 0.4 * s], [0.12, 0.005, 0.05]);
-    // puf z kocem
-    k.b(0x4a3a30, [x - 0.5, fl + 0.22, z], [0.5, 0.44, 0.56]);
-    k.b(LEATHER, [x - 0.5, fl + 0.45, z], [0.48, 0.04, 0.54]);
-    k.b(0x475569, [x - 0.5, fl + 0.49, z], [0.4, 0.05, 0.48]);
-    // przednia ścianka z ekranem, stolik złożony pod nim
-    k.b(0xcfc7b8, [x0 + 0.04, fl + 0.65, z], [0.08, 1.3, 2.0 * hz]);
-    k.b(0x1f2937, [x0 + 0.085, fl + 0.98, z], [0.02, 0.5, 0.78]);
-    k.e(0x12304f, [x0 + 0.097, fl + 0.98, z], [0.01, 0.44, 0.72]);
-    k.b(WOOD, [x0 + 0.11, fl + 0.66, z], [0.04, 0.05, 0.62]);
+
+    // --- przesuwne drzwi shoji: rama z ciemnego drewna, mleczna płycina, kratka; część apartamentów zamknięta
+    let open = z < 0.3;
+    let dw = d1 - d0 + 0.04;
+    let dm = if open { d1 + dw / 2.0 - 0.05 } else { (d0 + d1) / 2.0 };
+    let dz = -ha - 0.045;
+    k.b(DOORWOOD, p(dm, 0.66, dz), sz(dw, 1.24, 0.03));
+    k.b(0xf3efe6, p(dm, 0.7, dz), sz(dw - 0.08, 1.0, 0.034));
+    for i in 1..4 {
+        k.b(DOORWOOD, p(dm - dw / 2.0 + 0.04 + i as f32 * (dw - 0.08) / 4.0, 0.7, dz), sz(0.012, 1.0, 0.038));
+    }
+    for j in 0..6 {
+        k.b(DOORWOOD, p(dm, 0.2 + j as f32 * 0.2, dz), sz(dw - 0.08, 0.012, 0.038));
+    }
+    k.mb(bronze, p(dm - dw / 2.0 + 0.06, 0.95, dz - 0.025), sz(0.02, 0.22, 0.015)); // uchwyt
+    k.mb(chrome, p((d0 + xb) / 2.0, 1.31, -ha - 0.045), sz(xb - d0, 0.015, 0.03)); // prowadnica
+    // numer apartamentu na ściance od przejścia
+    k.b(0x2b2b2b, p(xf + 0.25, WH - 0.2, -ha - 0.03), sz(0.14, 0.07, 0.006));
+    k.e(0xf5f5f4, p(xf + 0.25, WH - 0.2, -ha - 0.034), sz(0.09, 0.035, 0.004));
+
+    // --- szafa z lustrem (przy przejściu, z przodu); drzwi zwrócone do fotela
+    let (wx0, wx1, wd) = (xf + 0.06, d0 - 0.02, 0.3);
+    let wm = (wx0 + wx1) / 2.0;
+    let wz = -ha + wd / 2.0 + 0.03;
+    k.b(SHELL, p(wm, 0.64, wz), sz(wx1 - wx0, 1.28, wd));
+    k.b(TOP, p(wx1 + 0.005, 0.64, wz), sz(0.012, 1.18, wd - 0.04)); // drzwiczki
+    k.mb(Mat::glass(0xc7d2dc), p(wx1 + 0.013, 0.86, wz), sz(0.006, 0.55, wd - 0.1)); // lustro
+    k.mb(bronze, p(wx1 + 0.02, 0.62, wz + wd / 2.0 - 0.05), sz(0.02, 0.2, 0.018)); // uchwyt
+    k.mb(bronze, p(wm, 1.285, wz), sz(wx1 - wx0, 0.012, wd)); // brązowy daszek
+    k.e(0xfff1dc, p(wx1 + 0.01, 1.22, wz), sz(0.006, 0.01, wd - 0.06));
+
+    // --- dywanik i puf z poduszką w czerwieni (siedzisko dla gościa, z pasem), złożony koc
+    k.b(RED, p(-0.3, 0.004, zc), sz(1.1, 0.006, wi - 0.1));
+    // między szafą a ścianką zewnętrzną
+    let free0 = -ha + 0.03 + wd;
+    let (ox, ow) = (xf + 0.4, (ho - free0 - 0.08).min(0.62));
+    let oz = (free0 + ho) / 2.0;
+    k.b(0x3f3a3a, p(ox, 0.2, oz), sz(0.56, 0.4, ow));
+    k.b(RED, p(ox, 0.43, oz), sz(0.58, 0.07, ow + 0.02));
+    for i in 0..3 {
+        k.b(0x7d1a2a, p(ox - 0.2 + i as f32 * 0.2, 0.468, oz), sz(0.008, 0.004, ow)); // przeszycia
+    }
+    k.b(0x4b5563, p(ox + 0.12, 0.47, oz - ow / 2.0 + 0.05), sz(0.06, 0.01, 0.08)); // klamra pasa
+    k.b(0xe7e2d6, p(ox - 0.08, 0.49, oz), sz(0.34, 0.05, ow - 0.12)); // koc
+    k.b(0xc9c2b4, p(ox - 0.08, 0.517, oz), sz(0.34, 0.006, ow - 0.12));
+
+    // --- ekran 43″ na przedniej ściance (nad pufem), obraz z niebem o zmierzchu i rozkładem lotu
+    let (sw, sh) = ((wi - 0.12).min(0.86), 0.5);
+    let sz0 = oz;
+    k.b(0x111418, p(xf + 0.075, 1.0, sz0), sz(0.03, sh + 0.04, sw + 0.04));
+    k.e(0x3c3f7a, p(xf + 0.092, 1.13, sz0), sz(0.006, sh * 0.48, sw));
+    k.e(0xa0583f, p(xf + 0.092, 0.88, sz0), sz(0.006, sh * 0.48, sw));
+    k.e(0xe9a86b, p(xf + 0.094, 0.99, sz0), sz(0.006, 0.02, sw));
+    k.e(0xffd38a, p(xf + 0.095, 1.02, sz0 + sw * 0.22 * s), sz(0.004, 0.05, 0.05)); // słońce
+    k.e(0xffffff, p(xf + 0.096, 1.17, sz0 - sw * 0.3 * s), sz(0.004, 0.05, 0.2));
+    k.e(0xdc2626, p(xf + 0.096, 1.07, sz0 - sw * 0.33 * s), sz(0.004, 0.035, 0.12));
+
+    // --- fotel: obudowa, siedzisko i oparcie z pikowanej skóry (przeszycia w poprzek), zagłówek, poduszka
+    let (sx, sw2) = (0.28, (wi - 0.36).clamp(0.62, 0.74));
+    let sc = zc - 0.06;
+    k.b(SHELL, p(sx + 0.05, 0.15, sc), sz(0.84, 0.3, sw2 + 0.04));
+    k.mb(bronze, p(sx + 0.05, 0.3, sc), sz(0.85, 0.012, sw2 + 0.05));
+    k.b(LEATHER, p(sx, 0.43, sc), sz(0.7, 0.14, sw2));
+    for i in 0..4 {
+        k.b(SEAM, p(sx - 0.24 + i as f32 * 0.16, 0.502, sc), sz(0.008, 0.004, sw2 - 0.04));
+    }
+    let back = [x + sx + 0.4, fl + 0.82, z + sc * s];
+    let th: f32 = -0.2;
+    let at = |lx: f32, ly: f32| [back[0] + lx * th.cos() - ly * th.sin(), back[1] + lx * th.sin() + ly * th.cos(), back[2]];
+    k.r(LEATHER, back, [0.15, 0.7, sw2], [0.0, 0.0, th], false);
+    for j in 0..5 {
+        k.r(SEAM, at(-0.077, -0.26 + j as f32 * 0.13), [0.004, 0.008, sw2 - 0.04], [0.0, 0.0, th], false);
+    }
+    k.r(LEATHER, at(0.0, 0.42), [0.17, 0.15, sw2 - 0.12], [0.0, 0.0, th], false); // zagłówek
+    k.r(0xf8f7f4, at(-0.14, 0.12), [0.1, 0.26, sw2 - 0.26], [0.0, 0.0, th - 0.1], false); // poduszka
+    // podłokietnik od przejścia: skóra i brązowa listwa
+    let az = sc - sw2 / 2.0 - 0.06;
+    k.b(SHELL, p(sx + 0.08, 0.32, az), sz(0.72, 0.64, 0.1));
+    k.b(LEATHER, p(sx + 0.08, 0.66, az), sz(0.7, 0.05, 0.11));
+    k.mb(bronze, p(sx + 0.08, 0.63, az - 0.056), sz(0.72, 0.012, 0.004));
+
+    // --- blat przy burcie: obudowa, blat z brązową krawędzią, pilot dotykowy, lampka, woda, kosmetyczka
+    let cz = ho - 0.13;
+    let (c0, c1) = (-0.2, 0.88);
+    let cm = (c0 + c1) / 2.0;
+    k.b(SHELL, p(cm, 0.36, cz), sz(c1 - c0, 0.72, 0.18));
+    k.b(TOP, p(cm, 0.735, cz), sz(c1 - c0 + 0.02, 0.03, 0.2));
+    k.mcyl(bronze, p(cm, 0.735, cz - 0.1), Vec3::X, 0.03, c1 - c0 + 0.02);
+    k.r(0x15181d, p(0.0, 0.79, cz + 0.02), [0.16, 0.012, 0.1], [0.0, 0.0, 0.5], false); // pilot
+    for i in 0..3 {
+        k.e(0xef4444, p(-0.02 + i as f32 * 0.025, 0.8, cz + 0.02), sz(0.014, 0.012, 0.06));
+    }
+    k.mcyl(bronze, p(0.62, 0.77, cz + 0.03), Vec3::Y, 0.06, 0.012); // lampka: podstawa,
+    k.mcyl(bronze, p(0.62, 0.9, cz + 0.03), Vec3::Y, 0.014, 0.26); // ramię
+    k.mcyl(Mat::emit(0xfff2cc), p(0.58, 1.03, cz + 0.03), Vec3::Y, 0.09, 0.03); // klosz
+    k.mb(bronze, p(0.6, 1.045, cz + 0.03), sz(0.1, 0.012, 0.1));
+    k.mcyl(Mat::glass(0xbfdbfe), p(0.35, 0.83, cz + 0.05), Vec3::Y, 0.06, 0.18); // woda
+    k.mcyl(Mat::new(0x1d4ed8, 0.4), p(0.35, 0.93, cz + 0.05), Vec3::Y, 0.03, 0.03);
+    k.b(0x7c2d12, p(0.12, 0.79, cz + 0.03), sz(0.2, 0.08, 0.1)); // kosmetyczka
+    k.b(0xd6b17a, p(0.12, 0.835, cz + 0.03), sz(0.18, 0.006, 0.006));
+    // przycisk wezwania i gniazda na boku blatu
+    k.e(0x60a5fa, p(-0.3, 0.6, cz - 0.092), sz(0.03, 0.03, 0.004));
+    k.b(0x111827, p(-0.2, 0.6, cz - 0.092), sz(0.05, 0.03, 0.004));
 }
 
 /// Fotel biznes w „jodełkę” (1-2-1, rozstaw 46″): fotel skośnie, osłona prywatności, konsola z lampką,
