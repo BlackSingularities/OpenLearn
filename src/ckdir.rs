@@ -439,7 +439,10 @@ pub fn base(app: &mut App) -> Base {
     if app.screen != crate::app::Screen::Lesson {
         return b;
     }
-    let p = app.live.plane;
+    // stan docelowy, nie widoczny: przy zmianie zakładki zmienia się od razu (w chwili ustalania, bez
+    // przelotu do kokpitu), a samolot dochodzi do niego płynnie – inaczej np. ciąg schodzący do zera po
+    // chwili wyglądałby jak wyłączenie silników
+    let p = app.goal_plane;
     let goal_gear = p.gear_up;
     let st = &mut b.st;
     let tf = |v: bool| if v { 1.0 } else { -1.0 };

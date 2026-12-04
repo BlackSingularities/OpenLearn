@@ -64,6 +64,9 @@ pub struct App {
     /// Stan ustawiony kontrolkami (cel), stan widoczny (dochodzi do celu płynnie).
     pub target: SceneState,
     pub live: SceneState,
+    /// Stan samolotu, do którego scena właśnie dochodzi (zakładka, scenariusz) – z niego reżyser kokpitu
+    /// bierze czynności załogi; płynne przejście między zakładkami nie jest czynnością.
+    pub goal_plane: PlaneState,
     pub night: f32,
     pub running: Option<Running>,
     pub caption: Option<&'static str>,
@@ -151,6 +154,7 @@ impl App {
             scene: Scene3d { renderer, plane, picker, cam, nodes: vec![glam::Mat4::IDENTITY; node::COUNT], aspect: 1.6, rect: egui::Rect::NOTHING },
             target: state,
             live: state,
+            goal_plane: state.plane,
             night: 0.0,
             running: None,
             caption: None,
@@ -570,6 +574,7 @@ impl App {
             self.tick_cycle(m, &mut goal.plane, dt);
         }
         let wheel = self.live.plane.wheel;
+        self.goal_plane = goal.plane;
         self.live.plane.approach(&goal.plane, full_dt);
         if self.cy.is_some() {
             // stan jest funkcją czasu cyklu – bez dodatkowej bezwładności (przeskok do etapu od razu)
@@ -971,6 +976,12 @@ impl App {
                 self.target.eng[crate::lesson::EP::CyStage as usize] = self.cy_stage as f32;
             }
         }
+        // OPENLEARN_NEXT=klatka:zakładka – przejście do innej zakładki tego samego modułu w trakcie (jak kliknięcie)
+        if let Some((f, t)) = std::env::var("OPENLEARN_NEXT").ok().and_then(|v| v.split_once(':').and_then(|(f, t)| Some((f.parse::<u64>().ok()?, t.parse::<usize>().ok()?)))) {
+            if frame == f {
+                self.go(Loc { tab: t, ..self.loc });
+            }
+        }
         // OPENLEARN_CAM=ex,ey,ez,tx,ty,tz – ujęcie kamery do zrzutu
         if frame == 120 {
             if let Ok(c) = std::env::var("OPENLEARN_CAM") {
@@ -1017,6 +1028,10 @@ impl eframe::App for App {
     }
 
     fn save(&mut self, storage: &mut dyn eframe::Storage) {
+        // zrzuty do dokumentacji nie nadpisują miejsca w lekcji ani ustawień widoku użytkownika
+        if std::env::var_os("OPENLEARN_SHOT").is_some() {
+            return;
+        }
         eframe::set_value(storage, STORE_KEY, &self.loc);
         eframe::set_value(storage, VIEW_KEY, &(self.particles_on, self.rotate_on));
     }
