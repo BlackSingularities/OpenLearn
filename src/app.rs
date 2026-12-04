@@ -528,6 +528,12 @@ impl App {
                 goal.plane.landing = landing;
                 goal.plane.taxi = taxi;
             }
+            if let Some([logo, scan, takeoff, turnoff]) = ps.extra {
+                goal.plane.logo = logo;
+                goal.plane.scan = scan;
+                goal.plane.takeoff = takeoff;
+                goal.plane.turnoff = turnoff;
+            }
             goal.plane.nav_vis = ps.nav_vis.unwrap_or([true; 3]);
             goal.plane.apu = ps.apu.unwrap_or([0.0; 3]);
             if let Some(am) = m.ap() {
@@ -699,6 +705,14 @@ impl App {
             strobe: st.lights.strobe,
             landing: st.lights.land,
             taxi: st.lights.taxi && st.gear_up < 0.5,
+            // LOGO w AUTO: na ziemi i z wysuniętymi klapami; startowe – na pasie razem z lądowania i kołowania;
+            // zjazdu z pasa – na ziemi w zakręcie bez reflektorów lądowania; ładownia – przy otwartych drzwiach;
+            // wnęka przednia – na postoju (obchód przed lotem)
+            logo: st.lights.nav && (!st.flight || st.flaps > 0.05),
+            takeoff: !st.flight && st.lights.land && st.lights.taxi && st.n1 > 40.0,
+            turnoff: !st.flight && st.lights.taxi && !st.lights.land && st.steer.abs() > 0.08,
+            cargo_fl: st.cargo.is_some_and(|t| cy::cargo_door(t) > 0.05),
+            well: !st.flight && st.lights.nav && !st.lights.beacon && st.gear_up < 0.5,
             air: if st.flight { 1.0 } else { 0.0 },
             att_pitch: st.pitch.to_radians(),
             snap: true,
@@ -809,7 +823,22 @@ impl App {
             studio: false,
             cut_lower: false,
             airport: None,
+            lights: Vec::new(),
         };
+        // reflektory i lampy samolotu oświetlają scenę (zgaszone mają węzeł o zerowej skali)
+        if plane {
+            let nodes = &self.scene.nodes;
+            f.lights = self
+                .scene
+                .plane
+                .lights
+                .iter()
+                .filter_map(|l| {
+                    let m = nodes[l.node as usize];
+                    (m.determinant().abs() > 1e-9).then(|| crate::render::SceneLight { pos: m.transform_point3(l.pos), dir: m.transform_vector3(l.dir).normalize_or(l.dir), rgb: l.rgb, power: l.power, cone: l.cone, range: l.range })
+                })
+                .collect();
+        }
         if let Some(st) = self.cy {
             f.ground = st.airport();
             f.shadows = if st.airport() { 1.0 } else { 0.0 };

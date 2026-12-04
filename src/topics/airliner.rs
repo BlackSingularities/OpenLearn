@@ -727,6 +727,7 @@ Przejdź po zakładkach albo przełączaj światła sam.",
                 p.nav = true;
                 p.beacon = true;
                 p.strobe = true;
+                p.logo = true;
             })
             .ctl(Ctl::Toggle { field: Field::Nav, label: "Pozycyjne (NAV)" })
             .ctl(Ctl::Toggle { field: Field::Beacon, label: "Beacon – czerwone migające" })

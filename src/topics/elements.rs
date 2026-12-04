@@ -92,9 +92,14 @@ pub fn lights() -> Vec<Element> {
         el("światło pozycyjne prawe", "Zielone na prawym skrzydle.", tip * Vec3::new(1.0, 1.0, -1.0)),
         el("światło pozycyjne tylne", "Białe na końcu kadłuba.", tail),
         el("stroboskopy", "Białe błyski na końcach skrzydeł i ogonie – samolot widać z daleka.", tip + Vec3::new(0.6, 0.3, 0.0)),
-        el("beacon", "Czerwone migające światło na grzbiecie i pod brzuchem – włączone, gdy pracują silniki.", Vec3::new(-2.0, fus_sec(-2.0).0 + 3.1, 0.0)),
+        el("beacon", "Czerwone migające światła: na grzbiecie między drzwiami 1 a 2 i pod brzuchem, na owiewce centropłata – włączone, gdy pracują silniki.", m::beacons()[0].0 + Vec3::Y * 0.2),
         el("reflektory lądowania", "Silne reflektory u nasady skrzydeł – oświetlają pas przy lądowaniu.", m::wing_pt(4.2, 0.02, false)),
-        el("światło kołowania", "Na goleni przedniej – oświetla drogę przy kołowaniu.", crate::model::gear::TAXI_LAMP),
+        el("reflektory na goleni przedniej", "Pięć reflektorów na goleni przedniej: pośrodku reflektor kołowania (szeroka wiązka przed samolotem), nad nim dwa startowe (wąskie, daleko sięgające) i po bokach dwa reflektory zjazdu z pasa, świecące ukośnie w boki zakrętu. Chowają się razem z podwoziem.", crate::model::gear::TAXI_LAMP),
+        el("reflektory skrzydła i silnika", "Na obu burtach przed skrzydłem: wyższy reflektor oświetla krawędź natarcia skrzydła, niższy – wlot silnika. Załoga sprawdza nimi nocą, czy osadza się lód.", m::scan_lamps()[0].0 + Vec3::Z * 0.3),
+        el("światła logo", "Na górze statecznika poziomego przy kadłubie – świecą w górę na statecznik pionowy z logo linii lotniczej.", m::logo_lamp().0 + Vec3::Y * 0.3),
+        el("lampy kamer kołowania", "Na spodzie kadłuba przy podwoziu przednim i na owiewce przed wnękami głównymi. Oświetlają koła, żeby kamery kołowania pokazywały pilotom podwozie także nocą.", m::cam_lamps()[0].0),
+        el("oświetlenie ładowni", "Przy drzwiach obu ładowni: lampa pod sufitem oświetla wnętrze, a reflektor nad drzwiami – płytę przy drzwiach, gdzie podjeżdża podnośnik z kontenerami.", m::cargo_lamps()[1].0),
+        el("lampy wnęk podwozia", "Kopułki w suficie wnęk podwozia. Mechanik zapala je przy obchodzie samolotu nocą, żeby obejrzeć podwozie i przewody.", m::well_lamps()[0].0),
     ]
 }
 

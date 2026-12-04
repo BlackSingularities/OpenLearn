@@ -198,6 +198,15 @@ pub mod node {
     pub const N_DOOR_ACT: [[u32; 2]; 2] = [[274, 275], [276, 277]];
     /// Zabezpieczenia naziemne podwozia (bolce z flagami, kołnierze na siłownikach drzwi) – tylko na postoju.
     pub const GEAR_PINS: u32 = 278;
+    /// Światła zewnętrzne z dokumentacji Airbusa: logo, reflektory skrzydła i silnika, startowe, zjazdu z pasa
+    /// (na goleni przedniej), kamer kołowania, oświetlenie ładowni i wnęk podwozia.
+    pub const LOGO: u32 = 279;
+    pub const SCAN: u32 = 280;
+    pub const TAKEOFF: u32 = 281;
+    pub const TURNOFF: u32 = 282;
+    pub const TAXI_CAM: u32 = 283;
+    pub const CARGO_FL: u32 = 284;
+    pub const WELL: u32 = 285;
     /// Ostatni węzeł: położenie całego samolotu (macierz świata) – shader wygina skrzydło w układzie samolotu.
     pub const WORLD: u32 = 255;
     /// Węzły od 256 w górę: numer ma dziewiąty bit, zapisywany w bicie 28 numeru części (zob. `bits`).
@@ -236,6 +245,13 @@ pub struct PlaneState {
     pub strobe: bool,
     pub landing: bool,
     pub taxi: bool,
+    /// Światła logo, reflektory skrzydła i silnika, startowe, zjazdu z pasa, oświetlenie ładowni, wnęk podwozia.
+    pub logo: bool,
+    pub scan: bool,
+    pub takeoff: bool,
+    pub turnoff: bool,
+    pub cargo_fl: bool,
+    pub well: bool,
     /// Lot: 0 – na ziemi, 1 – w powietrzu (bez płyty lotniska, samolot obraca się zgodnie ze sterami).
     pub air: f32,
     /// Położenie samolotu w locie (rad): przechylenie (w prawo +), pochylenie (nos w górę +), odchylenie (nos w lewo +).
@@ -299,7 +315,7 @@ pub struct PlaneState {
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), ground_v: [0.0; 3], wheel: [0.0; 3], flex: 0.0, nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, trim: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, logo: false, scan: false, takeoff: false, turnoff: false, cargo_fl: false, well: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), ground_v: [0.0; 3], wheel: [0.0; 3], flex: 0.0, nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, trim: 0.0 }
     }
 }
 
@@ -371,6 +387,12 @@ impl PlaneState {
         self.strobe = to.strobe;
         self.landing = to.landing;
         self.taxi = to.taxi;
+        self.logo = to.logo;
+        self.scan = to.scan;
+        self.takeoff = to.takeoff;
+        self.turnoff = to.turnoff;
+        self.cargo_fl = to.cargo_fl;
+        self.well = to.well;
         // przejście ziemia ↔ lot: podwozie od razu w położeniu właściwym dla nowej fazy
         if (to.air > 0.5) != (self.air > 0.5) {
             self.gear_up = to.gear_up;
@@ -448,6 +470,97 @@ pub struct Plane {
     pub engine: Vec3,
     /// Położenia świateł (do poświaty rysowanej nad obrazem): punkt, kolor, węzeł.
     pub lamps: Vec<(Vec3, [u8; 3], u32)>,
+    /// Źródła światła oświetlające scenę (reflektory i lampy punktowe), w układzie swojego węzła.
+    pub lights: Vec<Light>,
+}
+
+/// Źródło światła sceny: reflektor (stożek o kącie `cone` w stopniach) albo lampa punktowa (`cone` = 0).
+/// Świeci, gdy jego węzeł jest widoczny (zgaszone światła mają węzeł o zerowej skali).
+#[derive(Clone, Copy, Debug)]
+pub struct Light {
+    pub pos: Vec3,
+    pub dir: Vec3,
+    pub rgb: [f32; 3],
+    /// Natężenie: oświetlenie w odległości 1 m (w jednostkach słońca w południe).
+    pub power: f32,
+    pub cone: f32,
+    pub range: f32,
+    pub node: u32,
+}
+
+impl Light {
+    fn spot(pos: Vec3, dir: Vec3, cone: f32, power: f32, range: f32, node: u32) -> Self {
+        Self { pos, dir: dir.normalize(), rgb: [1.0, 0.95, 0.84], power, cone, range, node }
+    }
+    fn point(pos: Vec3, rgb: [f32; 3], power: f32, range: f32, node: u32) -> Self {
+        Self { pos, dir: Vec3::Y, rgb, power, cone: 0.0, range, node }
+    }
+}
+
+/// Źródła światła sceny według rysunku świateł zewnętrznych A350 (lewe i prawe po obu stronach).
+fn scene_lights() -> Vec<Light> {
+    use crate::model::gear;
+    let mut v = Vec::new();
+    let mz = Vec3::new(1.0, 1.0, -1.0);
+    let tip_l = Surf::Wing.pt(W_TIP + 0.1, 0.03, true) + Vec3::new(-0.15, 0.0, 0.05);
+    let tip_t = wing_pt(W_TIP + 0.1, 0.9, true) + Vec3::new(0.1, 0.0, 0.05);
+    let tail = Vec3::new(TAIL_X - 0.1, fus_sec(TAIL_X).0 + 0.55, 0.0);
+    // pozycyjne: słaba kolorowa poświata na końcach skrzydeł i ogonie
+    v.push(Light::point(tip_l + Vec3::new(-0.2, 0.0, 0.0), [1.0, 0.12, 0.1], 1.5, 10.0, node::NAV[0]));
+    v.push(Light::point(tip_l * mz + Vec3::new(-0.2, 0.0, 0.0), [0.15, 1.0, 0.35], 1.5, 10.0, node::NAV[1]));
+    v.push(Light::point(tail + Vec3::new(0.25, 0.0, 0.0), [1.0, 1.0, 1.0], 1.2, 8.0, node::NAV[2]));
+    // beacony i strobo: błyski oświetlają poszycie dookoła
+    for (c, n) in beacons() {
+        v.push(Light::point(c + n * 0.25, [1.0, 0.1, 0.05], 8.0, 30.0, node::BEACON));
+    }
+    for c in [tip_l + Vec3::new(0.35, 0.0, 0.0), tip_t] {
+        v.push(Light::point(c + Vec3::new(0.0, 0.0, 0.25), [0.95, 0.97, 1.0], 30.0, 60.0, node::STROBE));
+        v.push(Light::point(c * mz - Vec3::new(0.0, 0.0, 0.25), [0.95, 0.97, 1.0], 30.0, 60.0, node::STROBE));
+    }
+    v.push(Light::point(tail + Vec3::new(0.35, -0.25, 0.0), [0.95, 0.97, 1.0], 30.0, 60.0, node::STROBE));
+    for side in [1.0f32, -1.0] {
+        let m = Vec3::new(1.0, 1.0, side);
+        // lądowania: wąska, daleka wiązka do przodu i lekko w dół
+        let l = Surf::Wing.pt(4.2, 0.02, false) * m + Vec3::new(-0.3, -0.05, 0.0);
+        v.push(Light::spot(l, Vec3::new(-1.0, -0.1, -0.06 * side), 9.0, 1300.0, 450.0, node::LANDING));
+        // reflektor skrzydła na krawędź natarcia, reflektor silnika na wlot
+        let [(ws, wn), (es, en)] = scan_lamps();
+        let aim_w = wing_pt(12.0, 0.0, true) + Vec3::new(0.0, 0.3, 0.0);
+        let aim_e = engine_mount(true).transform_point3(Vec3::new((64.0 - 480.0) * 0.009, 0.0, 0.0)) + Vec3::new(0.0, 0.9, 0.0);
+        v.push(Light::spot((ws + wn * 0.05) * m, (aim_w - ws) * m, 9.0, 120.0, 60.0, node::SCAN));
+        v.push(Light::spot((es + en * 0.05) * m, (aim_e - es) * m, 7.0, 70.0, 40.0, node::SCAN));
+        // logo: z góry statecznika poziomego w górę, na statecznik pionowy
+        let (lc, _) = logo_lamp();
+        let aim = vtp_pt(4.5, 0.45);
+        v.push(Light::spot((lc + Vec3::Y * 0.08) * m, (aim - lc) * m, 32.0, 40.0, 20.0, node::LOGO));
+        // kamery kołowania: na podwozie przednie i główne
+        let [(cn, nn), (cm, nm)] = cam_lamps();
+        let (cn, cm) = (cn + nn * 0.2, cm + nm * 0.2);
+        v.push(Light::spot(cn * m, (Vec3::new(gear::NX, GROUND + 0.4, 0.0) - cn) * m, 32.0, 10.0, 15.0, node::TAXI_CAM));
+        v.push(Light::spot(cm * m, (Vec3::new(gear::MX, GROUND + 0.6, gear::MZ) - cm) * m, 35.0, 14.0, 15.0, node::TAXI_CAM));
+    }
+    // reflektory na goleni przedniej (w układzie goleni wypuszczonej)
+    v.push(Light::spot(gear::TAXI_LAMP - Vec3::X * 0.05, Vec3::new(-1.0, -0.07, 0.0), 26.0, 260.0, 160.0, node::TAXI));
+    for (k, s) in [1.0f32, -1.0].into_iter().enumerate() {
+        v.push(Light::spot(gear::TAKEOFF_LAMP[k] - Vec3::X * 0.05, Vec3::new(-1.0, -0.035, 0.0), 10.0, 700.0, 400.0, node::TAKEOFF));
+        v.push(Light::spot(gear::TURNOFF_LAMP[k] + Vec3::new(-0.05, 0.0, 0.05 * s), Vec3::new(-0.65, -0.08, 0.75 * s), 24.0, 220.0, 120.0, node::TURNOFF));
+    }
+    // ładownie: lampa pod sufitem i reflektor nad drzwiami na płytę
+    for (k, (c, n)) in cargo_lamps().into_iter().enumerate() {
+        if k % 2 == 0 {
+            v.push(Light::point(c + n * 0.15, [1.0, 0.93, 0.8], 2.0, 7.0, node::CARGO_FL));
+        } else {
+            v.push(Light::spot(c + n * 0.05, n, 38.0, 14.0, 14.0, node::CARGO_FL));
+        }
+    }
+    // wnęki podwozia
+    for (c, n) in well_lamps() {
+        v.push(Light::point(c + n * 0.12, [1.0, 0.93, 0.8], 1.5, 5.0, node::WELL));
+        if c.z.abs() > 1.0 {
+            v.push(Light::point((c + n * 0.12) * mz, [1.0, 0.93, 0.8], 1.5, 5.0, node::WELL));
+        }
+    }
+    v
 }
 
 /* ------------------------------------------------------------------ kadłub */
@@ -512,6 +625,62 @@ fn se(c: f32, n: f32) -> f32 {
 pub fn fus_pt(x: f32, th: f32, out: f32) -> Vec3 {
     let (yc, h, w) = fus_sec(x);
     Vec3::new(x, yc + (h + out).max(0.01) * se(th.cos(), FUS_N), (w + out).max(0.01) * se(th.sin(), FUS_N))
+}
+
+/// Normalna poszycia kadłuba w punkcie `fus_pt(x, th, 0)` (na zewnątrz).
+pub fn fus_n(x: f32, th: f32) -> Vec3 {
+    let e = 0.01;
+    let dt = fus_pt(x, th + e, 0.0) - fus_pt(x, th - e, 0.0);
+    let dx = fus_pt(x + e, th, 0.0) - fus_pt(x - e, th, 0.0);
+    let n = dx.cross(dt).normalize_or(Vec3::Y);
+    if n.dot(fus_pt(x, th, 0.0) - Vec3::new(x, fus_sec(x).0, 0.0)) < 0.0 { -n } else { n }
+}
+
+/// Beacony (położenie, normalna): górny na grzbiecie między drzwiami 1 a 2, dolny pod owiewką centropłata.
+pub fn beacons() -> [(Vec3, Vec3); 2] {
+    let (yc, h, _) = fus_sec(-22.5);
+    [(Vec3::new(-22.5, yc + h + 0.04, 0.0), Vec3::Y), (Vec3::new(-2.9, belly_y(-2.9, 0.0) - 0.04, 0.0), -Vec3::Y)]
+}
+
+/// Reflektory skrzydła (wyżej) i silnika (niżej) na lewej burcie przed skrzydłem.
+pub fn scan_lamps() -> [(Vec3, Vec3); 2] {
+    [1.33f32, 1.43].map(|th| (fus_pt(-18.0, th, 0.0), fus_n(-18.0, th)))
+}
+
+/// Światło logo na lewym stateczniku poziomym (górna strona przy kadłubie).
+pub fn logo_lamp() -> (Vec3, Vec3) {
+    (htp_pt(1.2, 0.35) + Vec3::Y * 0.04, Vec3::Y)
+}
+
+/// Lampy kamer kołowania (lewa strona): przy podwoziu przednim i na owiewce przed wnęką główną.
+pub fn cam_lamps() -> [(Vec3, Vec3); 2] {
+    let th = std::f32::consts::PI - 0.45;
+    let (x, z) = (-2.4, 2.4);
+    let e = 0.05;
+    let n = Vec3::new(belly_y(x - e, z) - belly_y(x + e, z), 2.0 * e, belly_y(x, z - e) - belly_y(x, z + e)).normalize();
+    [(fus_pt(-30.3, th, 0.0), fus_n(-30.3, th)), (Vec3::new(x, belly_y(x, z), z), -n)]
+}
+
+/// Kopułki we wnękach podwozia (lewa strona; pierwsza – wnęka przednia, na osi).
+pub fn well_lamps() -> [(Vec3, Vec3); 2] {
+    [(Vec3::new(-33.2, -1.72, 0.25), -Vec3::Y), (Vec3::new(crate::model::gear::MX + 1.6, -1.85, 2.4), -Vec3::Y)]
+}
+
+/// Oświetlenie ładowni przy drzwiach (prawa burta): lampa sufitowa i reflektor nad drzwiami.
+pub fn cargo_lamps() -> Vec<(Vec3, Vec3)> {
+    let mut v = Vec::new();
+    for cx in crate::cy::CARGO_X {
+        v.push((Vec3::new(cx, -1.28, -0.6), -Vec3::Y));
+        let s = side_pt(cx, -1.3, -0.18) * Vec3::new(1.0, 1.0, -1.0);
+        v.push((s, Vec3::new(0.0, -0.6, -0.8).normalize()));
+    }
+    v
+}
+
+/// Szklany klosz oprawy (zawsze widoczny, także gdy lampa nie świeci).
+fn fixture(m: &mut MeshBuilder, c: Vec3, n: Vec3, r: f32) {
+    m.add(&Piece::cylinder(c, n, r * 1.15, 0.02, 16), Mat::new(0x8d949c, 0.5), Part::Lights.id());
+    m.add(&Piece::cylinder(c + n * 0.008, n, r, 0.008, 16), Mat::new(0xdfe6ee, 0.95), Part::Lights.id());
 }
 
 /// Kąt θ, pod którym lewa burta w x ma wysokość y.
@@ -1255,15 +1424,62 @@ impl Plane {
         lamp(&mut m, tip_l, 0.12, 0xff3030, node::NAV[0]);
         lamp(&mut m, tip_l * Vec3::new(1.0, 1.0, -1.0), 0.12, 0x30ff60, node::NAV[1]);
         lamp(&mut m, tail, 0.12, 0xffffff, node::NAV[2]);
-        lamp(&mut m, Vec3::new(-2.0, fus_sec(-2.0).0 + 3.1, 0.0), 0.16, 0xff2a1a, node::BEACON);
-        lamp(&mut m, Vec3::new(0.5, fair_sec(0.5).0 - fair_sec(0.5).1 - 0.06, 0.0), 0.16, 0xff2a1a, node::BEACON);
-        lamp(&mut m, tip_l + Vec3::new(0.35, 0.0, 0.0), 0.1, 0xe8f0ff, node::STROBE);
-        lamp(&mut m, (tip_l + Vec3::new(0.35, 0.0, 0.0)) * Vec3::new(1.0, 1.0, -1.0), 0.1, 0xe8f0ff, node::STROBE);
+        // beacony: górny na grzbiecie między drzwiami 1 a 2, dolny pod owiewką centropłata (rysunek Airbusa)
+        for (c, n) in beacons() {
+            fixture(&mut m, c, n, 0.13);
+            lamp(&mut m, c, 0.13, 0xff2a1a, node::BEACON);
+        }
+        // strobo: na każdym końcu skrzydła z przodu (przy świetle pozycyjnym) i z tyłu, na ogonie jedno
+        for c in [tip_l + Vec3::new(0.35, 0.0, 0.0), wing_pt(W_TIP + 0.1, 0.9, true) + Vec3::new(0.1, 0.0, 0.05)] {
+            lamp(&mut m, c, 0.1, 0xe8f0ff, node::STROBE);
+            lamp(&mut m, c * Vec3::new(1.0, 1.0, -1.0), 0.1, 0xe8f0ff, node::STROBE);
+        }
         lamp(&mut m, tail + Vec3::new(0.05, -0.25, 0.0), 0.1, 0xe8f0ff, node::STROBE);
         for side in [1.0f32, -1.0] {
             lamp(&mut m, Surf::Wing.pt(4.2, 0.02, false) * Vec3::new(1.0, 1.0, side) + Vec3::new(-0.05, -0.05, 0.0), 0.13, 0xfff4dc, node::LANDING);
         }
-        lamp(&mut m, crate::model::gear::TAXI_LAMP, 0.06, 0xfff4dc, node::TAXI);
+        // oprawy płaskie w poszyciu: szklany klosz (zawsze) i świecąca szybka (tylko zapalona)
+        let warm = 0xfff4dc;
+        let mut wells = Vec::new();
+        let mut flat = |m: &mut MeshBuilder, c: Vec3, n: Vec3, r: f32, nd: u32| {
+            fixture(m, c, n, r);
+            m.add(&Piece::cylinder(c + n * 0.012, n, r * 0.85, 0.004, 16), crate::geom::Mat::emit(warm), p(Part::Lights) | node::bits(nd));
+            lamps.push((c + n * 0.03, [255, 244, 220], nd));
+        };
+        for side in [1.0f32, -1.0] {
+            let mz = Vec3::new(1.0, 1.0, side);
+            // reflektory skrzydła (wyżej) i silnika (niżej) na burcie przed skrzydłem
+            for (c, n) in scan_lamps() {
+                flat(&mut m, c * mz, n * mz, 0.07, node::SCAN);
+            }
+            // światła logo na górze statecznika poziomego przy kadłubie, świecą w górę na statecznik pionowy
+            let (c, n) = logo_lamp();
+            fixture(&mut m, c * mz, n * mz, 0.06);
+            m.add_all(&Piece::cuboid(c * mz - n * 0.02, Vec3::new(0.12, 0.03, 0.05)), Mat::new(0xd3d8de, 0.45), p(Part::Lights));
+            flat(&mut m, c * mz + n * 0.01, n * mz, 0.05, node::LOGO);
+            // kamery kołowania: lampy na spodzie kadłuba przy podwoziu przednim i na owiewce przed wnękami głównymi
+            for (c, n) in cam_lamps() {
+                flat(&mut m, c * mz, n * mz, 0.05, node::TAXI_CAM);
+            }
+            // lampy (kopułki) we wnękach podwozia: przedniej jedna, w każdej głównej jedna
+            for (c, n) in well_lamps() {
+                if side < 0.0 && c.z.abs() < 1.0 {
+                    continue;
+                }
+                fixture(&mut m, c * mz, n * mz, 0.07);
+                m.add(&Piece::sphere(c * mz + n * 0.01, 0.055, 8), crate::geom::Mat::emit(warm), p(Part::Lights) | node::bits(node::WELL));
+                wells.push((c * mz + n * 0.05, [255, 244, 220], node::WELL));
+            }
+        }
+        // oświetlenie ładowni: lampa sufitowa i reflektor nad drzwiami (świeci na zewnątrz, w dół na płytę)
+        for (c, n) in cargo_lamps() {
+            flat(&mut m, c, n, 0.06, node::CARGO_FL);
+        }
+        lamps.extend(wells);
+        // reflektory na goleni przedniej (szybki na węzłach – model/gear.rs): poświata
+        for (c, nd) in [(crate::model::gear::TAXI_LAMP, node::TAXI), (crate::model::gear::TAKEOFF_LAMP[0], node::TAKEOFF), (crate::model::gear::TAKEOFF_LAMP[1], node::TAKEOFF), (crate::model::gear::TURNOFF_LAMP[0], node::TURNOFF), (crate::model::gear::TURNOFF_LAMP[1], node::TURNOFF)] {
+            lamps.push((c, [255, 244, 220], nd));
+        }
 
         // ---- wózek zasilania z płyty (GPU) przy nosie i turbina awaryjna RAT pod owiewką centropłata
         {
@@ -1402,6 +1618,7 @@ impl Plane {
             rudder,
             engine: engine_origin(),
             lamps,
+            lights: scene_lights(),
         }
     }
 
@@ -1503,6 +1720,13 @@ impl Plane {
             (node::STROBE, blink(st.strobe, 1.2, 0.06, 0.3) || blink(st.strobe, 1.2, 0.06, 0.15)),
             (node::LANDING, st.landing),
             (node::TAXI, st.taxi),
+            (node::LOGO, st.logo),
+            (node::SCAN, st.scan),
+            (node::TAKEOFF, st.takeoff && st.gear_up < 0.5),
+            (node::TURNOFF, st.turnoff && st.gear_up < 0.5),
+            (node::TAXI_CAM, st.taxi),
+            (node::CARGO_FL, st.cargo_fl),
+            (node::WELL, st.well),
         ];
         for (n, on) in lit {
             if !on {

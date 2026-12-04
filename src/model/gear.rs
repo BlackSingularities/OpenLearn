@@ -42,7 +42,11 @@ const NL: f32 = NX - 0.06;
 const NP: f32 = -1.95;
 const NY: f32 = GROUND + 0.53;
 /// Reflektor kołowania na goleni przedniej.
-pub const TAXI_LAMP: Vec3 = Vec3::new(NL - 0.245, -3.85, 0.12);
+/// Reflektory na goleni przedniej (szybki, goleń wypuszczona): kołowania pośrodku niżej, startowe po bokach
+/// wyżej, zjazdu z pasa ukośnie w boki (rysunek świateł zewnętrznych Airbusa).
+pub const TAXI_LAMP: Vec3 = Vec3::new(NL - 0.226, -4.0, 0.0);
+pub const TAKEOFF_LAMP: [Vec3; 2] = [Vec3::new(NL - 0.24, -3.85, 0.12), Vec3::new(NL - 0.24, -3.85, -0.12)];
+pub const TURNOFF_LAMP: [Vec3; 2] = [Vec3::new(NL - 0.12 - 0.0566, -3.62, 0.17 + 0.0566), Vec3::new(NL - 0.12 - 0.0566, -3.62, -0.17 - 0.0566)];
 
 /// Wnęka podwozia głównego w owiewce (x) i drzwi: od osi kadłuba (z0) po bok owiewki (kąt a1 od grzbietu).
 const BAY_X: (f32, f32) = (MX - 2.25, MX + 2.25);
@@ -550,15 +554,21 @@ fn nose_leg(g: &mut G) {
     g.hose(&[Vec3::new(x + 0.32, -3.0, 0.16), Vec3::new(x + 0.4, -3.6, 0.22), Vec3::new(x + 0.33, -4.0, 0.22)], 0.018, HOSE, gp);
     g.pipe(&[Vec3::new(x + 0.16, -2.9, 0.1), Vec3::new(x + 0.16, -4.0, 0.1), Vec3::new(x + 0.2, -4.1, 0.05)], 0.014, PIPE, gp);
     // reflektory: kołowania i startu (przód goleni), zjazdu z pasa (ukośnie na boki)
+    let glow = crate::geom::Mat::emit(0xfff4dc);
     for z in [0.12f32, -0.12] {
         g.cube(Vec3::new(x - 0.17, -3.85, z), Vec3::new(0.06, 0.08, 0.08), DARK, gp);
         g.pin(Vec3::new(x - 0.232, -3.85, z), Vec3::X, 0.062, 0.012, LENS, gp);
+        g.pin(Vec3::new(x - 0.24, -3.85, z), Vec3::X, 0.05, 0.003, glow, node::TAKEOFF);
     }
+    g.cube(Vec3::new(x - 0.17, -4.0, 0.0), Vec3::new(0.045, 0.045, 0.06), DARK, gp);
+    g.pin(Vec3::new(x - 0.219, -4.0, 0.0), Vec3::X, 0.04, 0.01, LENS, gp);
+    g.pin(Vec3::new(x - 0.226, -4.0, 0.0), Vec3::X, 0.032, 0.003, glow, node::TAXI);
     for s in [1.0f32, -1.0] {
         let d = Vec3::new(-0.7, 0.0, 0.7 * s).normalize();
         let c = Vec3::new(x - 0.12, -3.62, 0.17 * s);
         g.all(obox(c, [d, Vec3::Y, d.cross(Vec3::Y)], Vec3::new(0.06, 0.065, 0.065)), DARK, gp);
         g.pin(c + d * 0.065, d, 0.05, 0.012, LENS, gp);
+        g.pin(c + d * 0.072, d, 0.04, 0.003, glow, node::TURNOFF);
     }
     // tłoczysko z kołami (skręca razem z dolną częścią goleni)
     g.rod(Vec3::new(x + 0.035, -4.1, 0.0), Vec3::new(x + 0.08, NY + 0.12, 0.0), 0.09, CHROME, gl);
@@ -894,6 +904,10 @@ pub fn pose(out: &mut [Mat4], p: &GearPose) {
     out[node::N_RET[0] as usize] = Mat4::from_translation(na) * Mat4::from_quat(q) * Mat4::from_translation(-na);
     out[node::N_RET[1] as usize] = Mat4::from_translation(nb) * Mat4::from_quat(q) * Mat4::from_translation(-nb0);
     out[node::GEAR_PINS as usize] = if p.pins && r <= 0.001 { Mat4::IDENTITY } else { hide };
+    // szybki reflektorów na goleni przedniej jadą z nią (gaszenie – model/a350.rs)
+    for n in [node::TAXI, node::TAKEOFF, node::TURNOFF] {
+        out[n as usize] = nleg;
+    }
     let ax = Vec3::new(NX, 0.0, 0.0);
     out[node::NOSE_LOW as usize] = nleg * Mat4::from_translation(Vec3::Y * s_nose) * Mat4::from_translation(ax) * Mat4::from_rotation_y(p.steer * (1.0 - r)) * Mat4::from_translation(-ax);
     let nc = Vec3::new(NL + 0.08, NY, 0.0);

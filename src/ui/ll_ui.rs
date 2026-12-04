@@ -45,45 +45,6 @@ fn glow(p: &egui::Painter, s: Pos2, col: Color32, r: f32, a: f32) {
     p.circle_filled(s, r, col.gamma_multiply(a).lerp_to_gamma(Color32::WHITE, 0.4));
 }
 
-/// Stożek światła: jasny przy lampie, zanikający na końcu (`follow` – w układzie samolotu).
-fn beam(c: &Ctx, apex: Vec3, dir: Vec3, len: f32, half: f32, col: Color32, a: f32, follow: bool) {
-    let pj = |q: Vec3| if follow { c.pr(q) } else { c.pw(q) };
-    let d = dir.normalize();
-    let u = d.cross(Vec3::Y).try_normalize().unwrap_or(Vec3::Z);
-    let v = u.cross(d);
-    let Some(pa) = pj(apex) else { return };
-    let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(pa, col.gamma_multiply(0.55 * a));
-    let n = 16;
-    for k in 0..=n {
-        let ph = k as f32 / n as f32 * std::f32::consts::TAU;
-        let q = apex + (d * half.cos() + (u * ph.cos() + v * ph.sin()) * half.sin()) * len;
-        let Some(s) = pj(q) else { return };
-        mesh.colored_vertex(s, col.gamma_multiply(0.0));
-    }
-    for k in 0..n as u32 {
-        mesh.add_triangle(0, 1 + k, 2 + k);
-    }
-    c.p.add(Shape::mesh(mesh));
-}
-
-/// Plama światła na ziemi (elipsa, jasny środek) w układzie świata.
-fn pool(c: &Ctx, center: Vec3, rx: f32, rz: f32, col: Color32, a: f32) {
-    let Some(s0) = c.pw(center) else { return };
-    let mut mesh = egui::Mesh::default();
-    mesh.colored_vertex(s0, col.gamma_multiply(0.5 * a));
-    let n = 28;
-    for k in 0..=n {
-        let ph = k as f32 / n as f32 * std::f32::consts::TAU;
-        let Some(s) = c.pw(center + Vec3::new(ph.cos() * rx, 0.0, ph.sin() * rz)) else { return };
-        mesh.colored_vertex(s, col.gamma_multiply(0.0));
-    }
-    for k in 0..n as u32 {
-        mesh.add_triangle(0, 1 + k, 2 + k);
-    }
-    c.p.add(Shape::mesh(mesh));
-}
-
 /* ======================= światła pozycyjne ======================= */
 
 fn nav(c: &Ctx, pr: &Params) {
@@ -268,21 +229,7 @@ fn land(c: &Ctx) {
     for (k, white) in lamps.iter().enumerate() {
         dot(-400.0, 30.0 + 9.0 * k as f32, if *white { Color32::WHITE } else { NAV_R }, 1.6, 1.0);
     }
-    // reflektory lądowania (przed samolotem, plama tym jaśniejsza, im niżej) i kołowania
-    let world = c.world;
-    if s.landing {
-        for side in [1.0f32, -1.0] {
-            let lamp = world.transform_point3(a350::wing_pt(4.2, 0.02, false) * Vec3::new(1.0, 1.0, side));
-            beam(c, lamp, Vec3::new(-1.0, -0.12, 0.0), 55.0, 0.1, WARM, 0.35, false);
-        }
-        let k = 1.0 / (1.0 + s.h / 20.0);
-        pool(c, Vec3::new(-40.0 - s.h * 1.5, GROUND + 0.05, 0.0), 30.0 + s.h, 14.0, WARM, k);
-    }
-    if s.taxi {
-        let lamp = world.transform_point3(crate::model::gear::TAXI_LAMP);
-        beam(c, lamp, Vec3::new(-1.0, -0.08, 0.0), 40.0, 0.35, WARM, 0.3, false);
-        pool(c, Vec3::new(-55.0 - s.h, GROUND + 0.05, 0.0), 26.0, 20.0, WARM, 0.6 / (1.0 + s.h / 10.0));
-    }
+    // reflektory lądowania i kołowania oświetlają pas naprawdę (źródła światła sceny)
     // PFD w kokpicie
     let kt = s.v * 1.944;
     let pf = pfd::Pfd {
@@ -341,17 +288,8 @@ fn taxi(c: &Ctx) {
             }
         }
     }
-    let lamp = c.world.transform_point3(crate::model::gear::TAXI_LAMP);
-    beam(c, lamp, Vec3::new(-1.0, -0.06, 0.0), 50.0, 0.45, WARM, 0.3, false);
-    pool(c, Vec3::new(-62.0, GROUND + 0.04, 0.0), 30.0, 22.0, WARM, 0.7);
-    // reflektory zjazdu z pasa: ukośnie w boki, gasną po zjeździe
-    let turnoff = t % 12.0 < 7.0;
-    if turnoff {
-        for side in [1.0f32, -1.0] {
-            beam(c, lamp + Vec3::new(0.0, 0.0, 0.3 * side), Vec3::new(-0.7, -0.08, 0.7 * side), 40.0, 0.3, WARM, 0.25, false);
-            pool(c, Vec3::new(-55.0, GROUND + 0.04, 30.0 * side), 18.0, 16.0, WARM, 0.55);
-        }
-    }
+    // reflektor kołowania i reflektory zjazdu z pasa (gasną po zjeździe) – źródła światła sceny
+    let turnoff = turnoff_on(t);
     let mut i = Info::new(&c.p, 380.0);
     i.head(if turnoff { "zjazd z pasa – reflektory zjazdu oświetlają boki zakrętu" } else { "na drodze kołowania – reflektory zjazdu zgaszone" }, theme::PAPER);
     i.note("Na przedniej goleni świeci reflektor kołowania – szeroka wiązka przed samolotem. Zielone światła wyznaczają oś drogi kołowania, niebieskie – jej krawędzie. Wszystkie reflektory na goleni chowają się razem z podwoziem.");
@@ -363,22 +301,21 @@ fn taxi(c: &Ctx) {
 /// Reflektor skrzydła i światła logo: na początku zgaszone, po chwili pilot je włącza (czynność w kokpicie).
 pub const LIGHT_ON_T: f32 = 3.5;
 
+/// Reflektory zjazdu z pasa w zakładce o kołowaniu: świecą przez 7 s z każdych 12.
+pub fn turnoff_on(t: f32) -> bool {
+    t % 12.0 < 7.0
+}
+
 pub fn light_on(t: f32) -> bool {
     t > LIGHT_ON_T
 }
 
 fn wing(c: &Ctx, pr: &Params) {
     let on = light_on(c.app.tl.t);
-    let lamp = a350::fus_pt(-12.5, 1.25, 0.05);
+    let lamp = a350::scan_lamps()[0].0;
     let aim = a350::wing_pt(10.0, 0.0, true) + Vec3::new(0.0, 0.3, 0.0);
     let dir = (aim - lamp).normalize();
-    let half = 0.26f32;
-    if on {
-        beam(c, lamp, dir, 26.0, half, WARM, 0.4, true);
-    }
-    if let Some(s) = c.pr(lamp) {
-        glow(&c.p, s, WARM, 4.0, if on { 1.0 } else { 0.15 });
-    }
+    let half = 0.16f32;
     // lód na krawędzi natarcia: biały szron, wyraźny w świetle reflektora
     if pr.ice {
         let pts: Vec<Pos2> = (0..=30).filter_map(|k| c.pr(a350::wing_pt(4.0 + 22.0 * k as f32 / 30.0, 0.0, true) + Vec3::new(-0.05, 0.02, 0.0))).collect();
@@ -413,37 +350,6 @@ fn wing(c: &Ctx, pr: &Params) {
 
 fn logo(c: &Ctx) {
     let on = light_on(c.app.tl.t);
-    for side in [1.0f32, -1.0] {
-        let lamp = a350::htp_pt(1.2, 0.35) * Vec3::new(1.0, 1.0, side) + Vec3::Y * 0.1;
-        if let Some(s) = c.pr(lamp) {
-            glow(&c.p, s, WARM, 3.0, if on { 1.0 } else { 0.1 });
-        }
-    }
-    if on {
-        // statecznik pionowy oświetlony od dołu: jaśniej przy nasadzie, ciemniej u góry
-        let n = 12;
-        let mut mesh = egui::Mesh::default();
-        let mut ok = true;
-        for k in 0..=n {
-            let r = 0.3 + (9.8 - 0.3) * k as f32 / n as f32;
-            let a = (1.0 - k as f32 / n as f32).powf(1.3) * 0.55;
-            match (c.pr(a350::vtp_pt(r, 0.04) + Vec3::Z * 0.05), c.pr(a350::vtp_pt(r, 0.97) + Vec3::Z * 0.05)) {
-                (Some(p0), Some(p1)) => {
-                    mesh.colored_vertex(p0, WARM.gamma_multiply(a));
-                    mesh.colored_vertex(p1, WARM.gamma_multiply(a));
-                }
-                _ => ok = false,
-            }
-        }
-        if ok {
-            for k in 0..n as u32 {
-                let b = 2 * k;
-                mesh.add_triangle(b, b + 1, b + 2);
-                mesh.add_triangle(b + 1, b + 3, b + 2);
-            }
-            c.p.add(Shape::mesh(mesh));
-        }
-    }
     let mut i = Info::new(&c.p, 380.0);
     i.head(if on { "logo oświetlone – ogon widać z wieży i z innych samolotów" } else { "pokrętło LOGO na OFF – ogon tonie w ciemności" }, theme::PAPER);
     i.note("Światła logo siedzą na górze statecznika poziomego przy kadłubie i świecą w górę. W Airbusach logo świeci tylko na ziemi albo przy wysuniętych klapach.");

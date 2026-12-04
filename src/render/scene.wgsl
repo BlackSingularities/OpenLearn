@@ -31,7 +31,61 @@ struct Globals {
     prect: array<vec4<f32>, 16>,
     // warstwy faktur: powtórzenia na metr (x), siła (y)
     tex_par: array<vec4<f32>, 8>,
+    // źródła światła: położenie i zasięg, kierunek i cos stożka (< −1 – punktowe), kolor i natężenie
+    lights: array<vec4<f32>, 144>,
+    nlight: vec4<f32>,
 };
+
+/// Światło reflektorów i lamp samolotu w punkcie `p` o normalnej `n`: rozproszone (rgb) i odbite (połysk).
+struct Lit {
+    diff: vec3<f32>,
+    spec: vec3<f32>,
+};
+
+// `soft` – płyta: światło padające prawie poziomo słabnie łagodniej (pierwiastek z cos), żeby plama
+// reflektora sięgała tak daleko jak na zdjęciach nocnych
+fn lamps_at(p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32, f0: vec3<f32>, soft: bool) -> Lit {
+    var o: Lit;
+    o.diff = vec3<f32>(0.0);
+    o.spec = vec3<f32>(0.0);
+    let cnt = u32(g.nlight.x);
+    for (var i = 0u; i < cnt; i = i + 1u) {
+        let a = g.lights[3u * i];
+        let b = g.lights[3u * i + 1u];
+        let c = g.lights[3u * i + 2u];
+        let d = a.xyz - p;
+        let dist2 = dot(d, d);
+        if (dist2 > a.w * a.w) {
+            continue;
+        }
+        let l = d * inverseSqrt(max(dist2, 1e-6));
+        var ndl = dot(n, l);
+        if (ndl <= 0.0) {
+            continue;
+        }
+        if (soft) {
+            ndl = sqrt(ndl);
+        }
+        // zanik z odległością łagodniejszy niż 1/d² (oko i aparat nocą dopasowują się do jasności)
+        var k = c.w * pow(dist2 + 0.25, -0.75);
+        // zanik do zera na granicy zasięgu
+        let q = dist2 / (a.w * a.w);
+        k *= (1.0 - q * q) * (1.0 - q * q);
+        if (b.w > -1.5) {
+            // stożek reflektora: miękka krawędź od 60% kąta do pełnego
+            let s = dot(-l, b.xyz);
+            let inner = cos(acos(clamp(b.w, -1.0, 1.0)) * 0.6);
+            k *= smoothstep(b.w, inner, s);
+        }
+        if (k <= 1e-5) {
+            continue;
+        }
+        let col = c.rgb * k;
+        o.diff += col * ndl;
+        o.spec += ggx(n, v, l, rough, f0) * col;
+    }
+    return o;
+}
 
 // węzły jednego modelu i jego ustawienia: odbicie lustrzane (x), przesunięcie numerów części (y), przekrój (z)
 struct NodeBlock {
@@ -347,6 +401,9 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u
     let occ = mix(0.55, 1.0, sh) * mix(0.8, 1.0, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
     let refl = select(0.75, 1.0, metal);
     c += fr * env_c * refl * occ * mix(1.0, 0.15, night);
+    // reflektory i lampy samolotu
+    let lit = lamps_at(world, n, v, rough, f0, false);
+    c += diff_col * lit.diff + lit.spec;
     // światło konturowe od tyłu i lampa od strony kamery w studiu (wnętrze przekroju nie ginie w cieniu)
     if (g.p2.x > 0.5) {
         c += max(diff_col, base * 0.25) * select(0.3, 0.5, studio) * pow(ndv, 1.5);
@@ -801,12 +858,16 @@ fn fs_ground(f: GOut) -> @location(0) vec4<f32> {
         base = airport(uv, uw, d);
     }
     let n = vec3<f32>(0.0, 1.0, 0.0);
+    let dir0 = normalize(f.world - g.eye.xyz);
     let sh = mix(1.0, shadow(f.world, n), g.p1.x);
     let night = g.p0.w;
     let l = normalize(g.sun.xyz);
     var c = base * (vec3<f32>(0.5, 0.53, 0.58) * mix(0.75, 0.1, night) + vec3<f32>(1.0, 0.96, 0.9) * max(l.y, 0.0) * sh * g.sun.w * (1.0 - night * 0.93));
+    // plamy światła reflektorów na płycie (beton – matowy, lekki połysk)
+    let lit = lamps_at(f.world, n, -dir0, 0.85, vec3<f32>(0.03), true);
+    c += base * lit.diff + lit.spec;
     let fog = 1.0 - exp(-d / (g.p1.w * 0.6));
-    let dir = normalize(f.world - g.eye.xyz);
+    let dir = dir0;
     c = mix(c, sky(dir), clamp(fog, 0.0, 1.0));
     return vec4<f32>(tonemap(c), 1.0);
 }

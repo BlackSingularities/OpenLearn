@@ -45,7 +45,14 @@ struct Globals {
     prect: [[f32; 4]; tex::MAX_PANELS],
     /// Warstwy faktur: powtórzenia na metr (x), siła (y), numer mapy normalnych + 1 (z), siła wypukłości (w).
     tex_par: [[f32; 4]; tex::MAX_LAYERS],
+    /// Źródła światła: po trzy wektory (położenie i zasięg, kierunek i cos kąta stożka, kolor i natężenie).
+    lights: [[f32; 4]; 3 * MAX_LIGHTS],
+    /// Liczba źródeł światła (x).
+    nlight: [f32; 4],
 }
+
+/// Najwięcej źródeł światła w klatce (reflektory i lampy samolotu).
+pub const MAX_LIGHTS: usize = 48;
 
 /// Blok węzłów jednego modelu w klatce: macierze i ustawienia (odbicie lustrzane, przesunięcie numerów części, przekrój).
 #[repr(C)]
@@ -120,6 +127,18 @@ pub struct Frame {
     pub screens: Vec<screens::Quad>,
     /// Wyróżniona część poświatą ciągłą (np. część, w której jest porcja powietrza).
     pub glow: u32,
+    /// Źródła światła w układzie świata: położenie, kierunek (stożek), kolor, natężenie, kąt stożka (°, 0 – punktowe), zasięg.
+    pub lights: Vec<SceneLight>,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct SceneLight {
+    pub pos: Vec3,
+    pub dir: Vec3,
+    pub rgb: [f32; 3],
+    pub power: f32,
+    pub cone: f32,
+    pub range: f32,
 }
 
 struct Mesh {
@@ -397,6 +416,17 @@ impl Renderer {
             stick: std::array::from_fn(|i| tex::RECTS.get(i).copied().unwrap_or([0.0; 4])),
             prect: std::array::from_fn(|i| tex::PANEL_RECTS.get(i).copied().unwrap_or([0.0; 4])),
             tex_par: std::array::from_fn(|i| { let p = tex::LAYER_PARAMS[i]; [p[0], p[1], self.nrm_layer[i], p[2]] }),
+            lights: {
+                let mut a = [[0.0f32; 4]; 3 * MAX_LIGHTS];
+                for (i, l) in f.lights.iter().take(MAX_LIGHTS).enumerate() {
+                    let cos = if l.cone > 0.0 { l.cone.to_radians().cos() } else { -2.0 };
+                    a[3 * i] = [l.pos.x, l.pos.y, l.pos.z, l.range];
+                    a[3 * i + 1] = [l.dir.x, l.dir.y, l.dir.z, cos];
+                    a[3 * i + 2] = [l.rgb[0], l.rgb[1], l.rgb[2], l.power];
+                }
+                a
+            },
+            nlight: [f.lights.len().min(MAX_LIGHTS) as f32, 0.0, 0.0, 0.0],
         };
         let queue = &rs.queue;
         queue.write_buffer(&self.globals, 0, bytemuck::bytes_of(&g));

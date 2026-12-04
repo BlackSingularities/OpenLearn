@@ -152,6 +152,8 @@ pub struct Pose {
     pub thrust: Option<f32>,
     /// Światła: pozycyjne, beacon, strobo, lądowania, kołowania; widoczność pozycyjnych (sektory).
     pub lights: Option<[bool; 5]>,
+    /// Pozostałe światła: logo, reflektory skrzydła i silnika, startowe, zjazdu z pasa.
+    pub extra: Option<[bool; 4]>,
     pub nav_vis: Option<[bool; 3]>,
     /// APU: kąt wirnika, otwarcie klapy wlotu i zaworu upustowego.
     pub apu: Option<[f32; 3]>,
@@ -488,13 +490,16 @@ impl Sim {
                 };
             }
             TlMode::LTaxi => {
-                self.pose = Pose { ground: true, lights: Some([true, true, false, false, true]), thrust: Some(0.2), ..Default::default() };
+                let turnoff = crate::ui::ll_ui::turnoff_on(self.t);
+                self.pose = Pose { ground: true, lights: Some([true, true, false, false, true]), extra: Some([true, false, false, turnoff]), thrust: Some(0.2), ..Default::default() };
             }
             TlMode::LWing => {
-                self.pose = Pose { lights: Some([true, true, true, false, false]), thrust: Some(0.6), ..Default::default() };
+                let on = crate::ui::ll_ui::light_on(self.t);
+                self.pose = Pose { lights: Some([true, true, true, false, false]), extra: Some([false, on, false, false]), thrust: Some(0.6), ..Default::default() };
             }
             TlMode::LLogo => {
-                self.pose = Pose { ground: true, lights: Some([true, true, false, false, false]), thrust: Some(0.2), ..Default::default() };
+                let on = crate::ui::ll_ui::light_on(self.t);
+                self.pose = Pose { ground: true, lights: Some([true, true, false, false, false]), extra: Some([on, false, false, false]), thrust: Some(0.2), ..Default::default() };
             }
             TlMode::Spoiler => {
                 self.pose = match pr.use_ {

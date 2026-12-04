@@ -142,10 +142,11 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     // poświata świateł (silniejsza nocą)
     let night = app.night;
     for (pos, rgb, nd) in if hidden { Vec::new() } else { app.scene.plane.lamps.clone() } {
-        let lit = app.scene.nodes[nd as usize].determinant().abs() > 1e-9;
-        if !lit {
+        let m = app.scene.nodes[nd as usize];
+        if m.determinant().abs() <= 1e-9 {
             continue;
         }
+        let pos = m.transform_point3(pos);
         let Some(s) = app.project(pos) else { continue };
         let dist = (app.scene.cam.eye() - pos).length().max(1.0);
         let r = (180.0 / dist).clamp(3.0, 40.0) * (0.5 + night * 1.2);
