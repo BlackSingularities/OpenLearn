@@ -130,7 +130,6 @@ fn build_parts(m: &mut MeshBuilder) {
     // podłoga kabiny (pasy co 0,5 m – idzie za zwężeniem kadłuba)
     for x in lin(-30.3, BULKHEAD_X - 0.1, 112) {
         let hw = half_w(x, FLOOR) - 0.08;
-        bx(m, Vec3::new(x, FLOOR - 0.05, 0.0), Vec3::new(0.26, 0.05, hw), floor_m, p);
         bx(m, Vec3::new(x, FLOOR + 0.002, 0.0), Vec3::new(0.26, 0.002, (hw - 0.05).max(0.1)), carpet, p | node::bits(node::FURNISH));
     }
     // wyposażenie (znika w zakładce o konstrukcji): od tego miejsca do szkieletu – zob. `furnish`
@@ -176,7 +175,7 @@ fn build_parts(m: &mut MeshBuilder) {
     }
     furnish(m, f1);
     // centropłat (zbiornik centralny) z dźwigarami i wnęka podwozia z belką kilową
-    bx(m, Vec3::new(-4.3, -2.1, 0.0), Vec3::new(2.4, 0.85, 2.6), wingbox, p);
+    bx(m, Vec3::new(-4.3, -2.1, 0.0), Vec3::new(2.4, 0.85, 2.6), wingbox, p | node::bits(node::FURNISH));
     for x in [SPAR_F, SPAR_R] {
         bx(m, Vec3::new(x, -2.1, 0.0), Vec3::new(0.05, 0.9, 2.62), SPAR, p);
     }
