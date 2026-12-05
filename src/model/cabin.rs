@@ -82,6 +82,29 @@ pub fn build(m: &mut MeshBuilder) {
     let from = m.verts.len();
     build_parts(m);
     keep_inside(m, from);
+    door_cut(m, from);
+}
+
+/// Otwory drzwi ładowni (prawa burta): wręgi i podłużnice nie przechodzą przez pole drzwi – trójkąty
+/// szkieletu między okładziną a poszyciem w tym polu są usuwane.
+fn door_cut(m: &mut MeshBuilder, from: usize) {
+    let (cy0, cy1) = crate::cy::CARGO_Y;
+    let hw = crate::cy::CARGO_HW - 0.01;
+    let from = from as u32;
+    let verts = &m.verts;
+    let cut = |t: &[u32]| {
+        if t.iter().any(|&i| i < from || verts[i as usize].part & F_CARGO != 0) {
+            return false;
+        }
+        let c = t.iter().fold(Vec3::ZERO, |a, &i| a + Vec3::from_array(verts[i as usize].pos)) / 3.0;
+        c.z < 0.0
+            && c.y > cy0 + 0.01
+            && c.y < cy1 - 0.01
+            && CARGO_DOORS.iter().any(|d| (c.x - d).abs() < hw)
+            && skin_s(c.x, c.y, c.z) > 0.86
+    };
+    let idx: Vec<u32> = m.idx.chunks(3).filter(|t| !cut(t)).flatten().copied().collect();
+    m.idx = idx;
 }
 
 fn build_parts(m: &mut MeshBuilder) {
@@ -107,6 +130,9 @@ fn build_parts(m: &mut MeshBuilder) {
     for (x0, x1) in [FWD_HOLD_X, AFT_HOLD_X] {
         bx(m, Vec3::new((x0 + x1) / 2.0, HOLD_FLOOR - 0.03, 0.0), Vec3::new((x1 - x0) / 2.0, 0.03, half_w((x0 + x1) / 2.0, HOLD_FLOOR) - 0.05), floor_m, p);
     }
+    // okładzina ładowni: jasne panele po bokach (wręgi i poszycie za nimi), w prawej burcie otwór drzwi
+    // z obramowaniem, przez który widać pomost podnośnika
+    hold_lining(m, p);
     // ładownia luzem: płytsza podłoga, siatka od przodu i walizki
     {
         let (x0, x1) = BULK_X;
@@ -187,6 +213,46 @@ fn build_parts(m: &mut MeshBuilder) {
         for z in r.zs.iter().map(|z| z * detail::row_k(r.x)) {
             // (przy burtach wysuwają się przy opadaniu z dna schowka; wszystkie spadają o tyle samo)
             bx(m, Vec3::new(r.x + 0.1, FLOOR + 1.62, z), Vec3::new(0.05, 0.035, 0.05), Mat::new(0xf2c94c, 0.4), mp);
+        }
+    }
+}
+
+/// Okładzina ładowni (przednia, tylna i luzem): panele po obu burtach od podłogi ładowni do podłogi kabiny,
+/// tuż przed wręgami; w prawej burcie otwory drzwi ładowni z obramowaniem do poszycia.
+fn hold_lining(m: &mut MeshBuilder, p: u32) {
+    use super::a350::side_pt;
+    const IN: f32 = -0.14;
+    let liner = Mat::new(0xd9dcd3, 0.3);
+    let trim = Mat::new(0x8d949c, 0.35);
+    let (cy0, cy1) = crate::cy::CARGO_Y;
+    let hw = crate::cy::CARGO_HW;
+    let refine = crate::geom::refine;
+    let ys = refine(&[HOLD_FLOOR - 0.06, cy0, cy1, FLOOR - 0.1], 0.2);
+    for (x0, x1) in [FWD_HOLD_X, AFT_HOLD_X, BULK_X] {
+        let doors: Vec<f32> = CARGO_DOORS.iter().copied().filter(|d| *d > x0 && *d < x1).collect();
+        let mut br = vec![x0, x1];
+        for d in &doors {
+            br.extend([d - hw, d + hw]);
+        }
+        let xs = refine(&br, 0.5);
+        for side in [1.0f32, -1.0] {
+            let mz = Vec3::new(1.0, 1.0, side);
+            let hole = |x: f32, y: f32| side < 0.0 && y > cy0 && y < cy1 && doors.iter().any(|d| (x - d).abs() < hw);
+            let g = Piece::grid(&xs, &ys, |x, y| side_pt(x, y, IN) * mz, Some(&hole));
+            m.add(&if side < 0.0 { g.flipped() } else { g }, liner, p);
+        }
+        // obramowanie otworu: od okładziny do poszycia
+        let mz = Vec3::new(1.0, 1.0, -1.0);
+        let q = [0.0f32, 1.0];
+        for d in &doors {
+            let ex = refine(&[d - hw, d + hw], 0.2);
+            let ey = refine(&[cy0, cy1], 0.2);
+            for y in [cy0, cy1] {
+                m.add(&Piece::grid(&ex, &q, |x, k| side_pt(x, y, IN + (0.0 - IN) * k) * mz, None), trim, p);
+            }
+            for x in [d - hw, d + hw] {
+                m.add(&Piece::grid(&ey, &q, |y, k| side_pt(x, y, IN + (0.0 - IN) * k) * mz, None), trim, p);
+            }
         }
     }
 }

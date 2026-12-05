@@ -1100,8 +1100,10 @@ impl App {
                 self.go(Loc { tab: t, ..self.loc });
             }
         }
-        // OPENLEARN_CAM=ex,ey,ez,tx,ty,tz – ujęcie kamery do zrzutu
-        if frame == 120 {
+        // OPENLEARN_CAM=ex,ey,ez,tx,ty,tz – ujęcie kamery do zrzutu (ustawiane tuż przed zrzutem, żeby zmiana
+        // etapu historii go nie nadpisała)
+        let at_frame = std::env::var("OPENLEARN_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(240u64);
+        if frame == at_frame.saturating_sub(30).max(120) {
             if let Ok(c) = std::env::var("OPENLEARN_CAM") {
                 let v: Vec<f32> = c.split(',').filter_map(|x| x.trim().parse().ok()).collect();
                 if v.len() == 6 {

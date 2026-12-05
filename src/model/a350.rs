@@ -209,6 +209,8 @@ pub mod node {
     pub const TAXI_CAM: u32 = 283;
     pub const CARGO_FL: u32 = 284;
     pub const WELL: u32 = 285;
+    /// Poszycie w miejscu drzwi ładowni – znika, gdy drzwi są otwarte (zostaje otwór, przez który jadą kontenery).
+    pub const CARGO_SKIN: u32 = 290;
     /// Ostatni węzeł: położenie całego samolotu (macierz świata) – shader wygina skrzydło w układzie samolotu.
     pub const WORLD: u32 = 255;
     /// Węzły od 256 w górę: numer ma dziewiąty bit, zapisywany w bicie 28 numeru części (zob. `bits`).
@@ -1244,9 +1246,40 @@ impl Plane {
             }
         }
 
-        let body_x = refine(&[-30.5, -15.0, 6.0 + PA, 33.6 + AFT], 0.45);
+        // poszycie z otworem drzwi ładowni (prawa burta): siatka ma linie na krawędziach drzwi, a pole drzwi
+        // jest osobną łatą, która znika przy otwartych drzwiach (zob. `node::CARGO_SKIN`)
+        let hw = crate::cy::CARGO_HW;
+        let [d0, d1] = crate::cy::CARGO_X;
+        let body_x = refine(&[-30.5, d0 - hw, d0 + hw, -15.0, 6.0 + PA, d1 - hw, d1 + hw, 33.6 + AFT], 0.45);
+        let (cy0, cy1) = crate::cy::CARGO_Y;
+        let door_th = |x: f32| (-fus_theta(x, cy0), -fus_theta(x, cy1));
+        let (t_lo, t_hi) = door_th(0.0);
+        let ta = th_coarse.iter().copied().filter(|&t| t < t_lo - 0.01).fold(-pi, f32::max);
+        let tb = th_coarse.iter().copied().filter(|&t| t > t_hi + 0.01).fold(pi, f32::min);
+        let mut th_body: Vec<f32> = th_coarse.iter().copied().filter(|&t| !(t > ta && t < tb)).collect();
+        th_body.extend(lin(ta, tb, 4).into_iter().skip(1).take(3).chain([t_lo, t_hi]));
+        th_body.sort_by(|a, c| a.total_cmp(c));
+        th_body.dedup_by(|a, c| (*a - *c).abs() < 1e-5);
+        // w zwężeniu ogona krawędzie drzwi leżą pod innym kątem – siatka między sąsiednimi liniami dociągnięta
+        let body_surf = |x: f32, th: f32| {
+            if th <= ta || th >= tb {
+                return fus_pt(x, th, 0.0);
+            }
+            let (lo, hi) = door_th(x);
+            let a = if th < t_lo {
+                ta + (th - ta) / (t_lo - ta) * (lo - ta)
+            } else if th < t_hi {
+                lo + (th - t_lo) / (t_hi - t_lo) * (hi - lo)
+            } else {
+                hi + (th - t_hi) / (tb - t_hi) * (tb - hi)
+            };
+            fus_pt(x, a, 0.0)
+        };
+        let in_door = |x: f32, th: f32| th > t_lo && th < t_hi && [d0, d1].iter().any(|d| (x - d).abs() < hw);
         // poszycie prześwietlane przy otwartym usterzeniu (tylko za grodzią, patrz `Frame::xray_x`)
-        m.add(&Piece::grid(&body_x, &th_coarse, surf, None), PAINT, p(Part::Fuselage) | F_SKIN);
+        m.add(&Piece::grid(&body_x, &th_body, body_surf, Some(&in_door)), PAINT, p(Part::Fuselage) | F_SKIN);
+        let not_door = |x: f32, th: f32| !in_door(x, th);
+        m.add(&Piece::grid(&body_x, &th_body, body_surf, Some(&not_door)), PAINT, p(Part::Fuselage) | F_SKIN | node::bits(node::CARGO_SKIN));
         let cone_x = refine(&[33.6 + AFT, TAIL_X], 0.2);
         m.add(&Piece::grid(&cone_x, &th_coarse, surf, None), PAINT, p(Part::Apu));
         // wylot APU na końcu stożka
@@ -1740,6 +1773,7 @@ impl Plane {
             (node::TAXI_CAM, st.taxi),
             (node::CARGO_FL, st.cargo_fl),
             (node::WELL, st.well),
+            (node::CARGO_SKIN, !st.cargo_fl),
         ];
         for (n, on) in lit {
             if !on {

@@ -480,13 +480,12 @@ fn airport(b: &mut B) {
 fn cargo(b: &mut B) {
     for h in 0..2 {
         let xd = CARGO_X[h];
-        // ciemny otwór w burcie i drzwi (skorupa z wręgami od środka)
+        // drzwi (skorupa z wręgami od środka); otwór w burcie ma samo poszycie samolotu (zob. `node::CARGO_SKIN`)
         let (y0, y1) = CARGO_Y;
         let r = v(1.0, 1.0, -1.0);
         let us: Vec<f32> = (0..=10).map(|i| xd - CARGO_HW + 2.0 * CARGO_HW * i as f32 / 10.0).collect();
         let vs: Vec<f32> = (0..=14).map(|i| y0 + (y1 - y0) * i as f32 / 14.0).collect();
         let skin = |o: f32| Piece::grid(&us, &vs, |x, y| a350::side_pt(x, y, o) * r, None).flipped();
-        b.m.add(&skin(0.006), Mat::new(0x0c0e12, 0.1), c::FIX << 16);
         let dn = c::DOOR[h] << 16;
         b.m.add(&skin(0.012), Mat::new(0xe6e9ed, 0.6), dn);
         b.m.add(&skin(-0.13), Mat::new(0xb7c0b4, 0.3), dn);
