@@ -111,12 +111,17 @@ W A350 poszycie kadłuba składa się z wielkich płyt z **kompozytu węglowego*
                     view([-15.0, 15.0, -24.0], [-6.0, -1.2, 3.0]),
                     "Na wysokości 12 km powietrze jest bardzo rzadkie – ma pięć razy mniejsze ciśnienie niż przy ziemi – i mroźne: ok. −56 °C. Dlatego kabina jest **szczelna**, a do środka przez cały lot trzeba wtłaczać świeże powietrze: ogrzane albo schłodzone, oczyszczone i pod ciśnieniem.
 
-Przebieg pokazuje krok po kroku całą drogę powietrza. Zaczyna się w silniku: część sprężonego tam, gorącego powietrza zostaje odebrana (to tzw. **upust**). Potem przechodzi przez **pakiety klimatyzacji** pod kadłubem, które je chłodzą i osuszają. W **mieszalniku** łączy się z oczyszczonym powietrzem z kabiny, przez **nawiewy** trafia do kabiny, a na końcu uchodzi na zewnątrz przez **zawór wylotowy**.
+Przebieg pokazuje krok po kroku całą drogę powietrza w skróconym locie – od startu do lądowania. Zaczyna się w silniku: część sprężonego tam, gorącego powietrza zostaje odebrana (to tzw. **upust**). Potem przechodzi przez dwa **pakiety klimatyzacji** pod kadłubem. W każdym są **wymienniki ciepła**, chłodzone powietrzem zza burty, i **maszyna chłodząca** – sprężarka, turbina i wentylator na jednym wale. Powietrze rozpręża się w turbinie i robi się zimne, a **oddzielacz** wyłapuje z niego wodę.
 
-Ciśnienie w kabinie nie bierze się z „pompowania do pełna”. Do kabiny wpływa stale mniej więcej tyle samo powietrza, a **zawór wylotowy** decyduje, ile go wypuścić: im bardziej przymknięty, tym wyższe ciśnienie w środku. W przelocie A350 utrzymuje w kabinie ciśnienie jak na wysokości ok. 1800 m. Na każdy metr kwadratowy ścian kabiny powietrze w środku naciska wtedy siłą ok. 6 ton.",
+W **mieszalniku** świeże powietrze łączy się z powietrzem z kabiny, które **wentylator recyrkulacji** przepycha przez **filtry HEPA**. Rurami w bokach kadłuba mieszanka płynie do **kanału nad sufitem**, a **zawory trim** dodają do każdej strefy kabiny odrobinę gorącego powietrza, żeby każda miała swoją temperaturę. Z nawiewów nad schowkami powietrze opada do **kratek przy podłodze** i uchodzi na zewnątrz przez **zawór wylotowy**.
+
+Ciśnienie w kabinie nie bierze się z „pompowania do pełna”. Do kabiny wpływa stale mniej więcej tyle samo powietrza, a zawór wylotowy decyduje, ile go wypuścić: im bardziej przymknięty, tym wyższe ciśnienie w środku. W przelocie A350 utrzymuje w kabinie ciśnienie jak na wysokości ok. 1800 m. Na każdy metr kwadratowy ścian kabiny powietrze w środku naciska wtedy siłą ok. 6 ton. Przed lądowaniem automat powoli wyrównuje ciśnienie z lotniskiem, a gdyby zawiódł, w tylnej grodzi czekają **zawory bezpieczeństwa**.
+
+Ekran ECAM w rogu pokazuje strony, na które patrzą piloci: **BLEED** (upust i pakiety), **COND** (temperatury stref) i **CAB PRESS** (ciśnienie w kabinie).",
                 )),
                 FusMode::Press,
             ))
+            .plane(|p| p.aircon = true)
             .spot([-6.6, -3.6, 1.6]),
             flight(story(
                 sec(Tab::new(

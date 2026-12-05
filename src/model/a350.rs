@@ -9,6 +9,7 @@ use glam::{Mat4, Quat, Vec2, Vec3};
 
 use crate::geom::{ear_clip, lin, refine, smooth, Mat, MeshBuilder, Piece, F_SKIN};
 
+pub(crate) mod aircon;
 mod fus;
 pub(crate) mod stencil;
 mod tail;
@@ -214,6 +215,8 @@ pub mod node {
     /// Wyposażenie kadłuba w przekroju (wykładzina, fotele, kuchnie, kontenery, instalacje) – znika w zakładce
     /// o konstrukcji, zostaje sam szkielet.
     pub const FURNISH: u32 = 291;
+    /// Urządzenia klimatyzacji (pakiety, mieszalnik, filtry, zawory) – widoczne tylko w zakładce o ciśnieniu.
+    pub const AIRCON: u32 = 292;
     /// Ostatni węzeł: położenie całego samolotu (macierz świata) – shader wygina skrzydło w układzie samolotu.
     pub const WORLD: u32 = 255;
     /// Węzły od 256 w górę: numer ma dziewiąty bit, zapisywany w bicie 28 numeru części (zob. `bits`).
@@ -318,13 +321,15 @@ pub struct PlaneState {
     pub tail_open: bool,
     /// Sam szkielet kadłuba: wyposażenie w przekroju schowane (zakładka o konstrukcji).
     pub bare: bool,
+    /// Urządzenia klimatyzacji widoczne (zakładka o ciśnieniu i klimatyzacji).
+    pub aircon: bool,
     /// Kąt przestawienia statecznika poziomego (rad, dodatnie – krawędź natarcia w dół, czyli trym „nos w górę”).
     pub trim: f32,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, logo: false, scan: false, takeoff: false, turnoff: false, cargo_fl: false, well: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), ground_v: [0.0; 3], wheel: [0.0; 3], flex: 0.0, nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, bare: false, trim: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, logo: false, scan: false, takeoff: false, turnoff: false, cargo_fl: false, well: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), ground_v: [0.0; 3], wheel: [0.0; 3], flex: 0.0, nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, bare: false, aircon: false, trim: 0.0 }
     }
 }
 
@@ -390,6 +395,7 @@ impl PlaneState {
         self.wing_open = to.wing_open;
         self.tail_open = to.tail_open;
         self.bare = to.bare;
+        self.aircon = to.aircon;
         self.trim += (to.trim - self.trim) * (3.0 * dt).min(1.0);
         self.lift += (to.lift - self.lift) * (6.0 * dt).min(1.0);
         self.nav = to.nav;
@@ -1243,6 +1249,7 @@ impl Plane {
         // wnętrze kokpitu i kadłuba
         crate::model::cockpit::build(&mut m);
         crate::model::cabin::build(&mut m);
+        aircon::build(&mut m);
         crate::model::apu::build(&mut m);
         // szyby kokpitu: wielokąt rozpięty na poszyciu (podzielony, żeby szedł za krzywizną)
         for pane in &panes {
@@ -1780,6 +1787,7 @@ impl Plane {
         crate::model::cockpit::pose(&mut out, &st.ck);
         crate::model::apu::pose(&mut out, st.apu[0], st.apu[1], st.apu[2]);
         out[node::FURNISH as usize] = if st.bare { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
+        out[node::AIRCON as usize] = if st.aircon { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
         out[node::WING_PANEL as usize] = if st.wing_open { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
         out[node::MASKS as usize] = if st.masks <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(0.0, -0.55 * smooth(0.0, 1.0, st.masks), 0.0)) };
         let rh = crate::elec::rat_hinge();

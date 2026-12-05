@@ -163,41 +163,137 @@ fn ecam_eng(app: &App, dp: f32, cab: f32, cab_vs: f32, warning: Option<ecam::War
 
 /* ======================= ciśnienie i klimatyzacja ======================= */
 
+/// Zawór wylotowy: ciemny otwór w poszyciu i klapa uchylona na zewnątrz o kąt zależny od otwarcia.
+fn outflow_flap(c: &Ctx, open: f32) {
+    let (o, n, ax, len, wid) = a350::aircon::outflow();
+    let u = n.cross(ax).normalize();
+    let w = |q: Vec3| c.world.transform_point3(q);
+    let hinge = o - ax * len / 2.0;
+    // kawałek poszycia wokół zaworu (reszta prawej burty jest w przekroju zdjęta)
+    let (pl, pw) = (len / 2.0 + 0.45, wid / 2.0 + 0.3);
+    let patch = [o - ax * pl - u * pw, o - ax * pl + u * pw, o + ax * pl + u * pw, o + ax * pl - u * pw];
+    let skin = Color32::from_rgb(200, 206, 213);
+    particles::mesh(&patch.map(|q| (w(q - n * 0.006), skin)), &[0, 1, 2, 0, 2, 3]);
+    let hole = [hinge - u * wid / 2.0, hinge + u * wid / 2.0, hinge + ax * len + u * wid / 2.0, hinge + ax * len - u * wid / 2.0];
+    let dark = Color32::from_rgb(40, 46, 54);
+    particles::mesh(&hole.map(|q| (w(q - n * 0.002), dark)), &[0, 1, 2, 0, 2, 3]);
+    let a = open.clamp(0.0, 1.0) * 0.6;
+    let d = ax * a.cos() + n * a.sin();
+    let flap = [hinge - u * wid / 2.0, hinge + u * wid / 2.0, hinge + d * len + u * wid / 2.0, hinge + d * len - u * wid / 2.0];
+    let col = Color32::from_rgb(150, 160, 172);
+    let rim = Color32::from_rgb(96, 104, 114);
+    let mut verts: Vec<(Vec3, Color32)> = flap.iter().map(|&q| (w(q + n * 0.004), col)).collect();
+    verts.extend(flap.iter().map(|&q| (w(q - n * 0.004), rim)));
+    particles::mesh(&verts, &[0, 1, 2, 0, 2, 3, 4, 6, 5, 4, 7, 6]);
+}
+
+/// ECAM z daną stroną SD; `idle` – silniki na biegu jałowym (zniżanie).
+fn ecam_page(app: &App, page: ecam::SdPage, idle: bool) {
+    let ec = ecam::Ecam {
+        thr_mode: Some(if idle { ("IDLE", 24.0) } else { ("CLB", 92.4) }),
+        n1: if idle { (24.2, 24.0) } else { (84.6, 84.6) },
+        egt: if idle { (420.0, 422.0) } else { (688.0, 692.0) },
+        page: Some(page),
+        time: app.time as f32,
+        ..Default::default()
+    };
+    super::ckview::put_ecam(app, ec);
+}
+
 fn press(c: &Ctx, t: f32, stage: i32) {
+    use a350::aircon::{self as ac, FAN, HEPA, MIXER, PACK_VALVE, PACK_Z, TRIM_Y, TRIM_Z, ZONES_X};
     let e = a350::engine_origin();
     let v = Vec3::new;
-    // urządzenia bieżącego etapu (z temperaturą powietrza w tym miejscu)
-    let tags: [(Vec3, &str); 6] = [
-        (e + v(0.6, 1.6, 0.0), "upust ze sprężarki · po chłodnicy ok. 200 °C"),
-        (v(-6.0, -3.9, 1.4), "pakiety klimatyzacji · wylot ok. 2 °C"),
-        (v(-9.4, -2.6, 0.6), "mieszalnik i filtry HEPA · ok. 18 °C"),
-        (v(-9.0, 1.4, 2.5), "pion do kanału nad sufitem"),
-        (v(-8.4, 1.8, 2.2), "nawiewy nad schowkami · 22 °C"),
-        (v(18.7, -3.0, -0.6), "zawór wylotowy"),
-    ];
-    for (k, (q, s)) in tags.iter().enumerate() {
-        let k = k as i32;
-        if stage == k || (stage >= tags.len() as i32 && k == 5) {
-            c.tag(*q, s, PALE);
-        }
-    }
+    let time = c.app.time as f32;
     let pr = fus::press(t);
-    if stage >= 5 {
-        c.tag(v(18.7, -3.6, -0.6), &format!("otwarty w {}%", f(pr.valve * 100.0, 0)), GREY);
-    }
+    let total = fus::press_total();
+    let n_st = fus::stages(FusMode::Press).len() as i32;
+    let all = stage >= n_st;
+    let on = |k: i32| stage == k;
     // strefy temperatury: każda ma własną nastawę, a do zimnego powietrza z mieszalnika dodaje się
     // odrobinę gorącego powietrza z upustu (tzw. trim)
-    let zones = [("przód (biznes)", -22.0f32, 22.0f32, 8.0f32), ("środek", -3.0, 23.5, 34.0), ("tył", 12.0, 22.5, 18.0)];
-    if stage == 3 || stage >= 6 {
-        let time = c.app.time as f32;
-        for (k, (name, x, temp, trim)) in zones.iter().enumerate() {
-            c.tag(v(*x, 2.6, 0.0), &format!("{name}: {} °C · trim {}%", f(*temp, 1), f(*trim, 0)), Color32::from_rgb(251, 146, 60));
-            // gorące powietrze trim wstrzykiwane do kanału strefy
+    let zones = [("przód", 22.0f32, 16.0f32, 0.08f32), ("środek", 23.5, 19.0, 0.34), ("tył", 22.5, 17.0, 0.18)];
+    match stage {
+        0 => c.tag(e + v(0.6, 1.6, 0.0), "upust ze sprężarki · po chłodnicy ok. 200 °C", PALE),
+        1 => {
+            c.tag(PACK_VALVE + v(0.0, 0.45, 0.0), "zawór pakietu", PALE);
+            c.tag(v(-6.6, -3.05, PACK_Z), "wymienniki ciepła", PALE);
+            c.tag(v(-5.3, -3.2, 0.95), "maszyna chłodząca", PALE);
+            c.tag(v(-6.6, -4.45, 0.95), "wlot powietrza chłodzącego · −56 °C", Color32::from_rgb(125, 199, 255));
+            c.tag(v(-4.45, -2.95, 0.62), "oddzielacz wody · wylot ok. 2 °C", PALE);
+        }
+        2 => {
+            c.tag(MIXER + v(0.0, 0.8, 0.0), "mieszalnik · ok. 13 °C", PALE);
+            c.tag(HEPA + v(0.0, 0.35, 0.0), "filtr HEPA", Color32::from_rgb(167, 139, 250));
+            c.tag(FAN + v(0.0, -0.4, 0.0), "wentylator recyrkulacji", Color32::from_rgb(167, 139, 250));
+        }
+        3 => c.tag(v(MIXER.x - 0.1, 0.4, 2.45), "pion do kanału nad sufitem", PALE),
+        4 => {
+            c.tag(v(-8.4, 1.8, 2.2), "nawiewy nad schowkami · 22 °C", PALE);
+            c.tag(v(-3.6, -0.75, 2.3), "kratki wywiewne przy podłodze", PALE);
+        }
+        6 => c.tag(v(8.0, 0.9, 0.0), &format!("w kabinie {} ft · {} ft/min", f(pr.cab, 0), f(pr.cab_vs, 0)), CYAN),
+        _ => {}
+    }
+    if on(3) || all {
+        for (k, (name, temp, _, trim)) in zones.iter().enumerate() {
+            let x = ZONES_X[k];
+            c.tag(v(x, TRIM_Y + 0.45, TRIM_Z), &format!("{name}: {} °C · trim {}%", f(*temp, 1), f(trim * 100.0, 0)), Color32::from_rgb(251, 146, 60));
+            // gorące powietrze wstrzykiwane za zaworem do kanału strefy
             let ph = (time * 0.8 + k as f32 * 0.33).fract();
-            blob(c, v(*x + 1.2 - ph * 2.4, 2.18, 0.3), 0.18, Color32::from_rgb(251, 146, 60), 0.9 * (1.0 - ph));
+            blob(c, v(x, TRIM_Y - ph * (TRIM_Y - a350::aircon::DUCT_Y), TRIM_Z * (1.0 - ph)), 0.16, Color32::from_rgb(251, 146, 60), 0.9 * (1.0 - ph));
         }
     }
-    ecam_cruise(c.app, pr.dp, pr.cab, pr.cab_vs, None);
+    // zawór wylotowy: klapa uchyla się zgodnie z otwarciem, powietrze uchodzi za burtę
+    if stage >= 5 || stage < 0 {
+        outflow_flap(c, pr.valve);
+        let (o, n, ax, _, _) = ac::outflow();
+        if pr.dp > 0.1 {
+            for k in 0..10 {
+                let ph = (time * 1.4 + k as f32 / 10.0).fract();
+                let q = o + n * (0.1 + ph * 0.8) + ax * (0.2 + ph * 1.8);
+                blob(c, q, 0.12 + ph * 0.35, Color32::from_rgb(203, 213, 225), (1.0 - ph) * 0.5 * pr.valve.max(0.3));
+            }
+        }
+        if on(5) || on(7) || all {
+            c.tag(o + n * 0.6, &format!("zawór wylotowy · otwarty w {}%", f(pr.valve * 100.0, 0)), GREY);
+        }
+    }
+    // zawory bezpieczeństwa: w ostatnim etapie pulsują (zamknięte – zielone)
+    if on(7) || all {
+        let pulse = 0.5 + 0.5 * (time * 3.0).sin();
+        for (k, (q, nn)) in ac::safety_valves().iter().enumerate() {
+            blob(c, *q + *nn * 0.12, 0.42 + 0.12 * pulse, GREEN, 0.35 + 0.3 * pulse);
+            if k == 0 {
+                c.tag(*q + *nn * 0.3 + v(0.0, 0.5, 0.0), "zawory bezpieczeństwa · zamknięte", GREEN);
+            }
+        }
+    }
+    // ECAM: upust i pakiety – BLEED, mieszanie i strefy – COND, ciśnienie – CAB PRESS
+    let idle = t > total * 0.625;
+    let k = pr.alt / 41000.0;
+    match stage {
+        0 | 1 => ecam_page(c.app, ecam::SdPage::Bleed(ecam::Bleed {
+            psi: [44.0, 43.0],
+            temp: [if stage == 0 { 198.0 } else { 196.0 }; 2],
+            ip: [true; 2],
+            hp: [false; 2],
+            pack: [true; 2],
+            flow: [100.0; 2],
+            pack_out: [if stage == 0 { 6.0 } else { 2.0 }, 3.0],
+            xbleed: false,
+            apu: false,
+            ram: if pr.alt < 500.0 { 0.0 } else { 0.35 + 0.3 * k },
+        }), false),
+        2..=4 => ecam_page(c.app, ecam::SdPage::Cond(ecam::Cond {
+            zones: std::iter::once(("CKPT", 22.0f32, 18.0f32, 0.12f32)).chain([("FWD", 0usize), ("MID", 1), ("AFT", 2)].map(|(n, k)| (n, zones[k].1, zones[k].2, zones[k].3))).collect(),
+            hot_air: [true; 2],
+            fans: true,
+            mixer: 13.0,
+        }), false),
+        st if st >= 5 => ecam_page(c.app, ecam::SdPage::Press(ecam::CabPress { dp: pr.dp, cab_vs: pr.cab_vs, cab_alt: pr.cab, ldg_elev: 300.0, outflow: pr.valve, safety_open: false, packs: [true; 2] }), idle),
+        _ => ecam_cruise(c.app, pr.dp, pr.cab, pr.cab_vs, None),
+    }
     let mut i = Info::new(&c.p, 0.0);
     i.head(format!("lot {} ft · kabina {} ft", f(pr.alt, 0), f(pr.cab, 0)), theme::PAPER);
     i.line(format!("różnica ciśnień ΔP = {} psi – na każdy m² ścian kabiny ok. {} t", f(pr.dp, 1), f(pr.dp * 6895.0 / 9810.0, 1)), theme::PAPER_2);
@@ -209,17 +305,30 @@ fn press(c: &Ctx, t: f32, stage: i32) {
             ("powietrze z wentylatora do chłodnicy: ok. 0 °C".into(), Color32::from_rgb(125, 199, 255)),
             ("za chłodnicą i zaworem: ok. 200 °C, ok. 40 psi".into(), Color32::from_rgb(255, 90, 31)),
         ],
-        1 => vec![("powietrze za burtą: −56 °C (12,5 km)".into(), theme::PAPER_2), ("za pakietem: ok. 4 °C, osuszone".into(), Color32::from_rgb(56, 189, 248))],
-        2 => vec![("powietrze z kabiny po filtrach HEPA: ok. 50%".into(), Color32::from_rgb(167, 139, 250)), ("za mieszalnikiem: ok. 13 °C".into(), CYAN)],
-        3 => zones.iter().map(|(n, _, tp, tr)| (format!("strefa {n}: {} °C · trim {}%", f(*tp, 1), f(*tr, 0)), Color32::from_rgb(251, 146, 60))).collect(),
-        4 => vec![("całe powietrze w kabinie wymienia się co ok. 2,5 min".into(), theme::PAPER_2), ("płynie z góry w dół, w poprzek kabiny – nie wzdłuż".into(), theme::PAPER_2)],
+        1 => vec![
+            ("wejście do pakietu: ok. 200 °C".into(), Color32::from_rgb(255, 90, 31)),
+            ("za wymiennikami: ok. 60 °C".into(), AMBER),
+            ("za turbiną: poniżej 0 °C – rozprężanie chłodzi".into(), Color32::from_rgb(125, 199, 255)),
+            ("za oddzielaczem wody: ok. 2 °C, suche".into(), Color32::from_rgb(56, 189, 248)),
+            ("powietrze chłodzące zza burty: −56 °C".into(), theme::PAPER_2),
+        ],
+        2 => vec![("powietrze z kabiny po filtrach HEPA: ok. 50%".into(), Color32::from_rgb(167, 139, 250)), ("filtr HEPA zatrzymuje ponad 99,9% bakterii i wirusów".into(), theme::PAPER_2), ("za mieszalnikiem: ok. 13 °C".into(), CYAN)],
+        3 => zones.iter().map(|(n, tp, _, tr)| (format!("strefa {n}: {} °C · zawór trim otwarty w {}%", f(*tp, 1), f(tr * 100.0, 0)), Color32::from_rgb(251, 146, 60))).collect(),
+        4 => vec![("całe powietrze w kabinie wymienia się co ok. 2,5 min".into(), theme::PAPER_2), ("płynie z góry w dół, w poprzek kabiny – nie wzdłuż".into(), theme::PAPER_2), ("wilgotność w przelocie: ok. 10–20%".into(), theme::PAPER_2)],
         5 => vec![(format!("zawór wylotowy otwarty w {}% · kabina zmienia wysokość {} ft/min", f(pr.valve * 100.0, 0), f(pr.cab_vs, 0)), GREY)],
+        6 => vec![
+            (format!("samolot zniża, kabina tylko {} ft/min – ok. 100 m na minutę", f(pr.cab_vs, 0)), CYAN),
+            ("cel automatu: wysokość lotniska wpisana przez pilotów".into(), theme::PAPER_2),
+        ],
+        7 => vec![
+            (format!("zawór wylotowy otwarty w {}%", f(pr.valve * 100.0, 0)), GREY),
+            ("zawory bezpieczeństwa: otwierają się przy ΔP > ok. 9 psi albo gdy na zewnątrz ciśnienie jest wyższe".into(), GREEN),
+        ],
         _ => vec![],
     };
     for (s, cl) in rows {
         i.line(s, cl);
     }
-    let total = fus::press_total();
     let n = 90;
     let alt: Vec<(f32, f32)> = (0..=n).map(|k| { let s = total * k as f32 / n as f32; (s, fus::press(s).alt) }).collect();
     let cab: Vec<(f32, f32)> = (0..=n).map(|k| { let s = total * k as f32 / n as f32; (s, fus::press(s).cab) }).collect();
@@ -234,7 +343,8 @@ fn press(c: &Ctx, t: f32, stage: i32) {
         xlabel: "wznoszenie · przelot · zniżanie",
     });
     bar(&mut i, pr.valve, GREY, format!("zawór wylotowy otwarty w {}% (przymknięty – wyższe ciśnienie)", f(pr.valve * 100.0, 0)));
-    i.note("Do kabiny wpływa stale mniej więcej tyle samo powietrza – ok. 0,3 kg na sekundę na każde 100 osób. Wysokością kabiny steruje tylko zawór wylotowy. Lot jest tu skrócony do kilkudziesięciu sekund.");
+    bar(&mut i, pr.dp / 9.0, if pr.dp > 8.0 { AMBER } else { CYAN }, format!("ΔP {} psi z ok. 9 psi, przy których otwierają się zawory bezpieczeństwa", f(pr.dp, 1)));
+    i.note("Do kabiny wpływa stale mniej więcej tyle samo powietrza – ok. 0,3 kg na sekundę na każde 100 osób. Wysokością kabiny steruje tylko zawór wylotowy. Lot jest tu skrócony do niecałej minuty.");
     i.show(c.app, "Ciśnienie w kabinie");
 }
 

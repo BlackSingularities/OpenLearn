@@ -28,11 +28,13 @@ pub fn stages(m: FusMode) -> &'static [Stage] {
         FusMode::Press => {
             const S: &[Stage] = &[
                 st("Upust z silnika", [255, 90, 31], 7.0, "Powietrze do kabiny pochodzi ze sprężarki silnika. Pierścieniowe kanały zbierają je z jednego z dwóch miejsc: zwykle ze środka sprężarki (ok. 300 °C), a gdy silnik pracuje słabo i ciśnienie jest tam za niskie – z jej końca (do ok. 500 °C). W pylonie gorące powietrze przechodzi przez chłodnicę owiewaną zimnym powietrzem z wentylatora i ochładza się do ok. 200 °C. Dalej rura biegnie wzdłuż przedniej krawędzi skrzydła do kadłuba."),
-                st("Pakiety klimatyzacji", [226, 232, 240], 7.0, "Pod kadłubem, w osłonie między skrzydłami, pracują dwa urządzenia klimatyzacyjne – tzw. pakiety. Gorące powietrze oddaje ciepło w chłodnicach, przez które płynie powietrze z zewnątrz. Potem rozpręża się w małej turbinie, a rozprężający się gaz mocno się ochładza – tak samo jak spray, który robi się zimny, gdy się go używa. Z pakietu wychodzi osuszone powietrze o temperaturze kilku stopni."),
-                st("Mieszalnik i recyrkulacja", [167, 139, 250], 7.0, "Pod podłogą stoi mieszalnik. Zimne, świeże powietrze z pakietów miesza się tu mniej więcej pół na pół z powietrzem z kabiny, które przeszło przez filtry HEPA – takie jak w szpitalach, zatrzymujące m.in. bakterie i wirusy. Dzięki temu pakiety mogą brać z silników mniej powietrza, a samolot spala mniej paliwa."),
-                st("Nawiew i temperatura w strefach", [34, 211, 238], 7.0, "Z mieszalnika powietrze płynie rurami w bokach kadłuba w górę, do głównego kanału nad sufitem. Kabina jest podzielona na strefy i w każdej można ustawić inną temperaturę. Pakiety dają powietrze dla najchłodniejszej strefy, a do pozostałych zawory dodają odrobinę gorącego powietrza prosto z silnika."),
-                st("Kabina", [224, 242, 254], 7.0, "Nawiewy nad schowkami wdmuchują powietrze, które opada wzdłuż ścian, płynie obok pasażerów i uchodzi kratkami przy podłodze. Powietrze płynie w poprzek kabiny, a nie wzdłuż niej, więc mniej przenosi się między rzędami. Całe powietrze w kabinie wymienia się co 2–3 minuty."),
+                st("Pakiety klimatyzacji", [226, 232, 240], 7.0, "Pod kadłubem, w owiewce między skrzydłami, stoją dwa pakiety klimatyzacji – tu widać lewy. Zawór na wejściu dawkuje, ile powietrza wpływa. Gorące powietrze oddaje najpierw ciepło w wymiennikach – blokach z cienkimi kanałami, przez które z drugiej strony płynie lodowate powietrze zassane wlotem w spodzie owiewki. Potem trafia do maszyny chłodzącej: sprężarka jeszcze je ściska, a w turbinie gwałtownie się rozpręża i mocno ochładza – jak spray, który robi się zimny, gdy się go używa. Turbina kręci przy tym sprężarką i wentylatorem. Na końcu oddzielacz wyłapuje krople wody."),
+                st("Mieszalnik i recyrkulacja", [167, 139, 250], 7.0, "Przed centropłatem stoi mieszalnik – duży walec, tu przecięty na pół. Zimne, świeże powietrze z pakietów miesza się w nim mniej więcej pół na pół z powietrzem z kabiny. To powietrze zasysa spod podłogi wentylator recyrkulacji, a wcześniej przechodzi ono przez filtry HEPA – takie jak w szpitalach, zatrzymujące m.in. bakterie i wirusy. Dzięki temu pakiety mogą brać z silników mniej powietrza, a samolot spala mniej paliwa."),
+                st("Nawiew i temperatura w strefach", [34, 211, 238], 7.0, "Z mieszalnika powietrze płynie rurami w bokach kadłuba w górę, do głównego kanału nad sufitem. Kabina jest podzielona na strefy i w każdej można ustawić inną temperaturę. Pakiety dają powietrze dla najchłodniejszej strefy, a do pozostałych zawory – pomarańczowe, nad sufitem – dodają odrobinę gorącego powietrza prosto z silnika (tzw. trim)."),
+                st("Kabina", [224, 242, 254], 7.0, "Nawiewy nad schowkami wdmuchują powietrze, które opada wzdłuż ścian, płynie obok pasażerów i uchodzi kratkami przy podłodze. Powietrze płynie w poprzek kabiny, a nie wzdłuż niej, więc mniej przenosi się między rzędami. Całe powietrze w kabinie wymienia się co 2–3 minuty. Jest przy tym bardzo suche – na tej wysokości powietrze prawie nie ma pary wodnej – dlatego w długim locie warto pić wodę."),
                 st("Zawór wylotowy i ciśnienie", [148, 163, 184], 7.0, "Spod podłogi część powietrza wraca do mieszalnika, a reszta płynie do zaworu wylotowego w spodzie kadłuba za skrzydłem. Automat przymyka go albo otwiera. Do kabiny przez cały czas wpływa mniej więcej tyle samo powietrza, więc im bardziej zawór jest przymknięty, tym wyższe ciśnienie w środku. W przelocie na wysokości ok. 12 km w kabinie jest ciśnienie jak na ok. 1800 m."),
+                st("Zniżanie i uszy", [56, 189, 248], 7.0, "Samolot schodzi z 12 km, ale kabina musi zejść tylko z ok. 1800 m do wysokości lotniska. Piloci wpisują ją do komputera, a automat powoli otwiera zawór wylotowy tak, by ciśnienie w kabinie rosło łagodnie – o ok. 100 m na minutę. Mimo to w uszach może zatykać: powietrze w uchu środkowym musi się wyrównać przez wąski kanał prowadzący do gardła. Pomaga przełykanie, ziewanie albo żucie gumy, a małym dzieciom – picie."),
+                st("Lądowanie i zawory bezpieczeństwa", [34, 197, 94], 7.0, "Po wylądowaniu automat otwiera zawór wylotowy na oścież – kabina nie może być pod ciśnieniem, gdy otwiera się drzwi. Na wypadek awarii automatu w tylnej grodzi są zawory bezpieczeństwa. Otwierają się same, bez prądu i komputera: gdy ciśnienie w kabinie przekroczy zewnętrzne o ok. 9 psi albo gdy na zewnątrz zrobi się wyższe niż w środku, np. przy bardzo szybkim zniżaniu. Dzięki temu kadłub nigdy nie jest obciążony bardziej, niż go zbudowano."),
             ];
             S
         }
@@ -85,14 +87,20 @@ pub fn views(m: FusMode) -> Vec<(Vec3, Vec3)> {
     let v = |a: [f32; 3], b: [f32; 3]| (Vec3::from_array(a), Vec3::from_array(b));
     let e = a350::engine_origin();
     match m {
-        FusMode::Press => vec![
-            (e + Vec3::new(2.0, 3.0, -12.0), e + Vec3::new(0.0, 0.5, -3.0)),
-            v([-12.0, -6.5, -9.0], [-6.2, -3.6, 0.8]),
-            v([-14.0, -2.0, -7.5], [-8.5, -2.4, 0.6]),
-            v([-15.0, 15.0, -24.0], [-6.0, -1.2, 3.0]),
-            v([-4.0, 3.0, -12.0], [-6.0, 0.0, 1.5]),
-            v([10.0, -4.0, -12.0], [16.0, -2.4, 0.5]),
-        ],
+        FusMode::Press => {
+            let (sv, _) = a350::aircon::safety_valves()[0];
+            let (ov, _, _, _, _) = a350::aircon::outflow();
+            vec![
+                (e + Vec3::new(2.0, 3.0, -12.0), e + Vec3::new(0.0, 0.5, -3.0)),
+                v([-8.8, -4.2, -3.6], [-4.6, -3.5, 0.9]),
+                v([-8.3, -1.85, -3.4], [-6.95, -2.3, 0.7]),
+                v([-15.0, 15.0, -24.0], [-6.0, -1.2, 3.0]),
+                v([-4.0, 3.0, -12.0], [-6.0, 0.0, 1.5]),
+                (ov + Vec3::new(-3.6, -1.6, -3.4), ov + Vec3::new(0.6, 0.7, 0.9)),
+                v([4.0, 3.5, -13.0], [8.0, -0.6, 1.0]),
+                (sv + Vec3::new(3.2, -0.2, -2.8), sv + Vec3::new(-0.3, -0.3, 0.2)),
+            ]
+        }
         FusMode::Decomp => vec![],
         FusMode::Water => vec![
             v([WATER_X - 4.0, -6.8, -6.5], [WATER_X + 0.4, -2.4, -0.3]),
@@ -131,20 +139,33 @@ pub fn flows(m: FusMode) -> Vec<(usize, Vec<Vec3>, [u8; 3])> {
     let mut out = Vec::new();
     match m {
         FusMode::Press => {
-            out.push((0, vec![e + v(0.3, 0.6, 0.0), e + v(0.6, 1.4, 0.0), e + v(0.6, 2.2, 0.0), v(-4.6, -1.35, 6.0), v(-5.2, -1.6, 3.0), v(-6.4, -3.2, 1.4)], [255, 90, 31]));
-            out.push((1, vec![v(-7.6, -4.6, 1.6), v(-6.8, -3.7, 1.4), v(-5.0, -3.6, 1.3), v(-3.4, -4.3, 1.6)], [226, 232, 240]));
-            out.push((2, vec![v(-6.2, -3.3, 1.2), v(-8.0, -2.9, 0.8), v(-9.2, -2.5, 0.3)], [56, 189, 248]));
-            out.push((2, vec![v(-12.0, -1.0, 2.3), v(-11.2, -1.7, 1.6), v(-9.6, -2.3, 0.6)], [167, 139, 250]));
-            out.push((3, vec![v(-9.2, -2.5, 0.3), v(-9.0, -1.6, 2.4), v(-9.0, 1.2, 2.5), v(-9.0, 2.18, 0.3)], [34, 211, 238]));
-            out.push((3, vec![v(-27.0, 2.18, 0.3), v(22.0, 2.18, 0.3)], [34, 211, 238]));
-            for k in 0..10 {
-                let x = -22.0 + k as f32 * 4.6;
+            use a350::aircon::{DUCT_Y, FAN, HEPA, MIXER, PACK_VALVE, PACK_Z, TRIM_Y, TRIM_Z, ZONES_X};
+            let mx = MIXER;
+            // 0: upust – z silnika, wzdłuż krawędzi natarcia, do zaworu pakietu
+            out.push((0, vec![e + v(0.3, 0.6, 0.0), e + v(0.6, 1.4, 0.0), e + v(0.6, 2.2, 0.0), v(-4.6, -1.35, 6.0), v(-5.2, -1.6, 3.0), v(-6.9, -2.95, 1.6), PACK_VALVE], [255, 90, 31]));
+            // 1: powietrze chłodzące (wlot – wymiennik – wylot) i powietrze pakietu (wymiennik – maszyna – oddzielacz)
+            out.push((1, vec![v(-6.6, -4.7, 0.95), v(-6.6, -3.95, 0.95), v(-6.6, -3.45, 1.3), v(-6.0, -3.45, 1.48), v(-4.7, -3.8, 1.48), v(-3.7, -4.5, 1.48)], [125, 199, 255]));
+            out.push((1, vec![PACK_VALVE, v(-7.1, -3.4, PACK_Z), v(-6.6, -3.55, 0.95), v(-5.95, -3.55, 0.95), v(-4.75, -3.55, 0.95), v(-4.45, -3.55, 0.62), v(-4.45, -3.15, 0.62)], [226, 232, 240]));
+            // 2: z pakietu pod centropłatem do mieszalnika; z kabiny przez filtr i wentylator do mieszalnika
+            out.push((2, vec![v(-4.45, -3.15, 0.62), v(-5.2, -3.08, 0.4), v(-6.6, -3.08, 0.12), v(mx.x, -3.08, 0.05), v(mx.x, -2.5, 0.05)], [56, 189, 248]));
+            out.push((2, vec![v(-7.3, -0.98, 2.25), v(-7.05, -1.45, 1.55), HEPA, FAN, v(mx.x, -2.45, 0.05)], [167, 139, 250]));
+            // 3: pion z mieszalnika do kanału nad sufitem i kanał wzdłuż kabiny; gorące powietrze trim do stref
+            let top = v(mx.x - 0.1, DUCT_Y, 0.02);
+            out.push((3, vec![v(mx.x, -2.0, 0.05), v(mx.x - 0.1, -1.3, 2.3), v(mx.x - 0.1, 1.2, 2.45), v(mx.x - 0.1, DUCT_Y + 0.05, 1.0), top], [34, 211, 238]));
+            out.push((3, vec![top, v(-27.0, DUCT_Y, 0.02)], [34, 211, 238]));
+            out.push((3, vec![top, v(22.0, DUCT_Y, 0.02)], [34, 211, 238]));
+            let t0 = v(-7.2, TRIM_Y, TRIM_Z);
+            out.push((3, vec![v(PACK_VALVE.x, -3.05, PACK_Z), v(-7.2, -2.7, 1.5), v(-7.2, -1.3, 2.35), v(-7.2, 1.25, 2.55), t0], [251, 146, 60]));
+            out.push((3, vec![t0, v(ZONES_X[0], TRIM_Y, TRIM_Z)], [251, 146, 60]));
+            out.push((3, vec![t0, v(ZONES_X[2], TRIM_Y, TRIM_Z)], [251, 146, 60]));
+            for x in a350::aircon::grilles_x() {
                 // obie burty: nawiew nad schowkami, opadanie wzdłuż okien, kratki wywiewne przy podłodze
                 for s in [1.0f32, -1.0] {
-                    out.push((4, vec![v(x, 1.7, 2.2 * s), v(x, 0.6, 2.45 * s), v(x, -0.7, 2.4 * s), v(x, -1.0, 2.2 * s)], [224, 242, 254]));
+                    out.push((4, vec![v(x, 1.7, 2.2 * s), v(x, 0.6, 2.45 * s), v(x, -0.7, 2.4 * s), v(x, -0.98, 2.25 * s)], [224, 242, 254]));
                 }
             }
-            out.push((5, vec![v(-2.0, -1.4, 2.2), v(8.0, -1.5, 2.0), v(15.0, -2.4, 1.0), v(18.7, -3.0, -0.6)], [148, 163, 184]));
+            let (ov, on, _, _, _) = a350::aircon::outflow();
+            out.push((5, vec![v(-2.0, -1.4, 2.2), v(8.0, -1.5, 2.0), v(15.0, -2.4, 1.0), ov - on * 0.5, ov + on * 0.4], [148, 163, 184]));
         }
         FusMode::Water => {
             let w = WATER_X;
@@ -246,14 +267,18 @@ pub fn press(t: f32) -> Press {
     } else if t < c1 {
         (CRZ, 0.0)
     } else {
-        (CRZ * (1.0 - smooth((t - c1) / (total - c1))), -1.0)
+        // przyziemienie chwilę przed końcem – na ziemi zawór otwiera się na oścież
+        (CRZ * (1.0 - smooth((t - c1) / (total * 0.94 - c1))), if t < total * 0.94 { -1.0 } else { 0.0 })
     };
     let k = alt / CRZ;
     let cab = k * CAB_MAX;
     // kabina wznosi się spokojnie (ok. 500 ft/min), zniża jeszcze łagodniej – uszy nie bolą
-    let cab_vs = if climb > 0.0 && t < c0 * 0.97 { 500.0 } else if climb < 0.0 && t < total * 0.98 { -350.0 } else { 0.0 };
-    // na ziemi zawór otwarty na oścież, w przelocie przymknięty – sterownik ciągle nim lekko porusza
-    let valve = 1.0 + (0.16 + 0.05 * (t * 0.9).sin() - 1.0) * smooth(k * 3.0);
+    let cab_vs = if climb > 0.0 && t < c0 * 0.97 { 500.0 } else if climb < 0.0 && t < total * 0.92 { -350.0 } else { 0.0 };
+    // na ziemi zawór otwarty na oścież, w locie przymknięty (najbardziej w przelocie) – sterownik ciągle nim
+    // lekko porusza; po przyziemieniu otwiera się do końca
+    let air = 0.16 + 0.05 * (t * 0.9).sin() + 0.45 * (1.0 - k).powi(2);
+    let ground = (1.0 - smooth(t / 1.2)).max(smooth((t - total * 0.94) / 1.5));
+    let valve = air + (1.0 - air) * ground;
     Press { alt, cab, dp: cabin_dp(alt), cab_vs, valve }
 }
 

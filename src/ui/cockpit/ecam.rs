@@ -1,5 +1,5 @@
 //! ECAM A350: u góry EWD (tryb ciągu, wskaźniki THR/N1 i EGT, komunikaty, pasek alarmu z procedurą),
-//! pod nim strona systemu SD (ENG, WHEEL, F/CTL, FUEL, CRUISE, APU, DOOR, ELEC), na dole stały pasek
+//! pod nim strona systemu SD (ENG, WHEEL, F/CTL, FUEL, CRUISE, APU, DOOR, ELEC, BLEED, COND, CAB PRESS), na dole stały pasek
 //! (TAT/SAT/ISA, czas lotu i zegar, masa, środek ciężkości, paliwo). Jasne kolory na czarnym tle.
 
 use eframe::egui::{Align2, Color32, Painter, Rect};
@@ -154,6 +154,51 @@ pub enum SdPage {
     Apu(Apu),
     Door(Door),
     Elec(Elec),
+    Bleed(Bleed),
+    Cond(Cond),
+    Press(CabPress),
+}
+
+/// Strona BLEED: powietrze z silników do pakietów klimatyzacji.
+#[derive(Clone, Debug)]
+pub struct Bleed {
+    /// Za chłodnicą w pylonie: ciśnienie (psi) i temperatura (°C), dla silnika 1 i 2.
+    pub psi: [f32; 2],
+    pub temp: [f32; 2],
+    /// Zawory upustu: ze środka sprężarki (IP) i z jej końca (HP).
+    pub ip: [bool; 2],
+    pub hp: [bool; 2],
+    /// Zawory przepływu pakietów, przepływ (% normalnego) i temperatura na wylocie pakietu (°C).
+    pub pack: [bool; 2],
+    pub flow: [f32; 2],
+    pub pack_out: [f32; 2],
+    pub xbleed: bool,
+    pub apu: bool,
+    /// Otwarcie wlotu powietrza chłodzącego (RAM) 0–1.
+    pub ram: f32,
+}
+
+/// Strona COND: temperatury stref (kabina, kanał), zawory gorącego powietrza (trim) i wentylatory.
+#[derive(Clone, Debug)]
+pub struct Cond {
+    /// (nazwa, temperatura w strefie, temperatura w kanale nawiewu, otwarcie zaworu trim 0–1)
+    pub zones: Vec<(&'static str, f32, f32, f32)>,
+    pub hot_air: [bool; 2],
+    pub fans: bool,
+    pub mixer: f32,
+}
+
+/// Strona CAB PRESS: różnica ciśnień, prędkość zmiany wysokości kabiny, wysokość kabiny, zawór wylotowy.
+#[derive(Clone, Debug)]
+pub struct CabPress {
+    pub dp: f32,
+    pub cab_vs: f32,
+    pub cab_alt: f32,
+    pub ldg_elev: f32,
+    /// Otwarcie zaworu wylotowego 0–1.
+    pub outflow: f32,
+    pub safety_open: bool,
+    pub packs: [bool; 2],
 }
 
 #[derive(Clone, Debug)]
@@ -278,6 +323,9 @@ impl Ecam {
             Some(SdPage::Apu(a)) => page_apu(&sd, a),
             Some(SdPage::Door(d)) => page_door(&sd, d),
             Some(SdPage::Elec(e)) => page_elec(&sd, e),
+            Some(SdPage::Bleed(b)) => page_bleed(&sd, b),
+            Some(SdPage::Cond(c)) => page_cond(&sd, c),
+            Some(SdPage::Press(p)) => page_press(&sd, p),
             None => {}
         }
         self.footer(&sd);
@@ -847,5 +895,146 @@ fn page_elec(s: &Scr, e: &Elec) {
     ln(180.0, y3 + 18.0, 180.0, y4, e.dc_ess);
     if e.shed {
         t(s, 180.0, y0 + 244.0, "GALLEY SHED", 10.0, col::AMBER, 0);
+    }
+}
+
+/// Zawór na schemacie: kółko z kreską wzdłuż przepływu (otwarty) albo w poprzek (zamknięty).
+fn valve(s: &Scr, x: f32, y: f32, open: bool, vertical: bool, c: Color32) {
+    s.circle(x, y, 9.0, 1.6, c);
+    if open == vertical {
+        s.line(x, y - 9.0, x, y + 9.0, 1.8, c);
+    } else {
+        s.line(x - 9.0, y, x + 9.0, y, 1.8, c);
+    }
+}
+
+fn page_bleed(s: &Scr, b: &Bleed) {
+    let y0 = SEP;
+    let (g, wh) = (col::GREEN, col::WHITE);
+    t(s, 180.0, y0 + 16.0, "BLEED", 13.0, wh, 0);
+    // wlot powietrza chłodzącego pakiety
+    t(s, 180.0, y0 + 40.0, "RAM AIR", 9.0, wh, 0);
+    t(s, 180.0, y0 + 54.0, format!("{}%", f0(b.ram * 100.0)), 11.0, g, 0);
+    for (i, x) in [85.0f32, 275.0].into_iter().enumerate() {
+        let c = if b.pack[i] { g } else { col::AMBER };
+        s.frame(x - 45.0, y0 + 26.0, 90.0, 48.0, 1.2, wh);
+        t(s, x, y0 + 39.0, format!("PACK {}", i + 1), 10.0, wh, 0);
+        t(s, x + 6.0, y0 + 56.0, f0(b.pack_out[i]), 13.0, c, 1);
+        t(s, x + 10.0, y0 + 56.0, "°C", 9.0, col::CYAN, -1);
+        t(s, x + 6.0, y0 + 69.0, f0(b.flow[i]), 10.0, c, 1);
+        t(s, x + 10.0, y0 + 69.0, "% FLOW", 8.0, col::CYAN, -1);
+        s.line(x, y0 + 74.0, x, y0 + 83.0, 1.6, c);
+        valve(s, x, y0 + 92.0, b.pack[i], true, c);
+        s.line(x, y0 + 101.0, x, y0 + 128.0, 1.6, g);
+        // za chłodnicą w pylonie
+        s.frame(x - 32.0, y0 + 128.0, 64.0, 34.0, 1.0, wh);
+        t(s, x + 8.0, y0 + 142.0, f0(b.psi[i]), 12.0, g, 1);
+        t(s, x + 12.0, y0 + 142.0, "PSI", 8.0, col::CYAN, -1);
+        t(s, x + 8.0, y0 + 157.0, f0(b.temp[i]), 12.0, g, 1);
+        t(s, x + 12.0, y0 + 157.0, "°C", 8.0, col::CYAN, -1);
+        s.line(x, y0 + 162.0, x, y0 + 172.0, 1.6, g);
+        s.line(x - 20.0, y0 + 172.0, x + 20.0, y0 + 172.0, 1.6, g);
+        for (k, (dx, open, l)) in [(-20.0f32, b.ip[i], "IP"), (20.0, b.hp[i], "HP")].into_iter().enumerate() {
+            let _ = k;
+            s.line(x + dx, y0 + 172.0, x + dx, y0 + 181.0, 1.6, if open { g } else { wh });
+            valve(s, x + dx, y0 + 190.0, open, true, g);
+            t(s, x + dx, y0 + 212.0, l, 9.0, wh, 0);
+        }
+        t(s, x, y0 + 236.0, (i + 1).to_string(), 14.0, wh, 0);
+    }
+    // zawór krzyżowy między stronami i upust z APU
+    let xc = if b.xbleed { g } else { wh };
+    s.line(85.0, y0 + 116.0, 171.0, y0 + 116.0, 1.2, xc);
+    s.line(189.0, y0 + 116.0, 275.0, y0 + 116.0, 1.2, xc);
+    valve(s, 180.0, y0 + 116.0, b.xbleed, false, g);
+    t(s, 180.0, y0 + 103.0, "X BLEED", 8.0, wh, 0);
+    s.line(180.0, y0 + 125.0, 180.0, y0 + 182.0, 1.2, if b.apu { g } else { wh });
+    valve(s, 180.0, y0 + 191.0, b.apu, true, g);
+    t(s, 180.0, y0 + 214.0, "APU", 10.0, wh, 0);
+}
+
+fn page_cond(s: &Scr, c: &Cond) {
+    let y0 = SEP;
+    let (g, wh) = (col::GREEN, col::WHITE);
+    t(s, 14.0, y0 + 20.0, "COND", 13.0, wh, -1);
+    t(s, 346.0, y0 + 20.0, "TEMP :", 10.0, wh, 1);
+    t(s, 350.0, y0 + 20.0, "°C", 9.0, col::CYAN, -1);
+    // obrys kadłuba z podziałem na strefy
+    let (x0, x1, yt, yb) = (54.0f32, 336.0f32, y0 + 36.0, y0 + 116.0);
+    s.poly(&[(x1, yt), (x0, yt), (x0 - 18.0, yt + 14.0), (x0 - 30.0, (yt + yb) / 2.0), (x0 - 18.0, yb - 14.0), (x0, yb), (x1, yb)], 1.4, wh, false);
+    let n = c.zones.len().max(1);
+    let w = (x1 - x0) / n as f32;
+    let man = y0 + 150.0;
+    for (k, (name, cab, duct, trim)) in c.zones.iter().enumerate() {
+        let xl = x0 + w * k as f32;
+        let xm = xl + w / 2.0;
+        if k > 0 {
+            s.line(xl, yt, xl, yb, 1.0, wh);
+        }
+        t(s, xm, yt + 14.0, name, 9.0, wh, 0);
+        t(s, xm, yt + 40.0, f0(*cab), 15.0, g, 0);
+        t(s, xm, yt + 64.0, f0(*duct), 11.0, g, 0);
+        // zawór gorącego powietrza strefy (trim) – wskazówka pokazuje otwarcie
+        s.line(xm, yb, xm, man - 12.0, 1.2, g);
+        s.circle(xm, man - 4.0, 8.0, 1.4, g);
+        let a = (180.0 + 180.0 * trim.clamp(0.0, 1.0)) as f32;
+        let (nx, ny) = apt(xm, man - 4.0, 7.0, a);
+        s.line(xm, man - 4.0, nx, ny, 1.6, g);
+    }
+    // przewód gorącego powietrza (trim) z dwoma zaworami odcinającymi
+    s.line(x0 + w / 2.0, man + 4.0, x1 - w / 2.0, man + 4.0, 1.6, if c.hot_air.iter().any(|v| *v) { g } else { wh });
+    for (i, x) in [120.0f32, 270.0].into_iter().enumerate() {
+        s.line(x, man + 4.0, x, man + 20.0, 1.6, g);
+        valve(s, x, man + 29.0, c.hot_air[i], true, g);
+        t(s, x, man + 50.0, format!("HOT AIR {}", i + 1), 9.0, wh, 0);
+    }
+    t(s, 195.0, man + 30.0, "MIXER", 9.0, wh, 0);
+    t(s, 195.0, man + 46.0, format!("{} °C", f0(c.mixer)), 11.0, g, 0);
+    t(s, 14.0, man + 78.0, "CAB FANS", 9.0, wh, -1);
+    t(s, 80.0, man + 78.0, if c.fans { "ON" } else { "OFF" }, 10.0, if c.fans { g } else { col::AMBER }, -1);
+}
+
+fn page_press(s: &Scr, p: &CabPress) {
+    let y0 = SEP;
+    let (g, wh) = (col::GREEN, col::WHITE);
+    t(s, 14.0, y0 + 18.0, "CAB PRESS", 13.0, wh, -1);
+    t(s, 186.0, y0 + 18.0, "LDG ELEV", 10.0, wh, -1);
+    t(s, 250.0, y0 + 18.0, "AUTO", 9.0, g, -1);
+    t(s, 346.0, y0 + 18.0, format!("{} FT", f0(p.ldg_elev)), 11.0, g, 1);
+    // wskaźnik: łuk od 160° do 380°, czerwony zakres od `red`
+    let dial = |cx: f32, cy: f32, v: f32, lo: f32, hi: f32, red: Option<f32>, label: &str, unit: &str, txt: String| {
+        let r = 30.0;
+        let ang = |x: f32| 160.0 + 220.0 * ((x - lo) / (hi - lo)).clamp(0.0, 1.0);
+        let end = red.map(ang).unwrap_or(380.0);
+        arcp(s, cx, cy, r, 160.0, end, 2.0, wh);
+        if red.is_some() {
+            arcp(s, cx, cy, r, end, 380.0, 3.2, col::RED);
+        }
+        let hot = red.is_some_and(|rv| v >= rv);
+        let (nx, ny) = apt(cx, cy, r - 3.0, ang(v));
+        s.line(cx, cy, nx, ny, 2.4, if hot { col::RED } else { g });
+        t(s, cx, cy - 40.0, label, 10.0, wh, 0);
+        t(s, cx, cy + 24.0, txt, 13.0, if hot { col::RED } else { g }, 0);
+        t(s, cx, cy + 37.0, unit, 8.0, col::CYAN, 0);
+    };
+    dial(62.0, y0 + 82.0, p.dp, -1.0, 10.0, Some(8.9), "ΔP", "PSI", f1(p.dp));
+    dial(180.0, y0 + 82.0, p.cab_vs, -2000.0, 2000.0, None, "V/S", "FT/MIN", f0((p.cab_vs / 50.0).round() * 50.0));
+    dial(298.0, y0 + 82.0, p.cab_alt, 0.0, 12000.0, Some(9550.0), "CAB ALT", "FT", f0((p.cab_alt / 50.0).round() * 50.0));
+    // zawór wylotowy: łuk od zamkniętego do otwartego
+    let (ox, oy) = (110.0, y0 + 196.0);
+    arcp(s, ox, oy, 28.0, 180.0, 270.0, 1.6, wh);
+    let a = 180.0 + 90.0 * p.outflow.clamp(0.0, 1.0);
+    let (nx, ny) = apt(ox, oy, 28.0, a);
+    s.line(ox, oy, nx, ny, 2.4, g);
+    t(s, ox - 30.0, oy + 12.0, "CLOSED", 7.5, wh, -1);
+    t(s, ox + 4.0, oy - 34.0, "OPEN", 7.5, wh, -1);
+    t(s, ox + 10.0, oy + 12.0, "OUTFLOW", 9.0, wh, -1);
+    t(s, ox + 10.0, oy - 6.0, format!("{}%", f0(p.outflow * 100.0)), 11.0, g, -1);
+    // zawory bezpieczeństwa i pakiety
+    t(s, 230.0, y0 + 176.0, "SAFETY", 10.0, wh, -1);
+    t(s, 346.0, y0 + 176.0, if p.safety_open { "OPEN" } else { "CLOSED" }, 10.0, if p.safety_open { col::AMBER } else { g }, 1);
+    for (i, x) in [230.0f32, 300.0].into_iter().enumerate() {
+        t(s, x, y0 + 214.0, format!("PACK {}", i + 1), 10.0, if p.packs[i] { wh } else { col::AMBER }, -1);
+        t(s, x, y0 + 230.0, if p.packs[i] { "ON" } else { "OFF" }, 10.0, if p.packs[i] { g } else { col::AMBER }, -1);
     }
 }
