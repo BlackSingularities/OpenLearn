@@ -11,6 +11,8 @@ use crate::story::{st, Stage};
 const D: [f32; 4] = a350::PAX_DOORS;
 /// Butle gaśnicze ładowni: pod podłogą tuż za ładownią przednią, przed centropłatem.
 pub const FIRE_BOTTLES_X: f32 = -7.0;
+/// Butle gaśnicze stoją obok siebie po prawej stronie (od kamery): butla 1 bliżej burty.
+pub const FIRE_BOTTLES_Z: [f32; 2] = [-1.25, -0.7];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FusMode {
@@ -111,11 +113,12 @@ pub fn views(m: FusMode) -> Vec<(Vec3, Vec3)> {
             v([-6.0, 6.0, 48.0], [-4.0, -2.4, 0.0]),
         ],
         FusMode::Fire => vec![
-            v([-14.2, -1.4, -4.6], [-17.0, -2.0, 0.6]),
-            v([-14.5, -0.9, -4.4], [-17.0, -1.75, 0.0]),
-            v([-17.5, -0.2, -6.0], [-17.0, -1.8, 1.0]),
-            v([-2.5, -0.6, -6.5], [-8.5, -1.9, 0.8]),
-            v([-14.5, -0.8, -5.5], [-17.0, -2.0, 0.5]),
+            // tlący się kontener stoi w bliższym rzędzie (prawa burta)
+            v([-13.2, -1.7, -5.8], [-16.7, -2.3, -1.4]),
+            v([-13.6, -1.1, -5.4], [-17.0, -1.7, -1.6]),
+            v([-18.5, -0.3, -6.8], [-16.0, -1.9, -0.8]),
+            v([-2.5, -0.6, -6.5], [-9.5, -2.2, -0.6]),
+            v([-14.0, -0.9, -5.8], [-17.0, -2.1, -1.2]),
             v([-32.0, 8.0, -30.0], [-8.0, -1.0, 0.0]),
         ],
     }
@@ -163,8 +166,9 @@ pub fn flows(m: FusMode) -> Vec<(usize, Vec<Vec3>, [u8; 3])> {
             out.push((5, vec![v(WASTE_X + 0.4, -1.3, 0.6), v(WASTE_X + 1.6, -1.6, 0.9), v(vent.x, vent.y + 0.3, 0.6), v(vent.x, vent.y - 0.3, 0.6)], [203, 213, 225]));
         }
         FusMode::Fire => {
-            out.push((3, vec![v(FIRE_BOTTLES_X, -2.6, 0.8), v(FIRE_BOTTLES_X - 0.6, -1.35, 0.8), v(-26.0, -1.35, 0.0)], [226, 232, 240]));
-            out.push((4, vec![v(FIRE_BOTTLES_X, -2.6, -0.8), v(FIRE_BOTTLES_X - 0.6, -1.4, -0.4), v(-26.0, -1.4, -0.4)], [165, 180, 252]));
+            let [z1, z2] = FIRE_BOTTLES_Z;
+            out.push((3, vec![v(FIRE_BOTTLES_X, -2.15, z1), v(FIRE_BOTTLES_X - 0.4, -1.35, z1), v(-26.0, -1.35, -1.6)], [226, 232, 240]));
+            out.push((4, vec![v(FIRE_BOTTLES_X, -2.15, z2), v(FIRE_BOTTLES_X - 0.4, -1.4, z2), v(-26.0, -1.4, -1.2)], [165, 180, 252]));
         }
         FusMode::Decomp | FusMode::Cargo => {}
     }

@@ -409,13 +409,99 @@ fn water(c: &Ctx, t: f32, stage: i32, ts: f32) {
 
 /* ======================= pożar w ładowni ======================= */
 
+/// Tlący się kontener: miejsce w bliższym rzędzie przedniej ładowni (prawa burta, od strony kamery).
+const FIRE_CAN_X: f32 = -17.43;
+/// Zewnętrzna ściana kontenera (od burty).
+const CAN_OUT: f32 = -1.61;
+
+/// Bryła w kształcie kontenera LD3 (ścięty dół od burty), trochę większa od kontenera – poświata na nim.
+fn can_shell(c: &Ctx, x: f32, col: Color32) {
+    let y0 = HOLD_FLOOR + 0.02;
+    let e = 0.035;
+    let prof = [(-e, -e), (1.56 + e, -e), (2.0 + e * 1.4, 0.65), (2.0 + e * 1.4, 1.63 + e), (-e, 1.63 + e)];
+    let mut verts = Vec::new();
+    for xx in [x - e, x + 1.53 + e] {
+        for &(dz, dy) in &prof {
+            verts.push((c.world.transform_point3(Vec3::new(xx, y0 + dy, -0.05 - dz * 0.78)), col));
+        }
+    }
+    let n = prof.len() as u32;
+    let mut idx = Vec::new();
+    for k in 0..n {
+        let j = (k + 1) % n;
+        idx.extend([k, j, n + j, k, n + j, n + k]);
+    }
+    for k in 1..n - 1 {
+        idx.extend([0, k, k + 1, n, n + k + 1, n + k]);
+    }
+    particles::mesh(&verts, &idx);
+}
+
+/// Butla gaśnicza: stojący walec z kopułą i głowicą zaworu, cieniowany od góry (punkt – środek podstawy).
+fn bottle(c: &Ctx, base: Vec3, r: f32, h: f32, col: Color32) {
+    let seg = 18;
+    let shade = |cl: Color32, k: f32| {
+        let [r, g, b, a] = cl.to_srgba_unmultiplied();
+        let f = |v: u8| (v as f32 * k).min(255.0) as u8;
+        Color32::from_rgba_unmultiplied(f(r), f(g), f(b), a)
+    };
+    let mut verts = Vec::new();
+    let mut idx: Vec<u32> = Vec::new();
+    // pierścienie: (wysokość, promień)
+    let rings: Vec<(f32, f32)> = vec![(0.0, r), (h - r, r), (h - r * 0.55, r * 0.83), (h - r * 0.2, r * 0.45), (h, r * 0.22), (h + 0.09, r * 0.22), (h + 0.09, 0.0)];
+    for (k, &(y, rr)) in rings.iter().enumerate() {
+        for s in 0..seg {
+            let a = s as f32 / seg as f32 * std::f32::consts::TAU;
+            let light = 0.55 + 0.45 * (a - 2.2).cos().max(0.0) + if k >= 2 { 0.12 } else { 0.0 };
+            let cl = if k >= 4 { shade(Color32::from_rgb(60, 64, 72), light) } else { shade(col, light) };
+            verts.push((c.world.transform_point3(base + Vec3::new(rr * a.cos(), y, rr * a.sin())), cl));
+        }
+    }
+    for k in 0..rings.len() as u32 - 1 {
+        for s in 0..seg {
+            let (a, b) = (k * seg + s, k * seg + (s + 1) % seg);
+            idx.extend([a, b, b + seg, a, b + seg, a + seg]);
+        }
+    }
+    particles::mesh(&verts, &idx);
+}
+
 fn fire(c: &Ctx, t: f32, stage: i32, ts: f32) {
     let v = Vec3::new;
     let time = c.app.time as f32;
-    let src = v(-17.0, HOLD_TOP - 0.05, 0.9);
+    let fx = FIRE_CAN_X + 0.765;
     let conc = fus::agent(t);
-    // dym z tlącego się kontenera: unosi się pod strop i rozchodzi wzdłuż ładowni
-    if stage >= 0 && stage <= 5 {
+    // tlący się kontener: poświata z wnętrza, gaśnie po wyrzucie gazu
+    let glow = match stage {
+        0 => (ts / 2.0).min(1.0),
+        1 | 2 => 1.0,
+        3 => (1.0 - ts / 2.5).max(0.15),
+        4 => 0.12,
+        5 => 0.06,
+        _ => 0.0,
+    };
+    if glow > 0.0 {
+        let fl = 0.75 + 0.25 * (time * 13.0).sin() * (time * 7.3).sin();
+        can_shell(c, FIRE_CAN_X, Color32::from_rgba_unmultiplied(255, 110, 30, (glow * fl * 55.0) as u8));
+        // żar przebija przez szczeliny: wokół plandeki drzwi kontenera i przy jego krawędziach
+        let zs = CAN_OUT - 0.1;
+        let (x0, x1, y0, y1) = (FIRE_CAN_X + 0.12, FIRE_CAN_X + 1.41, HOLD_FLOOR + 0.72, HOLD_FLOOR + 1.58);
+        // szczeliny poziome jako smugi, pionowe jako rząd iskier (smuga pionowa nie ma szerokości)
+        for (k, y) in [y0, y1].into_iter().enumerate() {
+            let f2 = 0.65 + 0.35 * (time * (6.0 + k as f32 * 1.7) + k as f32).sin();
+            let pts: Vec<Vec3> = (0..=8).map(|m| c.world.transform_point3(v(x0 + (x1 - x0) * m as f32 / 8.0, y, zs))).collect();
+            particles::ribbon(&pts, Color32::from_rgb(255, 160, 60), 5.0 + 3.0 * f2, glow * f2);
+        }
+        for (k, x) in [x0, x1].into_iter().enumerate() {
+            for m in 0..8 {
+                let f2 = 0.6 + 0.4 * (time * 7.0 + (m + 3 * k) as f32 * 1.9).sin();
+                blob(c, v(x, y0 + (y1 - y0) * (m as f32 + 0.5) / 8.0, zs), 0.05, Color32::from_rgb(255, 160, 60), glow * f2);
+            }
+        }
+        blob(c, v(fx, HOLD_FLOOR + 1.1, zs), 0.5, Color32::from_rgb(255, 120, 30), glow * fl * 0.35);
+    }
+    // dym: wydobywa się ze ściany kontenera, wznosi pod strop i rozchodzi wzdłuż ładowni (między kontenerami a burtą)
+    if (0..=5).contains(&stage) {
         let k_smoke = match stage {
             0 | 1 => 1.0,
             2 => 0.75,
@@ -423,115 +509,114 @@ fn fire(c: &Ctx, t: f32, stage: i32, ts: f32) {
             4 => 0.18,
             _ => 0.08,
         };
-        let spread = if stage == 0 { 0.4 + 0.6 * (ts / 8.0) } else { 1.0 };
-        for k in 0..26 {
-            let ph = (time * 0.22 + k as f32 / 26.0).fract();
+        let spread = if stage == 0 { 0.4 + 0.6 * (ts / 8.0).min(1.0) } else { 1.0 };
+        for k in 0..34 {
+            let ph = (time * 0.2 + k as f32 / 34.0).fract();
             let dir = if k % 2 == 0 { 1.0 } else { -1.0 };
-            let rise = (ph * 3.0).min(1.0);
-            let q = v(-17.0 + dir * ph * 4.5 * spread * (0.4 + 0.6 * ((k as f32 * 1.3).sin() * 0.5 + 0.5)), src.y - 0.5 + rise * 0.45, 0.9 + (k as f32 * 2.1).cos() * 0.5 * ph);
-            blob(c, q, 0.25 + 0.7 * ph, Color32::from_rgb(92, 94, 100), (1.0 - ph) * 0.55 * k_smoke);
+            let rise = (ph * 2.5).min(1.0);
+            let y = HOLD_FLOOR + 0.6 + rise * (HOLD_TOP - 0.25 - HOLD_FLOOR - 0.6);
+            let along = if ph < 0.4 { 0.0 } else { (ph - 0.4) / 0.6 };
+            let x = fx + (k as f32 * 2.3).sin() * 0.4 + dir * along * 6.0 * spread * (0.5 + 0.5 * (k as f32 * 1.3).sin().abs());
+            let z = CAN_OUT - 0.2 - 0.35 * ph + (k as f32 * 2.1).cos() * 0.1;
+            blob(c, v(x, y, z), 0.18 + 0.6 * ph, Color32::from_rgb(88, 90, 96), (1.0 - ph) * 0.45 * k_smoke);
         }
     }
+    if stage == 0 {
+        c.tag(v(fx, HOLD_FLOOR + 1.0, CAN_OUT - 0.3), "tli się bagaż w kontenerze", AMBER);
+    }
     // wentylacja ładowni: pracuje, dopóki zawory jej nie odetną (etapy 1–2)
-    let vent_in = [v(-8.4, -1.55, 1.3), v(-12.0, -1.5, 1.3), v(-21.0, -1.5, 1.3), v(-25.0, -1.5, 1.3)];
-    let vent_out = [v(-25.5, -2.9, -1.45), v(-17.0, -2.9, -1.5), v(-9.0, -2.9, -1.45), v(-8.0, -2.4, -1.2)];
+    let vent_in = [v(-8.4, -1.55, -1.3), v(-12.0, -1.5, -1.3), v(-21.0, -1.5, -1.3), v(-25.0, -1.5, -1.3)];
+    let vent_out = [v(-25.5, -2.9, -1.9), v(-17.0, -2.9, -1.95), v(-9.0, -2.9, -1.9), v(-8.0, -2.4, -1.6)];
     if (0..2).contains(&stage) {
         for path in [&vent_in[..], &vent_out[..]] {
             particles::pipe(c.world, path, GREY, true, 4.0, time);
         }
     }
     // zawory odcinające: zielone – otwarte, czerwone – zamknięte
-    for q in [vent_in[0], vent_out[3]] {
-        if stage >= 0 {
-            blob(c, q, 0.26, if stage >= 2 { RED } else { GREEN }, 1.0);
+    if stage >= 0 {
+        for q in [vent_in[0], vent_out[3]] {
+            blob(c, q, 0.13, if stage >= 2 { RED } else { GREEN }, 1.0);
         }
     }
     if stage == 0 {
-        c.tag(v(-21.0, -1.2, 1.3), "wentylacja ładowni pracuje", GREY);
+        c.tag(v(-22.0, -1.2, -1.3), "wentylacja ładowni pracuje", GREY);
     }
-    // dysze gaśnicze w stropie ładowni
-    if stage >= 0 {
-        for k in 0..6 {
-            blob(c, v(FWD_HOLD_X.0 + 2.0 + k as f32 * 3.2, HOLD_TOP - 0.03, 0.7), 0.12, Color32::from_rgb(156, 163, 175), 1.0);
-        }
-    }
-    if stage == 3 {
-        c.tag(v(FWD_HOLD_X.0 + 8.4, HOLD_TOP + 0.3, 0.7), "dysze w stropie", PALE);
-    }
-    // tlący się kontener: poświata z wnętrza, gaśnie po wyrzucie gazu
-    if (0..=5).contains(&stage) {
-        let glow = match stage {
-            0 => (ts / 2.0).min(1.0),
-            1 | 2 => 1.0,
-            3 => (1.0 - ts / 2.5).max(0.15),
-            4 => 0.12,
-            _ => 0.06,
-        };
-        let fl = 0.75 + 0.25 * (time * 13.0).sin() * (time * 7.3).sin();
-        let a = (glow * fl * 110.0) as u8;
-        cuboid(c, v(-17.4, HOLD_FLOOR + 0.05, 0.25), v(-15.9, HOLD_FLOOR + 1.6, 1.68), Color32::from_rgba_unmultiplied(255, 106, 26, a));
-        blob(c, v(-16.65, HOLD_FLOOR + 0.9, 1.0), 0.6 + 0.1 * (time * 9.0).sin(), Color32::from_rgb(249, 115, 22), 0.9 * glow);
+    if stage == 2 {
+        c.tag(v(-8.4, -1.15, -1.3), "zawory wentylacji zamknięte", RED);
     }
     // dym wypełniający ładownię (szara mgła), rzednie po wyrzucie gazu
     let haze = match stage {
-        0 => 0.2 * (ts / 8.0),
-        1 | 2 => 0.2 + 0.1 * if stage == 2 { 1.0 } else { ts / 8.0 },
+        0 => 0.18 * (ts / 8.0).min(1.0),
+        1 | 2 => 0.18 + 0.12 * if stage == 2 { 1.0 } else { ts / 8.0 },
         3 => 0.3 * (1.0 - ts / 6.0).max(0.2),
         4 => 0.05,
         _ => 0.0,
     };
+    let hold = |col: Color32| cuboid(c, v(FWD_HOLD_X.0, HOLD_FLOOR, -2.25), v(FWD_HOLD_X.1, HOLD_TOP, 2.25), col);
     if haze > 0.01 && conc < 2.0 {
-        cuboid(c, v(FWD_HOLD_X.0, HOLD_FLOOR, 0.02), v(FWD_HOLD_X.1, HOLD_TOP, 1.72), Color32::from_rgba_unmultiplied(75, 80, 88, (haze * 255.0) as u8));
+        hold(Color32::from_rgba_unmultiplied(70, 74, 82, (haze * 255.0) as u8));
     }
-    // czujniki dymu w stropie: przy ogniu migają na czerwono
+    // czujniki dymu w stropie (nad szczeliną między kontenerem a burtą): przy dymie migają na czerwono
     for x in [-24.5f32, -19.5, -14.5, -9.5] {
-        let near = (x + 17.0).abs() < 4.0;
+        let near = (x - fx).abs() < 4.0;
         let alarm = near && (1..=4).contains(&stage);
         let on = (time * 3.0).fract() < 0.5;
-        blob(c, v(x, HOLD_TOP - 0.02, 0.4), 0.16, if alarm { if on { RED } else { Color32::from_rgb(90, 30, 30) } } else { GREEN }, 1.0);
+        blob(c, v(x, HOLD_TOP - 0.04, CAN_OUT - 0.35), 0.11, if alarm { if on { RED } else { Color32::from_rgb(90, 30, 30) } } else { GREEN }, 1.0);
     }
     if stage == 1 {
-        c.tag(v(-17.0, HOLD_TOP + 0.35, 0.4), "czujniki dymu: 2 z 2 – alarm", RED);
+        c.tag(v(-17.0, HOLD_TOP + 0.3, CAN_OUT - 0.35), "czujniki dymu: 2 z 2 – alarm", RED);
     }
-    // wentylacja odcięta
-    if stage == 2 {
-        c.tag(v(-25.0, -1.3, 1.2), "zawory wentylacji zamknięte", GREY);
+    // dysze gaśnicze w stropie ładowni
+    let nozzles: Vec<Vec3> = (0..6).map(|k| v(FWD_HOLD_X.0 + 2.0 + k as f32 * 3.2, HOLD_TOP - 0.03, CAN_OUT - 0.25)).collect();
+    if stage >= 0 {
+        for q in &nozzles {
+            blob(c, *q, 0.12, Color32::from_rgb(156, 163, 175), 1.0);
+        }
     }
-    // gaz gaśniczy: wyrzut przez dysze w stropie i wypełnienie ładowni
+    if stage == 3 {
+        c.tag(nozzles[3] + v(0.0, 0.3, 0.0), "dysze w stropie", PALE);
+    }
+    // gaz gaśniczy: wyrzut przez dysze w stropie (białe smugi w dół i w bok) i wypełnienie ładowni
     if stage == 3 && ts < 2.5 {
-        for k in 0..6 {
-            let x = FWD_HOLD_X.0 + 2.0 + k as f32 * 3.2;
-            for j in 0..3 {
-                let ph = (ts * 1.6 + j as f32 / 3.0).fract();
-                let pts: Vec<Vec3> = (0..5).map(|m| { let s = (ph - 0.06 * (4 - m) as f32).max(0.0); c.world.transform_point3(v(x + (j as f32 - 1.0) * s * 0.8, HOLD_TOP - s * 1.5, 0.7 + s * 0.4)) }).collect();
+        for q in &nozzles {
+            for j in 0..4 {
+                let ph = (ts * 1.6 + j as f32 / 4.0).fract();
+                let sp = (j as f32 - 1.5) * 0.6;
+                let pts: Vec<Vec3> = (0..5).map(|m| { let s = (ph - 0.06 * (4 - m) as f32).max(0.0); c.world.transform_point3(*q + v(sp * s, -s * 1.3, -0.2 * s)) }).collect();
                 particles::ribbon(&pts, Color32::WHITE, 4.0, 1.0 - ph);
             }
         }
     }
     if conc > 0.05 {
-        let a = (conc / 6.5).min(1.0) * 0.32;
-        cuboid(c, v(FWD_HOLD_X.0, HOLD_FLOOR, 0.02), v(FWD_HOLD_X.1, HOLD_TOP, 1.72), Color32::from_rgba_unmultiplied(226, 232, 240, (a * 255.0) as u8));
+        let a = (conc / 6.5).min(1.0) * 0.3;
+        hold(Color32::from_rgba_unmultiplied(226, 232, 240, (a * 255.0) as u8));
     }
-    // butle gaśnicze
-    for (k, z) in [(1, 0.8f32), (2, -0.8)] {
-        let used = if k == 1 { stage >= 3 } else { stage >= 4 };
-        blob(c, v(fus::FIRE_BOTTLES_X, -2.6, z), 0.45, if used { Color32::from_rgb(120, 40, 40) } else { RED }, 1.0);
+    // butle gaśnicze pod podłogą przy centropłacie: pełne – czerwone, opróżnione – ciemne
+    for (k, z) in [(1, fus::FIRE_BOTTLES_Z[0]), (2, fus::FIRE_BOTTLES_Z[1])] {
+        let used = if k == 1 { stage >= 3 } else { stage >= 4 && ts > 0.5 || stage >= 5 };
+        let col = if used { Color32::from_rgb(110, 40, 40) } else { Color32::from_rgb(220, 38, 38) };
+        bottle(c, v(fus::FIRE_BOTTLES_X, -3.0, z), 0.2, 0.75, col);
     }
     if stage == 3 || stage == 4 {
-        c.tag(v(fus::FIRE_BOTTLES_X, -2.0, 0.8), if stage == 3 { "butla 1: wyrzut w ułamku sekundy" } else { "butla 2: dozowanie przez wiele godzin" }, PALE);
+        c.tag(v(fus::FIRE_BOTTLES_X, -1.95, fus::FIRE_BOTTLES_Z[if stage == 3 { 0 } else { 1 }]), if stage == 3 { "butla 1: wyrzut w ułamku sekundy" } else { "butla 2: dozowanie przez wiele godzin" }, PALE);
+    }
+    if stage == 5 {
+        c.tag(v(-17.0, HOLD_TOP + 0.3, CAN_OUT - 0.35), "ładownia zamknięta – gaz trzyma stężenie", PALE);
     }
     if stage >= 1 {
-        ecam_cruise(
+        // ostatni etap: zostaje LAND ASAP, silniki na biegu jałowym – zniżanie do lotniska
+        ecam_eng(
             c.app,
             8.4,
             6000.0,
-            0.0,
-            (stage <= 4).then(|| ecam::Warning {
+            if stage >= 5 { -300.0 } else { 0.0 },
+            (stage <= 5).then(|| ecam::Warning {
                 title: "SMOKE FWD CARGO SMOKE".into(),
                 color: col::RED,
                 lines: ["FWD ISOL VALVE.........CLOSE", "FWD AGENT 1.............DISCH", "FWD AGENT 2.............DISCH", "LAND ASAP"].iter().skip((stage as usize).saturating_sub(2).min(3)).map(|s| s.to_string()).collect(),
                 master: stage == 1,
             }),
+            stage >= 5,
         );
     }
     let mut i = Info::new(&c.p, 0.0);

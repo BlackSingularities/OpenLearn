@@ -1082,6 +1082,9 @@ impl App {
                         if let Some(r) = self.running.as_mut() {
                             r.start -= s;
                         }
+                    } else if self.tab().story.is_some() {
+                        // scenariusz etapami: od razu w chwili `s`
+                        self.story_t = s as f32;
                     }
                 }
             }
@@ -1113,7 +1116,6 @@ impl App {
                 }
             }
         }
-        let at_frame = std::env::var("OPENLEARN_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(240u64);
         if frame == at_frame {
             log::info!("kamera: oko {:?}, cel {:?}, silnik {:?}", self.scene.cam.eye(), self.scene.cam.target(), self.eng_mount().transform_point3(Vec3::ZERO));
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
