@@ -1300,9 +1300,16 @@ impl Plane {
             .iter()
             .map(|&x| {
                 let (yc, h, w) = fair_sec(x);
-                (0..48).map(|k| {
-                    let a = k as f32 / 48.0 * tau;
-                    Vec3::new(x, yc + h * se(a.cos(), 2.6), w * se(a.sin(), 2.6))
+                // część owiewki we wnętrzu kadłuba przylega od zewnątrz do poszycia – w przekroju
+                // samolotu nie widać od środka jej wnętrza (dotąd ciemna soczewka nad podłogą ładowni)
+                let (fy, fh, fw) = fus_sec(x);
+                let (fh, fw, k) = (fh + 0.02, fw + 0.02, FUS_N);
+                (0..48).map(|j| {
+                    let a = j as f32 / 48.0 * tau;
+                    let (y, z) = (yc + h * se(a.cos(), 2.6), w * se(a.sin(), 2.6));
+                    let r = (z.abs() / fw).min(1.0);
+                    let skin = fy - fh * (1.0 - r.powf(k)).max(0.0).powf(1.0 / k);
+                    Vec3::new(x, if r < 1.0 && y > skin { skin } else { y }, z)
                 }).collect()
             })
             .collect();
@@ -1342,6 +1349,7 @@ impl Plane {
         m.add(&side_outline(NOSE_X + 56.89, -2.75, -1.85, 0.48, 0.08, 0.025, 1.0), SEAM, p(Part::Fuselage));
         hatch_marks(&mut m, p(Part::Fuselage));
 
+        let wing_from = m.verts.len();
         // ---- skrzydła z mechanizacją (lewe + odbicie)
         let slat_span = wing::SLAT_SPAN;
         let droop = wing::DROOP;
@@ -1434,6 +1442,23 @@ impl Plane {
             add_wing(&mut m, Piece::cylinder(h, Vec3::Z, 0.08, 0.16, 12), STEEL, nd);
         }
 
+        // nasada skrzydła kończy się na poszyciu: część we wnętrzu kadłuba dociągnięta do poszycia od zewnątrz
+        // (w przekroju kadłuba nie widać w środku profilu skrzydła; z zewnątrz złącze kryje owiewka)
+        let wing_id = Part::Wing.id();
+        for v in &mut m.verts[wing_from..] {
+            let [x, y, z] = v.pos;
+            if v.part & 255 != wing_id || z.abs() > 3.5 {
+                continue;
+            }
+            let (yc, h, w) = fus_sec(x);
+            let r = ((y - yc) / h).abs();
+            if r < 1.0 {
+                let ws = w * (1.0 - r.powf(FUS_N)).powf(1.0 / FUS_N) + 0.02;
+                if z.abs() < ws {
+                    v.pos[2] = ws * z.signum();
+                }
+            }
+        }
         // ---- usterzenie poziome i pionowe
         let elev = tail::ELEV;
         let htp_p = p(Part::Tail) | (node::HTP << 16) | F_SKIN;
