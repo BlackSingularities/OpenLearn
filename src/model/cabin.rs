@@ -9,6 +9,9 @@ use glam::Vec3;
 mod detail;
 pub mod layout;
 mod shell;
+mod structure;
+
+use structure::{keel, structure, SPAR, SPAR_F, SPAR_R};
 
 pub use detail::row_k;
 
@@ -107,31 +110,43 @@ fn door_cut(m: &mut MeshBuilder, from: usize) {
     m.idx = idx;
 }
 
+/// Wierzchołki od `from` do końca należą do wyposażenia (węzeł `FURNISH`, chowany w zakładce o konstrukcji);
+/// te, które mają już własny węzeł (np. maski tlenowe), zostają przy nim.
+fn furnish(m: &mut MeshBuilder, from: usize) {
+    for v in &mut m.verts[from..] {
+        if node::of(v.part) == 0 {
+            v.part |= node::bits(node::FURNISH);
+        }
+    }
+}
+
 fn build_parts(m: &mut MeshBuilder) {
     let p = Part::Fuselage.id();
     let floor_m = Mat::new(0x6b7078, 0.2);
     let carpet = Mat::new(0x3b4a63, 0.1);
     let dark = Mat::new(0x4b525b, 0.35);
     let wingbox = Mat::new(0x6b7a6b, 0.35);
-    let frame = Mat::new(0x7fa8a3, 0.35);
-    let stringer = Mat::new(0xb59a52, 0.35);
 
     // podłoga kabiny (pasy co 0,5 m – idzie za zwężeniem kadłuba)
     for x in lin(-30.3, BULKHEAD_X - 0.1, 112) {
         let hw = half_w(x, FLOOR) - 0.08;
         bx(m, Vec3::new(x, FLOOR - 0.05, 0.0), Vec3::new(0.26, 0.05, hw), floor_m, p);
-        bx(m, Vec3::new(x, FLOOR + 0.002, 0.0), Vec3::new(0.26, 0.002, (hw - 0.05).max(0.1)), carpet, p);
+        bx(m, Vec3::new(x, FLOOR + 0.002, 0.0), Vec3::new(0.26, 0.002, (hw - 0.05).max(0.1)), carpet, p | node::bits(node::FURNISH));
     }
+    // wyposażenie (znika w zakładce o konstrukcji): od tego miejsca do szkieletu – zob. `furnish`
+    let f0 = m.verts.len();
     // wyłożenie z moda: ściany z oknami, schowki boczne i środkowe, sufit, obramowania drzwi
     shell::build(m, p);
     // kuchnie, toalety, fotele, panele, instalacje, odpoczynek załóg, awionika
     detail::build(m, p);
+    furnish(m, f0);
     // ładownie: podłoga i kontenery LD3 (po dwa obok siebie)
     for (x0, x1) in [FWD_HOLD_X, AFT_HOLD_X] {
         bx(m, Vec3::new((x0 + x1) / 2.0, HOLD_FLOOR - 0.03, 0.0), Vec3::new((x1 - x0) / 2.0, 0.03, half_w((x0 + x1) / 2.0, HOLD_FLOOR) - 0.05), floor_m, p);
     }
     // okładzina ładowni: jasne panele po bokach (wręgi i poszycie za nimi), w prawej burcie otwór drzwi
     // z obramowaniem, przez który widać pomost podnośnika
+    let f1 = m.verts.len();
     hold_lining(m, p);
     // ładownia luzem: płytsza podłoga, siatka od przodu i walizki
     {
@@ -159,10 +174,14 @@ fn build_parts(m: &mut MeshBuilder) {
             container(m, *x, s, p);
         }
     }
-    // centropłat (zbiornik centralny) i wnęka podwozia z belką kilową
+    furnish(m, f1);
+    // centropłat (zbiornik centralny) z dźwigarami i wnęka podwozia z belką kilową
     bx(m, Vec3::new(-4.3, -2.1, 0.0), Vec3::new(2.4, 0.85, 2.6), wingbox, p);
+    for x in [SPAR_F, SPAR_R] {
+        bx(m, Vec3::new(x, -2.1, 0.0), Vec3::new(0.05, 0.9, 2.62), SPAR, p);
+    }
     bx(m, Vec3::new(1.4, -1.4, 0.0), Vec3::new(2.6, 0.03, 2.2), dark, p);
-    bx(m, Vec3::new(1.4, -3.45, 0.0), Vec3::new(2.6, 0.12, 0.14), Mat::new(0xbe7a9a, 0.4), p);
+    keel(m, p);
     // gródź ciśnieniowa tylna – kopuła wypukła ku ogonowi, krawędź na wręgu w `BULKHEAD_X`
     {
         let r = 3.2f32;
@@ -174,7 +193,7 @@ fn build_parts(m: &mut MeshBuilder) {
         m.add(&Piece::grid(&ts, &ps, |t, ph| {
             let a = t * tmax;
             c + Vec3::new(r * a.cos(), r * a.sin() * ph.cos(), r * a.sin() * ph.sin())
-        }, None), Mat::new(0xd8b4c8, 0.35), p);
+        }, None), Mat::new(0xeaa2c6, 0.35), p);
     }
     // stożek ogonowy za grodzią: usztywnienia kopuły, okucia usterzenia, przewody
     tail_cone(m, p);
@@ -188,25 +207,8 @@ fn build_parts(m: &mut MeshBuilder) {
             Vec3::new(x, yc + (rim.y - yc) * u, rim.z * u)
         }, None), Mat::new(0xa6adb5, 0.6), p);
     }
-    // wręgi co 0,635 m i podłużnice (szkielet kadłuba widoczny w przekroju) – za grodzią ciśnieniową też, aż do
-    // przedziału APU
-    let ths = lin(-std::f32::consts::PI, std::f32::consts::PI, 64);
-    let mut x = super::a350::FRAME0_X;
-    while x < APU_FW_X {
-        let ring = |xx: f32, off: f32| -> Vec<Vec3> { ths.iter().map(|&t| fus_pt(xx, t, off)).collect() };
-        let rows = vec![ring(x - 0.025, -0.015), ring(x - 0.025, -0.13), ring(x + 0.025, -0.13), ring(x + 0.025, -0.015)];
-        m.add(&Piece::loft(&rows, false), frame, p);
-        x += super::a350::WIN_PITCH;
-    }
-    for k in 0..36 {
-        let t = -std::f32::consts::PI + (k as f32 + 0.5) / 36.0 * std::f32::consts::TAU;
-        // w pasie okien podłużnic nie ma (są ramy okien)
-        if (t.abs() - std::f32::consts::FRAC_PI_2).abs() < 0.18 {
-            continue;
-        }
-        let xs = lin(-29.8, APU_FW_X, 70);
-        m.add(&Piece::grid(&xs, &[t - 0.012, t + 0.012], |xx, tt| fus_pt(xx, tt, -0.05), None), stringer, p);
-    }
+    // szkielet: wręgi, podłużnice, ramy drzwi i okien, belki podłogi, złącza odcinków
+    structure(m, p);
     // maski tlenowe nad fotelami (wypadają przy dekompresji) – rzędy nad skrzydłem: tylny przedział biznes i premium
     let mp = p | (node::MASKS << 16);
     for r in layout::rows().iter().filter(|r| r.x > -11.0 && r.x < 2.0) {

@@ -88,15 +88,20 @@ Kliknij podpis w przekroju, żeby przeczytać, co to jest. Numery prowadzą do k
             .spot([-12.0, 2.6, 0.5]),
             sec(Tab::new(
                 "Konstrukcja kadłuba",
-                view([-16.0, 6.0, -24.0], [-8.0, 0.0, 0.8]),
-                "Szkielet kadłuba tworzą dwa rodzaje usztywnień. **Wręgi** to poprzeczne pierścienie co ok. 60 cm – trzymają okrągły kształt rury (w przekroju – zielononiebieskie). **Podłużnice** to długie listwy biegnące wzdłuż – nie pozwalają cienkiemu poszyciu się pofałdować, gdy kadłub ugina się w locie (złote).
+                view([-5.5, 3.0, -11.0], [-12.5, -0.8, 1.5]),
+                "Tym razem z kadłuba zniknęło całe wyposażenie – fotele, ściany kabiny, kuchnie i kontenery – i został sam **szkielet**. Każdy rodzaj elementu ma inny kolor.
 
-Każdy otwór w kadłubie osłabia go, więc trzeba go wzmocnić. Wokół drzwi są mocne **ramy**: grubsze wręgi po bokach i belki nad i pod otworem. W pasie okien zamiast podłużnic biegną wzmocnione **ramy okien**. Na wręgach leżą **belki podłogi**, podparte od spodu słupkami.
+Szkielet tworzą dwa rodzaje usztywnień. **Wręgi** (zielononiebieskie) to poprzeczne pierścienie co ok. 64 cm – trzymają okrągły kształt rury. W przekroju wyglądają jak litera I: wąska ścianka i szersza półka od środka. **Podłużnice** (złote) to długie listwy biegnące wzdłuż, z przekrojem jak litera Ω przyklejoną do poszycia. Nie pozwalają cienkiemu poszyciu się pofałdować, gdy kadłub ugina się w locie.
 
-Tam, gdzie chowa się podwozie, kadłub ma od spodu wielki otwór. Obciążenia przenosi tam mocna belka biegnąca wzdłuż dołu kadłuba – **belka kilowa** (jak kil łodzi). Część kadłuba trzymającą ciśnienie zamykają z przodu i z tyłu dwie **grodzie**, a przez środek przechodzą **dźwigary centropłatu** – główne belki skrzydła.
+Każdy otwór w kadłubie osłabia go, więc trzeba go wzmocnić. Wokół drzwi pasażerskich i drzwi ładowni są mocne **ramy** (pomarańczowe): grubsze wręgi po bokach i belki – progi – nad otworem i pod nim. Wręgi i podłużnice kończą się na ramie i nie przechodzą przez otwór. W pasie okien zamiast podłużnic każde okno ma własną **ramę okna** (niebieską).
 
-W A350 poszycie kadłuba składa się z wielkich płyt z **kompozytu węglowego** – na każdy odcinek kadłuba przypadają cztery: góra, dwa boki i spód. Kompozyt nie rdzewieje i lepiej znosi tysiące „nadmuchań” kadłuba w kolejnych lotach. Dzięki temu w kabinie może być wyższe ciśnienie i bardziej wilgotne powietrze niż w starszych samolotach.",
+Na wręgach leżą poprzeczne **belki podłogi** (fioletowe), a w ładowniach podpierają je od spodu skośne słupki przy burtach. Na podłodze biegną wzdłuż **szyny foteli** – fotele są do nich przykręcone, więc linia lotnicza może zmienić układ kabiny.
+
+Tam, gdzie chowa się podwozie, kadłub ma od spodu wielki otwór. Obciążenia przenosi tam mocna belka biegnąca wzdłuż dołu kadłuba – **belka kilowa** (różowa, jak kil łodzi). Część kadłuba trzymającą ciśnienie zamykają z przodu i z tyłu dwie **grodzie** (też różowe), a przez środek, pod podłogą, przechodzi skrzynia centropłatu z dwoma **dźwigarami** (zielonymi) – to główne belki skrzydła.
+
+W A350 poszycie kadłuba składa się z wielkich płyt z **kompozytu węglowego** – na każdy odcinek kadłuba przypadają cztery: góra, dwa boki i spód. Ciemne pasy wzdłuż to **szwy płyt**, a ciemne pierścienie w poprzek – **złącza odcinków**: kadłub składa się z kilku gotowych „beczek” zbudowanych w różnych fabrykach i połączonych na linii montażowej. Kompozyt nie rdzewieje i lepiej znosi tysiące „nadmuchań” kadłuba w kolejnych lotach. Dzięki temu w kabinie może być wyższe ciśnienie i bardziej wilgotne powietrze niż w starszych samolotach.",
             ))
+            .plane(|p| p.bare = true)
             .spot([-8.0, 1.5, 2.6]),
             flight(story(
                 sec(Tab::new(
