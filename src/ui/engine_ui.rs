@@ -320,7 +320,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             if !app.scene.rect.contains(s) {
                 continue;
             }
-            let g = p.layout_no_wrap(format!("{}  {name}", theme::icon::MAGNIFYING_GLASS), FontId::proportional(12.5), theme::PAPER);
+            let g = p.layout_no_wrap(name.to_string(), FontId::proportional(12.5), theme::PAPER);
             let r = Rect::from_center_size(s, g.size() + vec2(16.0, 8.0));
             items.push((id, s, r, g, col));
         }
@@ -339,7 +339,6 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             let resp = ui.interact(r, egui::Id::new(("silnik-podpis", id)), egui::Sense::click());
             let on = app.eng.selected == Some(id) || resp.hovered();
             p.rect_filled(r, r.height() / 2.0, if on { col.gamma_multiply(0.45) } else { Color32::from_rgba_premultiplied(16, 18, 22, 210) });
-            p.rect_stroke(r, r.height() / 2.0, Stroke::new(1.0_f32, col), egui::StrokeKind::Inside);
             p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 app.eng.selected = Some(id);

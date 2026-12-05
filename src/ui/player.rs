@@ -184,7 +184,7 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
         if !app.scene.rect.contains(s) {
             continue;
         }
-        let g = p.layout_no_wrap(format!("{}  {}", icon::MAGNIFYING_GLASS, e.name), FontId::proportional(12.5), theme::PAPER);
+        let g = p.layout_no_wrap(e.name.to_string(), FontId::proportional(12.5), theme::PAPER);
         let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(16.0, 8.0));
         items.push((i, s, r, g));
     }
@@ -199,7 +199,6 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
         let resp = ui.interact(r, egui::Id::new(("element", i)), Sense::click());
         let on = app.element == Some(i) || resp.hovered();
         p.rect_filled(r, r.height() / 2.0, if on { accent.gamma_multiply(0.45) } else { Color32::from_rgba_premultiplied(16, 18, 22, 210) });
-        p.rect_stroke(r, r.height() / 2.0, Stroke::new(1.0_f32, accent), egui::StrokeKind::Inside);
         p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             app.element = if app.element == Some(i) { None } else { Some(i) };
@@ -224,9 +223,9 @@ fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rec
             continue;
         }
         // na stronie głównej modułu odnośnik do innego modułu wygląda inaczej niż podpis elementu tego modułu:
-        // prostokąt z małym zaokrągleniem, przygaszony tekst i strzałka „wyjście do innego modułu”
+        // prostokąt z małym zaokrągleniem i przygaszony tekst; każdy odnośnik do modułu ma lupkę
         let away = app.loc.module.is_some();
-        let text = if away { format!("{}  {}", part.name(), icon::ARROW_SQUARE_OUT) } else { part.name().to_string() };
+        let text = format!("{}  {}", icon::MAGNIFYING_GLASS, part.name());
         let g = p.layout_no_wrap(text, FontId::proportional(if away { 12.0 } else { 13.0 }), if away { theme::PAPER_2 } else { theme::PAPER });
         let mut r = egui::Rect::from_center_size(s, g.size() + if away { egui::vec2(14.0, 8.0) } else { egui::vec2(18.0, 10.0) });
         // odnośnik nie zasłania podpisów elementów – zsuwa się niżej
@@ -343,16 +342,9 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
             ui.add(egui::Image::new(&theme::logo(ctx)).fit_to_exact_size(egui::vec2(24.0, 24.0)));
             ui.label(RichText::new("Open Learn").family(theme::bold()).size(15.0));
             ui.label(RichText::new(icon::CARET_RIGHT).color(theme::PAPER_3));
-            let topic_title = app.topic().title;
-            if crumb(ui, topic_title, app.loc.module.is_none()).clicked() {
-                app.go(Loc { module: None, tab: 0, ..app.loc });
-            }
-            if let Some(m) = app.loc.module {
-                ui.label(RichText::new(icon::CARET_RIGHT).color(theme::PAPER_3));
-                let mt = app.topic().modules[m].title;
-                if crumb(ui, mt, true).clicked() {
-                    app.go(Loc { tab: 0, ..app.loc });
-                }
+            let nav = breadcrumb(app, ui);
+            if let Some(loc) = nav {
+                app.go(loc);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if theme::icon_button(ui, icon::CORNERS_OUT, false, "Pełny ekran (F11)").clicked() {
@@ -387,9 +379,87 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
     });
 }
 
-fn crumb(ui: &mut egui::Ui, text: &str, strong: bool) -> egui::Response {
+/// Ścieżka: temat › moduł › zakładka. Zakładka „0” to strona główna poziomu wyżej, więc nie ma własnego
+/// ogniwa. Każde ogniwo ma rozwijak z sąsiednimi pozycjami, a ostatnie – strzałkę z tym, co jest poziom niżej.
+fn breadcrumb(app: &App, ui: &mut egui::Ui) -> Option<Loc> {
+    let loc = app.loc;
+    let topic = app.topic();
+    let mut nav = None;
+    let tabs = topic.tabs(loc.module);
+    let has_tab = loc.tab > 0;
+    // temat
+    let topics: Vec<(&str, bool)> = app.topics.iter().enumerate().map(|(k, t)| (t.title, k == loc.topic)).collect();
+    let last = loc.module.is_none() && !has_tab;
+    if crumb(ui, topic.title, last) {
+        nav = Some(Loc { module: None, tab: 0, ..loc });
+    }
+    if let Some(k) = menu(ui, "temat", &topics, None) {
+        nav = Some(Loc { topic: k, module: None, tab: 0 });
+    }
+    // moduł
+    if let Some(m) = loc.module {
+        ui.label(RichText::new(icon::CARET_RIGHT).color(theme::PAPER_3));
+        if crumb(ui, topic.modules[m].title, !has_tab) {
+            nav = Some(Loc { tab: 0, ..loc });
+        }
+        let mods: Vec<(&str, bool)> = topic.modules.iter().enumerate().map(|(k, md)| (md.title, k == m)).collect();
+        if let Some(k) = menu(ui, "moduł", &mods, None) {
+            nav = Some(Loc { module: Some(k), tab: 0, ..loc });
+        }
+    }
+    // zakładki (od 1 – zero to strona główna poziomu)
+    let list: Vec<(&str, bool)> = tabs.iter().enumerate().skip(1).map(|(k, t)| (t.title, k == loc.tab)).collect();
+    if has_tab {
+        ui.label(RichText::new(icon::CARET_RIGHT).color(theme::PAPER_3));
+        crumb(ui, tabs[loc.tab].title, true);
+        if let Some(k) = menu(ui, "zakładka", &list, None) {
+            nav = Some(Loc { tab: k + 1, ..loc });
+        }
+    } else if !list.is_empty() {
+        // poziom niżej: zakładki, a w spacerze dookoła modelu także moduły
+        let mods: Vec<(&str, bool)> = if loc.module.is_none() { topic.modules.iter().map(|md| (md.title, false)).collect() } else { vec![] };
+        let mut all = list.clone();
+        all.extend(mods.iter().copied());
+        if let Some(k) = menu(ui, "dalej", &all, Some(list.len())) {
+            nav = Some(if k < list.len() { Loc { tab: k + 1, ..loc } } else { Loc { module: Some(k - list.len()), tab: 0, ..loc } });
+        }
+    }
+    nav
+}
+
+/// Ogniwo ścieżki: kliknięcie prowadzi na ten poziom.
+fn crumb(ui: &mut egui::Ui, text: &str, strong: bool) -> bool {
     let t = RichText::new(text).size(14.5).color(if strong { theme::PAPER } else { theme::PAPER_2 });
-    ui.add(egui::Button::new(if strong { t.family(theme::bold()) } else { t }).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(egui::vec2(0.0, 32.0)))
+    ui.add(egui::Button::new(if strong { t.family(theme::bold()) } else { t }).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(egui::vec2(0.0, 32.0))).clicked()
+}
+
+/// Rozwijak przy ogniwie: lista pozycji (bieżąca wyróżniona); `split` – od której pozycji zaczyna się druga
+/// grupa (oddzielona kreską i podpisem „Moduły”). Zwraca numer wybranej pozycji.
+fn menu(ui: &mut egui::Ui, id: &str, items: &[(&str, bool)], split: Option<usize>) -> Option<usize> {
+    let glyph = if id == "dalej" { icon::CARET_RIGHT } else { icon::CARET_DOWN };
+    let resp = ui.push_id(id, |ui| ui.add(egui::Button::new(RichText::new(glyph).size(13.0).color(theme::PAPER_3)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(egui::vec2(22.0, 32.0)))).inner;
+    let resp = resp.on_hover_text(match id {
+        "temat" => "Inne tematy",
+        "moduł" => "Inne moduły",
+        "zakładka" => "Inne zakładki",
+        _ => "Co dalej",
+    });
+    let mut out = None;
+    egui::Popup::menu(&resp).width(260.0).show(|ui| {
+        ui.set_min_width(240.0);
+        for (k, (name, on)) in items.iter().enumerate() {
+            if Some(k) == split && k < items.len() {
+                ui.separator();
+                ui.label(RichText::new("Moduły").size(11.5).color(theme::PAPER_3));
+            }
+            let t = RichText::new(*name).size(14.0).color(if *on { theme::BRASS } else { theme::PAPER });
+            if ui.add(egui::Button::new(if *on { t.family(theme::bold()) } else { t }).fill(Color32::TRANSPARENT).min_size(egui::vec2(0.0, 28.0))).clicked() {
+                out = Some(k);
+                ui.close();
+            }
+        }
+    });
+    out
 }
 
 fn sidebar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
@@ -404,8 +474,6 @@ fn sidebar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
             ui.set_width(inner.width().max(0.0));
             ui.set_height(inner.height().max(0.0));
             header(app, ui);
-            ui.add_space(8.0);
-            tab_strip(app, ui);
             ui.add_space(10.0);
             let footer_h = 52.0;
             egui::ScrollArea::vertical().id_salt(("tresc", app.loc.module, app.loc.tab)).auto_shrink([false, false]).max_height(ui.available_height() - footer_h).show(ui, |ui| {
@@ -437,26 +505,6 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
             app.go(Loc { module: None, tab: 0, ..app.loc });
         }
     }
-}
-
-/// Numery zakładek (w module od „0” – strony głównej modułu).
-fn tab_strip(app: &mut App, ui: &mut egui::Ui) {
-    let n = app.topic().tabs(app.loc.module).len();
-    let base = if app.loc.module.is_some() { 0 } else { 1 };
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
-        for i in 0..n {
-            let title = app.topic().tabs(app.loc.module)[i].title;
-            let on = i == app.loc.tab;
-            let (r, resp) = ui.allocate_exact_size(egui::vec2(34.0, 30.0), Sense::click());
-            let p = ui.painter();
-            p.rect_filled(r, 9.0, if on { theme::BRASS } else if resp.hovered() { Color32::from_white_alpha(22) } else { Color32::from_white_alpha(9) });
-            p.text(r.center(), egui::Align2::CENTER_CENTER, (i + base).to_string(), FontId::new(13.5, theme::bold()), if on { theme::ON_ACCENT } else { theme::PAPER_2 });
-            if resp.on_hover_text(title).clicked() {
-                app.go(Loc { tab: i, ..app.loc });
-            }
-        }
-    });
 }
 
 fn body(app: &mut App, ui: &mut egui::Ui) {
