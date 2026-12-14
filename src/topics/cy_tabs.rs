@@ -43,7 +43,7 @@ pub fn cycle() -> Module {
 
 Wiele rzeczy dzieje się naraz. Pasażerowie wysiadają rękawami po lewej stronie samolotu, a po prawej pracują pojazdy: podnośniki wyładowują bagaż, catering wymienia jedzenie, a cysterna tankuje paliwo. Dzięki temu podziałowi ludzie i pojazdy nie wchodzą sobie w drogę.
 
-Tutaj wszystko stoi przy samolocie jednocześnie. **Kliknij podpis**, żeby dowiedzieć się, do czego służy dany pojazd.",
+Tutaj wszystko stoi przy samolocie jednocześnie.",
             )
             .spot([-37.5, 5.4, 12.0])
             .cy(CyMode::Home),

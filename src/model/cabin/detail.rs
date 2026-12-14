@@ -92,6 +92,8 @@ pub fn build(m: &mut MeshBuilder, p: u32) {
         }
     }
     cabin_dressing(&mut k);
+    closeouts(&mut k);
+    class_dividers(&mut k);
     overhead(&mut k);
     crew_rests(&mut k);
     avionics(&mut k);
@@ -626,12 +628,29 @@ fn jump_seat(k: &mut K, xp: f32, dir: f32, sg: f32) {
 fn water_waste(k: &mut K) {
     let wx = WATER_X;
     for z in [0.55f32, -0.55] {
-        k.cyl(0xdbeafe, [wx, -1.75, z], Vec3::X, 0.76, 1.3, false);
-        for dx in [-0.38f32, 0.38] {
-            k.b(0x64748b, [wx + dx, -2.12, z], [0.08, 0.12, 0.62]); // siodło
-            k.cyl(0x475569, [wx + dx, -1.75, z], Vec3::X, 0.79, 0.03, false); // opaska
-        }
+        let c = Vec3::new(wx, -1.75, z);
+        tank(k, c, 0.38, 1.3, Mat::new(0xdbeafe, 0.45), Mat::new(0x475569, 0.4));
+        // na górze: przetwornik ilości wody (z wtyczką i kablem), przyłącze sprężonego powietrza i odpowietrzenie
+        k.mb(Mat::new(0x64748b, 0.4), [wx + 0.25, -1.75 + 0.42, z], [0.16, 0.08, 0.12]);
+        k.cyl(0x1f2937, [wx + 0.25, -1.75 + 0.48, z + 0.05], Vec3::Y, 0.04, 0.05, false);
+        k.mb(Mat::new(0x1f2937, 0.2), [wx + 0.25, -1.75 + 0.6, z + 0.05], [0.025, 0.2, 0.025]);
+        k.cyl(0x9ca3af, [wx - 0.3, -1.75 + 0.41, z], Vec3::Y, 0.07, 0.06, false);
+        k.b(0x93c5fd, [wx - 0.3, -1.75 + 0.62, z], [0.03, 0.36, 0.03]); // powietrze z kompresora
+        // na dole: zawór napełniania i spustu z siłownikiem, rura do panelu w spodzie kadłuba
+        k.cyl(0x9ca3af, [wx + 0.2, -1.75 - 0.42, z], Vec3::Y, 0.08, 0.07, false);
+        k.mb(Mat::new(0x334155, 0.35), [wx + 0.2, -1.75 - 0.48, z + 0.08], [0.08, 0.06, 0.1]);
     }
+    // rura napełniania/spustu od obu zbiorników do panelu w spodzie (grzana – brązowa taśma grzewcza)
+    let port = crate::cy::belly_port(wx + 0.8);
+    let ym = -1.75 - 0.5;
+    k.b(0x38bdf8, [wx + 0.2, ym, 0.0], [0.05, 0.05, 1.15]);
+    k.b(0x38bdf8, [(wx + 0.2 + port.x) / 2.0, ym, 0.0], [(port.x - wx - 0.2).abs() + 0.05, 0.05, 0.05]);
+    k.b(0x38bdf8, [port.x, (ym + port.y) / 2.0 + 0.05, 0.0], [0.05, (ym - port.y).abs(), 0.05]);
+    for i in 0..4 {
+        let y = ym - 0.1 - i as f32 * ((ym - port.y).abs() - 0.15) / 4.0;
+        k.b(0x9a3412, [port.x, y, 0.0], [0.06, 0.03, 0.06]);
+    }
+    supports(k, wx, 1.3, 0.55, -1.75 - 0.38);
     let mons = layout::monuments();
     let centres = |kind: Kind| -> Vec<f32> { mons.iter().filter(|m| m.kind == kind).map(|m| (m.x0 + m.x1) / 2.0).collect() };
     let (galleys, lavs) = (centres(Kind::Galley), centres(Kind::Lav));
@@ -647,11 +666,37 @@ fn water_waste(k: &mut K) {
     }
     let sx = WASTE_X;
     for z in [0.45f32, -0.45] {
-        k.cyl(0xa8a29e, [sx, -1.85, z], Vec3::X, 0.8, 1.1, false);
-        for dx in [-0.42f32, 0.42] {
-            k.b(0x57534e, [sx + dx, -2.27, z], [0.08, 0.12, 0.7]);
+        let c = Vec3::new(sx, -1.85, z);
+        tank(k, c, 0.4, 1.1, Mat::new(0xa8a29e, 0.4), Mat::new(0x44403c, 0.4));
+        // na górze: wlot rury podciśnieniowej, separator powietrza z rurą odpowietrzenia za burtę
+        k.cyl(0x78716c, [sx - 0.2, -1.85 + 0.44, z], Vec3::Y, 0.14, 0.08, false);
+        k.cyl(0x78716c, [sx + 0.25, -1.85 + 0.48, z], Vec3::Y, 0.18, 0.16, false);
+        k.b(0x57534e, [sx + 0.25, -1.85 + 0.72, z], [0.06, 0.36, 0.06]);
+        // dysze płukania: pierścień rurek na górze zbiornika (płucze wnętrze po opróżnieniu)
+        for dx in [-0.35f32, 0.0, 0.35] {
+            k.cyl(0x9ca3af, [sx + dx, -1.85 + 0.41, z + 0.2 * z.signum()], Vec3::Y, 0.035, 0.05, false);
         }
+        k.b(0x60a5fa, [sx, -1.85 + 0.45, z + 0.2 * z.signum()], [0.75, 0.025, 0.025]);
+        // czujniki poziomu: dwa punktowe z boku i ciągły (z kablami)
+        for dy in [0.15f32, -0.1] {
+            k.cyl(0x1f2937, [sx - 0.35, -1.85 + dy, z + 0.41 * z.signum()], Vec3::Z, 0.05, 0.04, false);
+        }
+        k.mb(Mat::new(0x64748b, 0.4), [sx + 0.05, -1.85 + 0.43, z - 0.12 * z.signum()], [0.14, 0.08, 0.1]);
+        // na dole: zawór spustowy z dźwignią
+        k.cyl(0x9ca3af, [sx + 0.3, -1.85 - 0.44, z], Vec3::Y, 0.12, 0.08, false);
+        k.b(0xb91c1c, [sx + 0.3, -1.85 - 0.5, z + 0.08], [0.03, 0.03, 0.14]);
     }
+    // rura spustu do panelu serwisowego w spodzie kadłuba
+    let lp = crate::cy::belly_port(sx + 0.7);
+    let yd = -1.85 - 0.52;
+    k.b(0xb45309, [sx + 0.3, yd, 0.0], [0.08, 0.08, 0.98]);
+    k.b(0xb45309, [(sx + 0.3 + lp.x) / 2.0, yd, 0.0], [(lp.x - sx - 0.3).abs() + 0.08, 0.08, 0.08]);
+    k.b(0xb45309, [lp.x, (yd + lp.y) / 2.0 + 0.05, 0.0], [0.08, (yd - lp.y).abs(), 0.08]);
+    // generator podciśnienia (dmuchawa z silnikiem): na ziemi i nisko zasysa powietrze ze zbiorników
+    k.cyl(0x94a3b8, [sx - 0.75, -1.85, 0.0], Vec3::X, 0.3, 0.32, false);
+    k.cyl(0x475569, [sx - 0.98, -1.85, 0.0], Vec3::X, 0.2, 0.2, false);
+    k.b(0x57534e, [sx - 0.75, -1.85 + 0.25, 0.0], [0.06, 0.26, 0.06]);
+    supports(k, sx, 1.1, 0.45, -1.85 - 0.4);
     let wp = FLOOR - 0.4;
     let (s0, s1) = span(&lavs);
     k.b(0xb45309, [(s0 + s1) / 2.0, wp, 1.3], [s1 - s0, 0.07, 0.07]);
@@ -659,6 +704,59 @@ fn water_waste(k: &mut K) {
     k.b(0xb45309, [sx, (wp - 1.45) / 2.0, 0.45], [0.07, wp + 1.45, 0.07]);
     for &x in &lavs {
         k.b(0xb45309, [x + 0.03, FLOOR - 0.2, 1.3], [0.07, 0.4, 0.07]);
+    }
+}
+
+/// Zbiornik leżący wzdłuż x: walec z wypukłymi dnami (kompozyt nawijany), dwie obejmy z rzymskimi śrubami
+/// i linie nawoju; `c` – środek, `r` – promień, `len` – długość części walcowej.
+fn tank(k: &mut K, c: Vec3, r: f32, len: f32, mat: Mat, strap: Mat) {
+    let tau = std::f32::consts::TAU;
+    let ring = |dx: f32, rr: f32| -> Vec<Vec3> { (0..24).map(|i| { let a = i as f32 / 24.0 * tau; c + Vec3::new(dx, rr * a.sin(), rr * a.cos()) }).collect() };
+    let mut rows = Vec::new();
+    for i in 0..=6 {
+        // dno: elipsa o głębokości 0,35 promienia
+        let t = i as f32 / 6.0 * std::f32::consts::FRAC_PI_2;
+        rows.push(ring(-len / 2.0 - 0.35 * r * t.cos(), (r * t.sin()).max(0.01)));
+    }
+    for i in 0..=6 {
+        let t = (6 - i) as f32 / 6.0 * std::f32::consts::FRAC_PI_2;
+        rows.push(ring(len / 2.0 + 0.35 * r * t.cos(), (r * t.sin()).max(0.01)));
+    }
+    k.m.add(&Piece::loft(&rows, true), mat, k.p);
+    // linie nawoju (cienkie pierścienie) i obejmy z napinaczami na górze
+    for i in 1..6 {
+        let dx = -len / 2.0 + len * i as f32 / 6.0;
+        k.m.add(&Piece::cylinder(c + Vec3::X * dx, Vec3::X, r + 0.002, 0.008, 24), Mat::new(0xc7d2dc, 0.4), k.p);
+    }
+    for dx in [-len * 0.3, len * 0.3] {
+        k.m.add(&Piece::cylinder(c + Vec3::X * dx, Vec3::X, r + 0.012, 0.05, 24), strap, k.p);
+        k.m.add_all(&Piece::cuboid(c + Vec3::new(dx, r + 0.03, 0.0), Vec3::new(0.03, 0.02, 0.06)), strap, k.p);
+        k.m.add(&Piece::cylinder(c + Vec3::new(dx, r + 0.03, 0.0), Vec3::Z, 0.01, 0.16, 8), Mat::metal(0xb8bec6, 0.6), k.p);
+    }
+}
+
+/// Podpora pary zbiorników (w x od `x - len/2` do `x + len/2`, w `±z`): siodła pod obejmami, belki poprzeczne
+/// i słupki do wręgów w dnie kadłuba (zbiorniki nie wiszą w powietrzu).
+fn supports(k: &mut K, x: f32, len: f32, z: f32, y_top: f32) {
+    let steel = Mat::new(0x64748b, 0.4);
+    let (yc, h, w) = crate::model::a350::fus_sec(x);
+    for dx in [-len * 0.3, len * 0.3] {
+        let xx = x + dx;
+        // siodła (wyprofilowane pod zbiornik) i belka poprzeczna pod nimi
+        for s in [1.0f32, -1.0] {
+            k.mb(steel, [xx, y_top - 0.04, s * z], [0.08, 0.1, 0.5]);
+        }
+        let yb = y_top - 0.12;
+        k.mb(steel, [xx, yb, 0.0], [0.08, 0.06, 2.0 * z + 0.6]);
+        // słupki z belki do dna kadłuba (do wręgu od środka) ze stopkami
+        for zz in [-z - 0.25, -0.15, 0.15, z + 0.25] {
+            let kz = (zz.abs() / (w - 0.15)).powf(2.2);
+            let yf = yc - (h - 0.15) * (1.0 - kz).max(0.0).powf(1.0 / 2.2);
+            if yf < yb - 0.05 {
+                k.mb(steel, [xx, (yb + yf) / 2.0, zz], [0.05, yb - yf, 0.05]);
+                k.mb(steel, [xx, yf + 0.015, zz], [0.12, 0.03, 0.1]);
+            }
+        }
     }
 }
 
@@ -688,21 +786,301 @@ fn legs(g: (f32, f32), w: f32) -> [f32; 2] {
 fn pax_row(k: &mut K, r: &layout::Row) {
     let fl = FLOOR;
     let x = r.x;
-    // panel nad fotelami (PSU) pod schowkami: lampki, nawiewy, przyciski wezwania, znaki
-    // (tuż pod dnem schowka bocznego wyłożenia, które idzie od 2,2 do 2,62 m od osi)
+    // panel nad fotelami (PSU) pod schowkami bocznymi (tuż pod dnem schowka, który idzie od 2,2 do 2,62 m od osi)
     let y = fl + 1.455;
     let bin_z = 2.41 * half_w(x, y) / half_w(0.0, y);
+    let len = if r.class == Class::Premium { 1.1 } else { 0.8 } - 0.006;
     for sg in [1.0f32, -1.0] {
-        let pz = bin_z * sg;
-        k.b(0xe5e7eb, [x, y, pz], [0.6, 0.03, 0.4]);
-        k.b(0xd6d1c4, [x + 0.12, y - 0.02, pz], [0.3, 0.01, 0.34]); // klapka masek
-        for dz in [-0.17f32, 0.0, 0.17] {
-            k.cyl(0xfff2cc, [x - 0.16, y - 0.03, pz + dz - 0.04], Vec3::Y, 0.05, 0.02, true); // lampka
-            k.cyl(0x9ca3af, [x - 0.16, y - 0.035, pz + dz + 0.04], Vec3::Y, 0.04, 0.03, false); // nawiew
-            k.e(0x3b82f6, [x - 0.24, y - 0.025, pz + dz], [0.03, 0.01, 0.03]); // wezwanie personelu
+        let n = r.zs.iter().filter(|z| z.abs() > 1.3 && z.signum() == sg).count();
+        psu(k, x, y + 0.015, bin_z * sg, len, 0.4, n, -sg);
+    }
+    bin_details(k, r);
+}
+
+/// Wysokość sufitu kabiny nad podłogą w odległości `z` od osi (bez schowków środkowych) – z bloków moda kabiny.
+fn ceiling_at(z: f32) -> f32 {
+    const PROF: [(f32, f32); 9] = [(0.0, 2.42), (0.86, 2.44), (0.9, 2.56), (1.14, 2.58), (1.46, 2.52), (1.52, 2.48), (1.58, 2.44), (1.62, 2.4), (1.7, 2.3)];
+    let z = z.abs();
+    for w in PROF.windows(2) {
+        if z <= w[1].0 {
+            let t = ((z - w[0].0) / (w[1].0 - w[0].0)).clamp(0.0, 1.0);
+            return w[0].1 + (w[1].1 - w[0].1) * t;
         }
-        k.e(0xf59e0b, [x + 0.2, y - 0.025, pz - 0.1], [0.08, 0.008, 0.1]); // „zapiąć pasy”
-        k.e(0xf59e0b, [x + 0.2, y - 0.025, pz + 0.1], [0.08, 0.008, 0.1]); // „zakaz palenia”
+    }
+    PROF[8].1
+}
+
+/// Zabudowa nad kuchniami i toaletami aż do sufitu (w samolocie nie ma nad nimi pustej szczeliny): płyta nad
+/// dachem zabudowy z jasną listwą na styku.
+fn closeouts(k: &mut K) {
+    let fl = FLOOR;
+    for mo in layout::monuments().iter().filter(|m| m.kind != Kind::RestStair) {
+        let (z0, z1) = (mo.z0.max(-1.66), mo.z1.min(1.66));
+        if z1 - z0 < 0.05 {
+            continue;
+        }
+        let xc = (mo.x0 + mo.x1) / 2.0;
+        let lx = mo.x1 - mo.x0;
+        let n = ((z1 - z0) / 0.08).ceil() as usize;
+        let dz = (z1 - z0) / n as f32;
+        for i in 0..n {
+            let z = z0 + dz * (i as f32 + 0.5);
+            let top = ceiling_at(z) * half_w(xc, fl + 2.4) / half_w(0.0, fl + 2.4) + (1.0 - half_w(xc, fl + 2.4) / half_w(0.0, fl + 2.4)) * 0.0;
+            let top = top.min(ceiling_at(z)) + 0.01;
+            if top > H + 0.02 {
+                k.b(0xe4e0d6, [xc, fl + (H + top) / 2.0, z], [lx, top - H, dz + 0.002]);
+            }
+        }
+        k.b(0xcfcabd, [xc, fl + H + 0.008, (z0 + z1) / 2.0], [lx + 0.012, 0.016, z1 - z0]); // listwa na styku
+    }
+}
+
+/// Przegrody między klasami (pierwsza–biznes, biznes–premium): ścianki przed pierwszym rzędem każdego bloku
+/// foteli – przy burtach wygięte wzdłuż ściany kabiny, pośrodku do dna schowków; w przejściach szyna z zasłoną
+/// zebraną przy przegrodzie. Od strony następnej klasy płyty z mocowaniami kołysek i kieszenie na gazety.
+fn class_dividers(k: &mut K) {
+    let fl = FLOOR;
+    let d = PAX_DOORS;
+    const WALL: u32 = 0xe9e5dc;
+    for (x, aisle) in [(d[0] + 6.2, 0.95f32), (d[1] + 9.3, 1.36)] {
+        let ah = 0.27; // pół szerokości przejścia
+        let th = 0.05;
+        // blok środkowy: od podłogi aż do sufitu (jak w kabinach A350 – pełna ściana z logo linii)
+        let cz = aisle - ah;
+        let ctop = ceiling_at(0.0) + 0.01;
+        k.b(WALL, [x, fl + ctop / 2.0, 0.0], [th, ctop, 2.0 * cz]);
+        for s in [1.0f32, -1.0] {
+            k.m.add(&Piece::cylinder(Vec3::new(x, fl + ctop / 2.0, s * cz), Vec3::Y, th / 2.0, ctop, 10), Mat::new(WALL, 0.3), k.p);
+            // bok: warstwy do ściany kabiny
+            let z0 = aisle + ah;
+            let mut y = 0.0f32;
+            while y < 1.9 {
+                let h = 0.1f32.min(1.9 - y);
+                let zw = (half_w(x, fl + y + h / 2.0) - 0.07).min(ceiling_side(y + h));
+                if zw > z0 + 0.05 {
+                    k.b(WALL, [x, fl + y + h / 2.0, s * (z0 + zw) / 2.0], [th, h + 0.002, zw - z0]);
+                }
+                y += h;
+            }
+            k.m.add(&Piece::cylinder(Vec3::new(x, fl + 0.95, s * z0), Vec3::Y, th / 2.0, 1.9, 10), Mat::new(WALL, 0.3), k.p);
+            // szyna zasłony nad przejściem i zebrana zasłona przy przegrodzie
+            let ry = fl + ceiling_at(aisle) - 0.03;
+            k.mb(Mat::metal(0xb8bec6, 0.5), [x, ry, s * aisle], [0.02, 0.02, 2.0 * ah + 0.1]);
+            // zasłona od szyny do podłogi, zebrana przy przegrodzie (fałdy) i spięta opaską
+            for (j, dz) in [0.0f32, 0.07, 0.14].iter().enumerate() {
+                let zc = s * (aisle + ah - 0.05 - dz);
+                let len = ry - fl - 0.03;
+                k.m.add(&Piece::cylinder(Vec3::new(x + if j % 2 == 0 { 0.0 } else { 0.03 }, fl + 0.02 + len / 2.0, zc), Vec3::Y, 0.045, len, 12), Mat::new(0x334155, 0.1), k.p);
+            }
+            k.m.add(&Piece::cylinder(Vec3::new(x + 0.015, fl + 1.0, s * (aisle + ah - 0.12)), Vec3::Y, 0.12, 0.03, 14), Mat::metal(0xc7cbd1, 0.5), k.p); // opaska
+        }
+        // od strony następnej klasy: płyty mocowań kołysek i kieszenie
+        // logo linii na środkowej ścianie od strony następnej klasy (jasna tabliczka)
+        k.mb(Mat::new(0xd4d0c6, 0.5), [x + th / 2.0 + 0.004, fl + 1.95, 0.0], [0.006, 0.12, 0.6]);
+        for z in [-cz * 0.5, cz * 0.5] {
+            k.mb(Mat::metal(0x9ca3af, 0.5), [x + th / 2.0 + 0.004, fl + 1.25, z], [0.008, 0.1, 0.32]);
+            for e in [-0.12f32, 0.12] {
+                k.mb(Mat::new(0x374151, 0.3), [x + th / 2.0 + 0.01, fl + 1.25, z + e], [0.006, 0.03, 0.03]);
+            }
+            k.b(0x1f2937, [x + th / 2.0 + 0.012, fl + 0.6, z], [0.02, 0.25, 0.36]); // kieszeń
+        }
+        for s in [1.0f32, -1.0] {
+            k.b(0x1f2937, [x + th / 2.0 + 0.012, fl + 0.6, s * (aisle + ah + 0.5)], [0.02, 0.25, 0.36]);
+        }
+    }
+}
+
+/// Zasięg przegrody bocznej ku burcie na wysokości `y` nad podłogą: do dna schowka bocznego.
+fn ceiling_side(y: f32) -> f32 {
+    if y > 1.45 { 2.15 } else { 9.0 }
+}
+
+/// Uchwyt drzwiczek schowka: wgłębienie z drążkiem w środku, zaokrąglone końce.
+fn grip(k: &mut K, c: Vec3) {
+    let dark = Mat::new(0x30343b, 0.4);
+    k.mb(dark, [c.x, c.y, c.z], [0.13, 0.022, 0.004]);
+    for s in [1.0f32, -1.0] {
+        k.m.add(&Piece::cylinder(c + Vec3::X * s * 0.065, Vec3::Z, 0.011, 0.004, 12), dark, k.p);
+    }
+    k.m.add(&Piece::cylinder(c, Vec3::X, 0.006, 0.12, 10), Mat::metal(0xc7cbd1, 0.6), k.p);
+}
+
+/// Panel obsługi pasażera (PSU) przyklejony spodem do powierzchni na wysokości `y`: płyta z zaokrąglonymi brzegami,
+/// nad każdym z `n` foteli lampka do czytania w oprawce, obrotowy nawiew (kulka w pierścieniu) i okrągły przycisk
+/// wezwania; w środku głośnik i podświetlany panel znaków (zapiąć pasy, zakaz palenia); z przodu klapka masek
+/// z wpuszczoną szczeliną i zamkiem. `aisle` – strona przejścia (z), ku której są przyciski (0 – środek).
+#[allow(clippy::too_many_arguments)]
+fn psu(k: &mut K, x: f32, y: f32, zc: f32, len: f32, wide: f32, n: usize, aisle: f32) {
+    let _ = aisle;
+    let body = Mat::new(0xe7e5e0, 0.35);
+    let th = 0.026;
+    let yc = y - th / 2.0;
+    // płyta z zaokrąglonymi brzegami (wałki wzdłuż obu krawędzi)
+    k.mb(body, [x, yc, zc], [len, th, wide - th]);
+    for s in [1.0f32, -1.0] {
+        k.m.add(&Piece::cylinder(Vec3::new(x, yc, zc + s * (wide - th) / 2.0), Vec3::X, th / 2.0, len, 10), body, k.p);
+    }
+    let yb = y - th; // spód panelu
+    let dark = Mat::new(0x2b2f36, 0.5);
+    let bezel = Mat::metal(0xc7cbd1, 0.6);
+    // klapka masek z przodu: wpuszczona szczelina dookoła i zamek
+    let (mx, ml, mw) = (x - 0.01, 0.17, wide - 0.06);
+    for (c, sz) in [
+        ([mx - ml / 2.0, zc], [0.004, mw]),
+        ([mx + ml / 2.0, zc], [0.004, mw]),
+        ([mx, zc - mw / 2.0], [ml, 0.004]),
+        ([mx, zc + mw / 2.0], [ml, 0.004]),
+    ] {
+        k.mb(dark, [c[0], yb - 0.0005, c[1]], [sz[0], 0.002, sz[1]]);
+    }
+    k.mb(dark, [mx + ml / 2.0 - 0.03, yb - 0.001, zc], [0.012, 0.003, 0.05]);
+    // nad każdym fotelem: lampka, nawiew, wezwanie
+    let n = n.max(1);
+    let step = (wide - 0.08) / n as f32;
+    let lx = x - len * 0.3;
+    for i in 0..n {
+        let z = zc - (wide - 0.08) / 2.0 + step * (i as f32 + 0.5);
+        k.m.add(&Piece::cylinder(Vec3::new(lx, yb - 0.003, z - 0.035), Vec3::Y, 0.034, 0.006, 16), bezel, k.p);
+        k.cyl(0xfff3d6, [lx, yb - 0.0065, z - 0.035], Vec3::Y, 0.05, 0.002, true); // soczewka lampki
+        k.m.add(&Piece::cylinder(Vec3::new(lx, yb - 0.004, z + 0.035), Vec3::Y, 0.028, 0.008, 16), dark, k.p);
+        k.m.add(&Piece::sphere(Vec3::new(lx, yb - 0.01, z + 0.035), 0.019, 10), bezel, k.p); // kulka nawiewu
+        k.m.add(&Piece::cylinder(Vec3::new(lx, yb - 0.028, z + 0.035), Vec3::Y, 0.008, 0.012, 10), dark, k.p);
+        // przyciski: wezwanie (niebieski) i włącznik lampki – okrągłe, przy tylnej krawędzi
+        k.m.add(&Piece::cylinder(Vec3::new(lx - 0.085, yb - 0.002, z - 0.02), Vec3::Y, 0.014, 0.004, 14), bezel, k.p);
+        k.cyl(0x60a5fa, [lx - 0.085, yb - 0.0045, z - 0.02], Vec3::Y, 0.02, 0.002, true);
+        k.m.add(&Piece::cylinder(Vec3::new(lx - 0.085, yb - 0.002, z + 0.02), Vec3::Y, 0.014, 0.004, 14), bezel, k.p);
+        k.cyl(0xe5e7eb, [lx - 0.085, yb - 0.0045, z + 0.02], Vec3::Y, 0.02, 0.002, true);
+    }
+    // panel znaków: ciemna zaokrąglona tabliczka z dwoma podświetlonymi symbolami
+    let sx = x + len * 0.3;
+    let sw = 0.2f32.min(wide * 0.5);
+    k.mb(dark, [sx, yb - 0.003, zc], [0.06, 0.006, sw - 0.06]);
+    for s in [1.0f32, -1.0] {
+        k.m.add(&Piece::cylinder(Vec3::new(sx, yb - 0.003, zc + s * (sw - 0.06) / 2.0), Vec3::Y, 0.03, 0.006, 14), dark, k.p);
+        let iz = zc + s * sw * 0.22;
+        k.cyl(0xf8fafc, [sx, yb - 0.0065, iz], Vec3::Y, 0.026, 0.001, true);
+    }
+    // głośnik (kratka) przy jednej krawędzi
+    let gz = zc + if wide > 0.6 { 0.3 } else { 0.13 };
+    k.m.add(&Piece::cylinder(Vec3::new(sx, yb - 0.002, gz), Vec3::Y, 0.032, 0.004, 16), Mat::new(0xa1a1aa, 0.3), k.p);
+    for d in [0.012f32, 0.022] {
+        k.m.add(&Piece::cylinder(Vec3::new(sx, yb - 0.0045, gz), Vec3::Y, d, 0.001, 16), dark, k.p);
+    }
+}
+
+/// Nad rzędem premium i ekonomicznym: panel pod schowkiem środkowym (fotele środkowe też mają lampki, nawiewy,
+/// wezwanie i klapkę masek), uchwyty drzwiczek schowków, szwy między drzwiczkami, numer rzędu pod schowkiem
+/// bocznym i listwy światła LED wzdłuż schowków. Przekrój schowków i sufitu – z bloków moda kabiny
+/// (odległość od osi, wysokość nad podłogą): dno schowka środkowego 2,02 m do ±0,52 m, jego drzwiczki do
+/// (±0,9 m, 2,52 m); drzwiczki schowka bocznego od (1,72 m, 2,26 m) do (2,24 m, 1,54 m).
+fn bin_details(k: &mut K, r: &layout::Row) {
+    let fl = FLOOR;
+    let x = r.x;
+    let pitch = if r.class == Class::Premium { 1.1 } else { 0.8 };
+    let s = |z: f32, y: f32| z * half_w(x, fl + y) / half_w(0.0, fl + y);
+    let centre = layout::centre_bins(x) && layout::bin_free(x, 0.0);
+    // pod schowkiem środkowym, a pod odpoczynkiem personelu – na obniżonym suficie: ten sam panel na całą szerokość
+    // czwórki środkowej
+    let under_rest = layout::rest_zone(x);
+    if centre || under_rest {
+        let y = if under_rest { fl + REST_BIN_Y } else { fl + 2.02 };
+        let n = r.zs.iter().filter(|z| z.abs() < 1.3).count();
+        psu(k, x, y, 0.0, pitch - 0.006, 0.9, n, 0.0);
+    }
+    if centre {
+        // drzwiczki schowka środkowego: uchwyt przy dolnej krawędzi i szwy (co drugi rząd) po obu stronach
+        for sg in [1.0f32, -1.0] {
+            grip(k, Vec3::new(x, fl + 2.05, sg * (s(0.6, 2.05) + 0.004)));
+            if r.zs.len() > 1 {
+                let xs = x + pitch / 2.0;
+                let prof = [(0.52f32, 2.04f32), (0.66, 2.08), (0.76, 2.16), (0.84, 2.24), (0.86, 2.3), (0.9, 2.5)];
+                for w in prof.windows(2) {
+                    let a = Vec3::new(xs, fl + w[0].1 - 0.004, sg * (s(w[0].0, w[0].1) + 0.004));
+                    let b = Vec3::new(xs, fl + w[1].1 - 0.004, sg * (s(w[1].0, w[1].1) + 0.004));
+                    k.m.add(&Piece::tube(a, b, 0.004, 4), Mat::new(0x9ca3af, 0.3), k.p);
+                }
+            }
+            // listwa LED nad schowkiem środkowym (świeci na sufit)
+            k.e(0xdbeafe, [x, fl + 2.5, sg * s(0.92, 2.5)], [pitch, 0.012, 0.02]);
+        }
+    }
+    for sg in [1.0f32, -1.0] {
+        // schowek boczny: uchwyt drzwiczek przy dolnej krawędzi, szew, listwa LED u góry
+        grip(k, Vec3::new(x, fl + 1.6, sg * (s(2.12, 1.6) - 0.006)));
+        let xs = x + pitch / 2.0;
+        let prof = [(1.72f32, 2.26f32), (1.78, 2.1), (1.82, 1.96), (1.86, 1.88), (1.9, 1.82), (2.04, 1.7), (2.18, 1.58), (2.24, 1.54)];
+        for w in prof.windows(2) {
+            let a = Vec3::new(xs, fl + w[0].1 - 0.004, sg * (s(w[0].0, w[0].1) - 0.004));
+            let b = Vec3::new(xs, fl + w[1].1 - 0.004, sg * (s(w[1].0, w[1].1) - 0.004));
+            k.m.add(&Piece::tube(a, b, 0.004, 4), Mat::new(0x9ca3af, 0.3), k.p);
+        }
+        k.e(0xdbeafe, [x, fl + 2.29, sg * s(1.69, 2.29)], [pitch, 0.012, 0.02]);
+        // numer rzędu: jasna tabliczka na dolnej krawędzi drzwiczek, od strony przejścia
+        let nz = sg * s(2.2, 1.57);
+        k.m.add(&Piece::cylinder(Vec3::new(x - 0.25, fl + 1.57, nz), Vec3::Z, 0.016, 0.004, 14), Mat::new(0xe5e7eb, 0.4), k.p);
+        k.m.add(&Piece::cylinder(Vec3::new(x - 0.21, fl + 1.57, nz), Vec3::Z, 0.016, 0.004, 14), Mat::new(0xe5e7eb, 0.4), k.p);
+        k.mb(Mat::new(0xe5e7eb, 0.4), [x - 0.23, fl + 1.57, nz], [0.04, 0.032, 0.004]);
+        for (dx, h) in [(-0.245f32, 0.016f32), (-0.225, 0.016), (-0.205, 0.016)] {
+            k.mb(Mat::new(0x1f2937, 0.3), [x + dx, fl + 1.57, nz - sg * 0.0025], [0.004, h, 0.002]); // numer rzędu i litery miejsc
+        }
+    }
+    ceiling_row(k, x, pitch, centre);
+}
+
+/// Sufit nad przejściem (między schowkiem bocznym a środkowym, a bez schowka środkowego – nad całą szerokością):
+/// szwy paneli co rząd, szczelina wywiewu klimatyzacji, co kilka rzędów głośnik i czujka dymu, a pośrodku
+/// (bez schowka środkowego) pas światła.
+fn ceiling_row(k: &mut K, x: f32, pitch: f32, centre: bool) {
+    let fl = FLOOR;
+    // przekrój sufitu nad przejściem (od osi, nad podłogą) – z bloku moda kabiny
+    const PROF: [(f32, f32); 8] = [(0.82, 2.62), (1.14, 2.58), (1.46, 2.52), (1.52, 2.48), (1.58, 2.44), (1.62, 2.4), (1.66, 2.36), (1.7, 2.3)];
+    let cy = |z: f32| -> f32 {
+        for w in PROF.windows(2) {
+            if z <= w[1].0 {
+                let t = ((z - w[0].0) / (w[1].0 - w[0].0)).clamp(0.0, 1.0);
+                return w[0].1 + (w[1].1 - w[0].1) * t;
+            }
+        }
+        PROF[7].1
+    };
+    let sc = |z: f32, y: f32| z * half_w(x, fl + y) / half_w(0.0, fl + y);
+    let n = (x / pitch).round() as i32;
+    let seam = Mat::new(0xb8bcc4, 0.3);
+    for sg in [1.0f32, -1.0] {
+        let z0 = if centre { 0.95 } else { 0.0 };
+        // szew między panelami sufitu (na granicy rzędów)
+        let xs = x + pitch / 2.0;
+        let pts: Vec<Vec3> = (0..=6)
+            .map(|i| {
+                let z = z0 + (1.68 - z0) * i as f32 / 6.0;
+                let y = if z < 0.82 { 2.62 } else { cy(z) };
+                Vec3::new(xs, fl + y - 0.006, sg * sc(z, y))
+            })
+            .collect();
+        for w in pts.windows(2) {
+            k.m.add(&Piece::tube(w[0], w[1], 0.004, 4), seam, k.p);
+        }
+        // szczelina nawiewu wzdłuż sufitu tuż nad listwą światła schowka
+        k.b(0x374151, [x, fl + cy(1.6) - 0.005, sg * sc(1.6, cy(1.6))], [pitch - 0.04, 0.01, 0.03]);
+        // głośnik (okrągła kratka) co trzeci rząd, czujka dymu co piąty
+        if n.rem_euclid(3) == 0 {
+            let z = 1.25;
+            let y = cy(z);
+            k.cyl(0x9ca3af, [x, fl + y - 0.006, sg * sc(z, y)], Vec3::Y, 0.14, 0.012, false);
+            for d in [0.03f32, 0.06] {
+                k.m.add(&Piece::cylinder(Vec3::new(x, fl + y - 0.013, sg * sc(z, y)), Vec3::Y, d, 0.004, 16), Mat::new(0x4b5563, 0.3), k.p);
+            }
+        }
+        if n.rem_euclid(5) == 0 && sg > 0.0 {
+            let z = 1.05;
+            let y = cy(z);
+            k.cyl(0xf3f4f6, [x + 0.2, fl + y - 0.015, sc(z, y)], Vec3::Y, 0.11, 0.03, false);
+            k.e(0x22c55e, [x + 0.2, fl + y - 0.032, sc(z, y) + 0.03], [0.008, 0.004, 0.008]);
+        }
+    }
+    if !centre {
+        // pas światła pośrodku sufitu
+        k.e(0xe0f2fe, [x, fl + 2.415, 0.0], [pitch, 0.01, 0.16]);
     }
 }
 
@@ -1049,6 +1427,125 @@ fn overhead(k: &mut K) {
     }
 }
 
+/// Dno schowka środkowego pod przedziałem odpoczynku (nad podłogą kabiny): schowek jest tu płytszy i niżej niż
+/// zwykle, bo nad nim jest podłoga przedziału – pasażerowie środkowych foteli mają swoje schowki jak wszędzie.
+pub const REST_BIN_Y: f32 = 1.6;
+
+/// Schowki środkowe pod przedziałem odpoczynku (od `x0` do `x1`): ten sam kształt co zwykły schowek środkowy
+/// (płaskie dno, zaokrąglone boki), ale płytszy i zawieszony pod obniżonym sufitem; drzwiczki co rząd ze szwami
+/// i uchwytami, zaślepki na końcach.
+fn rest_bins(k: &mut K, x0: f32, x1: f32) {
+    let fl = FLOOR;
+    let top = REST_FLOOR - 0.06 - fl; // tuż nad spodem obniżonego sufitu
+    let b = REST_BIN_Y;
+    // profil prawej połowy (od osi, nad podłogą): dno, zaokrąglenie, bok drzwiczek
+    let half: [(f32, f32); 8] = [(0.0, b), (0.3, b), (0.52, b + 0.02), (0.66, b + 0.06), (0.76, b + 0.14), (0.84, b + 0.22), (0.88, b + 0.3), (0.9, top)];
+    let mut ring: Vec<(f32, f32)> = half.iter().rev().map(|&(z, y)| (z, y)).collect();
+    ring.extend(half.iter().skip(1).map(|&(z, y)| (-z, y)));
+    ring.push((0.0, top)); // góra (zamyka przekrój)
+    let body = Mat::new(0xe9e6df, 0.35);
+    let row = |x: f32, rev: bool| -> Vec<Vec3> {
+        let mut v: Vec<Vec3> = ring.iter().map(|&(z, y)| Vec3::new(x, fl + y, z)).collect();
+        if rev {
+            v.reverse();
+        }
+        v
+    };
+    for rev in [false, true] {
+        k.m.add(&Piece::loft(&[row(x0, rev), row(x1, rev)], true), body, k.p);
+    }
+    // szwy drzwiczek i uchwyty co rząd foteli ekonomicznych (0,8 m), zaślepki końców
+    let seam = Mat::new(0x9ca3af, 0.3);
+    let mut x = x0 + 0.8;
+    while x < x1 - 0.1 {
+        for sg in [1.0f32, -1.0] {
+            for w in half[2..].windows(2) {
+                let a = Vec3::new(x, fl + w[0].1 - 0.003, sg * (w[0].0 + 0.003));
+                let c = Vec3::new(x, fl + w[1].1 - 0.003, sg * (w[1].0 + 0.003));
+                k.m.add(&Piece::tube(a, c, 0.004, 4), seam, k.p);
+            }
+        }
+        x += 0.8;
+    }
+    let mut x = x0 + 0.4;
+    while x < x1 - 0.2 {
+        for sg in [1.0f32, -1.0] {
+            grip(k, Vec3::new(x, fl + b + 0.035, sg * 0.605));
+        }
+        x += 0.8;
+    }
+    for xe in [x0, x1] {
+        k.mb(Mat::new(0xd9d5cb, 0.35), [xe, fl + (b + top) / 2.0, 0.0], [0.02, top - b, 1.8]);
+    }
+}
+
+/// Od strony kabiny obniżony sufit pod przedziałem odpoczynku nie kończy się pionową ścianą: jak w samolocie
+/// przechodzi łagodnym, zaokrąglonym łukiem w sufit nad przejściami (podobnie jak boki schowka środkowego),
+/// a z przodu i z tyłu – pochyłą osłoną w zwykły sufit. Profil (od osi, wysokość nad podłogą kabiny).
+fn rest_fairing(k: &mut K, x0: f32, x1: f32, yb: f32) {
+    let fl = FLOOR;
+    let lo = yb - fl; // spód obniżonego sufitu nad podłogą
+    let mat = Mat::new(0xeeeae0, 0.35);
+    // łuk boczny: od krawędzi obniżonego sufitu do sufitu nad przejściem
+    let prof = |zt: f32| -> Vec<(f32, f32)> {
+        let top = ceiling_at(zt);
+        (0..=8)
+            .map(|i| {
+                let t = i as f32 / 8.0;
+                let a = t * std::f32::consts::FRAC_PI_2;
+                // ćwiartka elipsy: najpierw poziomo na zewnątrz, potem stromo w górę
+                (REST_HW + (zt - REST_HW) * a.sin(), lo + (top - lo) * (1.0 - a.cos()))
+            })
+            .collect()
+    };
+    let zt = 1.5f32;
+    let ramp = 0.45f32; // długość pochyłej osłony z przodu i z tyłu
+    let p = prof(zt);
+    for s in [1.0f32, -1.0] {
+        // wzdłuż przedziału: loft profilu, z przodu i z tyłu dociągnięty do sufitu
+        let row = |x: f32, lift: f32| -> Vec<Vec3> {
+            let mut v: Vec<Vec3> = p.iter().map(|&(z, y)| Vec3::new(x, fl + y + (ceiling_at(z) - y) * lift, s * z)).collect();
+            // druga (górna) strona powłoki – żeby z każdej strony była widoczna
+            let back: Vec<Vec3> = p.iter().rev().map(|&(z, y)| Vec3::new(x, fl + y + (ceiling_at(z) - y) * lift + 0.012, s * (z + 0.012))).collect();
+            v.extend(back);
+            v
+        };
+        let mut rows = Vec::new();
+        for i in 0..=6 {
+            let t = i as f32 / 6.0;
+            rows.push(row(x0 - ramp * (1.0 - t), (1.0 - t).powi(2)));
+        }
+        rows.push(row(x1, 0.0));
+        for i in 0..=6 {
+            let t = i as f32 / 6.0;
+            rows.push(row(x1 + ramp * t, t.powi(2)));
+        }
+        k.m.add(&Piece::loft(&rows, false), mat, k.p);
+    }
+    // pochyła osłona z przodu i z tyłu nad środkiem (|z| < REST_HW): od obniżonego sufitu do zwykłego
+    for (xe, dir) in [(x0, -1.0f32), (x1, 1.0)] {
+        let n = 8;
+        let mut rows = Vec::new();
+        for i in 0..=n {
+            let t = i as f32 / n as f32;
+            let x = xe + dir * ramp * t;
+            let mut v = Vec::new();
+            for j in 0..=10 {
+                let z = -REST_HW + 2.0 * REST_HW * j as f32 / 10.0;
+                let top = ceiling_at(z);
+                v.push(Vec3::new(x, fl + lo + (top - lo) * (1.0 - (1.0 - t).powi(2)), z));
+            }
+            for j in (0..=10).rev() {
+                let z = -REST_HW + 2.0 * REST_HW * j as f32 / 10.0;
+                let top = ceiling_at(z);
+                v.push(Vec3::new(x, fl + lo + (top - lo) * (1.0 - (1.0 - t).powi(2)) + 0.012, z));
+            }
+            rows.push(v);
+        }
+        k.m.add(&Piece::loft(&rows, false), mat, k.p);
+    }
+}
+
 /// Wysokość poszycia od środka (bez wręg) nad punktem `z` przekroju w miejscu `x`.
 fn skin_y(x: f32, z: f32) -> f32 {
     let (yc, h, w) = fus_sec(x);
@@ -1095,6 +1592,7 @@ fn crew_rests(k: &mut K) {
     const AFT_BUNKS: [f32; 3] = [CREW_REST_AFT[0] + 1.02, CREW_REST_AFT[0] + 3.0, CREW_REST_AFT[0] + 4.98];
     const FWD_BUNKS: [f32; 1] = [CREW_REST_FWD[1] - 1.02];
     rest_room(k, &Rest { x0: CREW_REST_AFT[0], x1: CREW_REST_AFT[1], stair: REST_STAIR, up_fwd: true, bunks: &AFT_BUNKS, seat: false });
+    rest_bins(k, CREW_REST_AFT[0], REST_STAIR[0] - 0.05);
     rest_room(k, &Rest { x0: CREW_REST_FWD[0], x1: CREW_REST_FWD[1], stair: REST_STAIR_FWD, up_fwd: false, bunks: &FWD_BUNKS, seat: true });
 }
 
@@ -1133,6 +1631,7 @@ fn rest_room(k: &mut K, r: &Rest) {
     // obniżony sufit kabiny (z otworem nad zabudową) i podłoga przedziału (z otworem nad schodami)
     slab_with_hole(k, 0xeeeae0, cy, 0.03, [x0, x1, -HW, HW], st);
     slab_with_hole(k, 0xc8c2b6, yf - 0.025, 0.05, [x0, x1, -HW, HW], hatch);
+    rest_fairing(k, x0, x1, cy - 0.015);
     // strop i ściany boczne odcinkami, za poszyciem
     let n = ((x1 - x0) / 0.35).ceil() as usize;
     let dx = (x1 - x0) / n as f32;
@@ -1349,7 +1848,11 @@ fn avionics(k: &mut K) {
             if ri == 0 && sg > 0.0 {
                 power_centre(k, x, z, face, sg);
             } else if ri == 0 {
-                batteries(k, x, z, face, sg);
+                // przy luku 811 w spodzie: BAT 1 i BAT EMER 1 (dokumentacja Airbusa: „access via access door 811”)
+                batteries(k, x, z, face, sg, true);
+            } else if ri == RACKS.len() - 1 && sg < 0.0 {
+                // przy ładowni przedniej: BAT 2 i BAT EMER 2 („access via fwd cargo compartment door”)
+                batteries(k, x, z, face, sg, false);
             } else {
                 for (si, y) in [-2.48f32, -2.18, -1.88].into_iter().enumerate() {
                     k.mb(frame, [x, y, z], [0.55, 0.02, 0.5]); // półka
@@ -1506,25 +2009,50 @@ fn power_centre(k: &mut K, x: f32, z: f32, face: f32, sg: f32) {
     }
 }
 
-/// Akumulatory (dwa na półkach) z zaciskami i odpowietrzeniem, nad nimi przetwornica statyczna z żebrami.
-fn batteries(k: &mut K, x: f32, z: f32, face: f32, sg: f32) {
+/// Para akumulatorów na dolnej półce regału: główny (BAT) i awaryjny (BAT EMER), jak w dokumentacji Airbusa
+/// (BAT 1 i BAT EMER 1 przy luku 811, BAT 2 i BAT EMER 2 od strony ładowni przedniej). Główny akumulator
+/// litowo-jonowy ma szczelną obudowę: gazy z ewentualnej awarii ogniwa uchodzą rurą na zewnątrz samolotu przez
+/// płytkę bezpieczeństwa (burst disk) w poszyciu. Wyżej: przy pierwszej parze przetwornica statyczna z żebrami.
+fn batteries(k: &mut K, x: f32, z: f32, face: f32, sg: f32, inverter: bool) {
     let frame = Mat::metal(0x9ca3af, 0.45);
-    for y in [-2.48f32, -2.18] {
-        k.mb(frame, [x, y, z], [0.55, 0.02, 0.5]);
-        for dx in [-0.13f32, 0.13] {
-            k.b(0x334155, [x + dx, y + 0.13, z], [0.24, 0.24, 0.36]);
-            k.b(0xfacc15, [x + dx, y + 0.18, face - 0.07 * sg], [0.18, 0.05, 0.003]); // tabliczka
-            k.cyl(0xdc2626, [x + dx - 0.05, y + 0.26, z - 0.1 * sg], Vec3::Y, 0.03, 0.03, false); // zacisk +
-            k.cyl(0x111827, [x + dx + 0.05, y + 0.26, z - 0.1 * sg], Vec3::Y, 0.03, 0.03, false); // zacisk –
-            k.cyl(0xe5e7eb, [x + dx, y + 0.26, z + 0.1 * sg], Vec3::Y, 0.02, 0.04, false); // odpowietrzenie
-            k.b(0xd4d4d8, [x + dx, y + 0.07, face - 0.065 * sg], [0.06, 0.03, 0.02]); // uchwyt
+    let y = -2.48f32;
+    k.mb(frame, [x, y, z], [0.55, 0.02, 0.5]);
+    for (i, dx) in [-0.13f32, 0.13].into_iter().enumerate() {
+        let main = i == 0;
+        let (h, col) = if main { (0.26f32, 0x334155u32) } else { (0.2, 0x3f3f46) };
+        k.b(col, [x + dx, y + h / 2.0 + 0.01, z], [0.24, h, 0.36]);
+        // obudowa: żeberka i zatrzaski pokrywy
+        for e in [-0.08f32, 0.0, 0.08] {
+            k.b(0x1f2937, [x + dx + e, y + h / 2.0 + 0.01, face - 0.071 * sg], [0.012, h - 0.04, 0.004]);
+        }
+        k.b(0xfacc15, [x + dx, y + h - 0.03, face - 0.074 * sg], [0.18, 0.04, 0.003]); // tabliczka BAT / BAT EMER
+        k.b(0x111827, [x + dx - 0.05, y + h - 0.03, face - 0.076 * sg], [0.05, 0.012, 0.002]);
+        k.b(0xd4d4d8, [x + dx, y + 0.06, face - 0.075 * sg], [0.08, 0.03, 0.02]); // uchwyt
+        // złącze zasilania z przodu (szybkozłącze z dźwignią)
+        k.cyl(0x52525b, [x + dx + 0.07, y + 0.12, face - 0.09 * sg], Vec3::Z, 0.06, 0.05, false);
+        k.b(0xdc2626, [x + dx + 0.07, y + 0.16, face - 0.11 * sg], [0.015, 0.05, 0.01]);
+        if main {
+            // rura odprowadzania gazów: z obudowy w dół do poszycia, na końcu płytka bezpieczeństwa
+            let (yc, hh, w) = fus_sec(x + dx);
+            let zz = z * 0.8;
+            let kz = (zz.abs() / w).min(0.99).powf(2.2);
+            let yb = yc - hh * (1.0 - kz).powf(1.0 / 2.2);
+            let top = Vec3::new(x + dx, y + h + 0.01, z + 0.12 * sg);
+            let mid = Vec3::new(x + dx, y + h + 0.06, zz);
+            let pipe = Mat::metal(0xb8bec6, 0.5);
+            k.m.add(&Piece::tube(top, mid, 0.018, 8), pipe, k.p);
+            k.m.add(&Piece::tube(mid, Vec3::new(x + dx, yb + 0.05, zz), 0.018, 8), pipe, k.p);
+            k.cyl(0xd1d5db, [x + dx, yb + 0.03, zz], Vec3::Y, 0.09, 0.03, false); // kołnierz z płytką bezpieczeństwa
+            k.cyl(0x22c55e, [x + dx, yb + 0.012, zz], Vec3::Y, 0.06, 0.006, false); // zielona płytka (cała)
         }
     }
-    let y = -1.88;
-    k.mb(frame, [x, y, z], [0.55, 0.02, 0.5]);
-    k.b(0x9ca3af, [x, y + 0.11, z], [0.44, 0.18, 0.4]);
-    for j in 0..9 {
-        k.b(0x6b7280, [x - 0.2 + j as f32 * 0.05, y + 0.11, face - 0.05 * sg], [0.012, 0.16, 0.02]); // żebra
+    if inverter {
+        let y = -1.88;
+        k.mb(frame, [x, y, z], [0.55, 0.02, 0.5]);
+        k.b(0x9ca3af, [x, y + 0.11, z], [0.44, 0.18, 0.4]);
+        for j in 0..9 {
+            k.b(0x6b7280, [x - 0.2 + j as f32 * 0.05, y + 0.11, face - 0.05 * sg], [0.012, 0.16, 0.02]); // żebra
+        }
+        k.e(0x22c55e, [x + 0.19, y + 0.17, face - 0.05 * sg], [0.015, 0.015, 0.004]);
     }
-    k.e(0x22c55e, [x + 0.19, y + 0.17, face - 0.05 * sg], [0.015, 0.015, 0.004]);
 }

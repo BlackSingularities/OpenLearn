@@ -52,7 +52,7 @@ pub fn engine() -> Module {
             Tab::new(
                 "Turbowentylator na skrzydle",
                 view([1.1, 3.9, 14.0], [0.2, 0.3, 0.0]),
-                "Silnik „ożył”: jego osłona jest przecięta, a w środku kręcą się wirniki. To **Rolls-Royce Trent XWB-97** – silnik Airbusa A350-1000. Jest turbowentylatorowy, jak niemal każdy współczesny silnik pasażerski: wentylator ma **3,0 m** średnicy i **22 łopaty**, silnik waży ok. **7,5 t** i daje przy starcie ok. **431 kN** ciągu (97 000 funtów – stąd „97” w nazwie). Obracaj model myszą, zajrzyj do środka przez wycięcie i **kliknij dowolną część** albo jej podpis, żeby przeczytać, do czego służy.
+                "Silnik „ożył”: jego osłona jest przecięta, a w środku kręcą się wirniki. To **Rolls-Royce Trent XWB-97** – silnik Airbusa A350-1000. Jest turbowentylatorowy, jak niemal każdy współczesny silnik pasażerski: wentylator ma **3,0 m** średnicy i **22 łopaty**, silnik waży ok. **7,5 t** i daje przy starcie ok. **431 kN** ciągu (97 000 funtów – stąd „97” w nazwie).
 
 Z przodu wielki **wentylator** zasysa ogromną ilość powietrza. Większość tego powietrza omija środek silnika i od razu wylatuje z tyłu – to ono daje większą część siły ciągu. Tylko niewielka część wpada do **rdzenia**: tam jest ściskana w **sprężarce**, ogrzewana spalaniem paliwa w **komorze spalania**, a potem obraca **turbinę**, która napędza wentylator i sprężarkę. Przesuń **dźwignię ciągu**: wirniki przyspieszają, a w ramce rośnie siła ciągu.
 
@@ -236,7 +236,7 @@ Odwracacz da się włączyć tylko na ziemi (czujniki w podwoziu muszą wyczuć 
                 view([3.2, 3.7, 14.7], [1.6, 0.0, 0.0]),
                 "Ta zakładka wychodzi poza samoloty pasażerskie. Za turbiną w spalinach zostaje jeszcze sporo tlenu – w komorze spala się tylko część powietrza. **Dopalacz** wtryskuje tam dodatkowe paliwo i spala je jeszcze raz. Mają go samoloty wojskowe (miał też naddźwiękowy Concorde).
 
-To zupełnie inny silnik niż pasażerski: smukły, bez wielkiej osłony, z małym wentylatorem i wąskim kanałem obejściowym. **Mieszalnik** łączy oba strumienie przed dopalaczem, a **stabilizatory płomienia** utrzymują ogień w szybkim strumieniu. Kliknij części, żeby poznać ich rolę.
+To zupełnie inny silnik niż pasażerski: smukły, bez wielkiej osłony, z małym wentylatorem i wąskim kanałem obejściowym. **Mieszalnik** łączy oba strumienie przed dopalaczem, a **stabilizatory płomienia** utrzymują ogień w szybkim strumieniu.
 
 Dysza najpierw się zwęża, potem rozszerza. W najwęższym miejscu (**gardzieli**) strumień osiąga prędkość dźwięku, a za nią – przekracza ją. Gorętsze gazy zajmują więcej miejsca, więc po włączeniu dopalacza gardziel musi się **otworzyć**. Włącz dopalacz przy wąskiej dyszy i zobacz ostrzeżenie, a potem otwórz dyszę do ok. 0,75.
 

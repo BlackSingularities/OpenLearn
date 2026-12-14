@@ -51,9 +51,7 @@ pub fn recorders() -> Module {
                 view([26.6, 2.9, 6.0], [22.4, 1.1, 0.2]),
                 "„Czarne skrzynki” to dwa **rejestratory lotu**. Wcale nie są czarne – maluje się je na jaskrawy pomarańczowy kolor, żeby łatwo je znaleźć. **Rejestrator danych** zapisuje, co robi samolot: prędkość, wysokość, położenie sterów, pracę silników i tysiące innych wartości. **Rejestrator rozmów** nagrywa dźwięk w kokpicie.
 
-W A350 oba stoją w tylnej części kadłuba, nad sufitem kabiny, tuż przed tylną grodzią. Ta część samolotu przy wypadku zwykle najmniej ucierpi. Dane płyną do nich przewodami z przedziału awioniki pod kokpitem, a dźwięk – z mikrofonów w kokpicie. Rejestratory są pokazane prześwietlone przez poszycie.
-
-Kliknij podpisy części. Numery na modelu prowadzą do zakładek: co zapisuje rejestrator danych, co nagrywa rejestrator rozmów, co jest w środku, jakie próby przechodzi i jak się go odnajduje po wypadku.",
+W A350 oba stoją w tylnej części kadłuba, nad sufitem kabiny, tuż przed tylną grodzią. Ta część samolotu przy wypadku zwykle najmniej ucierpi. Dane płyną do nich przewodami z przedziału awioniki pod kokpitem, a dźwięk – z mikrofonów w kokpicie. Rejestratory są pokazane prześwietlone przez poszycie.",
             )
             .rec(RecMode::Home)
             .spot([22.2, 2.1, 1.0]),

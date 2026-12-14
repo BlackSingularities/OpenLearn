@@ -30,7 +30,7 @@ fn elements() -> Vec<Element> {
         el("generator APU", "APU w ogonie napędza swój generator. Na ziemi zasila samolot, gdy nie ma wózka GPU, a w locie jest zapasowym źródłem prądu.", elec::APU_GEN + Vec3::new(0.0, 0.7, -0.6)),
         el("gniazdo zasilania z płyty", "Podwójne gniazdo w spodzie kadłuba pod nosem. Na postoju wkłada się tu wtyczkę z wózka z agregatem (GPU) albo z instalacji przy rękawie – to najtańsze i najcichsze źródło prądu na ziemi.", s + Vec3::new(0.0, -0.3, -0.3)),
         el("wózek zasilania (GPU)", "Lotniskowy agregat prądotwórczy: silnik diesla z generatorem, na wózku z dyszlem. Gruby kabel prowadzi prąd do gniazda pod nosem samolotu.", gp + Vec3::new(0.0, 1.9, 0.0)),
-        el("akumulatory litowo-jonowe", "Cztery akumulatory pod kokpitem: dwa główne, awaryjny i osobny do uruchamiania APU. Zasilają samolot, gdy „budzi się” rano, kręcą rozrusznikiem APU i podtrzymują najważniejsze urządzenia, gdy zawiodą wszystkie generatory. Są w ognioodpornych obudowach.", e + Vec3::new(0.55, -0.45, -0.7)),
+        el("akumulatory litowo-jonowe", "Cztery akumulatory w przedziale awioniki pod kokpitem: dwa główne (BAT 1 i BAT 2) i dwa awaryjne (BAT EMER 1 i BAT EMER 2). Stoją parami w dwóch miejscach: jedna para przy luku w spodzie kadłuba, druga przy ładowni przedniej – mechanik dochodzi do nich z zewnątrz albo z ładowni. Zasilają samolot, gdy „budzi się” rano, i podtrzymują najważniejsze urządzenia, gdy zawiodą wszystkie generatory. Mają szczelne obudowy: gdyby ogniwo się przegrzało, gazy uchodzą rurą na zewnątrz samolotu przez płytkę bezpieczeństwa w poszyciu.", e + Vec3::new(0.55, -0.45, -0.7)),
         el("RAT – turbina awaryjna", "RAT (z ang. Ram Air Turbine) to mała turbina wiatrowa schowana pod kadłubem. Wysuwa się sama, gdy samolot straci prąd ze wszystkich generatorów. Pęd powietrza kręci jej śmigłem, a ono – awaryjnym generatorem i pompą hydrauliczną.", Vec3::new(elec::RAT_X, h.y - 0.45, elec::RAT_Z - 0.6)),
         el("centra rozdziału (przedział awioniki)", "Pod podłogą kokpitu stoją szafy rozdzielcze i komputery sterujące siecią elektryczną. Decydują, które źródło zasila którą szynę, i same przełączają zasilanie przy awarii.", e + Vec3::new(-0.4, 0.75, -0.9)),
         el("przewody zasilające", "Grube przewody biegną od generatorów przez pylony, wzdłuż skrzydeł i pod podłogą kabiny do szaf rozdzielczych. Kadłub A350 jest z kompozytu, który słabo przewodzi prąd, więc w kadłubie biegnie osobna sieć przewodów powrotnych i siatka chroniąca przed piorunami.", Vec3::new(-12.0, -1.6, -1.6)),
@@ -57,7 +57,7 @@ pub fn elec() -> Module {
 
 Skąd bierze się prąd? W locie dają go **generatory** na silnikach – po dwa na każdym. Na ziemi – **APU** w ogonie albo **zasilanie z lotniska** (wózek z agregatem, nazywany GPU). Do tego są **akumulatory** i awaryjna turbina wiatrowa **RAT**. Prąd płynie do szaf rozdzielczych pod kokpitem, a stamtąd do wszystkich urządzeń.
 
-Samolot stoi na płycie i jest zasilany z wózka GPU. Kliknij podpisy części. Strona **ELEC** na ekranie ECAM w kokpicie pokazuje źródła prądu i „szyny” (główne linie zasilające). Zielone znaczy: jest prąd.",
+Samolot stoi na płycie i jest zasilany z wózka GPU. Strona **ELEC** na ekranie ECAM w kokpicie pokazuje źródła prądu i „szyny” (główne linie zasilające). Zielone znaczy: jest prąd.",
             )
             .elec(EMode::Home)
             .spot([-28.6, -0.8, -1.2]),

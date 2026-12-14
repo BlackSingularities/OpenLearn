@@ -40,9 +40,7 @@ fn tour() -> Vec<Tab> {
 
 Żeby poczuć skalę: samolot ma **74 m długości**, **65 m rozpiętości skrzydeł** i **17 m wysokości** – tyle co sześciopiętrowy blok. Zabiera zwykle **350–410 pasażerów** (nasz model ma kabinę na najdłuższe trasy: 238 miejsc w czterech klasach), a z pełnymi zbiornikami waży przy starcie do **319 ton**.
 
-Ponad połowa konstrukcji to **kompozyt węglowy** – tworzywo wzmacniane włóknami węgla, lżejsze od aluminium i odporne na korozję. Lżejszy samolot spala mniej paliwa.
-
-Obejrzyj model ze wszystkich stron: przeciągnij myszą, żeby obrócić, kółkiem przybliż. **Kliknij dowolną część**, a otworzy się jej moduł – z ruchomymi elementami, które możesz sam uruchomić.",
+Ponad połowa konstrukcji to **kompozyt węglowy** – tworzywo wzmacniane włóknami węgla, lżejsze od aluminium i odporne na korozję. Lżejszy samolot spala mniej paliwa.",
         ),
         Tab::new(
             "Kadłub i kabina",

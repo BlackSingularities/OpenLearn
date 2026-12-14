@@ -190,6 +190,7 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
     }
     super::engine_ui::spread_labels(&mut items.iter_mut().map(|it| &mut it.2).collect::<Vec<_>>());
     let taken: Vec<egui::Rect> = items.iter().map(|it| it.2).collect();
+    let mut open = None;
     for (i, s, r, g) in items {
         if !r.expand(2.0).contains(s) {
             let end = r.center() + (s - r.center()).clamp(-r.size() / 2.0, r.size() / 2.0);
@@ -202,9 +203,46 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
         p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             app.element = if app.element == Some(i) { None } else { Some(i) };
+            // naraz tylko jeden dymek: wybór podpisu zamyka dymek części silnika
+            app.eng.selected = None;
+        }
+        if app.element == Some(i) {
+            open = Some((r, i));
         }
     }
+    if let Some((r, i)) = open {
+        let e = els[i];
+        bubble(ui.ctx(), r, e.name, e.desc, accent, app.scene.rect);
+    }
     taken
+}
+
+/// Dymek z opisem przy klikniętym podpisie (zamiast ramki w panelu bocznym): pod podpisem, a gdy brak miejsca –
+/// nad nim, w granicach sceny, ze strzałką do podpisu. Rysowany nad wszystkimi podpisami.
+pub fn bubble(ctx: &egui::Context, anchor: egui::Rect, _title: &str, desc: &str, col: Color32, scene: egui::Rect) {
+    // bez tytułu (nazwa jest na samym podpisie), tekst wyjustowany, tło lekko przezroczyste
+    let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("dymek-podpisu")));
+    let w = 300.0f32;
+    let spans = [lesson::Span { text: desc.to_string(), bold: false }];
+    let tw = w - 24.0;
+    let th = justify_paint(&p, &spans, tw, 13.0, Some(theme::PAPER_2), None);
+    let h = th + 20.0;
+    let below = anchor.bottom() + 10.0 + h < scene.bottom() - 8.0;
+    let x = (anchor.center().x - w / 2.0).clamp(scene.left() + 8.0, (scene.right() - w - 8.0).max(scene.left() + 8.0));
+    let y = if below { anchor.bottom() + 10.0 } else { anchor.top() - 10.0 - h };
+    let rect = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h));
+    let ax = anchor.center().x.clamp(rect.left() + 14.0, rect.right() - 14.0);
+    let tip = if below {
+        [egui::pos2(ax - 7.0, rect.top()), egui::pos2(ax + 7.0, rect.top()), egui::pos2(ax, anchor.bottom() + 2.0)]
+    } else {
+        [egui::pos2(ax - 7.0, rect.bottom()), egui::pos2(ax + 7.0, rect.bottom()), egui::pos2(ax, anchor.top() - 2.0)]
+    };
+    let fill = Color32::from_rgba_unmultiplied(22, 25, 31, 225);
+    // bez obramowania: samo tło i strzałka do podpisu
+    let _ = col;
+    p.rect_filled(rect, 10.0, fill);
+    p.add(egui::Shape::convex_polygon(tip.to_vec(), fill, Stroke::NONE));
+    justify_paint(&p, &spans, tw, 13.0, Some(theme::PAPER_2), Some(rect.min + egui::vec2(12.0, 10.0)));
 }
 
 /// Podpisy-odnośniki części samolotu do innych modułów (widok całości i strona główna modułu).
@@ -330,7 +368,8 @@ fn caption(app: &App, p: &egui::Painter) {
 fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
     egui::Area::new(egui::Id::new("gorny-pasek")).fixed_pos(screen.min).order(egui::Order::Middle).show(ctx, |ui| {
         let bar = egui::Rect::from_min_size(screen.min, egui::vec2(screen.width(), TOP_BAR_H));
-        ui.painter().rect_filled(bar, 0.0, theme::GLASS_FILL);
+        // nieprzezroczysty: przez półprzezroczysty pasek prześwitywała krawędź widoku 3D przy panelu bocznym
+        ui.painter().rect_filled(bar, 0.0, Color32::from_rgb(20, 23, 29));
         ui.painter().line_segment([bar.left_bottom(), bar.right_bottom()], Stroke::new(1.0_f32, theme::GLASS_EDGE));
         ui.allocate_rect(bar, Sense::hover());
         let inner = bar.shrink2(egui::vec2(12.0, 7.0));
@@ -341,7 +380,7 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
             }
             ui.add(egui::Image::new(&theme::logo(ctx)).fit_to_exact_size(egui::vec2(24.0, 24.0)));
             ui.label(RichText::new("Open Learn").family(theme::bold()).size(15.0));
-            ui.label(RichText::new(icon::CARET_RIGHT).color(theme::PAPER_3));
+            sep(ui);
             let nav = breadcrumb(app, ui);
             if let Some(loc) = nav {
                 app.go(loc);
@@ -358,21 +397,27 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
                 if theme::icon_button(ui, icon::ARROW_CLOCKWISE, app.rotate_on, if app.rotate_on { "Wyłącz obracanie widoku" } else { "Włącz obracanie widoku" }).clicked() {
                     app.rotate_on = !app.rotate_on;
                 }
-                if theme::icon_button(ui, icon::WIND, app.particles_on, if app.particles_on { "Wyłącz cząsteczki (przepływy)" } else { "Włącz cząsteczki (przepływy)" }).clicked() {
-                    app.particles_on = !app.particles_on;
-                }
                 super::update_badge(app, ui);
                 if app.replay.is_some() && ui.add(theme::primary(&format!("{}  Jeszcze raz", icon::ARROW_COUNTER_CLOCKWISE))).clicked() {
                     app.do_replay();
                 }
                 // pole wyszukiwania otwiera paletę
-                let (r, resp) = ui.allocate_exact_size(egui::vec2(300.0f32.min(ui.available_width() - 20.0).max(0.0), 36.0), Sense::click());
+                // szerokość tak, by kreska za polem wypadła dokładnie na lewej krawędzi panelu bocznego
+                // (pole kończy się odstęp + pół kreski przed nią)
+                let edge = screen.right() - SIDEBAR_W;
+                let sw = ui.available_rect_before_wrap().right() - edge - ui.spacing().item_spacing.x - 3.0;
+                let (r, resp) = ui.allocate_exact_size(egui::vec2(sw.min(ui.available_width() - 60.0).max(0.0), 36.0), Sense::click());
                 let p = ui.painter();
                 p.rect_filled(r, 10.0, if resp.hovered() { Color32::from_white_alpha(22) } else { Color32::from_white_alpha(12) });
                 p.text(r.left_center() + egui::vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, format!("{}   Szukaj w lekcjach…", icon::MAGNIFYING_GLASS), FontId::proportional(14.0), theme::PAPER_3);
                 p.text(r.right_center() - egui::vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, "Ctrl+K", FontId::proportional(12.0), theme::PAPER_3);
                 if resp.clicked() {
                     app.palette = Some(Default::default());
+                }
+                // kreska między wyszukiwaniem a przyciskiem cząsteczek (na początku prawej grupy)
+                ui.add(egui::Separator::default().spacing(6.0));
+                if theme::icon_button(ui, icon::WIND, app.particles_on, if app.particles_on { "Wyłącz cząsteczki (przepływy)" } else { "Włącz cząsteczki (przepływy)" }).clicked() {
+                    app.particles_on = !app.particles_on;
                 }
             });
         });
@@ -398,7 +443,7 @@ fn breadcrumb(app: &App, ui: &mut egui::Ui) -> Option<Loc> {
     }
     // moduł
     if let Some(m) = loc.module {
-        ui.label(RichText::new(icon::CARET_RIGHT).color(theme::PAPER_3));
+        sep(ui);
         if crumb(ui, topic.modules[m].title, !has_tab) {
             nav = Some(Loc { tab: 0, ..loc });
         }
@@ -410,7 +455,7 @@ fn breadcrumb(app: &App, ui: &mut egui::Ui) -> Option<Loc> {
     // zakładki (od 1 – zero to strona główna poziomu)
     let list: Vec<(&str, bool)> = tabs.iter().enumerate().skip(1).map(|(k, t)| (t.title, k == loc.tab)).collect();
     if has_tab {
-        ui.label(RichText::new(icon::CARET_RIGHT).color(theme::PAPER_3));
+        sep(ui);
         crumb(ui, tabs[loc.tab].title, true);
         if let Some(k) = menu(ui, "zakładka", &list, None) {
             nav = Some(Loc { tab: k + 1, ..loc });
@@ -427,17 +472,33 @@ fn breadcrumb(app: &App, ui: &mut egui::Ui) -> Option<Loc> {
     nav
 }
 
-/// Ogniwo ścieżki: kliknięcie prowadzi na ten poziom.
+/// Strzałka między ogniwami ścieżki (jednakowa wszędzie, z równymi odstępami).
+fn sep(ui: &mut egui::Ui) {
+    ui.add_space(2.0);
+    ui.label(RichText::new(icon::CARET_RIGHT).size(12.0).color(theme::PAPER_3));
+    ui.add_space(2.0);
+}
+
+/// Ogniwo ścieżki: kliknięcie prowadzi na ten poziom. Wąskie marginesy – rozwijak przylega do tekstu.
 fn crumb(ui: &mut egui::Ui, text: &str, strong: bool) -> bool {
     let t = RichText::new(text).size(14.5).color(if strong { theme::PAPER } else { theme::PAPER_2 });
-    ui.add(egui::Button::new(if strong { t.family(theme::bold()) } else { t }).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(egui::vec2(0.0, 32.0))).clicked()
+    let pad = std::mem::replace(&mut ui.spacing_mut().button_padding, egui::vec2(4.0, 4.0));
+    let c = ui.add(egui::Button::new(if strong { t.family(theme::bold()) } else { t }).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(egui::vec2(0.0, 32.0))).clicked();
+    ui.spacing_mut().button_padding = pad;
+    c
 }
 
 /// Rozwijak przy ogniwie: lista pozycji (bieżąca wyróżniona); `split` – od której pozycji zaczyna się druga
 /// grupa (oddzielona kreską i podpisem „Moduły”). Zwraca numer wybranej pozycji.
 fn menu(ui: &mut egui::Ui, id: &str, items: &[(&str, bool)], split: Option<usize>) -> Option<usize> {
     let glyph = if id == "dalej" { icon::CARET_RIGHT } else { icon::CARET_DOWN };
-    let resp = ui.push_id(id, |ui| ui.add(egui::Button::new(RichText::new(glyph).size(13.0).color(theme::PAPER_3)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(egui::vec2(22.0, 32.0)))).inner;
+    // tuż przy tekście ogniwa (bez zwykłego odstępu między elementami paska)
+    if id != "dalej" {
+        ui.add_space(-ui.spacing().item_spacing.x);
+    }
+    let pad = std::mem::replace(&mut ui.spacing_mut().button_padding, egui::vec2(2.0, 4.0));
+    let resp = ui.push_id(id, |ui| ui.add(egui::Button::new(RichText::new(glyph).size(11.0).color(theme::PAPER_3)).fill(Color32::TRANSPARENT).stroke(Stroke::NONE).min_size(egui::vec2(14.0, 32.0)))).inner;
+    ui.spacing_mut().button_padding = pad;
     let resp = resp.on_hover_text(match id {
         "temat" => "Inne tematy",
         "moduł" => "Inne moduły",
@@ -490,7 +551,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
         let t = app.tab();
         (t.title, t.text, t.controls.clone())
     };
-    ui.label(RichText::new(title).size(24.0).family(theme::bold()));
+    ui.vertical_centered(|ui| ui.label(RichText::new(title).size(24.0).family(theme::bold())));
     ui.add_space(6.0);
     // ramki z wynikami i wykresami nakładek modułu – pod tytułem, na całą szerokość
     super::card::show(ui);
@@ -498,14 +559,14 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
     for b in lesson::parse(text) {
         match b {
             Block::Para(sp) => {
-                ui.add(egui::Label::new(job(&sp, w, None)).wrap());
+                justified(ui, &sp, w, 15.0, None);
                 ui.add_space(8.0);
             }
             Block::Bullet(sp) => {
                 ui.horizontal_top(|ui| {
                     ui.add_space(4.0);
                     ui.label(RichText::new("•").size(15.0).color(accent));
-                    ui.add(egui::Label::new(job(&sp, w - 24.0, None)).wrap());
+                    justified(ui, &sp, w - 24.0, 15.0, None);
                 });
             }
             Block::Link(id) => {
@@ -535,26 +596,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
             }
         });
     }
-    if let (Some(_), Some((name, desc, [r, g, b]))) = (app.engine_mode(), app.eng.selected.and_then(crate::model::engine::info)) {
-        ui.add_space(10.0);
-        egui::Frame::new().fill(Color32::from_rgb(r, g, b).gamma_multiply(0.12)).stroke(Stroke::new(1.0_f32, Color32::from_rgb(r, g, b))).corner_radius(12).inner_margin(12).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(name).size(16.0).family(theme::bold()).color(Color32::from_rgb(r, g, b)));
-            ui.add(egui::Label::new(RichText::new(desc).size(14.0).color(theme::PAPER_2)).wrap());
-        });
-    }
-    // kliknięty element modułu (strona główna modułu)
-    if let (Some(m), Some(i), true) = (app.loc.module, app.element, app.module_home()) {
-        if let Some(e) = app.topic().modules[m].elements.get(i).copied() {
-            let accent = theme::rgb(app.topic().accent);
-            ui.add_space(10.0);
-            egui::Frame::new().fill(accent.gamma_multiply(0.12)).stroke(Stroke::new(1.0_f32, accent)).corner_radius(12).inner_margin(12).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(e.name).size(16.0).family(theme::bold()).color(accent));
-                ui.add(egui::Label::new(RichText::new(e.desc).size(14.0).color(theme::PAPER_2)).wrap());
-            });
-        }
-    }
+    // opis klikniętego podpisu (element modułu albo część silnika) jest w dymku przy podpisie, nie tutaj
     if app.loc.module.is_none() {
         ui.add_space(14.0);
         ui.label(theme::kicker("Podzespoły – kliknij albo wybierz z listy"));
@@ -570,7 +612,81 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
+/// Akapit wyjustowany (do obu krawędzi): słowa łamane w wiersze o szerokości `width`, odstępy w każdym wierszu
+/// poza ostatnim rozciągnięte tak, by wiersz kończył się równo z prawą krawędzią. Pogrubienia jak w `job`.
+pub fn justified(ui: &mut egui::Ui, spans: &[lesson::Span], width: f32, size: f32, color: Option<Color32>) {
+    let p = ui.painter().clone();
+    let h = justify_paint(&p, spans, width, size, color, None);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, h), egui::Sense::hover());
+    justify_paint(&p, spans, width, size, color, Some(rect.min));
+}
+
+/// Układa akapit wyjustowany i (gdy podano `at`) rysuje go od tego punktu; zwraca wysokość.
+pub fn justify_paint(p: &egui::Painter, spans: &[lesson::Span], width: f32, size: f32, color: Option<Color32>, at: Option<egui::Pos2>) -> f32 {
+    let line_h = (size * 23.0 / 15.0).round();
+    let font = |bold: bool| if bold { FontId::new(size, theme::bold()) } else { FontId::proportional(size) };
+    let col = |bold: bool| color.unwrap_or(if bold { theme::PAPER } else { theme::PAPER_2 });
+    // słowa: kawałki tekstu bez spacji (słowo może mieć część pogrubioną i zwykłą, np. „**74 m**,”)
+    let mut words: Vec<Vec<(String, bool)>> = Vec::new();
+    let mut glue = false;
+    for sp in spans {
+        let mut first = true;
+        for (i, part) in sp.text.split(' ').enumerate() {
+            if i > 0 {
+                glue = false;
+            }
+            if !part.is_empty() {
+                match words.last_mut() {
+                    Some(w) if glue && first => w.push((part.to_string(), sp.bold)),
+                    _ => words.push(vec![(part.to_string(), sp.bold)]),
+                }
+                glue = true;
+            }
+            first = false;
+        }
+        glue = !sp.text.ends_with(' ') && glue;
+    }
+    let galleys: Vec<Vec<std::sync::Arc<egui::Galley>>> = words.iter().map(|w| w.iter().map(|(t, b)| p.layout_no_wrap(t.clone(), font(*b), col(*b))).collect()).collect();
+    let wid = |g: &Vec<std::sync::Arc<egui::Galley>>| g.iter().map(|x| x.size().x).sum::<f32>();
+    let space = p.layout_no_wrap("a a".into(), font(false), Color32::WHITE).size().x - p.layout_no_wrap("aa".into(), font(false), Color32::WHITE).size().x;
+    // wiersze (zachłannie)
+    let mut lines: Vec<(usize, usize)> = Vec::new();
+    let (mut a, mut lw) = (0usize, 0.0f32);
+    for (i, g) in galleys.iter().enumerate() {
+        let gw = wid(g);
+        if i > a && lw + space + gw > width {
+            lines.push((a, i));
+            a = i;
+            lw = gw;
+        } else {
+            lw += if i > a { space + gw } else { gw };
+        }
+    }
+    if a < galleys.len() {
+        lines.push((a, galleys.len()));
+    }
+    let height = line_h * lines.len() as f32;
+    let Some(origin) = at else { return height };
+    let rect = egui::Rect::from_min_size(origin, egui::vec2(width, height));
+    for (li, &(a, b)) in lines.iter().enumerate() {
+        let sum: f32 = galleys[a..b].iter().map(wid).sum();
+        let last = li + 1 == lines.len();
+        let gap = if last || b - a < 2 { space } else { (width - sum) / (b - a - 1) as f32 };
+        let mut x = rect.left();
+        let y = rect.top() + line_h * li as f32;
+        for g in &galleys[a..b] {
+            for part in g {
+                p.galley(egui::pos2(x, y + (line_h - part.size().y) / 2.0), part.clone(), Color32::WHITE);
+                x += part.size().x;
+            }
+            x += gap;
+        }
+    }
+    height
+}
+
 /// Akapit z pogrubieniami.
+#[allow(dead_code)]
 fn job(spans: &[lesson::Span], width: f32, color: Option<Color32>) -> egui::text::LayoutJob {
     let mut j = egui::text::LayoutJob::default();
     j.wrap.max_width = width;

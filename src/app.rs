@@ -1079,6 +1079,10 @@ impl App {
                         }
                     }
                 }
+                // OPENLEARN_EL=n – kliknięty podpis elementu modułu (dymek z opisem) do zrzutów
+                if let Some(e) = std::env::var("OPENLEARN_EL").ok().and_then(|v| v.parse::<usize>().ok()) {
+                    self.element = Some(e);
+                }
                 if let Some(s) = std::env::var("OPENLEARN_PLAY").ok().and_then(|v| v.parse::<f64>().ok()) {
                     if let Some(c) = self.tab().controls.iter().find_map(|c| if let crate::lesson::Ctl::Play { anim, .. } = c { Some(*anim) } else { None }) {
                         self.play(c);

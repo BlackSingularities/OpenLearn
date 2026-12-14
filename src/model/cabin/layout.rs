@@ -78,8 +78,8 @@ pub fn zones() -> Vec<Zone> {
     ]
 }
 
-/// Przedział odpoczynku personelu nad obniżonym sufitem tylnej kabiny, przed drzwiami 4 (tam nie ma schowków
-/// środkowych): od przodu sześć koi, przy drzwiach 4 przedsionek z wyjściem schodów. Wchodzi się z przejścia
+/// Przedział odpoczynku personelu nad obniżonym sufitem tylnej kabiny, przed drzwiami 4 (schowki środkowe są
+/// tam płytsze i niżej – `detail::rest_bins`): od przodu sześć koi, przy drzwiach 4 przedsionek z wyjściem schodów. Wchodzi się z przejścia
 /// przy drzwiach 4 – drzwiami zamykanymi na kod i stromymi schodami w zabudowie pośrodku kabiny.
 pub const CREW_REST_AFT: [f32; 2] = [PAX_DOORS[3] - 8.9, PAX_DOORS[3] - 0.8];
 /// Odpoczynek pilotów nad wejściem przy drzwiach 1: przedsionek z wyjściem schodów i fotelem, za nim dwie koje.
@@ -102,7 +102,8 @@ pub fn rest_zone(x: f32) -> bool {
     [CREW_REST_AFT, CREW_REST_FWD].iter().any(|r| x > r[0] && x < r[1])
 }
 
-/// Schowki środkowe (nad czwórkami) są od klasy premium do tyłu, z przerwą pod odpoczynkiem personelu.
+/// Zwykłe schowki środkowe (nad czwórkami) są od klasy premium do tyłu; pod odpoczynkiem personelu zastępują je
+/// płytsze, niżej zawieszone schowki (`detail::rest_bins`).
 pub fn centre_bins(x: f32) -> bool {
     x > PAX_DOORS[1] + 9.4 && !(x > CREW_REST_AFT[0] - 0.85 && x < CREW_REST_AFT[1] + 0.85)
 }

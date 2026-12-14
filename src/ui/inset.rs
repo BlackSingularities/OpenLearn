@@ -55,7 +55,9 @@ impl Inset {
 pub fn wanted(app: &App) -> bool {
     // kamera w kabinie pasażerskiej (np. fotel przy dekompresji) – okienko też, bo samych ekranów stamtąd nie widać
     let seat = app.tab().view.inside && app.tab().story.is_some();
-    app.screen == crate::app::Screen::Lesson && app.loc.module.is_some() && app.plane_visible() && app.tab().ck.is_none() && !app.dir.in_ck && (!app.scene.cam.inside || seat)
+    // strona główna modułu (zakładka „0”) bez przebiegu – sam przekrój z podpisami, ekrany nic tu nie mówią
+    let home = app.module_home() && app.tab().story.is_none();
+    !home && app.screen == crate::app::Screen::Lesson && app.loc.module.is_some() && app.plane_visible() && app.tab().ck.is_none() && !app.dir.in_ck && (!app.scene.cam.inside || seat)
 }
 
 /// Co widać w okienku: jeden wyświetlacz albo kilka obok siebie – tyle, ile mówi o sytuacji.

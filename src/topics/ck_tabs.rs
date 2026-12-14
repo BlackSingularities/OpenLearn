@@ -86,9 +86,7 @@ pub fn cockpit() -> Module {
 
 Nie ma tu wolantów. Każdy pilot ma z boku mały **sidestick**, jak joystick – jego ruchy trafiają do komputerów, a dopiero te poruszają sterami. To tzw. **fly-by-wire** (sterowanie „po drucie”).
 
-Kokpit jest zbudowany według zasady **„ciemnego kokpitu”**: gdy wszystko działa normalnie, lampki na przyciskach nie świecą. Zapalona lampka znaczy, że coś jest włączone nietypowo albo się zepsuło – od razu widać, gdzie patrzeć.
-
-Kliknij podpis, żeby przeczytać, do czego służy dana część. Numery prowadzą do kolejnych zakładek.",
+Kokpit jest zbudowany według zasady **„ciemnego kokpitu”**: gdy wszystko działa normalnie, lampki na przyciskach nie świecą. Zapalona lampka znaczy, że coś jest włączone nietypowo albo się zepsuło – od razu widać, gdzie patrzeć.",
                 CkMode::Home,
             )
             .spot(sp(0.53, 1.25, 0.4)),

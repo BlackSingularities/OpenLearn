@@ -68,7 +68,7 @@ pub fn radar() -> Module {
 
 Radar wysyła przed samolot krótkie impulsy fal radiowych i odbiera ich odbicie od kropel deszczu i gradu. Na ekranie nawigacyjnym w kokpicie rysuje opady kolorami – od zielonego (słaby deszcz) po fioletowy (ulewa, grad). Ostrzega też przed silnymi turbulencjami i przed groźną, nagłą zmianą wiatru przy lądowaniu, tzw. **uskokiem wiatru**.
 
-Kliknij podpisy części. Numery na modelu prowadzą do zakładek: jak radar „patrzy”, co znaczą kolory, jak pochyla się antena, turbulencje, uskok wiatru i omijanie burzy. Antena porusza się tu tylko na pokaz – na ziemi radar zwykle nie nadaje.",
+Antena porusza się tu tylko na pokaz – na ziemi radar zwykle nie nadaje.",
             )
             .radar(RMode::Home)
             .focus(Part::Radar)

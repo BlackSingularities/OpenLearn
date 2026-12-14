@@ -328,6 +328,7 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         // miejsca podpisów – numery zakładek omijają je (player::numbers)
         let taken: Vec<Rect> = items.iter().map(|it| it.2).collect();
         ui.ctx().data_mut(|d| d.insert_temp(egui::Id::new(LABELS_TAKEN), taken));
+        let mut open = None;
         for (id, s, r, g, [cr, cg, cb]) in items {
             let col = Color32::from_rgb(cr, cg, cb);
             if !r.expand(2.0).contains(s) {
@@ -341,7 +342,16 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
             p.rect_filled(r, r.height() / 2.0, if on { col.gamma_multiply(0.45) } else { Color32::from_rgba_premultiplied(16, 18, 22, 210) });
             p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-                app.eng.selected = Some(id);
+                app.eng.selected = if app.eng.selected == Some(id) { None } else { Some(id) };
+                app.element = None;
+            }
+            if app.eng.selected == Some(id) {
+                open = Some((r, id, col));
+            }
+        }
+        if let Some((r, id, col)) = open {
+            if let Some((name, desc, _)) = crate::model::engine::info(id) {
+                super::player::bubble(ui.ctx(), r, name, desc, col, app.scene.rect);
             }
         }
     }

@@ -1873,8 +1873,21 @@ fn door_marks(m: &mut MeshBuilder, dx: f32, side: f32, part: u32) {
     c.text(BLACK, "OPEN", 0.12, 0.04, 0.018);
     c.text(BLACK, "CLOSE", 0.1, -0.1, 0.018);
     c.exit_sign(v2(-0.32, 0.05), 0.07, -1.0);
-    // instrukcja otwierania i ostrzeżenie
-    c.lines(BLACK, &["TO OPEN", "I. - PUSH FLAP TO GRASP HANDLE", "II. - LIFT HANDLE FULLY UP", "      TO HORIZONTAL GREEN LINE"], -0.42, -0.21, 0.02);
+    // instrukcja otwierania (jak w dokumentacji Airbusa) i ostrzeżenie
+    c.lines(BLACK, &["TO OPEN:", "1 - MAKE SURE THAT RESIDUAL CABIN-PRESSURE", "    WARNING LIGHT DOES NOT FLASH", "2 - PUSH FLAP TO GRASP HANDLE", "3 - LIFT HANDLE FULLY UP TO HORIZONTAL", "    POSITION (GREEN LINE)", "4 - PULL THE DOOR OUT AND MOVE IT FORWARD"], -0.42, -0.13, 0.016);
+    // okienko pod klamką: czerwona lampka resztkowego ciśnienia w kabinie i lampka uzbrojonej zjeżdżalni
+    // (świeci, gdy drzwi otwiera się z zewnątrz przy uzbrojonej zjeżdżalni – rozbraja się ona wtedy sama)
+    c.disc(GREY, v2(0.2, -0.26), 0.07, 0.0, 0.002);
+    c.disc(BLACK, v2(0.2, -0.26), 0.058, 0.0, 0.003);
+    c.disc(RED, v2(0.175, -0.25), 0.022, 0.0, 0.004);
+    c.plate(RED, v2(0.228, -0.275), v2(0.016, 0.024), 0.004, 0.004);
+    c.text(BLACK, "RESIDUAL PRESS", 0.12, -0.36, 0.012);
+    // mechaniczne wskaźniki zablokowania drzwi: płytka z dwoma okienkami (zielone – zamknięte)
+    c.plate(GREY, v2(0.42, 0.12), v2(0.045, 0.1), 0.02, 0.002);
+    for v in [0.06f32, 0.18] {
+        c.disc(GREEN, v2(0.42, v), 0.014, 0.0, 0.004);
+    }
+    c.text(BLACK, "LOCKED", 0.37, -0.02, 0.012);
     c.text(RED, "DANGER", -0.42, -0.42, 0.032);
     c.lines(RED, &["DO NOT OPEN DOOR", "IF RED WARNING LIGHT IS FLASHING", "CABIN PRESSURIZED"], -0.42, -0.48, 0.02);
     // pchać tutaj (zamykanie od zewnątrz)
