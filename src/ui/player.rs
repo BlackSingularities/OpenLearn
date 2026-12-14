@@ -473,8 +473,7 @@ fn sidebar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
         ui.scope_builder(egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(egui::Align::Min)), |ui| {
             ui.set_width(inner.width().max(0.0));
             ui.set_height(inner.height().max(0.0));
-            header(app, ui);
-            ui.add_space(10.0);
+            // bez nagłówka modułu (ikona, nazwa, opis, „Cały samolot”) – to samo jest w ścieżce w górnym pasku
             let footer_h = 52.0;
             egui::ScrollArea::vertical().id_salt(("tresc", app.loc.module, app.loc.tab)).auto_shrink([false, false]).max_height(ui.available_height() - footer_h).show(ui, |ui| {
                 ui.set_width(inner.width() - 12.0);
@@ -483,28 +482,6 @@ fn sidebar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
             footer(app, ui);
         });
     });
-}
-
-fn header(app: &mut App, ui: &mut egui::Ui) {
-    let topic = app.topic();
-    let (glyph, title, sub) = match app.loc.module {
-        Some(m) => (topic.modules[m].icon, topic.modules[m].title, topic.modules[m].summary),
-        None => (icon::AIRPLANE_TILT, topic.title, "Spacer dookoła modelu"),
-    };
-    let has_module = app.loc.module.is_some();
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(glyph).size(22.0).color(theme::rgb(topic.accent)));
-        ui.vertical(|ui| {
-            ui.label(RichText::new(title).size(18.0).family(theme::bold()));
-            ui.label(RichText::new(sub).size(12.5).color(theme::PAPER_3));
-        });
-    });
-    if has_module {
-        ui.add_space(4.0);
-        if ui.add(egui::Button::new(RichText::new(format!("{}  Cały samolot", icon::ARROW_LEFT)).size(13.0).color(theme::PAPER_2)).fill(Color32::from_white_alpha(8))).clicked() {
-            app.go(Loc { module: None, tab: 0, ..app.loc });
-        }
-    }
 }
 
 fn body(app: &mut App, ui: &mut egui::Ui) {

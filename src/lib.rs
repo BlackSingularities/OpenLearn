@@ -50,6 +50,9 @@ pub fn run() -> eframe::Result<()> {
 fn wgpu_config() -> eframe::egui_wgpu::WgpuConfiguration {
     use eframe::egui_wgpu::{self, WgpuSetup, WgpuSetupCreateNew};
     let mut setup = WgpuSetupCreateNew::default();
+    // bez warstw walidacji i debugowania także w wersji deweloperskiej (spowalniają każde wywołanie grafiki,
+    // obraz ten sam); w razie potrzeby włącza je WGPU_VALIDATION=1 / WGPU_DEBUG=1
+    setup.instance_descriptor.flags = wgpu::InstanceFlags::empty().with_env();
     // wspólny model samolotu ze wszystkimi wnętrzami ma kilka milionów wierzchołków – bufor większy niż
     // domyślne 256 MB, w granicach tego, na co pozwala karta
     setup.device_descriptor = std::sync::Arc::new(|adapter: &wgpu::Adapter| {

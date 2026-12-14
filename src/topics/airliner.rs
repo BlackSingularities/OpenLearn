@@ -165,7 +165,9 @@ Z lewego skrzydła zdjęliśmy kawałek górnego poszycia – widać, co jest w 
                 view([4.5, 4.2, 15.5], [-2.2, -1.2, 9.0]),
                 "Z lewego skrzydła zdjęliśmy kawałek górnego **poszycia**, czyli zewnętrznej skóry. Pod spodem widać szkielet: dwie mocne belki biegnące wzdłuż skrzydła – **dźwigary** – połączone poprzecznymi ściankami, czyli **żebrami**. Poszycie od środka usztywniają długie listwy – **podłużnice**. Razem tworzą szczelną skrzynię nazywaną **kesonem**.
 
-Keson jest jednocześnie **zbiornikiem paliwa** – nie ma w nim osobnych baków, paliwo wypełnia samą konstrukcję. Żebra mają duże owalne otwory, przez które paliwo przepływa między komorami. Wzdłuż tylnego dźwigara biegnie przewód paliwa do **pomp** przy silniku.
+Keson jest jednocześnie **zbiornikiem paliwa** – nie ma w nim osobnych baków, paliwo wypełnia samą konstrukcję. Żebra mają duże owalne otwory, przez które paliwo przepływa między komorami. Wzdłuż tylnego dźwigara biegnie przewód paliwa do **pomp** przy silniku. Przy przednim dźwigarze płynie przewód **tankowania** z wylotami skierowanymi w dół, a tuż pod górnym poszyciem cienki przewód **odpowietrzenia**. Pionowe rurki w komorach to **czujniki ilości paliwa** – z ich pomiarów komputer liczy, ile paliwa zostało.
+
+Pod skrzydłem są małe **zawory spustowe** (do sprawdzania, czy w paliwie nie ma wody), okrągła stopka **pod podnośnik**, a pod prawym skrzydłem klapka **złącza tankowania**. Pod zewnętrznymi slotami widać szczeliny, którymi uchodzi gorące powietrze **odladzania**.
 
 Zwróć uwagę na szczeliny przy slotach i klapach – przez nie przepływa powietrze, kiedy są wysunięte. Sloty wysuwają się na **łukowych szynach**, a nosek przy kadłubie tylko opada, bez szczeliny.",
             )

@@ -162,20 +162,59 @@ struct Mesh {
     opaque: u32,
     glass: u32,
     flame: u32,
+    /// Nieprzezroczyste trójkąty ułożone według węzła: (węzeł, początek, koniec) w indeksach. Węzły schowane
+    /// (macierz bez części liniowej – wszystkie punkty w jednym miejscu) pomija się przy rysowaniu.
+    nodes: Vec<(u16, u32, u32)>,
+}
+
+/// Węzeł zapisany w numerze części (jak `node_of` w shaderze).
+fn node_of(part: u32) -> usize {
+    (((part >> 16) & 255) | (((part >> 28) & 1) << 8)) as usize
+}
+
+/// Węzeł niewidoczny: macierz ściąga wszystkie punkty do jednego (np. zgaszona lampa, schowana część,
+/// nieruchome części w próbkach rozmycia wirnika).
+fn hidden(m: &Mat4) -> bool {
+    m.x_axis.truncate() == Vec3::ZERO && m.y_axis.truncate() == Vec3::ZERO && m.z_axis.truncate() == Vec3::ZERO
+}
+
+/// Zakresy indeksów nieprzezroczystych trójkątów do narysowania przy węzłach `nodes` (sąsiednie złączone).
+fn spans(m: &Mesh, nodes: &[Mat4]) -> Vec<std::ops::Range<u32>> {
+    let mut out: Vec<std::ops::Range<u32>> = Vec::new();
+    for &(n, a, b) in &m.nodes {
+        if nodes.get(n as usize).is_some_and(hidden) {
+            continue;
+        }
+        match out.last_mut() {
+            Some(r) if r.end == a => r.end = b,
+            _ => out.push(a..b),
+        }
+    }
+    out
 }
 
 fn upload(device: &wgpu::Device, verts: &[Vertex], idx: &[u32]) -> Mesh {
-    let mut opaque_idx = Vec::with_capacity(idx.len());
+    let mut buckets: Vec<Vec<u32>> = vec![Vec::new(); 512];
     let mut glass_idx = Vec::new();
     let mut flame_idx = Vec::new();
     for t in idx.chunks(3) {
-        let fl = verts[t[0] as usize].part & F_FLAME;
+        let part = verts[t[0] as usize].part;
+        let fl = part & F_FLAME;
         if fl == F_FLAME {
             flame_idx.extend_from_slice(t)
         } else if fl & F_GLASS != 0 {
             glass_idx.extend_from_slice(t)
         } else {
-            opaque_idx.extend_from_slice(t)
+            buckets[node_of(part)].extend_from_slice(t)
+        }
+    }
+    let mut opaque_idx = Vec::with_capacity(idx.len());
+    let mut nodes = Vec::new();
+    for (n, b) in buckets.into_iter().enumerate() {
+        if !b.is_empty() {
+            let a = opaque_idx.len() as u32;
+            opaque_idx.extend(b);
+            nodes.push((n as u16, a, opaque_idx.len() as u32));
         }
     }
     let opaque = opaque_idx.len() as u32;
@@ -189,7 +228,7 @@ fn upload(device: &wgpu::Device, verts: &[Vertex], idx: &[u32]) -> Mesh {
     let vb: &[u8] = if verts.is_empty() { &[0u8; std::mem::size_of::<Vertex>()] } else { bytemuck::cast_slice(verts) };
     let vbuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("wierzchołki"), contents: vb, usage: wgpu::BufferUsages::VERTEX });
     let ibuf = device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some("indeksy"), contents: bytemuck::cast_slice(&opaque_idx), usage: wgpu::BufferUsages::INDEX });
-    Mesh { vbuf, ibuf, opaque, glass, flame }
+    Mesh { vbuf, ibuf, opaque, glass, flame, nodes }
 }
 
 struct Target {
@@ -557,6 +596,9 @@ impl Renderer {
         if slot == 0 && (!f.streaks.i.is_empty() || self.streaks.is_some()) {
             self.streaks.get_or_insert_with(|| streaks::Streaks::new(rs)).set(rs, f.view_proj, size, f.ppp, &f.streaks);
         }
+        // zakresy trójkątów do narysowania: bez węzłów schowanych (w próbkach rozmycia wirnika – cała reszta
+        // silnika, w samolocie – zgaszone lampy i części innych zakładek)
+        let vis: Vec<Vec<std::ops::Range<u32>>> = draws.iter().map(|d| spans(&self.meshes[d.mesh], &d.nodes)).collect();
         let t = self.target[slot].as_ref().expect("cel renderowania");
         let mut enc = rs.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("klatka") });
         {
@@ -579,7 +621,9 @@ impl Renderer {
                     let m = &self.meshes[d.mesh];
                     pass.set_vertex_buffer(0, m.vbuf.slice(..));
                     pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..m.opaque, 0, 0..1);
+                    for r in &vis[k] {
+                        pass.draw_indexed(r.clone(), 0, 0..1);
+                    }
                 }
             }
         }
@@ -603,7 +647,9 @@ impl Renderer {
                 let m = &self.meshes[d.mesh];
                 pass.set_vertex_buffer(0, m.vbuf.slice(..));
                 pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..m.opaque, 0, 0..1);
+                for r in &vis[j] {
+                    pass.draw_indexed(r.clone(), 0, 0..1);
+                }
             }
         }
         {
@@ -636,7 +682,9 @@ impl Renderer {
                 let m = &self.meshes[d.mesh];
                 pass.set_vertex_buffer(0, m.vbuf.slice(..));
                 pass.set_index_buffer(m.ibuf.slice(..), wgpu::IndexFormat::Uint32);
-                pass.draw_indexed(0..m.opaque, 0, 0..1);
+                for r in &vis[k] {
+                    pass.draw_indexed(r.clone(), 0, 0..1);
+                }
             }
             // obraz ekranów kokpitu (przed szybami: widać go przez okna i szyby)
             if let Some(sc) = self.screens.as_ref() {

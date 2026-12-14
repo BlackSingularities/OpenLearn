@@ -74,16 +74,20 @@ pub enum Ctl {
     ApuBleed,
     Eng1Bleed,
     Eng2Bleed,
+    /// Pokrętła temperatury na panelu AIR: kokpit i kabina (COLD – HOT, środek ok. 24 °C).
+    TempCkpt,
+    TempCab,
 }
 
-pub const N: usize = Ctl::Eng2Bleed as usize + 1;
+pub const N: usize = Ctl::TempCab as usize + 1;
 
 /// Nazwy z tabeli `panel_keys` (kolejność jak w `Ctl`); dźwignie spoza lic mają nazwy własne.
 const TAGS: [&str; N] = [
     "BAT1", "BAT2", "EXT_1", "EXT_2", "APU_GEN", "GEN1A", "GEN1B", "GEN2A", "GEN2B", "APU_MASTER", "APU_START", "FIRE_ENG1", "FIRE_ENG2", "FIRE_APU", "AGENT_E1",
     "AGENT2_E1", "AGENT_APU", "AGENT_E2", "AGENT2_E2", "RAT_MAN", "RCDR_GND", "CVR_TEST", "CVR_ERASE", "DFDR_EVENT", "MASK_MAN", "EVAC", "PACK1", "PACK2", "CAB_ALT",
     "CAB_MODE", "DITCHING", "STROBE", "BEACON", "NAV", "WING", "LDG", "NOSE", "LOGO", "SEAT_BELTS", "EMER_EXIT_LT", "CARGO_FWD", "CARGO_AFT", "CARGO_TEST", "ENG_MODE",
-    "AP1", "ATHR", "APPR", "FCU_SPD", "FCU_HDG", "FCU_ALT", "FCU_VS", "ND_MODE", "ND_RANGE", "GEAR_LEVER", "ENG_MASTER1", "ENG_MASTER2", "AUTOBRAKE", "APU_BLEED", "ENG1_BLEED", "ENG2_BLEED",
+    "AP1", "ATHR", "APPR", "FCU_SPD", "FCU_HDG", "FCU_ALT", "FCU_VS", "ND_MODE", "ND_RANGE", "GEAR_LEVER", "ENG_MASTER1", "ENG_MASTER2", "AUTOBRAKE", "APU_BLEED", "ENG1_BLEED", "ENG2_BLEED", "TEMP_CKPT",
+    "TEMP_CAB",
 ];
 
 impl Ctl {

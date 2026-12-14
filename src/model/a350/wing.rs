@@ -38,6 +38,11 @@ const VENT: Mat = Mat::new(0x3a3f45, 0.3);
 const VENT_IN: Mat = Mat::new(0x23272c, 0.2);
 const WALK: Mat = Mat::new(0x59606a, 0.3);
 const ROD: Mat = Mat::new(0x2e3238, 0.3);
+const MOTOR: Mat = Mat::new(0x4a5560, 0.45);
+const VENT_PIPE: Mat = Mat::metal(0x8f9aa6, 0.6);
+const PROBE: Mat = Mat::new(0x3e4650, 0.5);
+const DRAIN: Mat = Mat::metal(0x9aa3ab, 0.7);
+const PAD: Mat = Mat::metal(0x7c858e, 0.6);
 
 /// Punkt poszycia skrzydła cofnięty w głąb skrzydła o `inset` (ujemne – na zewnątrz).
 pub fn wsp(r: f32, s: f32, upper: bool, inset: f32) -> Vec3 {
@@ -257,7 +262,41 @@ pub fn wing_box(m: &mut MeshBuilder, part: u32) {
         m.add(&Piece::tube(w[0], w[1], 0.045, 8), PIPE, part);
     }
     for r in [W_ENG - 1.2, W_ENG - 2.0] {
-        m.add(&Piece::cylinder(in_box(r, S_RS - 0.06, 0.2), Vec3::Y, 0.11, 0.26, 16), PIPE, part);
+        let c = in_box(r, S_RS - 0.06, 0.2);
+        m.add(&Piece::cylinder(c, Vec3::Y, 0.11, 0.26, 16), PIPE, part);
+        // silniczek pompy na wierzchu i króciec do przewodu
+        m.add(&Piece::cylinder(c + Vec3::Y * 0.19, Vec3::Y, 0.075, 0.13, 14), MOTOR, part);
+        m.add(&Piece::tube(c, in_box(r, S_RS - 0.035, 0.18), 0.03, 8), PIPE, part);
+    }
+    // przewód tankowania wzdłuż przedniego dźwigara: od złącza pod skrzydłem do wszystkich komór, co trzecią
+    // komorę wylot skierowany w dół (paliwo wpływa spokojnie, bez pienienia)
+    let refuel: Vec<Vec3> = refine(&[3.2, r1], 0.8).iter().map(|&r| in_box(r, S_FS + 0.035, 0.24)).collect();
+    for w in refuel.windows(2) {
+        m.add(&Piece::tube(w[0], w[1], 0.05, 8), PIPE, part);
+    }
+    for &r in ribs.iter().skip(1).step_by(3) {
+        let rr = r + 0.36;
+        let a = in_box(rr, S_FS + 0.035, 0.24);
+        let b = in_box(rr, S_FS + 0.035, 0.08);
+        m.add(&Piece::tube(a, b, 0.032, 8), PIPE, part);
+        m.add(&Piece::cylinder(b, b - a, 0.06, 0.05, 12), PIPE, part);
+    }
+    // przewód odpowietrzenia pod górnym poszyciem – łączy komory ze zbiornikiem wyrównawczym przy końcu skrzydła
+    let vent: Vec<Vec3> = refine(&[3.4, r1], 0.8).iter().map(|&r| in_box(r, S_FS + 0.075, 0.86)).collect();
+    for w in vent.windows(2) {
+        m.add(&Piece::tube(w[0], w[1], 0.035, 8), VENT_PIPE, part);
+    }
+    // czujniki ilości paliwa: pionowe rurki od dna do górnego poszycia, po dwie w co drugiej komorze
+    for w in ribs.windows(2).step_by(2) {
+        let rr = (w[0] + w[1]) / 2.0;
+        for s in [0.29, 0.47] {
+            let (a, b) = (in_box(rr, s, 0.03), in_box(rr, s, 0.95));
+            m.add(&Piece::tube(a, b, 0.024, 8), PROBE, part);
+            // uchwyty na dole i u góry
+            for t in [0.1, 0.85] {
+                m.add(&Piece::cylinder(in_box(rr, s, t), Vec3::Z, 0.04, 0.03, 10), CAP, part);
+            }
+        }
     }
     // paliwo: do ok. 58% wysokości kesonu, półprzezroczyste (widać przez nie dno i podłużnice)
     let rows: Vec<Vec<Vec3>> = refine(&[3.1, 23.5], 0.6)
@@ -359,4 +398,65 @@ pub fn details(m: &mut MeshBuilder, part: u32, panel: u32) {
         m.add(&p, WALK, if on_panel { panel } else { part });
         m.add(&p.mirrored_z(), WALK, part);
     }
+    // zawory spustowe w najniższych punktach komór: małe grzybki w dolnym poszyciu przy tylnym dźwigarze
+    for r in [4.2, 7.9, 12.6, 16.4, 20.0, 23.6, 27.0] {
+        m.add_sym(&oval(r, 0.565, false, 0.06, 0.06, 0.005), SEAM, part);
+        m.add_sym(&Piece::tube(wsp(r, 0.565, false, 0.0), wsp(r, 0.565, false, -0.04), 0.016, 8), DRAIN, part);
+    }
+    // punkt pod podnośnik: okrągła stopka z kulistym gniazdem w dolnym poszyciu za silnikiem
+    m.add_sym(&oval(JACK.0, JACK.1, false, 0.16, 0.16, 0.005), SEAM, part);
+    m.add_sym(&Piece::tube(wsp(JACK.0, JACK.1, false, 0.0), wsp(JACK.0, JACK.1, false, -0.05), 0.1, 16), PAD, part);
+    m.add_sym(&Piece::sphere(wsp(JACK.0, JACK.1, false, -0.05), 0.045, 8), PAD, part);
+    marks(m, part);
+}
+
+/// Punkt pod podnośnik pod każdym skrzydłem (r, s).
+pub const JACK: (f32, f32) = (13.9, 0.46);
+
+/// Napisy na skrzydłach: NO STEP za tylnym dźwigarem (czytane od tyłu, na obu skrzydłach jednakowo)
+/// i obwódka klapki złącza tankowania pod prawym skrzydłem.
+fn marks(m: &mut MeshBuilder, part: u32) {
+    use super::stencil::{width, Canvas, BLACK, SEAM_MARK};
+    use glam::Vec2;
+    let mz = |p: Vec3| p * Vec3::new(1.0, 1.0, -1.0);
+    let h = 0.13;
+    let tw = width("NO STEP") * h;
+    for rc in [5.2, 7.4, 13.0, 16.4, 19.8] {
+        let sc = 0.612;
+        // u – w stronę kadłuba (w prawo dla patrzącego od tyłu), v – do przodu
+        let at = move |u: f32, v: f32, lift: f32| wsp(rc - u, sc - v / chord(rc), true, -lift);
+        let at_r = move |u: f32, v: f32, lift: f32| mz(at(-u, v, lift));
+        for f in [&at as &dyn Fn(f32, f32, f32) -> Vec3, &at_r] {
+            let mut c = Canvas { m: &mut *m, part, at: f, lift: 0.006 };
+            c.text(BLACK, "NO STEP", -tw / 2.0, -h / 2.0, h);
+        }
+    }
+    // klapka złącza tankowania (prawe skrzydło, od spodu): u – do kadłuba, v – do przodu
+    let (rc, sc) = (14.5, 0.25);
+    let at = move |u: f32, v: f32, lift: f32| mz(wsp(rc - u, sc - v / chord(rc), false, -lift));
+    let mut c = Canvas { m, part, at: &at, lift: 0.006 };
+    let v2 = Vec2::new;
+    c.frame(SEAM_MARK, v2(0.0, 0.0), v2(0.42, 0.28), 0.05, 0.016, 0.0);
+    for (x, y) in [(-0.36, 0.22), (0.36, 0.22), (-0.36, -0.22), (0.36, -0.22)] {
+        c.disc(BLACK, v2(x, y), 0.014, 0.0, 0.0);
+    }
+    let t = "REFUEL";
+    c.text(BLACK, t, -width(t) * 0.05 / 2.0, -0.025, 0.05);
+}
+
+/// Wyładowniki statyczne na krawędzi spływu lotki a–b (obracają się razem z nią).
+pub fn aileron_wicks(a: f32, b: f32) -> Vec<Piece> {
+    [0.3, 0.75]
+        .iter()
+        .map(|f| {
+            let p = Surf::Wing.mid(a + (b - a) * f, 0.99);
+            Piece::tube(p - Vec3::X * 0.1, p + Vec3::X * 0.24, 0.009, 5)
+        })
+        .collect()
+}
+
+/// Wyloty gorącego powietrza odladzania pod slotem a–b: rząd wąskich szczelin w dolnej powierzchni.
+pub fn slat_vents(a: f32, b: f32) -> Vec<Piece> {
+    let n = ((b - a) / 0.32) as usize;
+    (0..n).map(|i| oval(a + 0.2 + (b - a - 0.4) * (i as f32 + 0.5) / n as f32, 0.034, false, 0.014, 0.07, 0.008)).collect()
 }

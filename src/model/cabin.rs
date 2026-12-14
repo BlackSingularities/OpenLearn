@@ -140,8 +140,14 @@ fn build_parts(m: &mut MeshBuilder) {
     detail::build(m, p);
     furnish(m, f0);
     // ładownie: podłoga i kontenery LD3 (po dwa obok siebie)
+    // (płyty co ok. 0,5 m – szerokość idzie za zwężeniem kadłuba, brzegi opierają się na wręgach)
     for (x0, x1) in [FWD_HOLD_X, AFT_HOLD_X] {
-        bx(m, Vec3::new((x0 + x1) / 2.0, HOLD_FLOOR - 0.03, 0.0), Vec3::new((x1 - x0) / 2.0, 0.03, half_w((x0 + x1) / 2.0, HOLD_FLOOR) - 0.05), floor_m, p);
+        let n = ((x1 - x0) / 0.5).ceil() as usize;
+        for k in 0..n {
+            let (xa, xb) = (x0 + (x1 - x0) * k as f32 / n as f32, x0 + (x1 - x0) * (k + 1) as f32 / n as f32);
+            let w = half_w(xa, HOLD_FLOOR).min(half_w(xb, HOLD_FLOOR)) - 0.08;
+            bx(m, Vec3::new((xa + xb) / 2.0, HOLD_FLOOR - 0.03, 0.0), Vec3::new((xb - xa) / 2.0, 0.03, w), floor_m, p);
+        }
     }
     // okładzina ładowni: jasne panele po bokach (wręgi i poszycie za nimi), w prawej burcie otwór drzwi
     // z obramowaniem, przez który widać pomost podnośnika
@@ -210,13 +216,52 @@ fn build_parts(m: &mut MeshBuilder) {
     structure(m, p);
     // maski tlenowe nad fotelami (wypadają przy dekompresji) – rzędy nad skrzydłem: tylny przedział biznes i premium
     let mp = p | (node::MASKS << 16);
+    let (yellow, bag, hose, band, lid) = (Mat::new(0xf5c518, 0.45), Mat::new(0xe4ece6, 0.55), Mat::new(0xdfe9ee, 0.6), Mat::new(0x2b2b2b, 0.2), Mat::new(0xd6d1c4, 0.35));
     for r in layout::rows().iter().filter(|r| r.x > -11.0 && r.x < 2.0) {
-        for z in r.zs.iter().map(|z| z * detail::row_k(r.x)) {
-            // (przy burtach wysuwają się przy opadaniu z dna schowka; wszystkie spadają o tyle samo)
-            bx(m, Vec3::new(r.x + 0.1, FLOOR + 1.62, z), Vec3::new(0.05, 0.035, 0.05), Mat::new(0xf2c94c, 0.4), mp);
+        let k = detail::row_k(r.x);
+        for z in r.zs.iter().map(|z| z * k) {
+            // skąd wypada: fotele pod schowkiem środkowym – z jego dna, przy burtach – z panelu nad fotelami;
+            // wszystkie wiszą potem na wysokości twarzy siedzącego pasażera
+            let (hatch, z) = if z.abs() < 1.3 {
+                if !layout::centre_bins(r.x) {
+                    continue;
+                }
+                (MASK_BIN_Y, z)
+            } else {
+                // panel przy burcie jest nad fotelami pod schowkiem – maska wypada spod niego, nie z sufitu
+                let bin_z = 2.41 * half_w(r.x, FLOOR + 1.455) / half_w(0.0, FLOOR + 1.455);
+                (MASK_PSU_Y, z.signum() * z.abs().max(bin_z - 0.25))
+            };
+            // przed twarzą siedzącego (pasażer patrzy w stronę nosa, czyli ku mniejszym x)
+            let x = r.x - 0.1;
+            let up = Vec3::Y * MASK_DROP;
+            let c = Vec3::new(x, FLOOR + MASK_HANG, z) + up;
+            // miseczka na nos i usta: otwór (miękki brzeg) zwrócony do twarzy, zwęża się ku przodowi; pod nią
+            // płaski worek zapasowy, gumka wokół brzegu i przewód w górę do klapki
+            m.add(&Piece::cylinder(c + Vec3::X * 0.035, Vec3::X, 0.064, 0.018, 20), Mat::new(0xf8e7a0, 0.4), mp);
+            m.add(&Piece::cylinder(c, Vec3::X, 0.058, 0.05, 20), yellow, mp);
+            m.add(&Piece::cylinder(c - Vec3::X * 0.04, Vec3::X, 0.042, 0.03, 18), yellow, mp);
+            m.add(&Piece::cylinder(c - Vec3::X * 0.06, Vec3::X, 0.016, 0.02, 10), Mat::new(0x9ca3af, 0.5), mp);
+            m.add_all(&Piece::cuboid(c + Vec3::new(-0.02, -0.14, 0.0), Vec3::new(0.012, 0.08, 0.05)), bag, mp);
+            for q in 0..12 {
+                let (a0, a1) = (q as f32 / 12.0 * std::f32::consts::TAU, (q + 1) as f32 / 12.0 * std::f32::consts::TAU);
+                let pt = |a: f32| c + Vec3::new(0.03, a.sin() * 0.066, a.cos() * 0.066);
+                m.add(&Piece::tube(pt(a0), pt(a1), 0.0025, 4), band, mp);
+            }
+            let top = Vec3::new(x, FLOOR + hatch, z) + up;
+            m.add(&Piece::tube(c - Vec3::X * 0.065, top, 0.005, 6), hose, mp);
+            // otwarta klapka pojemnika: wisi pionowo na zawiasie przy krawędzi
+            m.add_all(&Piece::cuboid(top + Vec3::new(0.14, -0.07, 0.0), Vec3::new(0.004, 0.07, 0.12)), lid, mp);
         }
     }
 }
+
+/// Maski tlenowe: dno schowka środkowego i panelu nad fotelami przy burcie (nad podłogą), wysokość, na której
+/// wiszą po opadnięciu (miseczka na wysokości twarzy siedzącego), i droga opadania (od dna schowka środkowego).
+pub const MASK_BIN_Y: f32 = 2.02;
+pub const MASK_PSU_Y: f32 = 1.43;
+pub const MASK_HANG: f32 = 1.2;
+pub const MASK_DROP: f32 = MASK_BIN_Y - MASK_HANG;
 
 /// Okładzina ładowni (przednia, tylna i luzem): panele po obu burtach od podłogi ładowni do podłogi kabiny,
 /// tuż przed wręgami; w prawej burcie otwory drzwi ładowni z obramowaniem do poszycia.

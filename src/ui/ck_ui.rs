@@ -29,7 +29,8 @@ pub fn pfd_of(s: &CkState, time: f32) -> pfd::Pfd {
         vls: (!s.ground).then_some(if s.flaps > 0.5 { 132.0 } else { 210.0 }),
         v_alpha_prot: (!s.ground && s.flaps < 0.5).then_some(190.0),
         v_alpha_max: (!s.ground && s.flaps < 0.5).then_some(175.0),
-        vmax: Some(if s.flaps > 0.5 { 186.0 } else if s.flaps > 0.1 { 230.0 } else { 340.0 }),
+        // gładko: VMO 340 kt, a wysoko – MMO 0,89 (na FL400 to ok. 270 kt)
+        vmax: Some(if s.flaps > 0.5 { 186.0 } else if s.flaps > 0.1 { 230.0 } else { 340f32.min(crate::fus::cas_of_mach(0.89, s.alt)) }),
         alt: s.alt,
         alt_sel: Some(s.alt_sel),
         vs: s.vs,
@@ -208,11 +209,24 @@ fn fcu_lcd(sc: &Scr, right: bool, d: &Displays) {
     let pf = &d.pfd;
     let fma = |i: usize| pf.fma[i].lines().next().unwrap_or("");
     if !right {
-        label(28.0, "SPD");
         label(470.0, "HDG");
-        match pf.ias_target {
-            Some(v) => seg(sc, 40.0, &format!("{:3}", v.round() as i32)),
-            None => managed(sc, 40.0, 3),
+        // prędkość wybrana (pokrętło wyciągnięte): wysoko jako liczba Macha, niżej w węzłach; prowadzona przez
+        // komputer (managed) – kreski i kropka
+        match pf.ias_target.filter(|_| pf.spd_selected) {
+            Some(v) => {
+                let m = crate::fus::mach_of_cas(v, pf.alt);
+                if m >= 0.82 {
+                    label(28.0, "MACH");
+                    seg(sc, 40.0, &format!(".{:02}", (m * 100.0).round() as i32));
+                } else {
+                    label(28.0, "SPD");
+                    seg(sc, 40.0, &format!("{:3}", v.round() as i32));
+                }
+            }
+            None => {
+                label(28.0, "SPD");
+                managed(sc, 40.0, 3);
+            }
         }
         // kurs wybrany tylko w trybie HDG; w NAV, LOC, RWY kurs prowadzi komputer
         if fma(2).starts_with("HDG") {
@@ -281,6 +295,10 @@ fn seg(sc: &Scr, x: f32, t: &str) {
             '8' => [true; 7],
             '9' => [true, true, true, true, false, true, true],
             '-' => [false, false, false, false, false, false, true],
+            '.' => {
+                sc.rect(x0 + w - th * 1.5, y0 + h - th * 1.5, th * 1.5, th * 1.5, C);
+                continue;
+            }
             '+' => {
                 sc.rect(x0 + 4.0, y0 + h / 2.0 - th / 2.0, w - 8.0, th, C);
                 sc.rect(x0 + w / 2.0 - th / 2.0, y0 + h / 2.0 - w / 2.0 + 4.0, th, w - 8.0, C);

@@ -803,7 +803,10 @@ impl App {
         let focus = if lesson { self.tab().focus.map(Self::gpu_part).unwrap_or(0) } else { 0 };
         // ujęcie w kokpicie: bez przekrojów modułu (przekrój połowy samolotu przeciąłby też kokpit)
         let in_ck = self.dir.in_ck;
-        let cutaway = lesson && self.tab().cutaway && !in_ck;
+        // zakładka o ciśnieniu, etap upustu: lewy silnik w przekroju – widać sprężarkę, z której bierze się powietrze
+        let bleed = lesson && self.tab().story == Some(crate::story::Story::Fus(crate::fus::FusMode::Press)) && self.target.on(crate::lesson::EP::Run)
+            && crate::story::stage_at(crate::fus::stages(crate::fus::FusMode::Press), self.story_t) == 0;
+        let cutaway = lesson && (self.tab().cutaway || bleed) && !in_ck;
         let mut draws = Vec::new();
         if plane {
             draws.push(crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: self.live.plane.flex, whole: false });
@@ -1134,9 +1137,31 @@ impl App {
     }
 }
 
+/// `OPENLEARN_FPS` – co 240 klatek w logu: średni czas pracy procesora nad klatką i średni odstęp klatek.
+fn frame_stats(cpu: f32, dt: f32) {
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    static N: AtomicU32 = AtomicU32::new(0);
+    static CPU: AtomicU32 = AtomicU32::new(0);
+    static DT: AtomicU32 = AtomicU32::new(0);
+    if !*ON.get_or_init(|| std::env::var_os("OPENLEARN_FPS").is_some()) {
+        return;
+    }
+    let add = |a: &AtomicU32, v: f32| a.store((f32::from_bits(a.load(Relaxed)) + v).to_bits(), Relaxed);
+    add(&CPU, cpu);
+    add(&DT, dt);
+    let n = N.fetch_add(1, Relaxed) + 1;
+    if n == 240 {
+        let k = 1000.0 / n as f32;
+        log::info!("klatka: procesor {:.2} ms, odstęp {:.2} ms", f32::from_bits(CPU.swap(0, Relaxed)) * k, f32::from_bits(DT.swap(0, Relaxed)) * k);
+        N.store(0, Relaxed);
+    }
+}
+
 impl eframe::App for App {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         let dt = ctx.input(|i| i.stable_dt).min(0.1);
+        let t0 = std::time::Instant::now();
         // cząsteczki z poprzedniej klatki idą do renderera, nakładki tej klatki zbierają nowe
         crate::ui::particles::begin_frame();
         crate::ui::card::begin();
@@ -1148,6 +1173,7 @@ impl eframe::App for App {
         }
         ui::palette::show(self, ctx);
         self.auto_shot(ctx);
+        frame_stats(t0.elapsed().as_secs_f32(), ctx.input(|i| i.unstable_dt));
         // scena żyje: animacje, przeloty kamery, obracający się model na stronie głównej
         ctx.request_repaint();
     }

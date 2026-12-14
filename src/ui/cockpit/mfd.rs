@@ -165,7 +165,8 @@ pub fn mailbox(s: &Scr, st: &CkState) {
     let msg = if st.ground {
         "CLEARED TO LFBO VIA ROUTE · SQUAWK 4421".to_string()
     } else if st.alt > 20000.0 {
-        format!("CLIMB TO AND MAINTAIN FL{}", (st.alt_sel / 100.0).round())
+        let verb = if st.alt_sel < st.alt - 500.0 { "DESCEND" } else { "CLIMB" };
+        format!("{verb} TO AND MAINTAIN FL{}", (st.alt_sel / 100.0).round())
     } else {
         "CONTACT WARSZAWA 128.775".to_string()
     };

@@ -15,6 +15,8 @@ pub(crate) mod stencil;
 mod tail;
 mod truck;
 mod wing;
+/// Punkt pod podnośnik pod lewym skrzydłem (r, s).
+pub const WING_JACK: (f32, f32) = wing::JACK;
 
 pub const GROUND: f32 = -6.13;
 /// Wstawki kadłuba wersji -1000 względem -900 (przed i za skrzydłem): kadłub 72,25 m, nos 4,63 m przed
@@ -1417,10 +1419,22 @@ impl Plane {
         }
         // nosek opuszczany i sześć slotów na łukowych szynach
         add_wing(&mut m, wing::slat(droop.0, droop.1, true), WING_MOV, node::DROOP);
-        for (a, b) in wing::slats() {
+        for (i, (a, b)) in wing::slats().into_iter().enumerate() {
             add_wing(&mut m, wing::slat(a, b, false), WING_MOV, node::SLAT);
             for t in wing::slat_tracks(a, b) {
                 add_wing(&mut m, t, STEEL, node::SLAT);
+            }
+            // odladzanie skrzydła ogrzewa zewnętrzne sloty – pod nimi wyloty gorącego powietrza
+            if i >= 3 {
+                for v in wing::slat_vents(a, b) {
+                    add_wing(&mut m, v, Mat::new(0x23272c, 0.2), node::SLAT);
+                }
+            }
+        }
+        // wyładowniki statyczne na krawędziach spływu lotek
+        for (a, b, nd) in [(ail.0, ail_mid, node::AIL), (ail_mid, ail.1, node::AIL_OUT)] {
+            for w in wing::aileron_wicks(a, b) {
+                add_wing(&mut m, w, Mat::new(0x2e3238, 0.3), nd);
             }
         }
         // keson lewego skrzydła pod zdjętym panelem, brzeg otworu i drobne elementy poszycia
@@ -1789,7 +1803,12 @@ impl Plane {
         out[node::FURNISH as usize] = if st.bare { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
         out[node::AIRCON as usize] = if st.aircon { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
         out[node::WING_PANEL as usize] = if st.wing_open { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
-        out[node::MASKS as usize] = if st.masks <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(0.0, -0.55 * smooth(0.0, 1.0, st.masks), 0.0)) };
+        out[node::MASKS as usize] = if st.masks <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else {
+            // swobodny spadek (przyspiesza), szarpnięcie na końcu przewodu i kilka gasnących podskoków
+            let s = st.masks;
+            let f = if s < 0.45 { (s / 0.45).powi(2) } else { let u = (s - 0.45) / 0.55; 1.0 + 0.07 * (u * 3.0 * std::f32::consts::TAU).sin() * (1.0 - u).powi(2) };
+            Mat4::from_translation(Vec3::new(0.0, -crate::model::cabin::MASK_DROP * f, 0.0))
+        };
         let rh = crate::elec::rat_hinge();
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };

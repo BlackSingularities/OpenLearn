@@ -2,7 +2,7 @@
 //! osobnego obrazu i pokazywany w okienku nad sceną we wszystkich modułach. Który ekran – zależy od sytuacji:
 //! strona ECAM tematu (APU, elektryka, silnik, drzwi, podwozie, klapy…), mapa i radar na ND, sztuczny horyzont
 //! na PFD w locie. Gdy na ekranach dzieje się coś ważnego (prośba modułu o spojrzenie na PFD, ND albo ECAM),
-//! okienko na chwilę rośnie na środek sceny z podpisem, potem wraca do rogu. Kliknięcie – powiększ albo schowaj.
+//! okienko na chwilę rośnie na środek sceny z podpisem, potem wraca do rogu. Kliknięcie w okienko w rogu powiększa je, a ikonka w rogu powiększonego chowa je z powrotem.
 
 use eframe::egui::{self, Color32, FontId, Stroke};
 use glam::{Mat4, Vec3};
@@ -53,7 +53,9 @@ impl Inset {
 /// Czy w tej chwili jest drugi ekran: wszystkie moduły z samolotem w scenie; bez modułu kokpitu (kamera
 /// i tak jest w kabinie) i bez widoku całości.
 pub fn wanted(app: &App) -> bool {
-    app.screen == crate::app::Screen::Lesson && app.loc.module.is_some() && app.plane_visible() && app.tab().ck.is_none() && !app.dir.in_ck && !app.scene.cam.inside
+    // kamera w kabinie pasażerskiej (np. fotel przy dekompresji) – okienko też, bo samych ekranów stamtąd nie widać
+    let seat = app.tab().view.inside && app.tab().story.is_some();
+    app.screen == crate::app::Screen::Lesson && app.loc.module.is_some() && app.plane_visible() && app.tab().ck.is_none() && !app.dir.in_ck && (!app.scene.cam.inside || seat)
 }
 
 /// Co widać w okienku: jeden wyświetlacz albo kilka obok siebie – tyle, ile mówi o sytuacji.
@@ -64,6 +66,9 @@ pub enum View {
     Ecam,
     /// PFD i ND pilota obok siebie (lot: położenie, prędkość, wysokość i droga).
     Flight,
+    /// PFD, ND i ECAM w jednym pasie (ekran pilota i środkowy leżą w jednej płaszczyźnie): lot i systemy
+    /// naraz – ciśnienie w kabinie obok wysokości samolotu.
+    FlightEcam,
 }
 
 impl View {
@@ -84,6 +89,16 @@ fn situation(app: &App) -> View {
     }
     if tab.tl == Some(crate::tl::TlMode::Roll) {
         return View::Pfd;
+    }
+    // dekompresja: od zniżania awaryjnego wysokość samolotu (PFD, ND) obok ciśnienia w kabinie (ECAM)
+    if let Some(crate::story::Story::Fus(fm)) = tab.story {
+        use crate::fus::FusMode;
+        let run = app.target.on(crate::lesson::EP::Run);
+        let t = if run { app.story_t } else { -1.0 };
+        match fm {
+            FusMode::Decomp if t > crate::fus::DES0 - 1.0 || !run => return View::FlightEcam,
+            _ => {}
+        }
     }
     if super::ckview::tab_page(app).is_some() || tab.refuel || app.engine_mode().is_some() {
         return View::Ecam;
@@ -135,6 +150,8 @@ fn area(s: View) -> (usize, f32, f32, f32, f32) {
         View::Nd => (1, 0.094, 0.036, 0.184, 0.142),
         View::Flight => (1, 0.0, 0.036, 0.372, 0.142),
         View::Ecam => (2, -0.094, 0.0, 0.184, 0.214),
+        // od lewej krawędzi PFD (ekran pilota) do prawej krawędzi E/WD (ekran środkowy, 0,47 m dalej)
+        View::FlightEcam => (1, 0.141, 0.0, 0.654, 0.214),
     }
 }
 
@@ -144,6 +161,7 @@ fn name(s: View) -> &'static str {
         View::Nd => "ND – MAPA I RADAR",
         View::Flight => "PFD I ND – LOT I DROGA",
         View::Ecam => "ECAM – SILNIKI I SYSTEMY",
+        View::FlightEcam => "PFD, ND I ECAM – LOT I CIŚNIENIE",
     }
 }
 
@@ -157,7 +175,9 @@ fn rect_at(r: egui::Rect, s: View, k: f32) -> egui::Rect {
     let asp = aspect(s);
     let top = r.top() + TOP_BAR_H + 16.0;
     // w rogu: wyraźnie czytelny, ale nie zasłania sceny
-    let sh = (r.height() * 0.42).clamp(230.0, 380.0).min(r.width() * 0.34 / asp);
+    // szerokie pasy kilku ekranów mogą zająć do połowy szerokości sceny (inaczej byłyby za niskie)
+    let wmax = if asp > 2.8 { 0.5 } else { 0.34 };
+    let sh = (r.height() * 0.42).clamp(230.0, 380.0).min(r.width() * wmax / asp);
     let small = egui::Rect::from_min_size(egui::pos2(r.right() - 16.0 - sh * asp, top), egui::vec2(sh * asp, sh));
     // powiększony: na środku sceny, nieco niżej; pod nim tabliczka i podpis
     // (na dole sceny zostaje miejsce na kartę z opisem kroku)
@@ -222,18 +242,30 @@ pub fn paint(app: &mut App, ui: &mut egui::Ui) {
     if std::env::var_os("OPENLEARN_SHOT").is_some() {
         return;
     }
+    let big = app.inset.hold > 0.0 || k > 0.5;
+    if big {
+        // powiększony: tylko ikonka w prawym górnym rogu chowa ekran do rogu
+        let b = egui::Rect::from_center_size(r.right_top() + egui::vec2(-20.0, 20.0), egui::vec2(28.0, 28.0));
+        let resp = ui.interact(b, egui::Id::new("drugi ekran – schowaj"), egui::Sense::click());
+        let bg = if resp.hovered() { 0.92 } else { 0.7 };
+        p.rect_filled(b, 8.0, a(Color32::from_rgb(28, 32, 38), bg));
+        p.rect_stroke(b, 8.0, Stroke::new(1.0_f32, a(theme::BRASS, if resp.hovered() { 1.0 } else { 0.6 })), egui::StrokeKind::Inside);
+        p.text(b.center(), egui::Align2::CENTER_CENTER, theme::icon::ARROWS_IN_SIMPLE, FontId::proportional(16.0), a(if resp.hovered() { theme::BRASS } else { theme::PAPER }, 1.0));
+        if resp.hovered() {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+        }
+        if resp.clicked() {
+            app.inset.hold = 0.0;
+        }
+        return;
+    }
+    // w rogu: kliknięcie powiększa
     let resp = ui.interact(r, egui::Id::new("drugi ekran"), egui::Sense::click());
-    let big = app.inset.hold > 0.0;
     if resp.hovered() {
         ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
     }
-    let resp = resp.on_hover_text(if big { "Kliknij, żeby schować ekran do rogu" } else { "Kliknij, żeby powiększyć ekran z kokpitu" });
-    if resp.clicked() {
-        if big {
-            app.inset.hold = 0.0;
-        } else {
-            app.inset.say = None;
-            app.inset.hold = 8.0;
-        }
+    if resp.on_hover_text("Kliknij, żeby powiększyć ekran z kokpitu").clicked() {
+        app.inset.say = None;
+        app.inset.hold = 8.0;
     }
 }

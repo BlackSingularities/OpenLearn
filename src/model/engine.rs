@@ -136,6 +136,12 @@ pub const SUBS: &[SubPart] = &[
     SubPart { id: 68, name: "zatrzaski i zawiasy pokryw", desc: "Pokrywy wentylatora otwierają się na boki jak skrzydła. Zawiasy są u góry przy pylonie, a zatrzaski z rączkami na dole. Mechanik otwiera je, żeby dostać się do skrzynki napędów i urządzeń." },
     SubPart { id: 69, name: "wykrywanie pożaru", desc: "Rurki czujników ognia biegną wokół obudowy wentylatora i wzdłuż przedziału rdzenia. Gdy w środku zrobi się bardzo gorąco, gaz w rurce się rozpręża i zamyka styk – w kabinie zapala się alarm FIRE, a pilot może odciąć paliwo i wpuścić gaśnicę." },
     SubPart { id: 70, name: "maszt odpływowy", desc: "Mała płetwa pod gondolą. Odprowadza na zewnątrz krople paliwa, oleju i płynu hydraulicznego, które przeciekają przez uszczelki urządzeń – z dala od gorących części. Ślad na maszcie podpowiada mechanikowi, które urządzenie cieknie." },
+    SubPart { id: 72, name: "płetwa gondoli", desc: "Cienka płyta na gondoli po stronie kadłuba. Przy dużym kącie natarcia (start, lądowanie) zrywa się z niej wir, który przepływa nad skrzydłem tuż za silnikiem i pomaga powietrzu przylegać do skrzydła – bez niego za gondolą przepływ odrywałby się wcześniej." },
+    SubPart { id: 73, name: "drzwiczki serwisowe zbiornika oleju", desc: "Mała klapka w pokrywie wentylatora tuż przy zbiorniku oleju. Mechanik nie musi otwierać całych pokryw – przez nią sprawdza poziom w okienku zbiornika i dolewa olej." },
+    SubPart { id: 75, name: "otwory endoskopowe", desc: "Zakorkowane króćce na obudowie sprężarek i turbin. Mechanik wykręca korek i wsuwa przez otwór giętką kamerę (endoskop), żeby obejrzeć łopatki od środka – bez rozbierania silnika." },
+    SubPart { id: 76, name: "przewody hydrauliczne", desc: "Dwie rury od pompy hydraulicznej do pylonu: cieńszą płynie do samolotu płyn pod wysokim ciśnieniem, grubszą wraca on do pompy. Na zewnątrz silnika przewody mają zawory odcinające – przy pożarze silnika pilot zamyka je jednym przełącznikiem." },
+    SubPart { id: 77, name: "przewód paliwa z pylonu", desc: "Paliwo ze zbiorników w skrzydle spływa przez pylon tym przewodem do pompy i regulatora na skrzynce napędów. W skrzydle, przed pylonem, jest zawór odcinający – zamykany przy pożarze silnika." },
+    SubPart { id: 78, name: "przewody odpływowe", desc: "Cienkie rurki od uszczelek wałków urządzeń (generatora, pomp, rozrusznika) do masztu odpływowego. Zbierają krople, które przeciekają przez uszczelki, i wyrzucają je za silnik." },
     SubPart { id: 71, name: "osłona cieplna pylonu", desc: "Tylna część pylonu wisi tuż nad strumieniem gorących spalin. Od spodu ma blachę z tytanu i stali żaroodpornej, która chroni pylon i skrzydło przed żarem." },
 ];
 
@@ -1148,6 +1154,63 @@ impl Engine {
             m.add(&Piece::tube(f.p(346.0, dm - 1.0, bot), f.p(358.0, dm + 13.0, bot), f.r(2.2), 10), PAINT, sp(70));
             m.add(&Piece::sphere(f.p(358.0, dm + 13.0, bot), f.r(2.2), 8), PAINT, sp(70));
             sub_labels.push((70, f.p(352.0, dm + 24.0, bot)));
+            // przewody odpływowe: od uszczelek wałków urządzeń do masztu (zbierają przecieki)
+            let drain = Mat::new(0x6b7280, 0.4);
+            let mast = f.p(347.0, dm - 1.5, bot);
+            for (x, da) in [(268.0f32, -0.42f32), (312.0, -0.14), (266.0, 0.13), (298.0, 0.32)] {
+                let a = at(x, rb + 9.0, da);
+                let mid = at(336.0, rb + 3.0, da * 0.3);
+                tube_path(&mut m, &[a, a.lerp(mid, 0.5) + Vec3::new(0.0, -f.r(1.5), 0.0), mid, mast], 0.5, drain, sp(78));
+            }
+            sub_labels.push((78, at(330.0, rb + 10.0, 0.25)));
+            // przewody hydrauliczne: z pompy hydraulicznej po obudowie wentylatora (strona kadłuba) do pylonu
+            let hyd = Mat::metal(0x9aa6b4, 0.65);
+            for (k, (dx, dr)) in [(0.0f32, 0.0f32), (5.0, 2.5)].into_iter().enumerate() {
+                let r = rb + 5.0 + dr;
+                let mut path = vec![at(298.0 + dx, rb + 9.0 + 5.5, 0.32)];
+                path.extend(lin(bot + 0.42, tau - 0.12, 14).iter().map(|&a| f.p(306.0 + dx + 22.0 * ((a - bot) / bot), r, a)));
+                path.push(f.p(330.0 + dx, n_out(330.0 + dx) + 8.0, 0.0));
+                tube_path(&mut m, &path, if k == 0 { 1.5 } else { 1.9 }, hyd, sp(76));
+            }
+            sub_labels.push((76, f.p(318.0, rb + 20.0, bot + 0.9)));
+            // przewód paliwa z pylonu do pompy i regulatora (ta sama strona, przed przewodami hydraulicznymi)
+            let fuel_m = Mat::metal(0xc9a227, 0.55);
+            let mut fpath = vec![f.p(292.0, n_out(292.0) + 8.0, 0.0)];
+            fpath.extend(lin(tau - 0.1, bot + 0.2, 14).iter().map(|&a| f.p(258.0 + 30.0 * ((a - bot) / bot), rb + 3.5, a)));
+            fpath.push(at(252.0, rb + 20.0, 0.13));
+            tube_path(&mut m, &fpath, 2.0, fuel_m, sp(77));
+            sub_labels.push((77, f.p(272.0, rb + 18.0, bot + 1.3)));
+            // otwory endoskopowe: zakorkowane króćce na obudowie rdzenia (sprężarki i turbiny)
+            for (x, a) in [(300.0f32, 1.9f32), (335.0, 2.0), (372.0, 1.9), (470.0, 2.05), (540.0, 1.95), (585.0, 2.0)] {
+                let r0 = case_r(x);
+                m.add(&Piece::tube(f.p(x, r0 - 1.0, a), f.p(x, r0 + 3.5, a), f.r(1.6), 10), Mat::metal(0x8d949c, 0.55), cid(75));
+                m.add(&Piece::cylinder(f.p(x, r0 + 4.3, a), radial(a), f.r(2.3), f.r(1.6), 6), Mat::metal(0xb8bec6, 0.6), cid(75));
+            }
+            sub_labels.push((75, f.p(470.0, case_r(470.0) + 14.0, 2.05)));
+            // drzwiczki serwisowe zbiornika oleju w pokrywie wentylatora (nad okienkiem zbiornika)
+            let door: Vec<Vec3> = [(200.0f32, -0.07f32), (226.0, -0.07), (226.0, 0.07), (200.0, 0.07), (200.0, -0.07)]
+                .iter()
+                .flat_map(|&(x, d)| [(x, d)])
+                .map(|(x, d)| at(x, n_out(x) + 0.35, 0.72 + d))
+                .collect();
+            tube_path(&mut m, &door, 0.35, Mat::new(0x3a3f46, 0.3), sp(73) | F_SKIN);
+            m.add_all(&Piece::cuboid(at(222.0, n_out(222.0) + 0.6, 0.72), Vec3::new(f.r(2.5), f.r(0.6), f.r(1.2))), Mat::new(0x2a2e34, 0.4), sp(73) | F_SKIN);
+            sub_labels.push((73, at(213.0, n_out(213.0) + 14.0, 0.72)));
+            // płetwa gondoli po stronie kadłuba: cienka płyta na górze osłony – wir z niej opływa skrzydło
+            // przy dużym kącie natarcia (lepsze przyleganie strugi za silnikiem)
+            let sa = -0.95f32;
+            let strake: Vec<Vec<Vec3>> = lin(176.0, 272.0, 16)
+                .iter()
+                .map(|&x| {
+                    let u = (x - 176.0) / 96.0;
+                    let h = 26.0 * (u / 0.45).min(1.0).powf(0.7) * (1.0 - ((u - 0.85) / 0.15).max(0.0)).max(0.04);
+                    let r = n_out(x) - 0.5;
+                    let dt = 0.8 / r;
+                    vec![f.p(x, r, sa - dt), f.p(x, r + h, sa - dt * 0.5), f.p(x, r + h, sa + dt * 0.5), f.p(x, r, sa + dt)]
+                })
+                .collect();
+            m.add(&Piece::loft(&strake, true), PAINT, sp(72) | F_SKIN);
+            sub_labels.push((72, f.p(240.0, n_out(240.0) + 34.0, sa)));
             // rewers kaskadowy: siłowniki między nieruchomą gondolą a osłoną i drzwi blokujące kanał
             if cfg.reverser == Reverser::Cascade && !cfg.mixed() {
                 for k in 0..6 {

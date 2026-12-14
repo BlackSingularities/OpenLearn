@@ -25,6 +25,10 @@ pub struct Pfd {
     /// Prędkość przyrządowa i wybrana (kt).
     pub ias: f32,
     pub ias_target: Option<f32>,
+    /// Prędkość wybrana ręcznie na FCU (niebieski trójkąt) zamiast prowadzonej przez komputer (purpurowy).
+    pub spd_selected: bool,
+    /// Kurs wybrany na FCU (niebieski trójkąt na pasku kursu) – w trybie HDG.
+    pub hdg_sel: Option<f32>,
     pub mach: Option<f32>,
     /// Prędkości charakterystyczne: Vα max, Vα prot, VLS, VMAX (kt).
     pub v_alpha_max: Option<f32>,
@@ -60,6 +64,8 @@ impl Default for Pfd {
             bank: 0.0,
             ias: 280.0,
             ias_target: None,
+            spd_selected: false,
+            hdg_sel: None,
             mach: None,
             v_alpha_max: None,
             v_alpha_prot: None,
@@ -246,7 +252,8 @@ impl Pfd {
         }
         if let Some(tg) = self.ias_target {
             let yy = (mid - (tg - ias) * k).clamp(y, y + h);
-            s.poly(&[(x + w, yy), (x + w + 8.0, yy - 6.0), (x + w + 8.0, yy + 6.0)], 1.6, col::MAGENTA, true);
+            let tc = if self.spd_selected { col::CYAN } else { col::MAGENTA };
+            s.poly(&[(x + w, yy), (x + w + 8.0, yy - 6.0), (x + w + 8.0, yy + 6.0)], 1.6, tc, true);
         }
         if let Some(va) = self.v_alpha_max {
             let yy = mid - (va - ias) * k;
@@ -325,22 +332,39 @@ impl Pfd {
         }
     }
 
+    /// Wskaźnik prędkości pionowej jak w Airbusie: szara skala z kreskami co 500 ft/min do 2000 i przy 6000,
+    /// wskazówka wychodząca z punktu daleko na prawo (widać tylko jej odcinek na skali), a przy niej liczba
+    /// w setkach ft/min w czarnym okienku; bursztynowa przy ponad 6000 ft/min.
     fn vsi(&self, s: &Scr, cy: f32) {
         let vy = |v: f32| {
             let a = v.abs();
-            let f = if a <= 1000.0 { a / 1000.0 * 0.45 } else if a <= 2000.0 { 0.45 + (a - 1000.0) / 1000.0 * 0.25 } else { 0.7 + ((a - 2000.0) / 4000.0).min(1.0) * 0.3 };
+            let f = if a <= 1000.0 { a / 1000.0 * 0.42 } else if a <= 2000.0 { 0.42 + (a - 1000.0) / 1000.0 * 0.24 } else { 0.66 + ((a - 2000.0) / 4000.0).min(1.0) * 0.28 };
             cy - v.signum() * f * 86.0
         };
+        let (xl, xr) = (330.0f32, 350.0f32);
         let bg = col::TAPE.gamma_multiply(0.85);
-        s.fill(&[(330.0, cy - 92.0), (344.0, cy - 92.0), (352.0, cy - 62.0), (352.0, cy + 62.0), (344.0, cy + 92.0), (330.0, cy + 92.0)], bg);
-        for v in [-6000.0f32, -2000.0, -1000.0, 1000.0, 2000.0, 6000.0] {
-            s.line(334.0, vy(v), 341.0, vy(v), 1.2, col::WHITE);
-            s.text(333.0, vy(v), format!("{}", (v.abs() / 1000.0) as i32), 7.0, col::WHITE, Align2::RIGHT_CENTER);
+        s.fill(&[(xl, cy - 88.0), (xl + 12.0, cy - 88.0), (xr, cy - 58.0), (xr, cy + 58.0), (xl + 12.0, cy + 88.0), (xl, cy + 88.0)], bg);
+        for v in [-6000.0f32, -2000.0, -1500.0, -1000.0, -500.0, 500.0, 1000.0, 1500.0, 2000.0, 6000.0] {
+            let big = (v.abs() as i32) % 1000 == 0;
+            s.line(xl + 2.0, vy(v), xl + if big { 9.0 } else { 6.0 }, vy(v), if big { 1.4 } else { 1.0 }, col::WHITE);
+            if big {
+                s.text(xl + 1.0, vy(v), format!("{}", (v.abs() / 1000.0) as i32), 7.5, col::WHITE, Align2::RIGHT_CENTER);
+            }
         }
+        // zero: żółta kreska
+        s.line(xl + 1.0, cy, xl + 10.0, cy, 2.0, col::YELLOW);
         let c = if self.vs.abs() > 6000.0 { col::AMBER } else { col::GREEN };
-        s.line(354.0, cy, 338.0, vy(self.vs), 2.2, c);
+        // wskazówka: prosta od punktu obrotu (daleko w prawo, na wysokości zera) do skali – tylko jej odcinek nad skalą
+        let piv = (xr + 46.0, cy);
+        let tip = (xl + 2.0, vy(self.vs));
+        let at = |x: f32| (x, piv.1 + (tip.1 - piv.1) * (piv.0 - x) / (piv.0 - tip.0));
+        let (a, b) = (at(xl + 2.0), at(xr - 1.0));
+        s.line(a.0, a.1, b.0, b.1, 2.6, c);
         if self.vs.abs() >= 200.0 {
-            s.text_halo(344.0, vy(self.vs) + if self.vs > 0.0 { -8.0 } else { 8.0 }, format!("{}", (self.vs.abs() / 100.0).round() as i32), 10.0, c, Align2::CENTER_CENTER);
+            let ty = tip.1 + if self.vs > 0.0 { -9.0 } else { 9.0 };
+            let t = format!("{:02}", (self.vs.abs() / 100.0).round() as i32);
+            s.rect(xl + 1.0, ty - 6.0, 18.0, 12.0, col::BG);
+            s.text(xl + 10.0, ty, t, 10.0, c, Align2::CENTER_CENTER);
         }
     }
 
@@ -361,6 +385,17 @@ impl Pfd {
             d += 5.0;
         }
         s.line(x + w / 2.0, y - 6.0, x + w / 2.0, y + 10.0, 2.4, col::YELLOW);
+        // kurs wybrany na FCU: niebieski trójkąt na pasku, a poza paskiem – liczba przy jego krawędzi
+        if let Some(hs) = self.hdg_sel {
+            let d = (hs - hd + 540.0).rem_euclid(360.0) - 180.0;
+            if d.abs() < 21.0 {
+                let xx = x + w / 2.0 + d * k;
+                s.poly(&[(xx, y + 1.0), (xx - 5.0, y - 8.0), (xx + 5.0, y - 8.0)], 1.6, col::CYAN, true);
+            } else {
+                let (xx, al) = if d < 0.0 { (x + 2.0, Align2::LEFT_CENTER) } else { (x + w - 2.0, Align2::RIGHT_CENTER) };
+                s.text_halo(xx, y - 8.0, format!("{:03}", wrap360(hs)), 10.0, col::CYAN, al);
+            }
+        }
         if let Some(tr) = self.track {
             if (tr - hd).abs() < 20.0 {
                 let xx = x + w / 2.0 + (tr - hd) * k;

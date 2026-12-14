@@ -137,8 +137,21 @@ fn runs(th: f32, x0: f32, x1: f32, m: f32) -> Vec<Vec<f32>> {
     out
 }
 
-/// Wręg zwykły (dwuteownik: środnik 12 mm, półka 50 mm) i wzmocniony (krawędź drzwi: grubszy, szersza półka).
-const FRAME_PROF: [(f32, f32); 9] = [(-0.006, -0.022), (0.006, -0.022), (0.006, -0.118), (0.025, -0.118), (0.025, -0.13), (-0.025, -0.13), (-0.025, -0.118), (-0.006, -0.118), (-0.006, -0.022)];
+/// Wręg zwykły – „pływający”: dwuteownik (środnik 12 mm, półka wewnętrzna 50 mm, zewnętrzna 36 mm) stoi nad
+/// podłużnicami, a z poszyciem łączą go łączniki (patrz `CLIP_PROF`). Wzmocniony (krawędź drzwi) – pełnej
+/// wysokości, grubszy, z szerszą półką.
+const FRAME_PROF: [(f32, f32); 13] = [(-0.018, -0.062), (0.018, -0.062), (0.018, -0.07), (0.006, -0.07), (0.006, -0.118), (0.025, -0.118), (0.025, -0.13), (-0.025, -0.13), (-0.025, -0.118), (-0.006, -0.118), (-0.006, -0.07), (-0.018, -0.07), (-0.018, -0.062)];
+/// Łącznik wręgu z poszyciem (kątownik: pionowa ścianka przy środniku wręgu i stopka na poszyciu) – po jednym
+/// między każdą parą podłużnic.
+const CLIP_PROF: [(f32, f32); 7] = [(-0.004, -0.066), (-0.004, -0.012), (0.024, -0.012), (0.024, -0.018), (0.004, -0.018), (0.004, -0.066), (-0.004, -0.066)];
+/// Podłużnice (co 10° obwodu) – kąt k-tej.
+fn stringer_th(k: usize) -> f32 {
+    -std::f32::consts::PI + (k as f32 + 0.5) / 36.0 * std::f32::consts::TAU
+}
+/// Czy podłużnica pod kątem θ wypada w pasie okien (tam jej nie ma – są ramy okien i belki pasa okien).
+fn in_window_belt(th: f32) -> bool {
+    (fus_pt(-10.0, th, 0.0).y - WIN_Y).abs() < 0.47
+}
 const HEAVY_PROF: [(f32, f32); 9] = [(-0.016, -0.02), (0.016, -0.02), (0.016, -0.112), (0.045, -0.112), (0.045, -0.13), (-0.045, -0.13), (-0.045, -0.112), (-0.016, -0.112), (-0.016, -0.02)];
 
 pub fn structure(m: &mut MeshBuilder, p: u32) {
@@ -158,6 +171,14 @@ pub fn structure(m: &mut MeshBuilder, p: u32) {
         for a in arcs(x, 0.0) {
             sweep_arc(m, x, &a, &FRAME_PROF, FRAME, p);
         }
+        // łączniki wręgu z poszyciem: w każdym polu między podłużnicami, poza otworami drzwi
+        for k in 0..36 {
+            let t = stringer_th(k) + std::f32::consts::PI / 36.0;
+            let d = 0.04 / arc_r(x, t);
+            if !opening(x, t - d, 0.03) && !opening(x, t + d, 0.03) {
+                sweep_arc(m, x, &[t - d, t + d], &CLIP_PROF, FRAME, p);
+            }
+        }
     }
     // ramy drzwi: wręgi krawędziowe (pełne pierścienie) i progi nad i pod otworem na całą głębokość szkieletu
     let ring: Vec<f32> = refine(&[-std::f32::consts::PI, std::f32::consts::PI], 0.06);
@@ -165,8 +186,9 @@ pub fn structure(m: &mut MeshBuilder, p: u32) {
         sweep_arc(m, x, &ring, &HEAVY_PROF, DOOR, p);
     }
     let sill = [(-0.045, -0.02), (0.045, -0.02), (0.045, -0.13), (-0.045, -0.13), (-0.045, -0.02)];
+    // progi wychodzą o jedno pole wręgów za ramę drzwi – rozkładają siły z narożników otworu na sąsiednie wręgi
     for d in PAX_DOORS {
-        let xs = refine(&[d - DOOR_HW - EDGE, d + DOOR_HW + EDGE], 0.15);
+        let xs = refine(&[d - DOOR_HW - EDGE - WIN_PITCH, d + DOOR_HW + EDGE + WIN_PITCH], 0.15);
         for s in [1.0f32, -1.0] {
             for y in [DOOR_YB - 0.06, DOOR_YT + 0.06] {
                 sweep_x(m, &xs, |x| s * fus_theta(x, y), &sill, DOOR, p);
@@ -175,7 +197,7 @@ pub fn structure(m: &mut MeshBuilder, p: u32) {
     }
     let (cy0, cy1) = crate::cy::CARGO_Y;
     for d in crate::cy::CARGO_X {
-        let xs = refine(&[d - crate::cy::CARGO_HW - EDGE, d + crate::cy::CARGO_HW + EDGE], 0.15);
+        let xs = refine(&[d - crate::cy::CARGO_HW - EDGE - WIN_PITCH, d + crate::cy::CARGO_HW + EDGE + WIN_PITCH], 0.15);
         for y in [cy0 - 0.06, cy1 + 0.06] {
             sweep_x(m, &xs, |x| -fus_theta(x, y), &sill, DOOR, p);
         }
@@ -188,15 +210,15 @@ pub fn structure(m: &mut MeshBuilder, p: u32) {
     for wx in window_xs() {
         for s in [1.0f32, -1.0] {
             let pt = |a: f32, k: f32, o: f32| side_pt(wx + (hx + k) * se(a.cos()), WIN_Y + (hy + k) * se(a.sin()), o) * Vec3::new(1.0, 1.0, s);
-            let rows = [(0.02, -0.075), (0.02, -0.025), (0.085, -0.025), (0.085, -0.04)];
+            let rows = [(0.02, -0.075), (0.02, -0.025), (0.06, -0.025), (0.06, -0.04)];
             m.add(&Piece::grid(&angs, &[0.0, 1.0, 2.0, 3.0], |a, u| { let (k, o) = rows[u as usize]; pt(a, k, o) }, None), WINDOW, p);
         }
     }
     // podłużnice (przekrój omega) co 10°, przerwane w otworach drzwi; w pasie okien ich nie ma (są ramy okien)
     let hat = [(-0.032, -0.024), (-0.014, -0.024), (-0.009, -0.058), (0.009, -0.058), (0.014, -0.024), (0.032, -0.024)];
     for k in 0..36 {
-        let t = -std::f32::consts::PI + (k as f32 + 0.5) / 36.0 * std::f32::consts::TAU;
-        if (t.abs() - std::f32::consts::FRAC_PI_2).abs() < 0.18 {
+        let t = stringer_th(k);
+        if in_window_belt(t) {
             continue;
         }
         for xs in runs(t, -29.8, APU_FW_X, EDGE) {
@@ -225,6 +247,7 @@ pub fn structure(m: &mut MeshBuilder, p: u32) {
     wing_box(m, p);
     gear_bay(m, &frames, p);
     hold_floor(m, &frames, p);
+    gear_bay_systems(m, p);
 }
 
 /// Nos przed pierwszym wręgiem kabiny: wręgi co 0,5 m i podłużnice w dolnej części (pod podłogą kokpitu,
@@ -374,14 +397,25 @@ fn hold_floor(m: &mut MeshBuilder, frames: &[f32], p: u32) {
             if d < 0.08 {
                 continue;
             }
-            let hw = half_w(x, yt - d) - 0.06;
+            // belka od wręgu do wręgu: końce wchodzą w środnik wręgu (0,1 m od poszycia)
+            let hw = half_w(x, yt) - 0.1;
+            let hb = half_w(x, yt - d) - 0.1;
             bx(m, Vec3::new(x, yt - 0.006, 0.0), Vec3::new(0.025, 0.006, hw), BEAM, p);
-            bx(m, Vec3::new(x, yt - d / 2.0, 0.0), Vec3::new(0.004, d / 2.0, hw), BEAM, p);
-            bx(m, Vec3::new(x, yt - d + 0.006, 0.0), Vec3::new(0.022, 0.006, hw), BEAM, p);
-            for s in [-0.75f32, 0.75] {
-                let a = Vec3::new(x, yt - d, s);
-                let b = Vec3::new(x, yc - h + 0.06, s * 0.8);
-                m.add(&Piece::tube(a, b, 0.018, 6), BEAM, p);
+            bx(m, Vec3::new(x, yt - d / 2.0, 0.0), Vec3::new(0.004, d / 2.0, hb), BEAM, p);
+            bx(m, Vec3::new(x, yt - d + 0.006, 0.0), Vec3::new(0.022, 0.006, hb), BEAM, p);
+            // okucia końców belki: kątowniki przykręcone do wręgu na całej wysokości belki
+            for sg in [1.0f32, -1.0] {
+                bx(m, Vec3::new(x + 0.012, yt - d / 2.0, sg * (hb + hw) / 2.0), Vec3::new(0.004, d / 2.0, (hw - hb) / 2.0 + 0.05), FITTING, p);
+            }
+            // pionowe słupki do wręgu w dnie kadłuba: trzy pod każdą belką (środek i dwa przy torach kontenerów)
+            let (_, _, w) = fus_sec(x);
+            for z in [-0.8f32, 0.0, 0.8] {
+                let kz = (z.abs() / (w - 0.1)).powf(2.2);
+                let yb = yc - (h - 0.1) * (1.0 - kz).max(0.0).powf(1.0 / 2.2);
+                if yb < yt - d - 0.03 {
+                    m.add(&Piece::tube(Vec3::new(x, yt - d, z), Vec3::new(x, yb, z), 0.02, 8), BEAM, p);
+                    bx(m, Vec3::new(x, yb + 0.02, z), Vec3::new(0.03, 0.02, 0.04), FITTING, p);
+                }
             }
         }
         for z in [-1.15f32, -0.45, 0.45, 1.15] {
@@ -412,9 +446,15 @@ fn floor_beams(m: &mut MeshBuilder, frames: &[f32], p: u32) {
         bx(m, Vec3::new(x, top - 0.006, 0.0), Vec3::new(0.03, 0.006, hw), BEAM, p);
         bx(m, Vec3::new(x, top - d / 2.0, 0.0), Vec3::new(0.004, d / 2.0 - 0.012, hw), BEAM, p);
         bx(m, Vec3::new(x, top - d + 0.006, 0.0), Vec3::new(0.025, 0.006, hw), BEAM, p);
-        // słupki co drugi wręg w ładowniach – od belki skośnie do wręgu przy burcie, za okładziną ładowni
-        let hold = (x > FWD_HOLD_X.0 && x < FWD_HOLD_X.1) || (x > AFT_HOLD_X.0 && x < AFT_HOLD_X.1);
-        if hold && i % 2 == 0 {
+        // okucia końców belki: płyta łącząca belkę ze środnikiem wręgu przy burcie
+        for sg in [1.0f32, -1.0] {
+            bx(m, Vec3::new(x + 0.012, top - d / 2.0 - 0.03, sg * (hw - 0.04)), Vec3::new(0.004, d / 2.0 + 0.03, 0.07), FITTING, p);
+        }
+        // słupki przy każdym wręgu – od belki skośnie do wręgu przy burcie (w ładowniach za okładziną); nad
+        // kesonem centropłatu i wnęką podwozia belki leżą na nich samych, więc słupków tam nie ma
+        let _ = i;
+        let free = !over_box && !(x > MAIN_BAY.0 - 0.1 && x < MAIN_BAY.1 + 0.1) && x > -28.5 && x < BULKHEAD_X - 1.5;
+        if free {
             for s in [1.0f32, -1.0] {
                 let a = Vec3::new(x, top - d, s * (half_w(x, top - d) - 0.09));
                 let y1 = -2.35;
@@ -447,4 +487,183 @@ pub fn keel(m: &mut MeshBuilder, p: u32) {
             bx(m, Vec3::new(x, -3.32, s * 0.07), Vec3::new(0.008, 0.2, 0.045), KEEL, p);
         }
     }
+}
+
+// ---------------- instalacje we wnękach podwozia (znikają w zakładce o konstrukcji razem z wyposażeniem)
+
+const PIPE: Mat = Mat::metal(0xb9c0c8, 0.7);
+const PIPE_TI: Mat = Mat::metal(0x8c939b, 0.6);
+const BAND_G: Mat = Mat::new(0x22a35a, 0.4);
+const BAND_Y: Mat = Mat::new(0xe0b012, 0.4);
+const HARNESS: Mat = Mat::new(0x2a2e35, 0.15);
+const HARNESS_L: Mat = Mat::new(0xc9c4b6, 0.25);
+const CLAMP: Mat = Mat::new(0x5d646e, 0.4);
+const UNIT: Mat = Mat::metal(0xa7afb8, 0.55);
+const UNIT_D: Mat = Mat::new(0x3d434b, 0.35);
+const BOX: Mat = Mat::new(0x7d8591, 0.35);
+
+/// Przewód po łamanej: odcinki rur i kulki w kolanach (gładkie zgięcia).
+fn run(m: &mut MeshBuilder, pts: &[Vec3], r: f32, mat: Mat, p: u32) {
+    for w in pts.windows(2) {
+        m.add(&Piece::tube(w[0], w[1], r, 8), mat, p);
+    }
+    for q in &pts[1..pts.len() - 1] {
+        m.add(&Piece::sphere(*q, r, 6), mat, p);
+    }
+}
+
+/// Wiązka przewodów wzdłuż x (od `x0` do `x1`) w rzędzie `zs` na wysokości `y`; obejmy co 0,45 m z wieszakiem
+/// do góry (do `hang`) i kolorowe opaski oznaczające układ hydrauliczny.
+fn bundle(m: &mut MeshBuilder, x0: f32, x1: f32, y: f32, zs: &[(f32, f32, Mat)], hang: Option<f32>, p: u32) {
+    for (k, &(z, r, mat)) in zs.iter().enumerate() {
+        m.add(&Piece::tube(Vec3::new(x0, y, z), Vec3::new(x1, y, z), r, 8), mat, p);
+        if r < 0.024 {
+            let band = if k % 2 == 0 { BAND_G } else { BAND_Y };
+            let mut x = x0 + 0.3;
+            while x < x1 - 0.1 {
+                m.add(&Piece::cylinder(Vec3::new(x, y, z), Vec3::X, r + 0.002, 0.04, 8), band, p);
+                x += 1.1;
+            }
+        }
+    }
+    let (za, zb) = zs.iter().fold((f32::MAX, f32::MIN), |(a, b), &(z, r, _)| (a.min(z - r), b.max(z + r)));
+    let rmax = zs.iter().fold(0.0f32, |a, &(_, r, _)| a.max(r));
+    let mut x = x0 + 0.15;
+    while x < x1 - 0.05 {
+        bx(m, Vec3::new(x, y, (za + zb) / 2.0), Vec3::new(0.012, rmax + 0.008, (zb - za) / 2.0 + 0.01), CLAMP, p);
+        if let Some(h) = hang {
+            bx(m, Vec3::new(x, (y + h) / 2.0, (za + zb) / 2.0), Vec3::new(0.006, (h - y).abs() / 2.0, 0.015), CLAMP, p);
+        }
+        x += 0.45;
+    }
+}
+
+/// Przewody wzdłuż z (poprzecznie) przy ścianie `x`, na wysokościach `ys`, od `z0` do `z1`, z obejmami do ściany.
+fn cross(m: &mut MeshBuilder, x: f32, z0: f32, z1: f32, ys: &[(f32, f32, Mat)], wall: f32, p: u32) {
+    for &(y, r, mat) in ys {
+        m.add(&Piece::tube(Vec3::new(x, y, z0), Vec3::new(x, y, z1), r, 8), mat, p);
+    }
+    let (ya, yb) = ys.iter().fold((f32::MAX, f32::MIN), |(a, b), &(y, r, _)| (a.min(y - r), b.max(y + r)));
+    let mut z = z0 + 0.2;
+    while z < z1 - 0.05 {
+        bx(m, Vec3::new((x + wall) / 2.0, (ya + yb) / 2.0, z), Vec3::new((x - wall).abs() / 2.0 + 0.01, (yb - ya) / 2.0 + 0.01, 0.01), CLAMP, p);
+        z += 0.4;
+    }
+}
+
+/// Zbiornik hydrauliczny: walec z kopułami na końcach (oś z), wskaźnik poziomu i obejmy do ściany.
+fn reservoir(m: &mut MeshBuilder, c: Vec3, r: f32, len: f32, band: Mat, wall: f32, p: u32) {
+    m.add(&Piece::cylinder(c, Vec3::Z, r, len, 24), UNIT, p);
+    for s in [1.0f32, -1.0] {
+        m.add(&Piece::sphere(c + Vec3::Z * s * len / 2.0, r * 0.97, 14), UNIT, p);
+        bx(m, Vec3::new((c.x + wall) / 2.0, c.y, c.z + s * len * 0.3), Vec3::new((c.x - wall).abs() / 2.0, 0.015, 0.03), CLAMP, p);
+        m.add(&Piece::cylinder(c + Vec3::Z * s * len * 0.3, Vec3::Z, r + 0.006, 0.03, 24), CLAMP, p);
+    }
+    m.add(&Piece::cylinder(c, Vec3::Z, r + 0.003, 0.06, 24), band, p);
+    // wskaźnik poziomu płynu (okienko z podziałką) od strony wnęki
+    let face = if wall > c.x { -1.0 } else { 1.0 };
+    bx(m, c + Vec3::new(face * r, 0.0, -len * 0.18), Vec3::new(0.01, r * 0.6, 0.03), UNIT_D, p);
+    m.add(&Piece::cylinder(c + Vec3::new(0.0, r + 0.03, len * 0.2), Vec3::Y, 0.03, 0.06, 12), UNIT_D, p);
+}
+
+/// Akumulator: pionowy walec z kulistymi dnami i manometrem.
+fn accumulator(m: &mut MeshBuilder, c: Vec3, r: f32, h: f32, p: u32) {
+    m.add(&Piece::cylinder(c, Vec3::Y, r, h, 20), UNIT, p);
+    m.add(&Piece::sphere(c + Vec3::Y * h / 2.0, r * 0.97, 12), UNIT, p);
+    m.add(&Piece::sphere(c - Vec3::Y * h / 2.0, r * 0.97, 12), UNIT, p);
+    m.add(&Piece::cylinder(c + Vec3::Y * (h / 2.0 + r + 0.03), Vec3::Y, 0.03, 0.04, 12), UNIT_D, p);
+    m.add(&Piece::cylinder(c + Vec3::new(0.0, h / 2.0 + r + 0.06, 0.0), Vec3::X, 0.035, 0.015, 16), Mat::new(0xf1f1ec, 0.4), p);
+}
+
+/// Blok zaworów: korpus z przyłączami i odchodzącymi rurkami, filtry (miseczki od spodu).
+fn manifold(m: &mut MeshBuilder, c: Vec3, half: Vec3, filters: usize, wall: f32, p: u32) {
+    bx(m, c, half, UNIT, p);
+    bx(m, Vec3::new((c.x + wall) / 2.0, c.y, c.z), Vec3::new((c.x - wall).abs() / 2.0, half.y * 0.6, half.z * 0.8), CLAMP, p);
+    for k in 0..filters {
+        let z = c.z - half.z + (k as f32 + 0.5) * 2.0 * half.z / filters as f32;
+        m.add(&Piece::cylinder(Vec3::new(c.x, c.y - half.y - 0.09, z), Vec3::Y, 0.045, 0.18, 16), UNIT, p);
+        m.add(&Piece::cylinder(Vec3::new(c.x, c.y - half.y - 0.19, z), Vec3::Y, 0.02, 0.03, 10), UNIT_D, p);
+        // rurki z góry bloku do wiązki pod stropem
+        m.add(&Piece::tube(Vec3::new(c.x, c.y + half.y, z), Vec3::new(c.x, c.y + half.y + 0.12, z), 0.012, 6), PIPE, p);
+    }
+    // złącza czujników ciśnienia z kablami
+    for s in [1.0f32, -1.0] {
+        let q = Vec3::new(c.x - (c.x - wall).signum() * half.x, c.y + half.y * 0.4, c.z + s * half.z * 0.6);
+        m.add(&Piece::cylinder(q, Vec3::X, 0.02, 0.05, 10), UNIT_D, p);
+    }
+}
+
+/// Skrzynka elektryczna z wtyczkami i kablami w dół.
+fn junction(m: &mut MeshBuilder, c: Vec3, half: Vec3, wall: f32, p: u32) {
+    bx(m, c, half, BOX, p);
+    let face = (c.x - wall).signum();
+    for k in 0..3 {
+        let q = Vec3::new(c.x + face * (half.x + 0.02), c.y - half.y * 0.5, c.z - half.z * 0.6 + k as f32 * half.z * 0.6);
+        m.add(&Piece::cylinder(q, Vec3::X, 0.025, 0.04, 12), UNIT_D, p);
+        run(m, &[q + Vec3::X * face * 0.02, q + Vec3::new(face * 0.06, -0.1, 0.0), q + Vec3::new(face * 0.06, -0.35, 0.0)], 0.012, HARNESS, p);
+    }
+}
+
+/// Wnęka podwozia głównego i przedniego od środka: wiązki rur hydraulicznych (układy zielony i żółty – opaski)
+/// i kabli pod stropem, przy belce kilowej i na ścianach, zbiorniki, akumulatory, bloki zaworów z filtrami,
+/// skrzynki elektryczne i zamki goleni.
+pub fn gear_bay_systems(m: &mut MeshBuilder, p: u32) {
+    let p = p | crate::model::a350::node::bits(crate::model::a350::node::FURNISH);
+    let (bx0, bx1) = MAIN_BAY;
+    let (xf, xa) = (bx0 + 0.12, bx1 + 0.2);
+    let roof = -1.6;
+    // strop: główna wiązka między schowanymi wózkami (nad belką kilową) i dwie wiązki kabli
+    bundle(m, xf, xa, roof - 0.03, &[(-0.34, 0.019, PIPE), (-0.27, 0.016, PIPE_TI), (-0.2, 0.022, PIPE), (-0.12, 0.014, PIPE), (-0.05, 0.019, PIPE_TI), (0.03, 0.016, PIPE), (0.1, 0.022, PIPE), (0.18, 0.014, PIPE_TI), (0.26, 0.019, PIPE), (0.33, 0.016, PIPE)], Some(-1.56), p);
+    bundle(m, xf, xa, roof - 0.02, &[(-0.6, 0.035, HARNESS), (-0.52, 0.026, HARNESS_L)], Some(-1.56), p);
+    bundle(m, xf, xa, roof - 0.02, &[(0.55, 0.035, HARNESS), (0.63, 0.026, HARNESS_L)], Some(-1.56), p);
+    // przy belce kilowej: rury po obu stronach środnika
+    bundle(m, xf, xa, -3.0, &[(-0.21, 0.018, PIPE), (-0.16, 0.014, PIPE_TI), (0.16, 0.014, PIPE), (0.21, 0.018, PIPE_TI)], None, p);
+    // zamki goleni pod stropem: skrzynka z hakiem i siłownikiem awaryjnego otwarcia
+    for s in [1.0f32, -1.0] {
+        let c = Vec3::new(crate::model::gear::MX, -1.62, s * 1.6);
+        bx(m, c, Vec3::new(0.14, 0.06, 0.1), UNIT_D, p);
+        bx(m, c + Vec3::new(0.0, -0.1, 0.0), Vec3::new(0.025, 0.05, 0.05), UNIT, p);
+        m.add(&Piece::tube(c + Vec3::new(0.14, 0.0, 0.0), c + Vec3::new(0.45, 0.02, 0.0), 0.03, 10), UNIT, p);
+        run(m, &[c + Vec3::new(0.45, 0.02, 0.0), c + Vec3::new(0.6, 0.02, -s * 0.2), Vec3::new(0.6 + c.x, roof - 0.03, s * 0.34)], 0.01, PIPE, p);
+    }
+    // ściana przednia (tylny dźwigar): rury poprzeczne do skrzydeł, skrzynki elektryczne, akumulator hamulców
+    let wf = bx0 - 0.02;
+    cross(m, xf - 0.02, -2.05, 2.05, &[(-1.75, 0.02, PIPE), (-1.82, 0.018, PIPE_TI), (-1.89, 0.022, PIPE), (-1.96, 0.016, PIPE), (-2.1, 0.03, HARNESS)], wf, p);
+    junction(m, Vec3::new(xf + 0.06, -2.45, -0.55), Vec3::new(0.08, 0.16, 0.22), wf, p);
+    junction(m, Vec3::new(xf + 0.06, -2.45, 0.55), Vec3::new(0.08, 0.16, 0.22), wf, p);
+    accumulator(m, Vec3::new(xf + 0.14, -2.55, 0.0), 0.1, 0.35, p);
+    run(m, &[Vec3::new(xf + 0.14, -2.2, 0.0), Vec3::new(xf + 0.14, -2.05, 0.0), Vec3::new(xf, -1.89, 0.0)], 0.012, PIPE, p);
+    // ściana tylna: zbiorniki obu układów, akumulatory, bloki zaworów z filtrami, rury w dół do nich
+    let wa = bx1 + 0.3;
+    cross(m, wa - 0.05, -2.0, 2.0, &[(-1.7, 0.02, PIPE), (-1.77, 0.022, PIPE_TI), (-1.84, 0.018, PIPE), (-1.91, 0.016, PIPE), (-2.85, 0.03, HARNESS), (-2.93, 0.022, HARNESS_L)], wa, p);
+    for (s, band) in [(-1.0f32, BAND_G), (1.0, BAND_Y)] {
+        reservoir(m, Vec3::new(wa - 0.25, -2.25, s * 1.15), 0.18, 0.75, band, wa, p);
+        manifold(m, Vec3::new(wa - 0.12, -2.55, s * 0.45), Vec3::new(0.08, 0.1, 0.22), 2, wa, p);
+        accumulator(m, Vec3::new(wa - 0.16, -2.6, s * 1.75), 0.09, 0.3, p);
+        // rury: od zbiornika i bloku w górę do rur poprzecznych przy ścianie
+        for (z, y0) in [(s * 0.95, -2.1), (s * 1.35, -2.1), (s * 0.35, -2.45), (s * 0.55, -2.45), (s * 1.75, -2.35)] {
+            run(m, &[Vec3::new(wa - 0.18, y0, z), Vec3::new(wa - 0.18, -1.98, z), Vec3::new(wa - 0.07, -1.91, z)], 0.011, PIPE, p);
+        }
+    }
+
+    // wnęka przednia: rury i kable na ścianach (zgięte przy końcach do stropu), blok sterowania skrętem,
+    // skrzynka elektryczna, akumulator
+    let (nx0, nx1) = NOSE_BAY;
+    let nroof = FLOOR - 0.34;
+    for s in [1.0f32, -1.0] {
+        let z = s * 0.56;
+        let zs = |dz: f32| z - s * dz;
+        for (k, (y, r, mat)) in [(nroof - 0.08, 0.016, PIPE), (nroof - 0.14, 0.014, PIPE_TI), (nroof - 0.2, 0.018, PIPE), (nroof - 0.3, 0.028, HARNESS), (nroof - 0.37, 0.02, HARNESS_L)].into_iter().enumerate() {
+            let dz = k as f32 * 0.0;
+            run(m, &[Vec3::new(nx0 + 0.15, nroof - 0.02, zs(0.12 + 0.04 * k as f32)), Vec3::new(nx0 + 0.3, y, zs(dz)), Vec3::new(nx1 - 0.1, y, zs(dz))], r, mat, p);
+        }
+        let mut x = nx0 + 0.45;
+        while x < nx1 - 0.1 {
+            bx(m, Vec3::new(x, nroof - 0.22, z + s * 0.02), Vec3::new(0.012, 0.18, 0.012), CLAMP, p);
+            x += 0.5;
+        }
+    }
+    manifold(m, Vec3::new(nx1 - 0.6, nroof - 0.55, -0.5), Vec3::new(0.18, 0.08, 0.06), 2, nx1 - 0.6, p);
+    junction(m, Vec3::new(nx1 - 0.15, nroof - 0.35, 0.3), Vec3::new(0.06, 0.14, 0.16), nx1, p);
+    accumulator(m, Vec3::new(nx1 - 0.2, nroof - 0.45, -0.25), 0.07, 0.24, p);
 }

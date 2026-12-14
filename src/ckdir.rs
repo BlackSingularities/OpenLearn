@@ -174,6 +174,8 @@ fn say_of(c: Ctl, to: &CtlSt) -> String {
         Ctl::ApuBleed => s("Pilot włącza APU BLEED – sprężone powietrze z APU płynie do samolotu.", "APU BLEED wyłączony."),
         Ctl::Eng1Bleed | Ctl::Eng2Bleed => s("Upust powietrza z silnika włączony.", "Upust powietrza z silnika wyłączony."),
         Ctl::Pack1 | Ctl::Pack2 => s("Pilot włącza pakiet klimatyzacji (PACK).", "Pakiet klimatyzacji wyłączony."),
+        Ctl::TempCkpt => format!("Pilot obraca pokrętło COCKPIT na panelu AIR: w kokpicie ma być {} °C.", crate::fus::temp_of_knob(to.pos).round()),
+        Ctl::TempCab => format!("Pilot obraca pokrętło CABIN: w kabinie ma być ok. {} °C – w każdej strefie automat ustawi to osobno.", crate::fus::temp_of_knob(to.pos).round()),
         Ctl::FireEng1 | Ctl::FireEng2 | Ctl::FireApu => s("Uchwyt gaszenia świeci FIRE – pilot go wciska: paliwo, powietrze i prąd zostają odcięte.", "Alarm pożarowy zgasł."),
         Ctl::AgentE1 | Ctl::Agent2E1 | Ctl::AgentApu | Ctl::AgentE2 | Ctl::Agent2E2 => "Pilot wciska AGENT – butla wyrzuca gaz gaśniczy.".into(),
         Ctl::RatMan => "Pilot podnosi osłonę i wciska RAT MAN ON – turbina awaryjna wysuwa się spod kadłuba.".into(),
@@ -564,19 +566,34 @@ fn modules(app: &App, b: &mut Base) {
                     FusMode::Press => {
                         on(st, Ctl::Pack1, true);
                         on(st, Ctl::Pack2, true);
+                        on(st, Ctl::Eng1Bleed, true);
+                        on(st, Ctl::Eng2Bleed, true);
+                        // etap stref: piloci zmieniają temperaturę w kokpicie i w kabinie, potem ECAM (COND) pokazuje,
+                        // jak strefy dochodzą do nowych nastaw
+                        let tp = crate::fus::temps(t);
+                        pos(st, Ctl::TempCkpt, tp.knob_ckpt);
+                        pos(st, Ctl::TempCab, tp.knob_cab);
+                        if stage == 3 && tp.since > 3.0 {
+                            b.look = Some((Spot::Ecam, "Strona COND na ECAM: temperatury w kokpicie i strefach kabiny (duże liczby) i powietrza w kanałach (małe) – kokpit się nagrzewa, kabina chłodzi."));
+                        }
                         if stage == 5 {
                             b.look = Some((Spot::Ecam, "Strona CRUISE na ECAM: różnica ciśnień ΔP, wysokość w kabinie (CAB ALT) i temperatura w strefach."));
                         }
                     }
                     FusMode::Decomp => {
-                        if stage == 1 {
+                        // najpierw widać kabinę (mgła, wypadające maski), dopiero potem ECAM i kokpit
+                        let s1 = crate::story::start(story.stages(), 1);
+                        let s2 = crate::story::start(story.stages(), 2);
+                        let _ = s1;
+                        if stage == 2 && t > s2 + 5.5 {
                             b.look = Some((Spot::Ecam, "ECAM: czerwony alarm CAB PR EXCESS CAB ALT – ciśnienie w kabinie gwałtownie spada."));
                         }
-                        guarded(st, Ctl::MaskMan, in_st(2));
+                        guarded(st, Ctl::MaskMan, in_st(3) || (stage == 2 && t > s2 + 4.0));
                         pos(st, Ctl::FcuAlt, if in_st(3) { 1.0 } else { 0.0 });
                         b.knobs_trip = true;
                         if stage == 3 {
                             b.say = Some("Piloci w maskach ustawiają na FCU wysokość 10 000 stóp (ok. 3 km) i zaczynają zniżanie awaryjne.".into());
+                            b.look = Some((Spot::Pfd, "PFD: tryby THR IDLE i OP DES, na FCU 10 000 ft, prędkość rośnie do VMO/MMO, ok. 6800 ft/min w dół."));
                         }
                     }
                     FusMode::Fire => {

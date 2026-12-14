@@ -42,7 +42,14 @@ pub fn draw(app: &App, ui: &egui::Ui) {
             continue;
         }
         let all = stage >= stages.len() as i32;
-        particles::pipe(c.world, &path, Color32::from_rgb(cl[0], cl[1], cl[2]), all || s == stage, 7.0, app.time as f32);
+        let color = Color32::from_rgb(cl[0], cl[1], cl[2]);
+        particles::pipe(c.world, &path, color, all || s == stage, 7.0, app.time as f32);
+        // przewód bieżącego etapu widać też przez skrzydło, podłogę czy kontenery – słabiej, „na prześwietleniu”
+        // (nie w czasie przelotu kamery do kokpitu – rury nie mogą prześwitywać przez nos i szyby)
+        if s == stage && !app.dir.in_ck && app.dir.fly.is_none() {
+            let _x = particles::xray();
+            particles::pipe(c.world, &path, color.gamma_multiply(0.7), false, 7.0, app.time as f32);
+        }
     }
     // czas od początku bieżącego etapu
     let ts = if stage >= 0 && (stage as usize) < stages.len() { t - story::start(stages, stage as usize) } else { 0.0 };
@@ -212,7 +219,8 @@ fn press(c: &Ctx, t: f32, stage: i32) {
     let on = |k: i32| stage == k;
     // strefy temperatury: każda ma własną nastawę, a do zimnego powietrza z mieszalnika dodaje się
     // odrobinę gorącego powietrza z upustu (tzw. trim)
-    let zones = [("przód", 22.0f32, 16.0f32, 0.08f32), ("środek", 23.5, 19.0, 0.34), ("tył", 22.5, 17.0, 0.18)];
+    let tp = fus::temps(t);
+    let zones: [(&str, f32, f32, f32); 3] = std::array::from_fn(|k| (["przód", "środek", "tył"][k], tp.actual[k + 1], tp.duct[k + 1], tp.trim[k + 1]));
     match stage {
         0 => c.tag(e + v(0.6, 1.6, 0.0), "upust ze sprężarki · po chłodnicy ok. 200 °C", PALE),
         1 => {
@@ -223,7 +231,7 @@ fn press(c: &Ctx, t: f32, stage: i32) {
             c.tag(v(-4.45, -2.95, 0.62), "oddzielacz wody · wylot ok. 2 °C", PALE);
         }
         2 => {
-            c.tag(MIXER + v(0.0, 0.8, 0.0), "mieszalnik · ok. 13 °C", PALE);
+            c.tag(MIXER + v(0.0, 0.8, 0.0), &format!("mieszalnik · ok. {} °C", f(tp.mixer, 0)), PALE);
             c.tag(HEPA + v(0.0, 0.35, 0.0), "filtr HEPA", Color32::from_rgb(167, 139, 250));
             c.tag(FAN + v(0.0, -0.4, 0.0), "wentylator recyrkulacji", Color32::from_rgb(167, 139, 250));
         }
@@ -271,7 +279,7 @@ fn press(c: &Ctx, t: f32, stage: i32) {
     }
     // ECAM: upust i pakiety – BLEED, mieszanie i strefy – COND, ciśnienie – CAB PRESS
     let idle = t > total * 0.625;
-    let k = pr.alt / 41000.0;
+    let k = pr.alt / fus::CRZ;
     match stage {
         0 | 1 => ecam_page(c.app, ecam::SdPage::Bleed(ecam::Bleed {
             psi: [44.0, 43.0],
@@ -286,17 +294,19 @@ fn press(c: &Ctx, t: f32, stage: i32) {
             ram: if pr.alt < 500.0 { 0.0 } else { 0.35 + 0.3 * k },
         }), false),
         2..=4 => ecam_page(c.app, ecam::SdPage::Cond(ecam::Cond {
-            zones: std::iter::once(("CKPT", 22.0f32, 18.0f32, 0.12f32)).chain([("FWD", 0usize), ("MID", 1), ("AFT", 2)].map(|(n, k)| (n, zones[k].1, zones[k].2, zones[k].3))).collect(),
+            zones: std::iter::once(("CKPT", tp.actual[0], tp.duct[0], tp.trim[0])).chain([("FWD", 0usize), ("MID", 1), ("AFT", 2)].map(|(n, k)| (n, zones[k].1, zones[k].2, zones[k].3))).collect(),
             hot_air: [true; 2],
             fans: true,
-            mixer: 13.0,
+            mixer: tp.mixer,
         }), false),
-        st if st >= 5 => ecam_page(c.app, ecam::SdPage::Press(ecam::CabPress { dp: pr.dp, cab_vs: pr.cab_vs, cab_alt: pr.cab, ldg_elev: 300.0, outflow: pr.valve, safety_open: false, packs: [true; 2] }), idle),
+        st if st >= 5 => ecam_page(c.app, ecam::SdPage::Press(ecam::CabPress { dp: pr.dp, cab_vs: pr.cab_vs, cab_alt: pr.cab, ldg_elev: fus::FIELD, outflow: pr.valve, safety_open: false, packs: [true; 2] }), idle),
         _ => ecam_cruise(c.app, pr.dp, pr.cab, pr.cab_vs, None),
     }
     let mut i = Info::new(&c.p, 0.0);
     i.head(format!("lot {} ft · kabina {} ft", f(pr.alt, 0), f(pr.cab, 0)), theme::PAPER);
     i.line(format!("różnica ciśnień ΔP = {} psi – na każdy m² ścian kabiny ok. {} t", f(pr.dp, 1), f(pr.dp * 6895.0 / 9810.0, 1)), theme::PAPER_2);
+    let spd = match pr.mach { Some(m) => format!("M {} ({} kt)", f(m, 2), f(pr.ias, 0)), None => format!("{} kt", f(pr.ias, 0)) };
+    i.line(format!("w prawdziwym locie: {spd} · samolot {} ft/min · na FCU {} ft", f(pr.vs, 0), f(pr.alt_sel, 0)), theme::PAPER_2);
     // wartości bieżącego etapu
     let rows: Vec<(String, Color32)> = match stage {
         0 => vec![
@@ -313,7 +323,16 @@ fn press(c: &Ctx, t: f32, stage: i32) {
             ("powietrze chłodzące zza burty: −56 °C".into(), theme::PAPER_2),
         ],
         2 => vec![("powietrze z kabiny po filtrach HEPA: ok. 50%".into(), Color32::from_rgb(167, 139, 250)), ("filtr HEPA zatrzymuje ponad 99,9% bakterii i wirusów".into(), theme::PAPER_2), ("za mieszalnikiem: ok. 13 °C".into(), CYAN)],
-        3 => zones.iter().map(|(n, tp, _, tr)| (format!("strefa {n}: {} °C · zawór trim otwarty w {}%", f(*tp, 1), f(tr * 100.0, 0)), Color32::from_rgb(251, 146, 60))).collect(),
+        3 => {
+            let mut r = vec![
+                (format!("kokpit: nastawa {} °C (pokrętło COCKPIT) · jest {} °C · nawiew {} °C", f(tp.sel[0], 0), f(tp.actual[0], 1), f(tp.duct[0], 0)), CYAN),
+                (format!("kabina: nastawa {} °C (pokrętło CABIN) · za mieszalnikiem {} °C", f(tp.sel[2], 0), f(tp.mixer, 0)), CYAN),
+            ];
+            r.extend(zones.iter().map(|(n, tz, du, tr)| (format!("strefa {n}: {} °C · nawiew {} °C · trim {}%", f(*tz, 1), f(*du, 0), f(tr * 100.0, 0)), Color32::from_rgb(251, 146, 60))));
+            r.push(("cieplej = zawór trim dodaje więcej gorącego powietrza; chłodniej = pakiety chłodzą mocniej".into(), theme::PAPER_2));
+            r.push(("naprawdę strefa zmienia temperaturę przez kilka minut – tu w kilka sekund".into(), theme::PAPER_3));
+            r
+        }
         4 => vec![("całe powietrze w kabinie wymienia się co ok. 2,5 min".into(), theme::PAPER_2), ("płynie z góry w dół, w poprzek kabiny – nie wzdłuż".into(), theme::PAPER_2), ("wilgotność w przelocie: ok. 10–20%".into(), theme::PAPER_2)],
         5 => vec![(format!("zawór wylotowy otwarty w {}% · kabina zmienia wysokość {} ft/min", f(pr.valve * 100.0, 0), f(pr.cab_vs, 0)), GREY)],
         6 => vec![
@@ -343,8 +362,8 @@ fn press(c: &Ctx, t: f32, stage: i32) {
         xlabel: "wznoszenie · przelot · zniżanie",
     });
     bar(&mut i, pr.valve, GREY, format!("zawór wylotowy otwarty w {}% (przymknięty – wyższe ciśnienie)", f(pr.valve * 100.0, 0)));
-    bar(&mut i, pr.dp / 9.0, if pr.dp > 8.0 { AMBER } else { CYAN }, format!("ΔP {} psi z ok. 9 psi, przy których otwierają się zawory bezpieczeństwa", f(pr.dp, 1)));
-    i.note("Do kabiny wpływa stale mniej więcej tyle samo powietrza – ok. 0,3 kg na sekundę na każde 100 osób. Wysokością kabiny steruje tylko zawór wylotowy. Lot jest tu skrócony do niecałej minuty.");
+    bar(&mut i, pr.dp / 9.6, CYAN, format!("ΔP {} psi (w przelocie blisko dopuszczalnej)", f(pr.dp, 1)));
+    i.note("Do kabiny wpływa stale mniej więcej tyle samo powietrza – ok. 0,3 kg na sekundę na każde 100 osób. Wysokością kabiny steruje tylko zawór wylotowy. Lot jest tu skrócony do niecałej minuty, ale prędkości i wysokości na ekranach są takie jak w prawdziwym locie.");
     i.show(c.app, "Ciśnienie w kabinie");
 }
 
@@ -352,12 +371,24 @@ fn press(c: &Ctx, t: f32, stage: i32) {
 
 fn decomp(c: &Ctx, t: f32) {
     let d = fus::decomp(t.max(-1.0));
+    super::ckview::put_flight(c.app, super::ckview::Flight { pitch: d.pitch, bank: d.bank, ias: d.ias, mach: d.mach, alt: d.alt, alt_sel: d.alt_sel, vs: d.vs, hdg: d.hdg, spd_sel: d.spd_sel, fma: d.fma, spoilers: d.spoilers, hdg_sel: d.hdg_sel, course: d.course, spd_selected: d.spd_selected, pos: d.pos });
+    // przeskok w czasie: napis na środku sceny
+    if d.cut > 0.01 {
+        let r = c.app.scene.rect;
+        let a = (d.cut * 255.0) as u8;
+        let ctr = egui::pos2(r.center().x, r.top() + r.height() * 0.42);
+        let font = egui::FontId::proportional(26.0);
+        let g = c.p.layout_no_wrap(format!("ok. {} minuty później", f(fus::CUT_MIN, 0)), font, Color32::from_rgba_unmultiplied(255, 255, 255, a));
+        let br = egui::Rect::from_center_size(ctr, g.size() + egui::vec2(36.0, 20.0));
+        c.p.rect_filled(br, 10.0, Color32::from_rgba_unmultiplied(15, 23, 42, (d.cut * 210.0) as u8));
+        c.p.galley(br.center() - g.size() / 2.0, g, Color32::WHITE);
+    }
     if d.fog > 0.01 {
-        c.p.rect_filled(c.app.scene.rect, 0.0, Color32::from_rgba_unmultiplied(225, 230, 236, (d.fog * 215.0) as u8));
+        c.p.rect_filled(c.app.scene.rect, 0.0, Color32::from_rgba_unmultiplied(225, 230, 236, (d.fog * 185.0) as u8));
     }
     let warn = t > 5.5 && d.cab > 9550.0;
-    // zniżanie awaryjne: od ok. 11 s do 43 s przebiegu, silniki na biegu jałowym
-    let descent = t > 11.0 && t < 43.0;
+    // zniżanie awaryjne: od początku zniżania do wyrównania lotu, silniki na biegu jałowym
+    let descent = t > fus::DES0 && t < fus::CUT + 18.0;
     ecam_eng(
         c.app,
         d.dp,
@@ -367,12 +398,12 @@ fn decomp(c: &Ctx, t: f32) {
             title: "CAB PR EXCESS CAB ALT".into(),
             color: col::RED,
             lines: vec!["CREW OXY MASKS.......USE".into(), "SIGNS..................ON".into(), "EMER DESCENT....INITIATE".into(), "PAX OXY MASKS.....MAN ON".into()],
-            master: t < 12.0,
+            master: t < 20.0,
         }),
         descent,
     );
     // maski nad fotelami nad skrzydłem
-    if d.masks > 0.5 && t < 46.0 {
+    if d.masks > 0.5 && t < fus::CUT + 21.0 {
         c.tag(Vec3::new(-4.5, FLOOR + 1.05, 1.6), "maski tlenowe: pociągnij do siebie i załóż", Color32::from_rgb(250, 204, 21));
     }
     let mut i = Info::new(&c.p, 0.0);
@@ -382,16 +413,18 @@ fn decomp(c: &Ctx, t: f32) {
         (Color32::from_rgb(125, 211, 252), "przelot na 12,5 km – w kabinie jak na 1800 m", "Kadłub jest napompowany: w środku ciśnienie jak na ok. 1800 m, na zewnątrz – jak na 12,5 km.")
     } else if d.masks < 0.5 {
         (RED, "nagła dekompresja!", "Powietrze ucieka w ułamku sekundy. Rozprężając się, gwałtownie się ochładza – para wodna skrapla się w mgłę. Robi się zimno, uszy „trzaskają”.")
-    } else if t < 11.0 {
+    } else if t < fus::DES0 {
         (AMBER, "maski tlenowe wypadły", "Pociągnij maskę do siebie – to uruchamia generator tlenu – i załóż ją na nos i usta. Najpierw sobie, potem dziecku lub sąsiadowi.")
-    } else if t < 43.0 {
-        (Color32::from_rgb(250, 204, 21), "zniżanie awaryjne", "Silniki na biegu jałowym, hamulce aerodynamiczne wysunięte. Zniżanie jest strome (ok. 30 m na sekundę), ale pod pełną kontrolą. Tlen z generatora wystarcza na ok. 12–15 min.")
+    } else if t < fus::CUT + 18.0 {
+        (Color32::from_rgb(250, 204, 21), "zniżanie awaryjne", "Silniki na biegu jałowym, hamulce aerodynamiczne wysunięte, prędkość największa dopuszczalna. Zniżanie jest strome (ok. 35 m na sekundę), ale pod pełną kontrolą. Tlen z generatora wystarcza na ok. 12–15 min.")
     } else {
         (GREEN, "na 3 km – bezpiecznie", "Na tej wysokości można oddychać bez maski. Samolot leci do najbliższego lotniska.")
     };
     i.head(ph, pc);
     i.line(px, theme::PAPER_2);
     i.line(format!("lot {} ft · kabina {} ft · ΔP {} psi", f(d.alt, 0), f(d.cab, 0), f(d.dp, 1)), if d.cab > 14000.0 { RED } else if d.cab > 9550.0 { AMBER } else { theme::PAPER });
+    let spd = match d.mach { Some(m) => format!("M {} ({} kt)", f(m, 2), f(d.ias, 0)), None => format!("{} kt", f(d.ias, 0)) };
+    i.line(format!("PFD: {spd} · {} ft/min · na FCU {} ft · {}", f(d.vs, 0), f(d.alt_sel, 0), d.fma[1]), if d.vs < -1000.0 { AMBER } else { theme::PAPER_2 });
     let tu = match tuc {
         None => "bez ograniczeń".to_string(),
         Some(s) if s >= 120.0 => format!("ok. {} min", f(s / 60.0, 0)),
@@ -403,7 +436,7 @@ fn decomp(c: &Ctx, t: f32) {
         let left = (1.0 - ((t - 8.0) / 40.0).clamp(0.0, 1.0)) * 100.0;
         bar(&mut i, left / 100.0, Color32::from_rgb(250, 204, 21), format!("tlen z generatora nad fotelem: {}% zapasu (ok. 12–15 min)", f(left, 0)));
     }
-    let end = 54.0;
+    let end = fus::CUT + 29.0;
     let n = 120;
     let alt: Vec<(f32, f32)> = (0..=n).map(|k| { let s = end * k as f32 / n as f32; (s, fus::decomp(s).alt) }).collect();
     let cab: Vec<(f32, f32)> = (0..=n).map(|k| { let s = end * k as f32 / n as f32; (s, fus::decomp(s).cab) }).collect();
@@ -415,9 +448,9 @@ fn decomp(c: &Ctx, t: f32) {
         band: None,
         marker: (t >= 0.0).then_some(t.min(end)),
         label: "wysokość lotu (szara) i w kabinie (czerwona), ft".into(),
-        xlabel: "czas (s, zniżanie skrócone)",
+        xlabel: "czas (s; przeskok o ok. 4 min)",
     });
-    i.note("Po pęknięciu ciśnienie w kabinie w 2–3 s spada do takiego, jak za oknem. Zniżanie awaryjne trwa naprawdę ok. 4–5 minut.");
+    i.note("Po pęknięciu ciśnienie w kabinie w 2–3 s spada do takiego, jak za oknem. Zniżanie awaryjne trwa ok. 4–5 minut – przebieg pokazuje jego początek i koniec w prawdziwym tempie, a środek pomija.");
     i.show(c.app, "Dekompresja");
 }
 

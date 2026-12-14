@@ -90,6 +90,12 @@ pub fn occlude() -> Occlude {
     Occlude(OCCLUDE.with(|o| o.replace(true)))
 }
 
+/// Rysowanie na wierzchu (bez zasłaniania przez model) do końca zakresu – np. przewód ukryty w skrzydle
+/// albo pod podłogą, pokazany „na prześwietleniu”.
+pub fn xray() -> Occlude {
+    Occlude(OCCLUDE.with(|o| o.replace(false)))
+}
+
 impl Drop for Occlude {
     fn drop(&mut self) {
         OCCLUDE.with(|o| o.set(self.0));

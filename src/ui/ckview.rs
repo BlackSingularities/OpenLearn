@@ -17,6 +17,35 @@ pub struct Sink {
     pub pfd: Option<pfd::Pfd>,
     pub nd: Option<(nd::Nd, bool)>,
     pub ecam: Option<ecam::Ecam>,
+    /// Parametry lotu policzone przez nakładkę (przebiegi z prawdziwymi wartościami): trafiają do stanu
+    /// kokpitu, więc PFD, ND, ISIS, FCU i ekrany pomocnicze pokazują to samo.
+    pub flight: Option<Flight>,
+}
+
+/// Lot w tej chwili: położenie, prędkości, wysokości, nastawy FCU i tryby autopilota.
+#[derive(Clone, Copy, Debug)]
+pub struct Flight {
+    pub pitch: f32,
+    pub bank: f32,
+    pub ias: f32,
+    pub mach: Option<f32>,
+    pub alt: f32,
+    pub alt_sel: f32,
+    pub vs: f32,
+    pub hdg: f32,
+    pub spd_sel: f32,
+    pub fma: [&'static str; 5],
+    pub spoilers: f32,
+    /// Kurs wybrany na FCU (°), kurs drogi lotniczej z planu lotu (°) i czy prędkość jest wybrana ręcznie.
+    pub hdg_sel: f32,
+    pub course: f32,
+    pub spd_selected: bool,
+    /// Położenie samolotu względem trasy (NM: w prawo, do przodu) – po zejściu z drogi lotniczej.
+    pub pos: (f32, f32),
+}
+
+pub fn put_flight(app: &App, f: Flight) {
+    app.sink.borrow_mut().flight = Some(f);
 }
 
 pub type SinkCell = RefCell<Sink>;
@@ -211,7 +240,7 @@ pub fn displays(app: &App) -> Option<Displays> {
         let (pf, ndd, ec) = (super::ck_ui::pfd_of(&s, time), super::ck_ui::nd_of(&s), super::ck_ui::ecam_of(&s, time));
         return Some(Displays { s, pfd: pf, nd: ndd, wx: false, ecam: ec });
     }
-    let s = state_of(app);
+    let mut s = state_of(app);
     let mut pf = super::ck_ui::pfd_of(&s, time);
     let mut ndd = super::ck_ui::nd_of(&s);
     let mut ec = super::ck_ui::ecam_of(&s, time);
@@ -247,6 +276,32 @@ pub fn displays(app: &App) -> Option<Displays> {
     let mut wx = false;
     {
         let k = app.sink.borrow();
+        if let Some(fl) = k.flight {
+            s.pitch = fl.pitch;
+            s.bank = fl.bank;
+            s.ias = fl.ias;
+            s.mach = fl.mach;
+            s.alt = fl.alt;
+            s.alt_sel = fl.alt_sel;
+            s.vs = fl.vs;
+            s.hdg = fl.hdg;
+            s.hdg_sel = fl.hdg_sel;
+            s.spd_sel = fl.spd_sel;
+            s.fma = fl.fma;
+            s.spoilers = fl.spoilers;
+            pf = super::ck_ui::pfd_of(&s, time);
+            pf.spd_selected = fl.spd_selected;
+            pf.hdg_sel = (fl.fma[2] == "HDG").then_some(fl.hdg_sel);
+            pf.track = Some(fl.hdg + 2.0);
+            ndd = super::ck_ui::nd_of(&s);
+            // ND: trasa leży wzdłuż drogi lotniczej, a samolot skręca względem niej (w trybie HDG trasa jest
+            // przerywana – samolot jej nie śledzi)
+            ndd.base_hdg = fl.course;
+            ndd.ac.hdg = fl.hdg - fl.course;
+            (ndd.ac.x, ndd.ac.y) = fl.pos;
+            ndd.off_route = fl.fma[2] == "HDG";
+            ndd.hdg_sel = pf.hdg_sel;
+        }
         if let Some(x) = &k.pfd {
             pf = x.clone();
         }

@@ -47,6 +47,8 @@ pub struct Nd {
     /// Radar: tryb (napisy w rogu) i czy rysować profil pionowy.
     pub radar: Option<Opts>,
     pub vd: bool,
+    /// Kurs wybrany na FCU (°) – niebieski trójkąt na róży w trybie HDG.
+    pub hdg_sel: Option<f32>,
 }
 
 impl Default for Nd {
@@ -67,6 +69,7 @@ impl Default for Nd {
             ws: None,
             radar: None,
             vd: false,
+            hdg_sel: None,
         }
     }
 }
@@ -279,6 +282,18 @@ impl Nd {
                 }
             }
             d += 5;
+        }
+        // kurs wybrany na FCU: niebieski trójkąt na róży, a poza widocznym łukiem – liczba przy krawędzi
+        if let Some(hs) = self.hdg_sel {
+            let rel = (hs - hdg + 540.0).rem_euclid(360.0) - 180.0;
+            if rel.abs() <= 88.0 {
+                let t = rel.to_radians();
+                let pt = |r: f32, da: f32| (CX + r * (t + da).sin(), CY - r * (t + da).cos());
+                view.poly(&[pt(R, 0.0), pt(R + 13.0, -0.026), pt(R + 13.0, 0.026)], 2.0, col::CYAN, true);
+            } else {
+                let (x, al) = if rel < 0.0 { (8.0, Align2::LEFT_CENTER) } else { (W - 8.0, Align2::RIGHT_CENTER) };
+                s.text_halo(x, CY - 30.0, format!("{:03}", wrap360(hs)), 12.0, col::CYAN, al);
+            }
         }
         // ikona uskoku wiatru (PWS)
         if let Some((wx_, wy)) = self.ws {
