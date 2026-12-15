@@ -247,3 +247,85 @@ pub fn segments(ui: &mut egui::Ui, labels: &[&str], sel: Option<usize>) -> Optio
 pub fn rgb(c: [u8; 3]) -> Color32 {
     Color32::from_rgb(c[0], c[1], c[2])
 }
+
+/// Powiadomienie na pasku przyklejonym do dołu sceny: tytuł w kolorze akcentu (z numerem kroku), tekst,
+/// po prawej opcjonalnie zegar, a na górnej krawędzi pasek postępu kroków.
+pub struct Note<'a> {
+    pub title: Option<String>,
+    pub body: &'a str,
+    pub accent: Color32,
+    /// Liczba kroków, bieżący krok i jego wypełnienie (0–1).
+    pub progress: Option<(usize, usize, f32)>,
+    /// Tekst po prawej stronie tytułu (np. zegar).
+    pub right: Option<String>,
+    /// Krycie całego paska (zanikanie).
+    pub alpha: f32,
+}
+
+impl<'a> Note<'a> {
+    pub fn text(body: &'a str) -> Self {
+        Self { title: None, body, accent: BRASS, progress: None, right: None, alpha: 1.0 }
+    }
+}
+
+fn note_key() -> egui::Id {
+    egui::Id::new("dolny-pasek-powiadomien")
+}
+
+/// Wysokość paska powiadomień zajęta w tej klatce (0 – pasek ukryty).
+pub fn note_height(ctx: &egui::Context) -> f32 {
+    let f = ctx.cumulative_frame_nr();
+    ctx.data(|d| d.get_temp::<(u64, f32)>(note_key())).filter(|(n, _)| *n == f).map_or(0.0, |(_, h)| h)
+}
+
+/// Rysuje powiadomienie na pasku u dołu sceny `scene` (na całą szerokość, bez marginesów). Kilka powiadomień
+/// w jednej klatce układa się jedno nad drugim. Gdy nic nie jest pokazywane, paska nie ma.
+pub fn bottom_note(p: &egui::Painter, scene: egui::Rect, n: Note) -> egui::Rect {
+    let ctx = p.ctx().clone();
+    let used = note_height(&ctx);
+    let a = n.alpha.clamp(0.0, 1.0);
+    let pad = egui::vec2(24.0, 12.0);
+    let wrap = (scene.width() - 2.0 * pad.x).max(120.0);
+    let title = n.title.as_ref().map(|t| p.layout_no_wrap(t.clone(), FontId::new(15.0, bold()), n.accent.gamma_multiply(a)));
+    let right = n.right.as_ref().map(|t| p.layout_no_wrap(t.clone(), FontId::new(15.0, bold()), BRASS.gamma_multiply(a)));
+    let body = (!n.body.is_empty()).then(|| p.layout(n.body.to_string(), FontId::proportional(14.0), PAPER_2.gamma_multiply(a), wrap));
+    let th = title.as_ref().map_or(0.0, |g| g.size().y + 4.0).max(right.as_ref().map_or(0.0, |g| g.size().y + 4.0));
+    let h = pad.y * 2.0 + th + body.as_ref().map_or(0.0, |g| g.size().y) + if n.progress.is_some() { 4.0 } else { 0.0 };
+    let b = egui::Rect::from_min_max(egui::pos2(scene.left(), scene.bottom() - used - h), egui::pos2(scene.right(), scene.bottom() - used));
+    // niewidoczne (przezroczyste albo poza obszarem rysowania – np. opis etapu, gdy kamera jest w kokpicie)
+    // nie zajmuje miejsca: następne powiadomienie leży wtedy przy samym dole
+    if a <= 0.01 || !p.clip_rect().intersects(b) {
+        return b;
+    }
+    p.rect_filled(b, 0.0, Color32::from_rgb(20, 23, 29).gamma_multiply(0.94 * a));
+    // górna krawędź: cienka linia w kolorze akcentu albo pasek postępu kroków
+    match n.progress {
+        Some((cnt, cur, fill)) if cnt > 0 => {
+            let sw = b.width() / cnt as f32;
+            for i in 0..cnt {
+                let s = egui::Rect::from_min_size(egui::pos2(b.left() + i as f32 * sw, b.top()), egui::vec2(sw - 2.0, 4.0));
+                p.rect_filled(s, 0.0, Color32::from_white_alpha(28).gamma_multiply(a));
+                let f = if i < cur { 1.0 } else if i == cur { fill.clamp(0.0, 1.0) } else { 0.0 };
+                if f > 0.0 {
+                    p.rect_filled(egui::Rect::from_min_size(s.min, egui::vec2(s.width() * f, 4.0)), 0.0, n.accent.gamma_multiply(a));
+                }
+            }
+        }
+        _ => {
+            p.line_segment([b.left_top(), b.right_top()], Stroke::new(1.5_f32, n.accent.gamma_multiply(0.7 * a)));
+        }
+    }
+    let top = b.top() + pad.y + if n.progress.is_some() { 4.0 } else { 0.0 };
+    if let Some(g) = title {
+        p.galley(egui::pos2(b.left() + pad.x, top), g, PAPER);
+    }
+    if let Some(g) = right {
+        p.galley(egui::pos2(b.right() - pad.x - g.size().x, top), g, PAPER);
+    }
+    if let Some(g) = body {
+        p.galley(egui::pos2(b.left() + pad.x, top + th), g, PAPER_2);
+    }
+    let f = ctx.cumulative_frame_nr();
+    ctx.data_mut(|d| d.insert_temp(note_key(), (f, used + h)));
+    b
+}

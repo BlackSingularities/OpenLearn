@@ -219,6 +219,17 @@ pub mod node {
     pub const FURNISH: u32 = 291;
     /// Urządzenia klimatyzacji (pakiety, mieszalnik, filtry, zawory) – widoczne tylko w zakładce o ciśnieniu.
     pub const AIRCON: u32 = 292;
+    /// Maski tlenowe spadające spod paneli przy burtach i ze schowków strefy odpoczynku (MASKS – ze schowków
+    /// środkowych); klapki i otwory pojemników (stoją na miejscu); przewody i linki rozwijane od pojemnika w dół
+    /// – osobno dla każdej wysokości pojemnika: [schowek środkowy, panel przy burcie, strefa odpoczynku].
+    pub const MASKS_PSU: u32 = 293;
+    pub const MASKS_REST: u32 = 294;
+    pub const MASK_LIDS: u32 = 295;
+    pub const MASK_HOSE: [u32; 3] = [296, 297, 298];
+    /// Płonący kontener w zakładce o pożarze: w przekroju, z bagażem w środku (widoczny tylko tam) i zwykły
+    /// kontener na tym samym miejscu (znika tam).
+    pub const FIRE_CAN: u32 = 299;
+    pub const CAN_FULL: u32 = 300;
     /// Ostatni węzeł: położenie całego samolotu (macierz świata) – shader wygina skrzydło w układzie samolotu.
     pub const WORLD: u32 = 255;
     /// Węzły od 256 w górę: numer ma dziewiąty bit, zapisywany w bicie 28 numeru części (zob. `bits`).
@@ -325,13 +336,15 @@ pub struct PlaneState {
     pub bare: bool,
     /// Urządzenia klimatyzacji widoczne (zakładka o ciśnieniu i klimatyzacji).
     pub aircon: bool,
+    /// Zakładka o pożarze w ładowni: kontener w przekroju zamiast zwykłego.
+    pub fire: bool,
     /// Kąt przestawienia statecznika poziomego (rad, dodatnie – krawędź natarcia w dół, czyli trym „nos w górę”).
     pub trim: f32,
 }
 
 impl Default for PlaneState {
     fn default() -> Self {
-        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, logo: false, scan: false, takeoff: false, turnoff: false, cargo_fl: false, well: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), ground_v: [0.0; 3], wheel: [0.0; 3], flex: 0.0, nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, bare: false, aircon: false, trim: 0.0 }
+        Self { flaps: 0.0, spoilers: 0.0, roll: 0.0, pitch: 0.0, yaw: 0.0, gear_up: 0.0, thrust: 0.0, nav: false, beacon: false, strobe: false, landing: false, taxi: false, logo: false, scan: false, takeoff: false, turnoff: false, cargo_fl: false, well: false, air: 0.0, bank: 0.0, att_pitch: 0.0, att_yaw: 0.0, door: 0.0, truck: 0.0, hose: false, radome: 0.0, ant_az: 0.0, ant_tilt: 0.0, gpu: 0.0, rat: 0.0, rat_spin: 0.0, rec: [0.0; 6], ck: crate::model::cockpit::CkPose::default(), masks: 0.0, lift: 0.0, snap: false, pivot: Vec3::new(0.0, -1.0, 0.0), stroke: 0.0, stroke_nose: 0.0, steer: 0.0, slide: (0.0, 0.0), ground_v: [0.0; 3], wheel: [0.0; 3], flex: 0.0, nav_vis: [true; 3], apu: [0.0; 3], doors: [0.0; 8], slides: [0.0; 8], wing_open: false, tail_open: false, bare: false, aircon: false, fire: false, trim: 0.0 }
     }
 }
 
@@ -398,6 +411,7 @@ impl PlaneState {
         self.tail_open = to.tail_open;
         self.bare = to.bare;
         self.aircon = to.aircon;
+        self.fire = to.fire;
         self.trim += (to.trim - self.trim) * (3.0 * dt).min(1.0);
         self.lift += (to.lift - self.lift) * (6.0 * dt).min(1.0);
         self.nav = to.nav;
@@ -1802,13 +1816,27 @@ impl Plane {
         crate::model::apu::pose(&mut out, st.apu[0], st.apu[1], st.apu[2]);
         out[node::FURNISH as usize] = if st.bare { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
         out[node::AIRCON as usize] = if st.aircon { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
+        out[node::FIRE_CAN as usize] = if st.fire && !st.bare { Mat4::IDENTITY } else { Mat4::from_scale(Vec3::ZERO) };
+        out[node::CAN_FULL as usize] = if st.fire || st.bare { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
         out[node::WING_PANEL as usize] = if st.wing_open { Mat4::from_scale(Vec3::ZERO) } else { Mat4::IDENTITY };
-        out[node::MASKS as usize] = if st.masks <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else {
-            // swobodny spadek (przyspiesza), szarpnięcie na końcu przewodu i kilka gasnących podskoków
+        {
+            // swobodny spadek (przyspiesza), szarpnięcie na końcu przewodu i kilka gasnących podskoków; każda
+            // maska spada tylko spod swojego pojemnika, a przewód rozwija się od pojemnika w dół
+            use crate::model::cabin::{MASK_BIN_Y, MASK_HANG, MASK_PSU_Y};
+            let hide = Mat4::from_scale(Vec3::ZERO);
             let s = st.masks;
             let f = if s < 0.45 { (s / 0.45).powi(2) } else { let u = (s - 0.45) / 0.55; 1.0 + 0.07 * (u * 3.0 * std::f32::consts::TAU).sin() * (1.0 - u).powi(2) };
-            Mat4::from_translation(Vec3::new(0.0, -crate::model::cabin::MASK_DROP * f, 0.0))
-        };
+            let tops = [MASK_BIN_Y, MASK_PSU_Y, crate::model::cabin::MASK_REST_Y];
+            for (k, n) in [node::MASKS, node::MASKS_PSU, node::MASKS_REST].into_iter().enumerate() {
+                let drop = tops[k] - MASK_HANG;
+                out[n as usize] = if s <= 0.0 { hide } else { Mat4::from_translation(Vec3::new(0.0, drop * (1.0 - f), 0.0)) };
+                let y0 = crate::model::cabin::FLOOR + tops[k];
+                out[node::MASK_HOSE[k] as usize] = if s <= 0.0 { hide } else {
+                    Mat4::from_translation(Vec3::Y * y0) * Mat4::from_scale(Vec3::new(1.0, f.max(0.02), 1.0)) * Mat4::from_translation(-Vec3::Y * y0)
+                };
+            }
+            out[node::MASK_LIDS as usize] = if s <= 0.0 { hide } else { Mat4::IDENTITY };
+        }
         let rh = crate::elec::rat_hinge();
         out[node::RAT as usize] = Mat4::from_translation(rh) * Mat4::from_rotation_z(std::f32::consts::FRAC_PI_2 * (1.0 - st.rat)) * Mat4::from_translation(-rh);
         out[node::TRUCK as usize] = if st.truck <= 0.0 { Mat4::from_scale(Vec3::ZERO) } else { Mat4::from_translation(Vec3::new(70.0 * (1.0 - smooth(0.0, 1.0, st.truck)), 0.0, 0.0)) };

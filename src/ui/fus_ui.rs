@@ -13,7 +13,7 @@ use super::theme;
 use super::tl_ui::{f, Ctx, Info};
 use crate::app::App;
 use crate::fus::{self, FusMode};
-use crate::model::a350::{self, PAX_DOORS as D};
+use crate::model::a350;
 use crate::cy::{self, N_CAN};
 use crate::model::cabin::{AFT_SLOTS, CARGO_DOORS, FLOOR, FWD_HOLD_X, FWD_SLOTS, HOLD_FLOOR, WASTE_X, WATER_X};
 use crate::story;
@@ -80,6 +80,44 @@ fn blob(c: &Ctx, q: Vec3, d: f32, col: Color32, a: f32) {
     if px > 0.5 && a > 0.01 {
         particles::ribbon(&[w, w + Vec3::new(0.001, 0.0, 0.0)], col, px / 1.24, a);
     }
+}
+
+/// Plamka zwrócona do kamery (dym, płomień, lampka) – miękki krążek rysowany jak bryła, więc widoczny także
+/// przy wyłączonych cząsteczkach; `r` – promień w metrach.
+fn puff(c: &Ctx, q: Vec3, r: f32, col: Color32, a: f32) {
+    if a <= 0.01 || r <= 0.0 {
+        return;
+    }
+    let w = c.world.transform_point3(q);
+    let r = r * c.world.transform_vector3(Vec3::X).length();
+    let d = (c.app.scene.cam.eye() - w).normalize_or_zero();
+    let up0 = if d.y.abs() > 0.95 { Vec3::X } else { Vec3::Y };
+    let rt = d.cross(up0).normalize_or_zero();
+    let up = rt.cross(d);
+    let [cr, cg, cb, _] = col.to_srgba_unmultiplied();
+    let mid = Color32::from_rgba_unmultiplied(cr, cg, cb, (a.min(1.0) * 255.0) as u8);
+    let edge = Color32::from_rgba_unmultiplied(cr, cg, cb, 0);
+    let half = Color32::from_rgba_unmultiplied(cr, cg, cb, (a.min(1.0) * 140.0) as u8);
+    // środek, pierścień w połowie promienia, brzeg
+    let n = 10u32;
+    let mut verts = vec![(w, mid)];
+    for k in 0..n {
+        let t = k as f32 / n as f32 * std::f32::consts::TAU;
+        let o = rt * t.cos() + up * t.sin();
+        verts.push((w + o * r * 0.5, half));
+    }
+    for k in 0..n {
+        let t = k as f32 / n as f32 * std::f32::consts::TAU;
+        let o = rt * t.cos() + up * t.sin();
+        verts.push((w + o * r, edge));
+    }
+    let mut idx = Vec::with_capacity(n as usize * 9);
+    for k in 0..n {
+        let j = (k + 1) % n;
+        idx.extend([0, 1 + k, 1 + j]);
+        idx.extend([1 + k, 1 + n + k, 1 + n + j, 1 + k, 1 + n + j, 1 + j]);
+    }
+    particles::mesh(&verts, &idx);
 }
 
 /// Prostopadłościan w scenie (układ samolotu) – półprzezroczysty, zasłaniany przez samolot.
@@ -456,277 +494,284 @@ fn decomp(c: &Ctx, t: f32) {
 
 /* ======================= woda i toalety ======================= */
 
-fn water(c: &Ctx, t: f32, stage: i32, ts: f32) {
+fn water(c: &Ctx, t: f32, stage: i32, _ts: f32) {
+    use crate::model::cabin::plumbing as pl;
     let v = Vec3::new;
-    let port = crate::cy::belly_port(WATER_X + 0.8);
-    let mast = -19.5 - a350::PF;
-    let lav_port = crate::cy::belly_port(WASTE_X + 0.7);
-    let tags: Vec<(i32, Vec3, &str)> = vec![
-        (0, v(port.x, port.y - 0.6, 0.6), "panel napełniania wody (wąż z cysterny)"),
-        (1, v(WATER_X, -1.2, 0.9), "zbiorniki wody · razem ok. 1100 l"),
-        (1, v(WATER_X - 0.9, -2.1, 0.6), "sprężone powietrze wypycha wodę"),
-        (2, v(D[0] + 0.0, -0.1, 1.3), "do kuchni i umywalek przy drzwiach"),
-        (2, v(-6.0, -1.5, 0.9), "rura pod podłogą (izolowana, grzana)"),
-        (3, v(D[1] + 1.35, -0.2, 1.3), "podgrzewacz pod umywalką"),
-        (3, v(mast, -4.5, 0.6), "maszt odpływowy – podgrzewany"),
-        (4, v(D[2] - 1.5, 0.1, 1.2), "zawór spłukiwania pod muszlą"),
-        (4, v(WASTE_X - 4.0, -1.8, 0.6), "ścieki pędzą ponad 100 km/h"),
-        (5, v(WASTE_X, -1.5, 0.9), "zbiorniki ścieków"),
-        (5, v(WASTE_X - 1.6, -2.6, 0.6), "pompa próżniowa (na ziemi i nisko)"),
-        (5, v(lav_port.x, lav_port.y - 0.6, -0.3), "panel opróżniania – tylko na ziemi"),
+    let w = fus::water(t);
+    let l = fus::water_lav();
+    let g = fus::water_galley();
+    let time = c.app.time as f32;
+    let up = |q: Vec3, dy: f32| q + Vec3::Y * dy;
+    let tags: Vec<(i32, Vec3, String)> = vec![
+        (0, up(pl::water_port(), -0.45), "panel obsługi wody: wąż z wozu".into()),
+        (0, v(WATER_X, -1.15, 0.9), format!("zbiorniki wody pitnej · 2 × 550 l · teraz {} l", f(w.water * fus::WATER_L, 0))),
+        (0, up(pl::fill_line()[1], 0.1), "rura napełniania – grzana przy poszyciu".into()),
+        (1, up(pl::COMPRESSOR, 0.35), "sprężarka powietrza (zamiast pompy)".into()),
+        (1, v(WATER_X + 0.25, -1.1, 0.55), "przetwornik ilości wody".into()),
+        (1, v(WATER_X - 2.6, pl::SUPPLY_Y + 0.12, pl::SUPPLY_Z), "woda wypychana do magistrali".into()),
+        (2, v(-13.0, pl::SUPPLY_Y + 0.15, pl::SUPPLY_Z), "woda pitna – w otulinie".into()),
+        (2, v(-15.0, pl::DRAIN_Y - 0.1, pl::DRAIN_Z), "szara woda".into()),
+        (2, v(-15.6, pl::VAC_Y - 0.12, pl::VAC_Z), "ścieki (rura podciśnieniowa)".into()),
+        (3, up(pl::supply_valve(&g), 0.18), "zawór odcinający kuchni".into()),
+        (3, v(g.x, FLOOR + 1.25, g.z), "ekspresy, warniki, zlew".into()),
+        (4, v(l.x + 0.5, FLOOR + 1.3, 1.0), "w środku: umywalka, podgrzewacz do 50 °C".into()),
+        (4, v(l.x - 0.08, pl::SUPPLY_Y - 0.05, l.z - 0.3), "pion wody pitnej".into()),
+        (4, v(l.x + 0.08, pl::DRAIN_Y - 0.12, l.z), "syfon – szara woda w dół".into()),
+        (5, up(pl::mast_leg(0)[3], 0.25), "zejście do masztu wzdłuż ściany ładowni".into()),
+        (5, v(pl::MASTS[0] - 0.6, -4.45, 0.0), "przedni maszt – podgrzewany".into()),
+        (5, v(pl::MASTS[1], -4.15, 0.0), "tylny maszt".into()),
+        (6, v(l.bx, FLOOR - 0.12, l.bz), "pod muszlą: zawór spłukiwania".into()),
+        (6, v(l.bx, pl::VAC_Y - 0.12, 0.6), "do rury podciśnieniowej".into()),
+        (7, v(WASTE_X, -1.25, 0.9), format!("zbiorniki ścieków · 2 × 350 l · teraz {} l", f(w.waste * fus::WASTE_L, 0))),
+        (7, up(pl::VAC_GEN, -0.35), if w.vac_gen { "generator podciśnienia: PRACUJE".to_string() } else { format!("generator wyłączony – ssie różnica ciśnień {} psi", f(w.dp, 1)) }),
+        (7, up(pl::vent_port(), -0.3), "powietrze za burtę".into()),
+        (7, v(WASTE_X + 0.25, -1.15, -0.2), "separator: ścieki zostają, powietrze wychodzi".into()),
+        (8, up(pl::waste_port(), -0.45), "panel obsługi toalet: wąż do wozu".into()),
+        (8, up(pl::rinse_line()[2], 0.15), "płukanie zbiorników".into()),
+        (9, up(pl::water_port(), -0.45), "spust wody przez panel".into()),
+        (9, v(pl::MASTS[1], -4.15, 0.0), "resztki z rur przez maszt".into()),
     ];
     for (s, q, txt) in &tags {
         if *s == stage {
             c.tag(*q, txt, PALE);
         }
     }
-    let time = c.app.time as f32;
-    // urządzenia instalacji: świecą w swoim etapie, potem zostają przygaszone
+    // urządzenia: świecą w swoim etapie (pulsując), później przygaszone, gdy pracują
     let pulse = 0.75 + 0.25 * (time * 4.0).sin();
-    let dev = |s: i32, q: Vec3, d: f32, cl: Color32| {
-        if stage >= s {
-            let a = if stage == s { pulse } else { 0.45 };
-            blob(c, q, d, cl, a);
+    let dev = |s: i32, on: bool, q: Vec3, d: f32, cl: Color32| {
+        if stage >= s && on {
+            blob(c, q, d, cl, if stage == s { pulse } else { 0.35 });
         }
     };
-    dev(0, v(port.x, port.y - 0.05, 0.6), 0.35, Color32::from_rgb(59, 130, 246));
-    dev(1, v(WATER_X - 0.9, -2.3, 0.6), 0.3, Color32::from_rgb(148, 163, 184));
-    for d in D {
-        dev(3, v(d + 1.35, -0.45, 1.2), 0.22, Color32::from_rgb(245, 158, 11));
-        dev(4, v(d - 1.5, -0.35, 1.1), 0.18, Color32::from_rgb(161, 98, 7));
+    let blue = Color32::from_rgb(59, 130, 246);
+    dev(0, stage == 0 || stage == 9, pl::water_port(), 0.35, blue);
+    dev(1, w.compressor, pl::COMPRESSOR, 0.4, Color32::from_rgb(199, 210, 254));
+    dev(3, stage == 3, pl::supply_valve(&g), 0.16, Color32::from_rgb(234, 179, 8));
+    dev(4, stage == 4, v(l.x, FLOOR + 0.3, l.z), 0.2, AMBER);
+    for m in pl::MASTS {
+        dev(5, w.mast_hot, v(m, a350::fus_sec(m).0 - a350::fus_sec(m).1 + 0.05, 0.0), 0.22, Color32::from_rgb(249, 115, 22));
     }
-    dev(5, v(WASTE_X - 1.6, -2.6, 0.6), 0.36, Color32::from_rgb(120, 113, 108));
-    dev(5, v(lav_port.x, lav_port.y - 0.05, -0.6), 0.35, Color32::from_rgb(87, 83, 78));
-    if stage == 5 {
-        c.tag(v(WASTE_X + 2.6, -2.2, 0.6), "odpowietrzenie zbiorników za burtę", GREY);
-    }
-    // szara woda rozpyla się za masztem w strugę mgiełki
-    if stage >= 3 {
-        for k in 0..12 {
-            let ph = (time * 0.7 + k as f32 / 12.0).fract();
-            let z = 0.6 + ((k as f32 * 2.3).sin()) * 0.25 * ph;
-            let pts: Vec<Vec3> = (0..6).map(|j| { let s = (ph - 0.05 * (5 - j) as f32).max(0.0); c.world.transform_point3(v(mast + 0.1 + s * 9.0, -4.35 - s * 0.9, z)) }).collect();
-            particles::ribbon(&pts, Color32::from_rgb(226, 232, 240), 3.0, (1.0 - ph) * 0.8);
+    dev(6, stage == 6, v(l.bx, FLOOR + 0.05, l.bz), 0.2, Color32::from_rgb(161, 98, 7));
+    dev(7, w.vac_gen, pl::VAC_GEN, 0.42, Color32::from_rgb(148, 163, 184));
+    dev(8, stage == 8, pl::waste_port(), 0.35, Color32::from_rgb(120, 113, 108));
+    // mgiełka szarej wody za masztami (w locie, w czasie spustu na ziemi – kapie w dół)
+    if (stage >= 2 && stage <= 7) || stage == 9 {
+        // pod kadłubem, od strony zdjętej połowy – bez zasłaniania przez model (tak jak przewody etapu)
+        let _x = particles::xray();
+        for (mi, mx) in pl::MASTS.iter().enumerate() {
+            if stage == 9 && mi == 0 {
+                continue;
+            }
+            let (yc, h, _) = a350::fus_sec(*mx);
+            let yb = yc - h - 0.18;
+            let air = !w.ground;
+            for k in 0..12 {
+                let ph = (time * 0.7 + k as f32 / 12.0 + mi as f32 * 0.37).fract();
+                let z = 0.12 + ((k as f32 * 2.3).sin()).abs() * 0.3 * ph;
+                let pts: Vec<Vec3> = (0..6)
+                    .map(|j| {
+                        let s = (ph - 0.05 * (5 - j) as f32).max(0.0);
+                        let q = if air { v(mx + 0.1 + s * 9.0, yb - s * (0.6 + 0.12 * (k % 4) as f32 * 2.0), z) } else { v(mx + 0.05, yb - s * 1.6, z * 0.2) };
+                        c.world.transform_point3(q)
+                    })
+                    .collect();
+                let a = if air { (1.0 - ph) * 0.8 } else { (1.0 - ph) * 0.6 };
+                particles::ribbon(&pts, Color32::from_rgb(140, 175, 215), if air { 5.0 } else { 3.5 }, a);
+            }
         }
     }
-    // spłukanie: co kilka sekund krótki, szybki „syk” w rurze do zbiorników
-    if stage == 4 {
-        let ph = (ts / 2.5).fract();
-        if ph < 0.35 {
-            let a = v(D[2] - 1.5, -0.2, 1.1);
-            let b = v(D[2] - 1.5, -1.5, 0.6);
-            let e = v(WASTE_X - 0.5, -1.85, 0.4);
-            let s = ph / 0.35;
-            let path: Vec<Vec3> = [a, b, e].iter().map(|q| c.world.transform_point3(*q)).collect();
-            let tr = particles::Track::new(&path);
-            let l = tr.len();
-            let pts: Vec<Vec3> = (0..8).map(|j| tr.at((s * l - (7 - j) as f32 * 0.6).clamp(0.0, l))).collect();
-            particles::ribbon(&pts, Color32::from_rgb(202, 138, 4), 6.0, 1.0);
+    // odpowietrzenie zbiorników ścieków – smużka powietrza za burtą
+    if stage == 7 {
+        let _x = particles::xray();
+        let vp = pl::vent_port();
+        for k in 0..6 {
+            let ph = (time * 0.9 + k as f32 / 6.0).fract();
+            let pts: Vec<Vec3> = (0..5).map(|j| { let s = (ph - 0.06 * (4 - j) as f32).max(0.0); c.world.transform_point3(v(vp.x + s * 4.0, vp.y - 0.05 - s * 0.3, vp.z)) }).collect();
+            particles::ribbon(&pts, Color32::from_rgb(203, 213, 225), 2.0, (1.0 - ph) * 0.5);
         }
     }
-    // stan wody i ścieków w przebiegu
-    let fill = if stage < 0 { 1.0 } else if stage == 0 { (ts / 7.0).clamp(0.0, 1.0) } else { 1.0 - 0.6 * ((t - 8.0) / 40.0).clamp(0.0, 1.0) };
-    let waste = if stage < 4 { 0.05 } else if stage == 4 { 0.05 + 0.4 * (ts / 8.0) } else if ts < 4.0 { 0.45 } else { 0.45 * (1.0 - (ts - 4.0) / 4.0).max(0.0) };
+    // spłukanie: najpierw woda na misę (niebieska), potem szybki „syk” ścieków rurą do zbiornika
+    if w.flush.0 > 0 {
+        let path: Vec<Vec3> = if w.flush.0 == 1 { vec![v(l.bx, FLOOR + 0.5, l.bz + 0.1), v(l.bx, FLOOR + 0.3, l.bz)] } else { pl::flush_path(&l) };
+        let path: Vec<Vec3> = path.iter().map(|q| c.world.transform_point3(*q)).collect();
+        let tr = particles::Track::new(&path);
+        let len = tr.len();
+        let s = w.flush.1.clamp(0.0, 1.0);
+        let (col, n, gap) = if w.flush.0 == 1 { (Color32::from_rgb(96, 165, 250), 5, 0.05) } else { (Color32::from_rgb(202, 138, 4), 10, 0.7) };
+        let head = if w.flush.0 == 1 { s * len } else { (s * 1.6).min(1.0) * (len + n as f32 * gap) };
+        let pts: Vec<Vec3> = (0..n).map(|j| tr.at((head - (n - 1 - j) as f32 * gap).clamp(0.0, len))).collect();
+        particles::ribbon(&pts, col, if w.flush.0 == 1 { 4.0 } else { 6.0 }, 1.0);
+        let q = v(l.bx, FLOOR + 1.3, 1.0);
+        c.tag(q, if w.flush.0 == 1 { "1. płukanie misy" } else { "2. zawór otwarty – ssanie" }, AMBER);
+    }
+
+    // ekran systemów w okienku: na ziemi strona drzwi (panele obsługi), w locie strona przelotu z ΔP
+    let page = if w.ground {
+        ecam::SdPage::Door(ecam::Door { open: [false; 8], armed: [false; 8], cargo: [false; 3] })
+    } else {
+        ecam::SdPage::Cruise(ecam::Cruise { ff: (2400.0, 2400.0), fu: (9000.0, 9000.0), delta_p: w.dp, cab_alt: (fus::CAB_CRZ * w.alt / fus::CRZ / 50.0).round() * 50.0, cab_vs: 0.0, ldg_elev: 300.0, temps: [22.0, 23.0, 22.0] })
+    };
+    ecam_page(c.app, page, w.ground || stage >= 7);
+
+    // ---- ramka z liczbami
     let mut i = Info::new(&c.p, 0.0);
-    i.head(format!("woda pitna: ok. {} l z 1100", f(fill * 1100.0, 0)), theme::PAPER);
-    bar(&mut i, fill, Color32::from_rgb(96, 165, 250), "zbiorniki wody · nad wodą sprężone powietrze ok. 2,5 bar".into());
-    bar(&mut i, waste, Color32::from_rgb(161, 98, 7), format!("zbiorniki ścieków: ok. {} l", f(waste * 700.0, 0)));
-    i.line("spłukanie: ok. 0,2 l wody, zawór otwarty ok. 1 s (w domu 6–9 l)", theme::PAPER_2);
-    // różnica ciśnień kabina – zewnątrz w zależności od wysokości lotu
-    let n = 60;
-    let dp: Vec<(f32, f32)> = (0..=n).map(|k| { let h = 41000.0 * k as f32 / n as f32; (h / 1000.0, fus::cabin_dp(h)) }).collect();
-    let alt = if stage == 0 || stage >= 5 { 0.0 } else { 41.0 };
-    chart(&mut i, 120.0, Chart {
-        xr: (0.0, 41.0),
-        yr: (0.0, 9.0),
-        series: vec![(dp, Color32::from_rgb(161, 98, 7))],
-        hlines: vec![],
-        band: Some((0.0, 2.2, Color32::from_rgba_unmultiplied(245, 158, 11, 30))),
-        marker: (stage >= 0).then_some(alt),
-        label: "ΔP kabina – zewnątrz (psi): to ona zasysa ścieki".into(),
-        xlabel: "wysokość lotu (tys. ft)",
+    let phase = if w.ground { if stage >= 8 { "na ziemi po locie" } else { "na ziemi przed lotem" } } else if w.alt >= fus::CRZ - 1.0 { "przelot" } else if stage >= 7 { "zniżanie" } else { "wznoszenie" };
+    i.head(format!("{} · {} ft · za burtą {} °C", phase, f((w.alt / 100.0).round() * 100.0, 0), f(w.oat, 0)), theme::PAPER);
+    bar(&mut i, w.water, Color32::from_rgb(96, 165, 250), format!("woda pitna: {} l z {}", f(w.water * fus::WATER_L, 0), f(fus::WATER_L, 0)));
+    bar(&mut i, w.waste, Color32::from_rgb(161, 98, 7), format!("ścieki: {} l z {}", f(w.waste * fus::WASTE_L, 0), f(fus::WASTE_L, 0)));
+    let on_off = |b: bool| if b { "pracuje" } else { "wyłączona" };
+    i.line(format!("sprężarka: {} · nad wodą {} bar", on_off(w.compressor), f(w.air_bar, 1)), theme::PAPER_2);
+    let vac = if w.vac_gen { "generator podciśnienia".to_string() } else { format!("różnica ciśnień {} psi", f(w.dp, 1)) };
+    i.line(format!("ścieki zasysa: {}", vac), if w.vac_gen { AMBER } else { theme::PAPER_2 });
+    i.line(format!("maszty: {} · spłukań od startu: {}", if w.mast_hot { "grzane" } else { "bez grzania" }, w.flushes), theme::PAPER_2);
+    // panel personelu przy drzwiach: wskazania ilości wody i ścieków jak na ekranie FAP
+    let (wq, sq) = (w.water, w.waste);
+    i.draw(64.0, move |p, r| {
+        p.rect_filled(r, 6.0, Color32::from_rgb(12, 20, 32));
+        p.rect_stroke(r, 6.0, Stroke::new(1.0f32, Color32::from_white_alpha(30)), egui::StrokeKind::Inside);
+        txt(p, r.min + vec2(8.0, 5.0), Align2::LEFT_TOP, "PANEL PERSONELU · WODA / ŚCIEKI", 10.0, Color32::from_rgb(125, 211, 252));
+        for (k, (lab, q, cl)) in [("WODA", wq, Color32::from_rgb(96, 165, 250)), ("ŚCIEKI", sq, Color32::from_rgb(202, 138, 4))].into_iter().enumerate() {
+            let y = r.top() + 24.0 + k as f32 * 18.0;
+            txt(p, pos2(r.left() + 8.0, y), Align2::LEFT_TOP, lab, 11.0, theme::PAPER_2);
+            let bx = Rect::from_min_size(pos2(r.left() + 64.0, y + 2.0), vec2(r.width() - 120.0, 10.0));
+            p.rect_stroke(bx, 2.0, Stroke::new(1.0f32, Color32::from_white_alpha(60)), egui::StrokeKind::Inside);
+            for j in 1..4 {
+                let x = bx.left() + bx.width() * j as f32 / 4.0;
+                p.line_segment([pos2(x, bx.top()), pos2(x, bx.bottom())], Stroke::new(1.0f32, Color32::from_white_alpha(40)));
+            }
+            p.rect_filled(Rect::from_min_size(bx.min, vec2(bx.width() * q.clamp(0.0, 1.0), 10.0)), 2.0, cl);
+            txt(p, pos2(r.right() - 8.0, y), Align2::RIGHT_TOP, &format!("{} %", (q * 100.0).round() as i32), 11.0, theme::PAPER);
+        }
     });
-    i.note("Żółte pole: za mała różnica ciśnień (na ziemi i poniżej ok. 16 000 ft) – wtedy pracuje pompa próżniowa.");
+    // przebieg całego lotu: wysokość, pasek pracy generatora podciśnienia
+    let stages = fus::stages(FusMode::Water);
+    let total: f32 = stages.iter().map(|s| s.dur).sum();
+    let n = 120;
+    let alt: Vec<(f32, f32)> = (0..=n).map(|k| { let s = total * k as f32 / n as f32; (s, fus::water(s).alt / 1000.0) }).collect();
+    let water_s: Vec<(f32, f32)> = (0..=n).map(|k| { let s = total * k as f32 / n as f32; (s, fus::water(s).water * 41.0) }).collect();
+    let waste_s: Vec<(f32, f32)> = (0..=n).map(|k| { let s = total * k as f32 / n as f32; (s, fus::water(s).waste * 41.0) }).collect();
+    chart(&mut i, 120.0, Chart {
+        xr: (0.0, total),
+        yr: (0.0, 43.0),
+        series: vec![(alt, theme::PAPER_2), (water_s, Color32::from_rgb(96, 165, 250)), (waste_s, Color32::from_rgb(202, 138, 4))],
+        hlines: vec![(fus::VAC_GEN_FT / 1000.0, AMBER, "16 000 ft")],
+        band: Some((0.0, fus::VAC_GEN_FT / 1000.0, Color32::from_rgba_unmultiplied(245, 158, 11, 26))),
+        marker: (stage >= 0).then_some(t),
+        label: "lot: wysokość (szara), woda (niebieska), ścieki (brązowa)".into(),
+        xlabel: "przebieg lotu",
+    });
+    i.note("Żółte pole: poniżej ok. 16 000 ft różnica ciśnień jest za mała, więc ścieki zasysa generator podciśnienia.");
     i.show(c.app, "Woda i toalety");
 }
 
 /* ======================= pożar w ładowni ======================= */
 
-/// Tlący się kontener: miejsce w bliższym rzędzie przedniej ładowni (prawa burta, od strony kamery).
-const FIRE_CAN_X: f32 = -17.43;
-/// Zewnętrzna ściana kontenera (od burty).
-const CAN_OUT: f32 = -1.61;
-
-/// Bryła w kształcie kontenera LD3 (ścięty dół od burty), trochę większa od kontenera – poświata na nim.
-fn can_shell(c: &Ctx, x: f32, col: Color32) {
-    let y0 = HOLD_FLOOR + 0.02;
-    let e = 0.035;
-    let prof = [(-e, -e), (1.56 + e, -e), (2.0 + e * 1.4, 0.65), (2.0 + e * 1.4, 1.63 + e), (-e, 1.63 + e)];
-    let mut verts = Vec::new();
-    for xx in [x - e, x + 1.53 + e] {
-        for &(dz, dy) in &prof {
-            verts.push((c.world.transform_point3(Vec3::new(xx, y0 + dy, -0.05 - dz * 0.78)), col));
-        }
-    }
-    let n = prof.len() as u32;
-    let mut idx = Vec::new();
-    for k in 0..n {
-        let j = (k + 1) % n;
-        idx.extend([k, j, n + j, k, n + j, n + k]);
-    }
-    for k in 1..n - 1 {
-        idx.extend([0, k, k + 1, n, n + k + 1, n + k]);
-    }
-    particles::mesh(&verts, &idx);
-}
-
-/// Butla gaśnicza: stojący walec z kopułą i głowicą zaworu, cieniowany od góry (punkt – środek podstawy).
-fn bottle(c: &Ctx, base: Vec3, r: f32, h: f32, col: Color32) {
-    let seg = 18;
-    let shade = |cl: Color32, k: f32| {
-        let [r, g, b, a] = cl.to_srgba_unmultiplied();
-        let f = |v: u8| (v as f32 * k).min(255.0) as u8;
-        Color32::from_rgba_unmultiplied(f(r), f(g), f(b), a)
-    };
-    let mut verts = Vec::new();
-    let mut idx: Vec<u32> = Vec::new();
-    // pierścienie: (wysokość, promień)
-    let rings: Vec<(f32, f32)> = vec![(0.0, r), (h - r, r), (h - r * 0.55, r * 0.83), (h - r * 0.2, r * 0.45), (h, r * 0.22), (h + 0.09, r * 0.22), (h + 0.09, 0.0)];
-    for (k, &(y, rr)) in rings.iter().enumerate() {
-        for s in 0..seg {
-            let a = s as f32 / seg as f32 * std::f32::consts::TAU;
-            let light = 0.55 + 0.45 * (a - 2.2).cos().max(0.0) + if k >= 2 { 0.12 } else { 0.0 };
-            let cl = if k >= 4 { shade(Color32::from_rgb(60, 64, 72), light) } else { shade(col, light) };
-            verts.push((c.world.transform_point3(base + Vec3::new(rr * a.cos(), y, rr * a.sin())), cl));
-        }
-    }
-    for k in 0..rings.len() as u32 - 1 {
-        for s in 0..seg {
-            let (a, b) = (k * seg + s, k * seg + (s + 1) % seg);
-            idx.extend([a, b, b + seg, a, b + seg, a + seg]);
-        }
-    }
-    particles::mesh(&verts, &idx);
-}
+/// Tlący się kontener (lewy rząd) – w modelu w przekroju, z bagażem.
+const FIRE_CAN_X: f32 = fus::FIRE_CAN_X;
 
 fn fire(c: &Ctx, t: f32, stage: i32, ts: f32) {
+    use crate::model::cabin::fire as fr;
     let v = Vec3::new;
     let time = c.app.time as f32;
     let fx = FIRE_CAN_X + 0.765;
-    let conc = fus::agent(t);
-    // tlący się kontener: poświata z wnętrza, gaśnie po wyrzucie gazu
-    let glow = match stage {
-        0 => (ts / 2.0).min(1.0),
-        1 | 2 => 1.0,
-        3 => (1.0 - ts / 2.5).max(0.15),
-        4 => 0.12,
-        5 => 0.06,
-        _ => 0.0,
-    };
-    if glow > 0.0 {
-        let fl = 0.75 + 0.25 * (time * 13.0).sin() * (time * 7.3).sin();
-        can_shell(c, FIRE_CAN_X, Color32::from_rgba_unmultiplied(255, 110, 30, (glow * fl * 55.0) as u8));
-        // żar przebija przez szczeliny: wokół plandeki drzwi kontenera i przy jego krawędziach
-        let zs = CAN_OUT - 0.1;
-        let (x0, x1, y0, y1) = (FIRE_CAN_X + 0.12, FIRE_CAN_X + 1.41, HOLD_FLOOR + 0.72, HOLD_FLOOR + 1.58);
-        // szczeliny poziome jako smugi, pionowe jako rząd iskier (smuga pionowa nie ma szerokości)
-        for (k, y) in [y0, y1].into_iter().enumerate() {
-            let f2 = 0.65 + 0.35 * (time * (6.0 + k as f32 * 1.7) + k as f32).sin();
-            let pts: Vec<Vec3> = (0..=8).map(|m| c.world.transform_point3(v(x0 + (x1 - x0) * m as f32 / 8.0, y, zs))).collect();
-            particles::ribbon(&pts, Color32::from_rgb(255, 160, 60), 5.0 + 3.0 * f2, glow * f2);
+    let fs = fus::fire(t);
+    let conc = fs.agent;
+    // płonący kontener (w modelu w przekroju): poświata we wnętrzu, płomienie nad walizką z baterią,
+    // żar na pokrywie, dym pod dachem kontenera i uchodzący pod strop ładowni. Wszystko bryłami – widać je
+    // także przy wyłączonych cząsteczkach.
+    let _o = particles::occlude();
+    let glow = if stage < 0 { 0.0 } else { fs.glow };
+    let flame = glow * glow;
+    let bt = fr::bag_top(fr::BURNING);
+    let (lo, hi) = fr::can_inside();
+    if glow > 0.01 {
+        let fl = 0.8 + 0.2 * (time * 13.0).sin() * (time * 7.3).sin();
+        cuboid(c, lo, hi, Color32::from_rgba_unmultiplied(255, 120, 40, (glow * fl * 16.0) as u8));
+        // żar: drobne plamki na rozdartej pokrywie
+        for k in 0..9 {
+            let f2 = 0.5 + 0.5 * (time * (5.0 + k as f32) + k as f32 * 2.1).sin();
+            let q = bt + v(((k * 37) % 9) as f32 * 0.04 - 0.16, 0.02, ((k * 53) % 7) as f32 * 0.035 - 0.1);
+            puff(c, q, 0.05 + 0.025 * f2, Color32::from_rgb(255, 150 + (60.0 * f2) as u8, 40), glow * (0.6 + 0.4 * f2));
         }
-        for (k, x) in [x0, x1].into_iter().enumerate() {
-            for m in 0..8 {
-                let f2 = 0.6 + 0.4 * (time * 7.0 + (m + 3 * k) as f32 * 1.9).sin();
-                blob(c, v(x, y0 + (y1 - y0) * (m as f32 + 0.5) / 8.0, zs), 0.05, Color32::from_rgb(255, 160, 60), glow * f2);
+        // płomienie: języki z pokrywy, od żółtego u dołu do czerwieni na końcu
+        if flame > 0.02 {
+            for k in 0..22 {
+                let ph = (time * 1.5 + k as f32 / 22.0 + (k as f32 * 0.37).sin() * 0.1).fract();
+                let sway = (time * 3.0 + k as f32 * 1.7).sin();
+                let q = bt + v(((k * 31) % 11) as f32 * 0.03 - 0.15 + sway * 0.05 * ph, 0.03 + ph * 0.8 * flame, ((k * 17) % 7) as f32 * 0.03 - 0.09);
+                let col = if ph < 0.35 {
+                    Color32::from_rgb(255, 230, 140).lerp_to_gamma(Color32::from_rgb(255, 150, 40), ph / 0.35)
+                } else {
+                    Color32::from_rgb(255, 150, 40).lerp_to_gamma(Color32::from_rgb(190, 50, 20), (ph - 0.35) / 0.65)
+                };
+                puff(c, q, (0.15 - 0.1 * ph) * (0.5 + 0.5 * flame), col, (1.0 - ph).powf(0.7) * 0.85 * flame);
             }
-        }
-        blob(c, v(fx, HOLD_FLOOR + 1.1, zs), 0.5, Color32::from_rgb(255, 120, 30), glow * fl * 0.35);
-    }
-    // dym: wydobywa się ze ściany kontenera, wznosi pod strop i rozchodzi wzdłuż ładowni (między kontenerami a burtą)
-    if (0..=5).contains(&stage) {
-        let k_smoke = match stage {
-            0 | 1 => 1.0,
-            2 => 0.75,
-            3 => 0.35,
-            4 => 0.18,
-            _ => 0.08,
-        };
-        let spread = if stage == 0 { 0.4 + 0.6 * (ts / 8.0).min(1.0) } else { 1.0 };
-        for k in 0..34 {
-            let ph = (time * 0.2 + k as f32 / 34.0).fract();
-            let dir = if k % 2 == 0 { 1.0 } else { -1.0 };
-            let rise = (ph * 2.5).min(1.0);
-            let y = HOLD_FLOOR + 0.6 + rise * (HOLD_TOP - 0.25 - HOLD_FLOOR - 0.6);
-            let along = if ph < 0.4 { 0.0 } else { (ph - 0.4) / 0.6 };
-            let x = fx + (k as f32 * 2.3).sin() * 0.4 + dir * along * 6.0 * spread * (0.5 + 0.5 * (k as f32 * 1.3).sin().abs());
-            let z = CAN_OUT - 0.2 - 0.35 * ph + (k as f32 * 2.1).cos() * 0.1;
-            blob(c, v(x, y, z), 0.18 + 0.6 * ph, Color32::from_rgb(88, 90, 96), (1.0 - ph) * 0.45 * k_smoke);
+            puff(c, bt + v(0.0, 0.1 * flame, 0.0), 0.12 * flame, Color32::from_rgb(255, 245, 200), 0.9 * flame);
         }
     }
-    if stage == 0 {
-        c.tag(v(fx, HOLD_FLOOR + 1.0, CAN_OUT - 0.3), "tli się bagaż w kontenerze", AMBER);
-    }
-    // wentylacja ładowni: pracuje, dopóki zawory jej nie odetną (etapy 1–2)
-    let vent_in = [v(-8.4, -1.55, -1.3), v(-12.0, -1.5, -1.3), v(-21.0, -1.5, -1.3), v(-25.0, -1.5, -1.3)];
-    let vent_out = [v(-25.5, -2.9, -1.9), v(-17.0, -2.9, -1.95), v(-9.0, -2.9, -1.9), v(-8.0, -2.4, -1.6)];
-    if (0..2).contains(&stage) {
-        for path in [&vent_in[..], &vent_out[..]] {
-            particles::pipe(c.world, path, GREY, true, 4.0, time);
+    // dym: z ognia pod dach kontenera, pod dachem rozlewa się i uchodzi do przejścia między rzędami,
+    // potem wznosi się pod strop ładowni (do czujników) i rozchodzi wzdłuż niej
+    if stage >= 0 && fs.smoke > 0.02 {
+        let spread = if stage == 0 { 0.3 + 0.7 * (ts / 8.0).min(1.0) } else { 1.0 };
+        let roof = hi.y - 0.08;
+        for k in 0..40 {
+            let ph = (time * 0.16 + k as f32 / 40.0).fract();
+            let r1 = (k as f32 * 2.3).sin();
+            let r2 = (k as f32 * 1.3).cos();
+            let (q, size, a) = if ph < 0.3 {
+                // słup dymu nad ogniem
+                let u = ph / 0.3;
+                (bt + v(r1 * 0.12 * u, 0.6 * flame * (1.0 - u) + (roof - bt.y) * u, r2 * 0.1 * u), 0.12 + 0.18 * u, 0.55)
+            } else if ph < 0.55 {
+                // pod dachem kontenera: rozlewa się na całą jego głębokość i ku przejściu
+                let u = (ph - 0.3) / 0.25;
+                (v(fr::CAN_X + 0.75 + r1 * 0.6 * u, roof - 0.04 * r2.abs(), bt.z + (0.0 - bt.z) * u + r2 * 0.25), 0.3, 0.6)
+            } else {
+                // w ładowni: w górę pod strop i wzdłuż niej
+                let u = (ph - 0.55) / 0.45;
+                let dir = if k % 2 == 0 { 1.0 } else { -1.0 };
+                let y = roof + (HOLD_TOP - 0.1 - roof) * (u * 3.0).min(1.0);
+                (v(fr::CAN_X + 0.75 + r1 * 0.6 + dir * u * 6.0 * spread * (0.4 + 0.6 * r2.abs()), y, -0.05 + u * (fr::DET_Z - 0.2)), 0.3 + 0.4 * u, 0.5 * (1.0 - u))
+            };
+            puff(c, q, size, Color32::from_rgb(125, 125, 130), 1.3 * a * fs.smoke * (1.0 - (1.0 - ph * 6.0).max(0.0)));
         }
     }
-    // zawory odcinające: zielone – otwarte, czerwone – zamknięte
+    // dym wypełniający ładownię (szara mgła), rzednie po wyrzucie gazu – tylko w widocznej połowie
+    let hold = |col: Color32| cuboid(c, v(FWD_HOLD_X.0, HOLD_FLOOR, 0.0), v(FWD_HOLD_X.1, HOLD_TOP, 2.3), col);
+    if stage >= 0 && fs.smoke > 0.05 && conc < 2.0 {
+        hold(Color32::from_rgba_unmultiplied(70, 74, 82, (fs.smoke * 0.28 * 255.0) as u8));
+    }
+    // czujniki dymu (pary): przy dymie migają na czerwono – najpierw jeden, potem drugi z pary
+    let on = (time * 3.0).fract() < 0.5;
+    for (x, _) in fr::detectors() {
+        for (j, dx) in [-0.16f32, 0.16].into_iter().enumerate() {
+            let near = (x - fx).abs() < 4.0 && stage >= 1 && stage <= 6;
+            let lit = near && (j as u8) < fs.det;
+            let col = if lit { if on { RED } else { Color32::from_rgb(90, 30, 30) } } else { GREEN };
+            puff(c, v(x + dx + 0.1, fr::DET_Y - 0.04, fr::DET_Z + 0.06), 0.035, col, 1.0);
+        }
+    }
+    // wentylacja ładowni: pracuje, dopóki zawory jej nie odetną
+    if stage >= 0 && fs.vent_open {
+        particles::pipe(c.world, &fr::vent_in_path()[1..], GREY, true, 4.0, time);
+        particles::pipe(c.world, &fr::vent_out_path(), GREY, true, 4.0, time);
+    }
     if stage >= 0 {
-        for q in [vent_in[0], vent_out[3]] {
-            blob(c, q, 0.13, if stage >= 2 { RED } else { GREEN }, 1.0);
+        for q in [fr::VENT_IN, fr::VENT_OUT + v(0.55, 0.3, 0.0)] {
+            puff(c, q + v(0.0, 0.0, -0.2), 0.06, if fs.vent_open { GREEN } else { RED }, 1.0);
         }
     }
-    if stage == 0 {
-        c.tag(v(-22.0, -1.2, -1.3), "wentylacja ładowni pracuje", GREY);
-    }
-    if stage == 2 {
-        c.tag(v(-8.4, -1.15, -1.3), "zawory wentylacji zamknięte", RED);
-    }
-    // dym wypełniający ładownię (szara mgła), rzednie po wyrzucie gazu
-    let haze = match stage {
-        0 => 0.18 * (ts / 8.0).min(1.0),
-        1 | 2 => 0.18 + 0.12 * if stage == 2 { 1.0 } else { ts / 8.0 },
-        3 => 0.3 * (1.0 - ts / 6.0).max(0.2),
-        4 => 0.05,
-        _ => 0.0,
-    };
-    let hold = |col: Color32| cuboid(c, v(FWD_HOLD_X.0, HOLD_FLOOR, -2.25), v(FWD_HOLD_X.1, HOLD_TOP, 2.25), col);
-    if haze > 0.01 && conc < 2.0 {
-        hold(Color32::from_rgba_unmultiplied(70, 74, 82, (haze * 255.0) as u8));
-    }
-    // czujniki dymu w stropie (nad szczeliną między kontenerem a burtą): przy dymie migają na czerwono
-    for x in [-24.5f32, -19.5, -14.5, -9.5] {
-        let near = (x - fx).abs() < 4.0;
-        let alarm = near && (1..=4).contains(&stage);
-        let on = (time * 3.0).fract() < 0.5;
-        blob(c, v(x, HOLD_TOP - 0.04, CAN_OUT - 0.35), 0.11, if alarm { if on { RED } else { Color32::from_rgb(90, 30, 30) } } else { GREEN }, 1.0);
-    }
-    if stage == 1 {
-        c.tag(v(-17.0, HOLD_TOP + 0.3, CAN_OUT - 0.35), "czujniki dymu: 2 z 2 – alarm", RED);
-    }
-    // dysze gaśnicze w stropie ładowni
-    let nozzles: Vec<Vec3> = (0..6).map(|k| v(FWD_HOLD_X.0 + 2.0 + k as f32 * 3.2, HOLD_TOP - 0.03, CAN_OUT - 0.25)).collect();
-    if stage >= 0 {
+    // gaz gaśniczy: wyrzut przez dysze w stropie (białe smugi w dół i w bok), potem słaby strumień z dozowania
+    let nozzles = fr::nozzles(0);
+    let st4 = story::start(fus::stages(FusMode::Fire), 4) + 1.5;
+    let burst = t - st4;
+    if stage >= 4 && stage <= 7 {
+        let (n, a0, len) = if (0.0..3.0).contains(&burst) { (4, 1.0 - burst / 3.0, 1.3) } else if stage >= 5 { (1, 0.35, 0.6) } else { (0, 0.0, 0.0) };
         for q in &nozzles {
-            blob(c, *q, 0.12, Color32::from_rgb(156, 163, 175), 1.0);
-        }
-    }
-    if stage == 3 {
-        c.tag(nozzles[3] + v(0.0, 0.3, 0.0), "dysze w stropie", PALE);
-    }
-    // gaz gaśniczy: wyrzut przez dysze w stropie (białe smugi w dół i w bok) i wypełnienie ładowni
-    if stage == 3 && ts < 2.5 {
-        for q in &nozzles {
-            for j in 0..4 {
-                let ph = (ts * 1.6 + j as f32 / 4.0).fract();
-                let sp = (j as f32 - 1.5) * 0.6;
-                let pts: Vec<Vec3> = (0..5).map(|m| { let s = (ph - 0.06 * (4 - m) as f32).max(0.0); c.world.transform_point3(*q + v(sp * s, -s * 1.3, -0.2 * s)) }).collect();
-                particles::ribbon(&pts, Color32::WHITE, 4.0, 1.0 - ph);
+            for j in 0..n {
+                let ph = (time * 1.6 + j as f32 / n as f32).fract();
+                let sp = (j as f32 - (n as f32 - 1.0) / 2.0) * 0.6;
+                puff(c, *q + v(sp * ph, -ph * len, -0.5 * ph), 0.06 + 0.25 * ph, Color32::WHITE, (1.0 - ph) * a0 * 0.8);
             }
         }
     }
@@ -734,39 +779,64 @@ fn fire(c: &Ctx, t: f32, stage: i32, ts: f32) {
         let a = (conc / 6.5).min(1.0) * 0.3;
         hold(Color32::from_rgba_unmultiplied(226, 232, 240, (a * 255.0) as u8));
     }
-    // butle gaśnicze pod podłogą przy centropłacie: pełne – czerwone, opróżnione – ciemne
-    for (k, z) in [(1, fus::FIRE_BOTTLES_Z[0]), (2, fus::FIRE_BOTTLES_Z[1])] {
-        let used = if k == 1 { stage >= 3 } else { stage >= 4 && ts > 0.5 || stage >= 5 };
-        let col = if used { Color32::from_rgb(110, 40, 40) } else { Color32::from_rgb(220, 38, 38) };
-        bottle(c, v(fus::FIRE_BOTTLES_X, -3.0, z), 0.2, 0.75, col);
+    // butle: stan na manometrach (zielone – pełna, czerwone – pusta) i zawór kierujący do przedniej ładowni
+    for i in 0..2 {
+        let q = fr::head(i) + v(-0.04, -0.07, -0.11);
+        let b = fs.bottle[i];
+        puff(c, q, 0.04, if b > 0.5 { GREEN } else if b > 0.05 { AMBER } else { RED }, 1.0);
     }
-    if stage == 3 || stage == 4 {
-        c.tag(v(fus::FIRE_BOTTLES_X, -1.95, fus::FIRE_BOTTLES_Z[if stage == 3 { 0 } else { 1 }]), if stage == 3 { "butla 1: wyrzut w ułamku sekundy" } else { "butla 2: dozowanie przez wiele godzin" }, PALE);
+    if stage >= 4 {
+        puff(c, fr::dir_valve(0) + v(0.0, 0.07, -0.12), 0.05, GREEN, if stage == 4 { 0.75 + 0.25 * (time * 4.0).sin() } else { 0.5 });
     }
-    if stage == 5 {
-        c.tag(v(-17.0, HOLD_TOP + 0.3, CAN_OUT - 0.35), "ładownia zamknięta – gaz trzyma stężenie", PALE);
+    // podpisy etapu
+    let tags: Vec<(i32, Vec3, String)> = vec![
+        (0, bt + v(0.0, 0.25, -0.1), "w walizce zapaliła się bateria litowa".into()),
+        (0, fr::VENT_IN + v(-4.0, 0.15, -0.3), "wentylacja ładowni pracuje".into()),
+        (1, v(-15.0, fr::DET_Y + 0.2, fr::DET_Z), format!("para czujników dymu: {} z 2", fs.det)),
+        (1, v(fx, HOLD_TOP - 0.15, 0.3), "dym unosi się pod strop".into()),
+        (2, v(-17.0, -0.6, 0.6), "SMOKE FWD CARGO SMOKE – alarm w kokpicie".into()),
+        (3, fr::VENT_OUT + v(0.55, 0.55, -0.3), "zawór wylotowy zamknięty, wentylator stoi".into()),
+        (3, fr::VENT_IN + v(0.0, 0.2, -0.4), "zawór wlotowy zamknięty".into()),
+        (4, nozzles[nozzles.len() / 2] + v(0.0, 0.25, -0.3), "dysze w stropie – wyrzut gazu".into()),
+        (4, v(-14.0, HOLD_FLOOR + 1.0, 0.0), format!("w ładowni {}% gazu", f(conc, 1))),
+        (5, fr::head(1) + v(0.0, 0.35, 0.0), "butla 2: podawanie środka gaśniczego".into()),
+        (5, fr::head(0) + v(0.0, 0.25, -0.2), "butla 1: pusta".into()),
+        (5, fr::meter() + v(0.0, 0.2, -0.2), "reduktor – mały strumień".into()),
+        (5, fr::dir_valve(0) + v(0.0, 0.3, -0.3), "zawór kierujący: do przedniej ładowni".into()),
+        (7, bt + v(0.0, 0.2, -0.1), "żar przygasł, ale burta jest ciepła – straż sprawdza ją kamerą termowizyjną".into()),
+        (7, v(fx - 3.0, HOLD_TOP - 0.2, 0.3), "ładownia zamknięta – gaz trzyma stężenie".into()),
+    ];
+    for (s_, q, txt) in &tags {
+        if *s_ == stage {
+            c.tag(*q, txt, if *s_ == 2 { RED } else { PALE });
+        }
     }
-    if stage >= 1 {
-        // ostatni etap: zostaje LAND ASAP, silniki na biegu jałowym – zniżanie do lotniska
+    if stage >= 2 {
+        // od zmiany kursu silniki na biegu jałowym – zniżanie do lotniska
+        let lines = ["FWD ISOL VALVE.......CLOSED", "FWD AGENT 1.............DISCH", "FWD AGENT 2..........AUTO", "LAND ASAP"];
         ecam_eng(
             c.app,
-            8.4,
-            6000.0,
-            if stage >= 5 { -300.0 } else { 0.0 },
-            (stage <= 5).then(|| ecam::Warning {
+            if fs.ground { 0.0 } else { fus::cabin_dp(fs.alt) },
+            (fus::CAB_CRZ * fs.alt / fus::CRZ / 50.0).round() * 50.0,
+            if stage == 6 { -400.0 } else { 0.0 },
+            (stage <= 6).then(|| ecam::Warning {
                 title: "SMOKE FWD CARGO SMOKE".into(),
                 color: col::RED,
-                lines: ["FWD ISOL VALVE.........CLOSE", "FWD AGENT 1.............DISCH", "FWD AGENT 2.............DISCH", "LAND ASAP"].iter().skip((stage as usize).saturating_sub(2).min(3)).map(|s| s.to_string()).collect(),
-                master: stage == 1,
+                lines: lines.iter().skip((stage as usize).saturating_sub(3).min(3)).map(|s| s.to_string()).collect(),
+                master: stage == 2,
             }),
-            stage >= 5,
+            stage >= 6,
         );
     }
+    // ---- ramka z liczbami
     let mut i = Info::new(&c.p, 0.0);
     let status = |b: bool, a: &str, z: &str| if b { a.to_string() } else { z.to_string() };
     i.head(format!("stężenie gazu w ładowni: {}%", f(conc, 1)), if conc >= 3.0 { GREEN } else if conc > 0.0 { AMBER } else { theme::PAPER });
-    i.line(format!("czujniki: {} · wentylacja: {}", status(stage >= 1, "alarm (2 z 2)", "cisza"), status(stage >= 2, "odcięta", "pracuje")), theme::PAPER_2);
-    i.line(format!("butla 1: {} · butla 2: {}", status(stage >= 3, "wyładowana", "pełna"), status(stage >= 4, "dozuje", "pełna")), theme::PAPER_2);
+    i.line(format!("czujniki: {} · wentylacja: {}", match fs.det { 0 => "cisza".to_string(), 1 => "1 z 2 – czeka na drugi".to_string(), _ => "alarm (2 z 2)".to_string() }, status(fs.vent_open, "pracuje", "odcięta")), theme::PAPER_2);
+    bar(&mut i, fs.bottle[0], Color32::from_rgb(226, 232, 240), format!("butla 1 (szybki wyrzut): {}", status(fs.bottle[0] > 0.95, "pełna", if fs.bottle[0] > 0.05 { "wyrzuca" } else { "pusta" })));
+    bar(&mut i, fs.bottle[1], Color32::from_rgb(165, 180, 252), format!("butla 2 (podawanie środka gaśniczego): zapas na ok. {} min", f(fs.reserve, 0)));
+    let land = if fs.ground { "samolot na ziemi".to_string() } else { format!("do lądowania: ok. {} min · {} ft", f(fs.to_land, 0), f((fs.alt / 100.0).round() * 100.0, 0)) };
+    i.line(land, if fs.ground { GREEN } else if stage >= 6 { AMBER } else { theme::PAPER_2 });
     let total: f32 = fus::stages(FusMode::Fire).iter().map(|s| s.dur).sum();
     let n = 120;
     let curve: Vec<(f32, f32)> = (0..=n).map(|k| { let s = total * k as f32 / n as f32; (s, fus::agent(s)) }).collect();
@@ -780,7 +850,7 @@ fn fire(c: &Ctx, t: f32, stage: i32, ts: f32) {
         label: "stężenie gazu gaśniczego (%)".into(),
         xlabel: "czas (skrócony – naprawdę kilka godzin)",
     });
-    i.note("Gaz tłumi ogień, ale nie gasi go do końca – dlatego zapas drugiej butli decyduje, jak daleko od lotniska samolot może latać.");
+    i.note("Zapas drugiej butli musi być dłuższy niż lot do najbliższego lotniska – z zapasem.");
     i.show(c.app, "Pożar w ładowni");
 }
 

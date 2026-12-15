@@ -452,11 +452,6 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     }
     // ---- czynność (dymek) – gdy reżyser kokpitu nie pokazuje właśnie naciskanego elementu
     if t >= 0.0 && !s.action.is_empty() && !app.dir.busy() {
-        let r = app.scene.rect;
-        let g = p.layout_no_wrap(s.action.to_string(), FontId::new(14.5, theme::bold()), theme::PAPER);
-        let b = Rect::from_center_size(pos2(r.center().x, r.bottom() - 70.0), g.size() + vec2(30.0, 18.0));
-        p.rect_filled(b, 12.0, theme::GLASS_FILL);
-        p.rect_stroke(b, 12.0, Stroke::new(1.0_f32, theme::BRASS.gamma_multiply(0.6)), egui::StrokeKind::Inside);
-        p.galley(b.center() - g.size() / 2.0, g, theme::PAPER);
+        theme::bottom_note(&p, app.scene.rect, theme::Note::text(s.action));
     }
 }

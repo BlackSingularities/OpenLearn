@@ -1050,6 +1050,13 @@ impl App {
     fn auto_shot(&mut self, ctx: &egui::Context) {
         let Ok(path) = std::env::var("OPENLEARN_SHOT") else { return };
         let frame = ctx.cumulative_frame_nr();
+        // OPENLEARN_CAM=ox,oy,oz,cx,cy,cz – stałe ujęcie (oko, cel w układzie samolotu) do zrzutów
+        if frame > 2 {
+            let cam: Vec<f32> = std::env::var("OPENLEARN_CAM").ok().map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
+            if cam.len() == 6 {
+                self.scene.cam.set(crate::camera::Shot { eye: glam::Vec3::new(cam[0], cam[1], cam[2]), target: glam::Vec3::new(cam[3], cam[4], cam[5]) });
+            }
+        }
         if frame == 2 {
             // okno zrzutu zawsze pełnej wielkości (system potrafi otworzyć je zminimalizowane)
             ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));

@@ -4,7 +4,7 @@
 use glam::Vec3;
 
 use crate::lesson::Element;
-use crate::model::a350::{self as m, fus_pt, fus_sec, GROUND, PAX_DOORS, TAIL_X, W_TIP};
+use crate::model::a350::{self as m, fus_pt, fus_sec, PAX_DOORS, TAIL_X, W_TIP};
 
 fn el(name: &'static str, desc: &'static str, at: Vec3) -> Element {
     Element { name, desc, at }
@@ -59,8 +59,8 @@ pub fn tail() -> Vec<Element> {
 }
 
 pub fn gear() -> Vec<Element> {
-    use crate::model::gear::{MX, MZ, NX, TAXI_LAMP};
-    let wy = GROUND + 0.7;
+    use crate::model::gear::{MX, MZ, NX, TAXI_LAMP, WY};
+    let wy = WY;
     vec![
         el("goleń z amortyzatorem", "Główna kolumna podwozia, przymocowana przegubem do konstrukcji skrzydła. W środku jest amortyzator: cylinder z olejem i sprężonym azotem. Goleń dźwiga cały ciężar samolotu na postoju i przyjmuje uderzenie przy lądowaniu.", Vec3::new(MX, -3.0, MZ + 0.22)),
         el("tłoczysko", "Błyszcząca, gładka rura, która wsuwa się w cylinder amortyzatora. Gładka powierzchnia pozwala uszczelkom szczelnie trzymać gaz i olej. W powietrzu tłoczysko jest wysunięte, a na postoju w dużej części schowane – po tym, ile go widać, mechanik ocenia, czy amortyzator jest dobrze napełniony.", Vec3::new(MX + 0.15, -4.7, MZ + 0.1)),
@@ -74,11 +74,14 @@ pub fn gear() -> Vec<Element> {
         el("tylna oś skrętna", "Tylna oś każdego wózka może się lekko skręcać – w przeciwną stronę niż koło przednie, podobnie jak w niektórych autobusach przegubowych. W ciasnych zakrętach opony mniej się ścierają, a koła nie szorują bokiem po płycie. Steruje nią automatycznie ten sam układ, co kołem przednim.", Vec3::new(MX + crate::model::gear::AXLE, wy + 0.3, MZ + 0.95)),
         el("przewody hydrauliczne", "Sztywne rurki i elastyczne węże biegnące wzdłuż goleni i belki wózka. Doprowadzają płyn pod ciśnieniem do hamulców każdego koła i do siłowników. Na złączach ruchomych są węże, które wyginają się przy pracy amortyzatora i przy chowaniu.", Vec3::new(MX + 0.42, -4.6, MZ + 0.3)),
         el("drzwi wnęk podwozia", "Wnęki podwozia głównego są w owiewce pod kadłubem. Duże drzwi otwierają się tylko na czas chowania i wypuszczania, a potem zamykają – wnęka zostaje zakryta i nie zwiększa oporu. Osłona przymocowana do goleni zamyka szczelinę w spodzie skrzydła.", Vec3::new(MX, crate::model::a350::belly_y(MX, 1.4) - 0.05, 1.4)),
-        el("hamulce węglowe", "W każdym z dwunastu kół głównych jest pakiet tarcz z kompozytu węglowego: na przemian tarcze obracające się z kołem i nieruchome. Hydrauliczne tłoczki ściskają je przy hamowaniu. Węgiel jest lekki i znosi bardzo wysoką temperaturę – po hamowaniu tarcze nagrzewają się do kilkuset stopni.", Vec3::new(MX - crate::model::gear::AXLE, wy, MZ + 0.36)),
-        el("opony", "Opony pompowane azotem, a nie powietrzem – azot nie podtrzymuje ognia i nie zawiera wilgoci. Ciśnienie to ok. 14–15 barów, kilka razy więcej niż w samochodzie. Bieżnik ma tylko rowki wzdłuż obwodu, które odprowadzają wodę spod opony. W feldze są bezpieczniki: gdy hamulce za mocno ją nagrzeją, wypuszczają gaz, zanim opona mogłaby pęknąć.", Vec3::new(MX - crate::model::gear::AXLE, wy + 0.55, MZ + 0.9)),
+        el("hamulce węglowe", "W każdym z dwunastu kół głównych jest pakiet tarcz z kompozytu węglowego: na przemian tarcze obracające się z kołem i nieruchome. Hydrauliczne tłoczki ściskają je przy hamowaniu. Węgiel jest lekki i znosi bardzo wysoką temperaturę – po hamowaniu tarcze nagrzewają się do kilkuset stopni. Na obudowie są dwa trzpienie zużycia: im mniej wystają, tym cieńsze tarcze – mechanik sprawdza to okiem przy obchodzie. Czujnik temperatury każdego hamulca wysyła odczyt do kokpitu.", Vec3::new(MX - crate::model::gear::AXLE, wy, MZ + 0.36)),
+        el("opony", "Koła główne A350-1000 mają opony radialne o średnicy ok. 1,27 m (rozmiar 50×20R22), przednie – ok. 1,05 m. Pompuje się je azotem, a nie powietrzem – azot nie podtrzymuje ognia i nie zawiera wilgoci; ciśnienie jest kilka razy wyższe niż w samochodzie. Bieżnik ma tylko rowki wzdłuż obwodu, które odprowadzają wodę spod opony. W feldze są bezpieczniki: gdy hamulce za mocno ją nagrzeją, wypuszczają gaz, zanim opona mogłaby pęknąć.", Vec3::new(MX - crate::model::gear::AXLE, wy + 0.5, MZ + 0.9)),
+        el("felga i czujnik ciśnienia", "Felga składa się z dwóch połówek skręconych wieńcem śrub – inaczej nie dałoby się założyć sztywnej opony. Na tarczy jest zawór do pompowania z kapturkiem, zawór nadmiarowy i czujnik ciśnienia: piloci widzą ciśnienie w każdej oponie na ekranie, bez wychodzenia z kokpitu.", Vec3::new(MX, wy + 0.2, MZ + 1.0)),
+        el("zamek górny", "Po schowaniu goleni rolka na jej tylnej stronie wchodzi w hak zamka w konstrukcji nad wnęką. Zamek trzyma podwozie w locie bez ciśnienia w siłowniku. Przy wypuszczaniu otwiera go mały siłownik, a gdyby zawiodła hydraulika – układ awaryjny; goleń opada wtedy pod własnym ciężarem.", Vec3::new(MX + 0.4, -3.2, MZ)),
+        el("zawór napełniania amortyzatora", "Mały zawór na cylindrze goleni, z kapturkiem. Przez niego mechanik sprawdza i uzupełnia azot w amortyzatorze. Obok jest tabliczka z wykresem: ile tłoczyska powinno być widać przy danym ciśnieniu.", Vec3::new(MX + 0.06, -2.4, MZ + 0.3)),
         el("podwozie przednie", "Przednia goleń z dwoma kołami, pod kokpitem. Ma własny amortyzator, a przed nią są dwa zastrzały: górny w kształcie litery A i dolny, który po wypuszczeniu prostuje się i blokuje zamkiem ze sprężynami. Chowa się do przodu – gdyby zawiodła hydraulika, pęd powietrza pomaga ją wypuścić. Koła przednie nie mają hamulców.", Vec3::new(NX, -5.0, 0.55)),
         el("sterowanie kołem przednim", "Siłowniki hydrauliczne obracają dolną część przedniej goleni razem z kołami. Na ziemi pilot skręca małą kierownicą przy bocznym oknie – nawet o ok. 70° – a pedałami w czasie rozbiegu, o kilka stopni. Gdy samolot jest holowany, sterowanie się odłącza, żeby ciągnik mógł swobodnie obracać kołem.", Vec3::new(NX + 0.25, -4.1, 0.25)),
-        el("panele serwisowe", "Po bokach przedniej goleni są dwa małe panele z zaworami do sprawdzania i uzupełniania azotu w amortyzatorze. Mechanik podłącza tu butlę bez rozbierania goleni.", Vec3::new(NX + 0.1, -3.9, 0.3)),
+        el("panele serwisowe", "Po bokach przedniej goleni są dwa małe panele dla obsługi naziemnej: gniazdo słuchawek do rozmowy z kokpitem, przycisk wezwania pilotów, wyłącznik awaryjny APU i przełącznik odłączający sterowanie kołem przy holowaniu.", Vec3::new(NX + 0.1, -3.9, 0.3)),
         el("reflektory kołowania i startu", "Na goleni przedniej są reflektory, które świecą do przodu podczas kołowania i startu, oraz reflektory oświetlające zjazd z drogi startowej na boki. Są przymocowane do goleni, więc chowają się razem z nią.", TAXI_LAMP),
     ]
 }

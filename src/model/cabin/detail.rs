@@ -623,88 +623,181 @@ fn jump_seat(k: &mut K, xp: f32, dir: f32, sg: f32) {
     k.e(0x22c55e, [x(0.07), fl + 0.37, jz - 0.22 * sg], [0.01, 0.02, 0.02]);
 }
 
-/// Woda pitna (dwa zbiorniki pod podłogą za ładownią luzem, magistrala do kuchni i umywalek) i ścieki (rura
-/// podciśnieniowa od toalet do zbiorników tuż za ładownią luzem).
+/// Rura wzdłuż łamanej `pts` (promień `r`) z kulkami na załamaniach.
+fn tube(k: &mut K, pts: &[Vec3], r: f32, mat: Mat) {
+    for w in pts.windows(2) {
+        if w[0].distance(w[1]) > 1e-4 {
+            k.m.add(&Piece::tube(w[0], w[1], r, 10), mat, k.p);
+        }
+    }
+    for q in &pts[1..pts.len().saturating_sub(1)] {
+        k.m.add(&Piece::sphere(*q, r, 6), mat, k.p);
+    }
+}
+
+/// Obejmy co `step` m wzdłuż łamanej (pierścienie trochę grubsze od rury).
+fn clamps(k: &mut K, pts: &[Vec3], r: f32, step: f32, mat: Mat) {
+    for w in pts.windows(2) {
+        let d = w[1] - w[0];
+        let l = d.length();
+        if l < step {
+            continue;
+        }
+        let n = (l / step) as usize;
+        for i in 1..=n {
+            let q = w[0] + d * (i as f32 / (n + 1) as f32);
+            k.m.add(&Piece::cylinder(q, d, r + 0.008, 0.025, 10), mat, k.p);
+        }
+    }
+}
+
+/// Taśma grzewcza: brązowe opaski nawinięte gęsto na odcinek rury (od `a` do `b`).
+fn heat_tape(k: &mut K, a: Vec3, b: Vec3, r: f32) {
+    let d = b - a;
+    let n = (d.length() / 0.06) as usize;
+    for i in 0..=n {
+        let q = a + d * (i as f32 / n.max(1) as f32);
+        k.m.add(&Piece::cylinder(q, d, r + 0.004, 0.02, 10), Mat::new(0x9a3412, 0.35), k.p);
+    }
+}
+
+/// Instalacja wody i ścieków (przebiegi z `plumbing`): dwa zbiorniki wody pitnej ze sprężarką powietrza,
+/// izolowana magistrala do każdej kuchni i toalety z zaworami odcinającymi, odpływy szarej wody do dwóch
+/// podgrzewanych masztów, rura podciśnieniowa od muszli do dwóch zbiorników ścieków z separatorem,
+/// generatorem podciśnienia i odpowietrzeniem za burtę, rury spustu, płukania i napełniania do paneli obsługi.
 fn water_waste(k: &mut K) {
+    use super::plumbing as pl;
     let wx = WATER_X;
-    for z in [0.55f32, -0.55] {
-        let c = Vec3::new(wx, -1.75, z);
+    let insul = Mat::new(0xe2e8f0, 0.25); // otulina wody pitnej
+    let cold = Mat::metal(0x7dd3fc, 0.5); // odsłonięte złącza wody pitnej
+    let grey = Mat::new(0x94a3b8, 0.35); // szara woda
+    let vac = Mat::metal(0xb6bcc4, 0.55); // rura podciśnieniowa (tytan)
+    let clamp = Mat::new(0x475569, 0.4);
+    let valve = Mat::metal(0x9ca3af, 0.6);
+    let handle = Mat::new(0xeab308, 0.4);
+    // --- zbiorniki wody pitnej
+    for z in [pl::TANK_Z, -pl::TANK_Z] {
+        let c = Vec3::new(wx, pl::TANK_Y, z);
         tank(k, c, 0.38, 1.3, Mat::new(0xdbeafe, 0.45), Mat::new(0x475569, 0.4));
-        // na górze: przetwornik ilości wody (z wtyczką i kablem), przyłącze sprężonego powietrza i odpowietrzenie
-        k.mb(Mat::new(0x64748b, 0.4), [wx + 0.25, -1.75 + 0.42, z], [0.16, 0.08, 0.12]);
-        k.cyl(0x1f2937, [wx + 0.25, -1.75 + 0.48, z + 0.05], Vec3::Y, 0.04, 0.05, false);
-        k.mb(Mat::new(0x1f2937, 0.2), [wx + 0.25, -1.75 + 0.6, z + 0.05], [0.025, 0.2, 0.025]);
-        k.cyl(0x9ca3af, [wx - 0.3, -1.75 + 0.41, z], Vec3::Y, 0.07, 0.06, false);
-        k.b(0x93c5fd, [wx - 0.3, -1.75 + 0.62, z], [0.03, 0.36, 0.03]); // powietrze z kompresora
-        // na dole: zawór napełniania i spustu z siłownikiem, rura do panelu w spodzie kadłuba
-        k.cyl(0x9ca3af, [wx + 0.2, -1.75 - 0.42, z], Vec3::Y, 0.08, 0.07, false);
-        k.mb(Mat::new(0x334155, 0.35), [wx + 0.2, -1.75 - 0.48, z + 0.08], [0.08, 0.06, 0.1]);
+        // na górze: przetwornik ilości wody (z wtyczką i kablem), przyłącze powietrza i zawór odpowietrzający
+        k.mb(Mat::new(0x64748b, 0.4), [wx + 0.25, pl::TANK_Y + 0.42, z], [0.16, 0.08, 0.12]);
+        k.cyl(0x1f2937, [wx + 0.25, pl::TANK_Y + 0.48, z + 0.05], Vec3::Y, 0.04, 0.05, false);
+        tube(k, &[Vec3::new(wx + 0.25, pl::TANK_Y + 0.5, z + 0.05), Vec3::new(wx + 0.25, pl::TANK_Y + 0.66, z + 0.05), Vec3::new(wx + 0.6, pl::TANK_Y + 0.66, z + 0.05)], 0.008, Mat::new(0x1f2937, 0.2));
+        k.cyl(0x9ca3af, [wx - 0.3, pl::TANK_Y + 0.41, z], Vec3::Y, 0.07, 0.06, false);
+        tube(k, &[Vec3::new(wx - 0.3, pl::TANK_Y + 0.44, z), Vec3::new(wx - 0.3, pl::TANK_Y + 0.62, z), Vec3::new(wx - 0.3, pl::TANK_Y + 0.62, 0.0)], 0.014, Mat::metal(0x93c5fd, 0.5));
+        k.cyl(0x64748b, [wx + 0.55, pl::TANK_Y + 0.4, z], Vec3::Y, 0.05, 0.08, false); // zawór odpowietrzający
+        // na dole: zawór napełniania i spustu z siłownikiem
+        k.cyl(0x9ca3af, [wx + 0.2, pl::TANK_Y - 0.42, z], Vec3::Y, 0.08, 0.07, false);
+        k.mb(Mat::new(0x334155, 0.35), [wx + 0.2, pl::TANK_Y - 0.48, z + 0.08], [0.08, 0.06, 0.1]);
+        tube(k, &[Vec3::new(wx + 0.2, pl::TANK_Y - 0.45, z), Vec3::new(wx + 0.2, pl::TANK_Y - 0.5, z), Vec3::new(wx + 0.2, pl::TANK_Y - 0.5, 0.0)], 0.022, cold);
     }
-    // rura napełniania/spustu od obu zbiorników do panelu w spodzie (grzana – brązowa taśma grzewcza)
-    let port = crate::cy::belly_port(wx + 0.8);
-    let ym = -1.75 - 0.5;
-    k.b(0x38bdf8, [wx + 0.2, ym, 0.0], [0.05, 0.05, 1.15]);
-    k.b(0x38bdf8, [(wx + 0.2 + port.x) / 2.0, ym, 0.0], [(port.x - wx - 0.2).abs() + 0.05, 0.05, 0.05]);
-    k.b(0x38bdf8, [port.x, (ym + port.y) / 2.0 + 0.05, 0.0], [0.05, (ym - port.y).abs(), 0.05]);
-    for i in 0..4 {
-        let y = ym - 0.1 - i as f32 * ((ym - port.y).abs() - 0.15) / 4.0;
-        k.b(0x9a3412, [port.x, y, 0.0], [0.06, 0.03, 0.06]);
+    supports(k, wx, 1.3, pl::TANK_Z, pl::TANK_Y - 0.38);
+    // sprężarka powietrza (silnik, głowica, filtr wlotu) na podstawie przy grodzi i przewód do zbiorników
+    let c = pl::COMPRESSOR;
+    k.mcyl(Mat::new(0x64748b, 0.4), c.to_array(), Vec3::Z, 0.22, 0.32);
+    k.mcyl(Mat::metal(0x9ca3af, 0.5), (c + Vec3::new(0.0, 0.0, 0.2)).to_array(), Vec3::Z, 0.16, 0.1);
+    k.mb(Mat::new(0x334155, 0.4), (c + Vec3::new(-0.12, 0.13, 0.0)).to_array(), [0.1, 0.08, 0.12]);
+    k.mcyl(Mat::new(0x1f2937, 0.3), (c + Vec3::new(0.0, 0.0, -0.22)).to_array(), Vec3::Z, 0.12, 0.08); // filtr wlotu
+    for dz in [-0.12f32, 0.12] {
+        k.mb(Mat::new(0x475569, 0.4), (c + Vec3::new(0.0, -0.13, dz)).to_array(), [0.24, 0.04, 0.05]);
     }
-    supports(k, wx, 1.3, 0.55, -1.75 - 0.38);
-    let mons = layout::monuments();
-    let centres = |kind: Kind| -> Vec<f32> { mons.iter().filter(|m| m.kind == kind).map(|m| (m.x0 + m.x1) / 2.0).collect() };
-    let (galleys, lavs) = (centres(Kind::Galley), centres(Kind::Lav));
-    let span = |xs: &[f32]| xs.iter().fold((f32::MAX, f32::MIN), |(a, b), &x| (a.min(x), b.max(x)));
-    // magistrala tuż pod podłogą (nad zbiornikami), z pionem od zbiornika
-    let pipe = FLOOR - 0.22;
-    k.b(0x38bdf8, [wx - 0.75, (pipe - 1.75) / 2.0, 0.55], [0.05, pipe + 1.75, 0.05]);
-    let (w0, _) = span(&[galleys.as_slice(), lavs.as_slice()].concat());
-    k.b(0x38bdf8, [(w0 + wx - 0.75) / 2.0, pipe, 0.95], [wx - 0.75 - w0, 0.05, 0.05]);
-    k.b(0x38bdf8, [wx - 0.75, pipe, 0.75], [0.05, 0.05, 0.45]);
-    for &x in galleys.iter().chain(&lavs) {
-        k.b(0x38bdf8, [x, FLOOR - 0.11, 0.95], [0.05, 0.22, 0.05]); // do kuchni i umywalek
+    k.mb(Mat::new(0x475569, 0.4), (c + Vec3::new(0.0, -0.3, 0.0)).to_array(), [0.06, 0.3, 0.06]);
+    tube(k, &pl::air_line(), 0.014, Mat::metal(0x93c5fd, 0.5));
+    // rura napełniania i spustu do panelu w spodzie kadłuba, grzana taśmą przy poszyciu
+    let fl = pl::fill_line();
+    tube(k, &fl, 0.024, cold);
+    heat_tape(k, fl[0], fl[1], 0.024);
+    k.mb(Mat::new(0x334155, 0.4), (fl[0] + Vec3::Y * 0.02).to_array(), [0.2, 0.03, 0.16]); // złącze panelu od środka
+    // --- magistrala wody pitnej w otulinie, obejmy, odgałęzienia z zaworami odcinającymi
+    let main = pl::supply_main();
+    tube(k, &main, 0.03, insul);
+    clamps(k, &main, 0.03, 0.9, clamp);
+    for o in pl::outlets() {
+        let r = pl::supply_riser(&o);
+        tube(k, &r, 0.022, insul);
+        let vq = pl::supply_valve(&o);
+        k.mcyl(valve, vq.to_array(), Vec3::Z, 0.06, 0.09);
+        k.mb(handle, (vq + Vec3::Y * 0.045).to_array(), [0.012, 0.03, 0.08]); // dźwignia zaworu
+        k.mcyl(cold, r[2].to_array(), Vec3::Y, 0.05, 0.03); // złącze pod podłogą
+        // odpływ szarej wody: syfon pod podłogą i rura do magistrali
+        let d = pl::drain_drop(&o);
+        tube(k, &d, 0.02, grey);
+        k.mcyl(grey, (d[1] + Vec3::Y * 0.04).to_array(), Vec3::Y, 0.06, 0.06);
     }
+    // grzane odcinki magistrali wody tuż przy drzwiach (tam w locie najzimniej)
+    for x in PAX_DOORS {
+        heat_tape(k, Vec3::new(x - 0.6, pl::SUPPLY_Y, pl::SUPPLY_Z), Vec3::new(x + 0.6, pl::SUPPLY_Y, pl::SUPPLY_Z), 0.03);
+    }
+    // --- szara woda: magistrale do masztów, zejścia wzdłuż ściany ładowni, zawory i grzałki masztów
+    for (m, mainl) in pl::drain_mains().iter().enumerate() {
+        tube(k, mainl, 0.025, grey);
+        clamps(k, mainl, 0.025, 1.0, clamp);
+        let leg = pl::mast_leg(m);
+        tube(k, &leg, 0.025, grey);
+        clamps(k, &leg, 0.025, 0.5, clamp);
+        let n = leg.len();
+        heat_tape(k, leg[n - 2], leg[n - 1], 0.025);
+        // zawór odpływu przy maszcie (zamknięty na ziemi, gdy maszt nie grzeje) i skrzynka sterownika grzałki
+        let vq = leg[n - 2].lerp(leg[n - 1], 0.3);
+        k.mcyl(valve, vq.to_array(), Vec3::X, 0.07, 0.1);
+        k.mb(Mat::new(0x334155, 0.35), (leg[n - 3] + Vec3::new(0.18, 0.0, 0.0)).to_array(), [0.14, 0.1, 0.08]);
+    }
+    // --- ścieki: odgałęzienia od muszli z zaworami spłukiwania, rura podciśnieniowa, rozwidlenie do zbiorników
+    for o in pl::lavs() {
+        let br = pl::vac_branch(&o);
+        tube(k, &br, 0.026, vac);
+        // zawór spłukiwania (z siłownikiem) tuż pod muszlą i przewód wody do płukania misy
+        k.mcyl(valve, (br[0] - Vec3::Y * 0.09).to_array(), Vec3::Y, 0.09, 0.08);
+        k.mb(Mat::new(0x334155, 0.35), (br[0] + Vec3::new(0.08, -0.09, 0.0)).to_array(), [0.07, 0.06, 0.05]);
+    }
+    let vm = pl::vac_main();
+    tube(k, &vm, 0.035, vac);
+    clamps(k, &vm, 0.035, 0.9, clamp);
+    for t in pl::vac_tees() {
+        tube(k, &t, 0.035, vac);
+    }
+    // --- zbiorniki ścieków
     let sx = WASTE_X;
-    for z in [0.45f32, -0.45] {
-        let c = Vec3::new(sx, -1.85, z);
+    for z in [pl::WASTE_Z, -pl::WASTE_Z] {
+        let c = Vec3::new(sx, pl::WASTE_Y, z);
         tank(k, c, 0.4, 1.1, Mat::new(0xa8a29e, 0.4), Mat::new(0x44403c, 0.4));
-        // na górze: wlot rury podciśnieniowej, separator powietrza z rurą odpowietrzenia za burtę
-        k.cyl(0x78716c, [sx - 0.2, -1.85 + 0.44, z], Vec3::Y, 0.14, 0.08, false);
-        k.cyl(0x78716c, [sx + 0.25, -1.85 + 0.48, z], Vec3::Y, 0.18, 0.16, false);
-        k.b(0x57534e, [sx + 0.25, -1.85 + 0.72, z], [0.06, 0.36, 0.06]);
-        // dysze płukania: pierścień rurek na górze zbiornika (płucze wnętrze po opróżnieniu)
+        // na górze: wlot rury podciśnieniowej, separator powietrza (oddziela ścieki od powietrza)
+        k.cyl(0x78716c, [sx - 0.2, pl::WASTE_Y + 0.44, z], Vec3::Y, 0.14, 0.08, false);
+        k.cyl(0x78716c, [sx + 0.25, pl::WASTE_Y + 0.48, z], Vec3::Y, 0.18, 0.16, false);
+        // dysze płukania: rurka z dyszami na górze zbiornika (płucze wnętrze po opróżnieniu)
         for dx in [-0.35f32, 0.0, 0.35] {
-            k.cyl(0x9ca3af, [sx + dx, -1.85 + 0.41, z + 0.2 * z.signum()], Vec3::Y, 0.035, 0.05, false);
+            k.cyl(0x9ca3af, [sx + dx, pl::WASTE_Y + 0.41, z + 0.2 * z.signum()], Vec3::Y, 0.035, 0.05, false);
         }
-        k.b(0x60a5fa, [sx, -1.85 + 0.45, z + 0.2 * z.signum()], [0.75, 0.025, 0.025]);
-        // czujniki poziomu: dwa punktowe z boku i ciągły (z kablami)
+        k.b(0x60a5fa, [sx, pl::WASTE_Y + 0.45, z + 0.2 * z.signum()], [0.75, 0.025, 0.025]);
+        // czujniki poziomu: dwa punktowe z boku i ciągły na górze
         for dy in [0.15f32, -0.1] {
-            k.cyl(0x1f2937, [sx - 0.35, -1.85 + dy, z + 0.41 * z.signum()], Vec3::Z, 0.05, 0.04, false);
+            k.cyl(0x1f2937, [sx - 0.35, pl::WASTE_Y + dy, z + 0.41 * z.signum()], Vec3::Z, 0.05, 0.04, false);
         }
-        k.mb(Mat::new(0x64748b, 0.4), [sx + 0.05, -1.85 + 0.43, z - 0.12 * z.signum()], [0.14, 0.08, 0.1]);
+        k.mb(Mat::new(0x64748b, 0.4), [sx + 0.05, pl::WASTE_Y + 0.43, z - 0.12 * z.signum()], [0.14, 0.08, 0.1]);
         // na dole: zawór spustowy z dźwignią
-        k.cyl(0x9ca3af, [sx + 0.3, -1.85 - 0.44, z], Vec3::Y, 0.12, 0.08, false);
-        k.b(0xb91c1c, [sx + 0.3, -1.85 - 0.5, z + 0.08], [0.03, 0.03, 0.14]);
+        k.cyl(0x9ca3af, [sx + 0.3, pl::WASTE_Y - 0.44, z], Vec3::Y, 0.12, 0.08, false);
+        k.b(0xb91c1c, [sx + 0.3, pl::WASTE_Y - 0.5, z + 0.08], [0.03, 0.03, 0.14]);
     }
-    // rura spustu do panelu serwisowego w spodzie kadłuba
-    let lp = crate::cy::belly_port(sx + 0.7);
-    let yd = -1.85 - 0.52;
-    k.b(0xb45309, [sx + 0.3, yd, 0.0], [0.08, 0.08, 0.98]);
-    k.b(0xb45309, [(sx + 0.3 + lp.x) / 2.0, yd, 0.0], [(lp.x - sx - 0.3).abs() + 0.08, 0.08, 0.08]);
-    k.b(0xb45309, [lp.x, (yd + lp.y) / 2.0 + 0.05, 0.0], [0.08, (yd - lp.y).abs(), 0.08]);
-    // generator podciśnienia (dmuchawa z silnikiem): na ziemi i nisko zasysa powietrze ze zbiorników
-    k.cyl(0x94a3b8, [sx - 0.75, -1.85, 0.0], Vec3::X, 0.3, 0.32, false);
-    k.cyl(0x475569, [sx - 0.98, -1.85, 0.0], Vec3::X, 0.2, 0.2, false);
-    k.b(0x57534e, [sx - 0.75, -1.85 + 0.25, 0.0], [0.06, 0.26, 0.06]);
-    supports(k, sx, 1.1, 0.45, -1.85 - 0.4);
-    let wp = FLOOR - 0.4;
-    let (s0, s1) = span(&lavs);
-    k.b(0xb45309, [(s0 + s1) / 2.0, wp, 1.3], [s1 - s0, 0.07, 0.07]);
-    k.b(0xb45309, [sx, wp, 0.88], [0.07, 0.07, 0.84]); // odgałęzienie do zbiorników
-    k.b(0xb45309, [sx, (wp - 1.45) / 2.0, 0.45], [0.07, wp + 1.45, 0.07]);
-    for &x in &lavs {
-        k.b(0xb45309, [x + 0.03, FLOOR - 0.2, 1.3], [0.07, 0.4, 0.07]);
+    // odpowietrzenie z separatorów przez generator podciśnienia za burtę
+    tube(k, &pl::vent_line(), 0.03, Mat::metal(0xa8a29e, 0.5));
+    let mirror = pl::vent_line().iter().take(3).map(|q| *q * Vec3::new(1.0, 1.0, -1.0)).collect::<Vec<_>>();
+    tube(k, &mirror, 0.03, Mat::metal(0xa8a29e, 0.5));
+    tube(k, &[mirror[2], Vec3::new(pl::VAC_GEN.x, pl::WASTE_Y + 0.7, pl::WASTE_Z)], 0.03, Mat::metal(0xa8a29e, 0.5));
+    // generator podciśnienia: dmuchawa w obudowie i silnik, zawór zwrotny na wylocie
+    let g = pl::VAC_GEN;
+    k.cyl(0x94a3b8, g.to_array(), Vec3::X, 0.3, 0.32, false);
+    k.cyl(0x475569, [g.x - 0.23, g.y, g.z], Vec3::X, 0.2, 0.2, false);
+    for i in 0..6 {
+        k.cyl(0x334155, [g.x - 0.17 - i as f32 * 0.02, g.y, g.z], Vec3::X, 0.22, 0.008, false); // żebra silnika
     }
+    k.mcyl(valve, (g + Vec3::new(-0.1, -0.24, 0.0)).to_array(), Vec3::Y, 0.08, 0.08);
+    supports(k, sx, 1.1, pl::WASTE_Z, pl::WASTE_Y - 0.4);
+    // spust do panelu obsługi toalet i rura płukania zbiorników
+    tube(k, &pl::waste_drain(), 0.04, Mat::metal(0x8b8378, 0.45));
+    let wd = pl::waste_drain();
+    tube(k, &[Vec3::new(sx + 0.3, wd[0].y, -pl::WASTE_Z), Vec3::new(sx + 0.3, wd[0].y, wd[1].z)], 0.04, Mat::metal(0x8b8378, 0.45));
+    k.mb(Mat::new(0x334155, 0.4), (wd[3] + Vec3::Y * 0.02).to_array(), [0.24, 0.03, 0.2]); // złącze panelu
+    tube(k, &pl::rinse_line(), 0.016, Mat::metal(0x60a5fa, 0.5));
 }
 
 /// Zbiornik leżący wzdłuż x: walec z wypukłymi dnami (kompozyt nawijany), dwie obejmy z rzymskimi śrubami
@@ -1427,9 +1520,9 @@ fn overhead(k: &mut K) {
     }
 }
 
-/// Dno schowka środkowego pod przedziałem odpoczynku (nad podłogą kabiny): schowek jest tu płytszy i niżej niż
-/// zwykle, bo nad nim jest podłoga przedziału – pasażerowie środkowych foteli mają swoje schowki jak wszędzie.
-pub const REST_BIN_Y: f32 = 1.6;
+/// Dno schowka środkowego pod przedziałem odpoczynku (nad podłogą kabiny): na tej samej wysokości co zwykły
+/// schowek środkowy – przedział leży nad schowkami, więc linia schowków biegnie przez całą kabinę bez uskoku.
+pub const REST_BIN_Y: f32 = 2.02;
 
 /// Schowki środkowe pod przedziałem odpoczynku (od `x0` do `x1`): ten sam kształt co zwykły schowek środkowy
 /// (płaskie dno, zaokrąglone boki), ale płytszy i zawieszony pod obniżonym sufitem; drzwiczki co rząd ze szwami

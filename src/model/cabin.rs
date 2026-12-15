@@ -8,6 +8,8 @@ use glam::Vec3;
 
 mod detail;
 pub mod layout;
+pub mod fire;
+pub mod plumbing;
 mod shell;
 mod structure;
 
@@ -153,6 +155,7 @@ fn build_parts(m: &mut MeshBuilder) {
     // z obramowaniem, przez który widać pomost podnośnika
     let f1 = m.verts.len();
     hold_lining(m, p);
+    fire::build(m, p);
     // ładownia luzem: płytsza podłoga, siatka od przodu i walizki
     {
         let (x0, x1) = BULK_X;
@@ -216,7 +219,9 @@ fn build_parts(m: &mut MeshBuilder) {
     }
     for x in FWD_SLOTS.iter().chain(AFT_SLOTS.iter()) {
         for s in [-1.0f32, 1.0] {
-            container(m, *x, s, p);
+            // miejsce płonącego kontenera z zakładki o pożarze: tam zastępuje go kontener w przekroju
+            let burning = (*x - fire::CAN_X).abs() < 0.01 && s > 0.0;
+            container(m, *x, s, if burning { p | node::bits(node::CAN_FULL) } else { p });
         }
     }
     furnish(m, f1);
@@ -255,7 +260,7 @@ fn build_parts(m: &mut MeshBuilder) {
     // szkielet: wręgi, podłużnice, ramy drzwi i okien, belki podłogi, złącza odcinków
     structure(m, p);
     // maski tlenowe nad fotelami (wypadają przy dekompresji)
-    oxygen_masks(m, p | (node::MASKS << 16));
+    oxygen_masks(m, p);
 }
 
 /// Maski tlenowe we wszystkich rzędach z panelami nad fotelami (premium i ekonomiczna; biznes i pierwsza mają
@@ -263,7 +268,10 @@ fn build_parts(m: &mut MeshBuilder) {
 /// miejsc (dla dziecka na kolanach). Środkowe zespoły – z dna schowka środkowego, zespoły przy burtach – z panelu
 /// pod schowkiem bocznym: maski rozchodzą się po długości panelu, więc ta dla fotela od przejścia wisi nieco
 /// bliżej burty niż sam fotel. Wszystkie wiszą na wysokości twarzy siedzącego, tuż przed nią.
-fn oxygen_masks(m: &mut MeshBuilder, mp: u32) {
+/// Części: miseczki z workami spadają spod swojego pojemnika (węzeł zależny od wysokości pojemnika), przewody
+/// i linki rozwijają się od pojemnika w dół, a otwarte klapki i otwory zostają na miejscu.
+fn oxygen_masks(m: &mut MeshBuilder, p: u32) {
+    let lids = p | node::bits(node::MASK_LIDS);
     for r in layout::rows().iter().filter(|r| matches!(r.class, layout::Class::Premium | layout::Class::Economy)) {
         let k = detail::row_k(r.x);
         let w = if r.class == layout::Class::Premium { layout::PREM_W } else { layout::ECO_W };
@@ -276,41 +284,44 @@ fn oxygen_masks(m: &mut MeshBuilder, mp: u32) {
                 continue;
             }
             // maski rozłożone równo po zespole (o jedną więcej niż foteli); przy burcie – po długości panelu
-            let (a, b, hatch) = if centre {
-                (g0 - 0.05, g1 + 0.05, if layout::rest_zone(r.x) { detail::REST_BIN_Y } else { MASK_BIN_Y })
+            let (a, b, kind) = if centre {
+                (g0 - 0.05, g1 + 0.05, if layout::rest_zone(r.x) { 2 } else { 0 })
             } else {
                 let s = g0.signum();
-                (s * (bin_z - 0.36), s * (bin_z + 0.2), MASK_PSU_Y)
+                (s * (bin_z - 0.36), s * (bin_z + 0.2), 1)
             };
+            let hatch = [MASK_BIN_Y, MASK_PSU_Y, MASK_REST_Y][kind];
+            let fall = p | node::bits([node::MASKS, node::MASKS_PSU, node::MASKS_REST][kind]);
+            let hose = p | node::bits(node::MASK_HOSE[kind]);
             for i in 0..n {
                 let z = a + (b - a) * i as f32 / (n - 1) as f32;
                 // co druga maska odrobinę dalej do przodu – nie zderzają się, gdy wiszą gęsto
                 let x = r.x - 0.1 - if i % 2 == 1 { 0.05 } else { 0.0 };
-                mask(m, x, z, hatch, mp);
+                mask(m, x, z, hatch, fall, hose);
             }
             // otwarta klapka pojemnika nad całym zespołem: wisi pionowo na zawiasie od strony oparć
-            let lid = Vec3::new(r.x + 0.06, FLOOR + hatch - 0.07, (a + b) / 2.0) + Vec3::Y * MASK_DROP;
+            let lid = Vec3::new(r.x + 0.06, FLOOR + hatch - 0.07, (a + b) / 2.0);
             let hw = (b - a).abs() / 2.0 + 0.08;
-            m.add_all(&Piece::cuboid(lid, Vec3::new(0.004, 0.07, hw)), Mat::new(0xd6d1c4, 0.35), mp);
+            m.add_all(&Piece::cuboid(lid, Vec3::new(0.004, 0.07, hw)), Mat::new(0xd6d1c4, 0.35), lids);
             // zatrzask na wolnej krawędzi klapki i zawiasy na górnej
-            m.add_all(&Piece::cuboid(lid + Vec3::new(-0.005, -0.065, 0.0), Vec3::new(0.004, 0.006, 0.03)), Mat::new(0x6b7280, 0.4), mp);
+            m.add_all(&Piece::cuboid(lid + Vec3::new(-0.005, -0.065, 0.0), Vec3::new(0.004, 0.006, 0.03)), Mat::new(0x6b7280, 0.4), lids);
             for e in [-1.0f32, 1.0] {
-                m.add(&Piece::cylinder(lid + Vec3::new(0.0, 0.07, e * (hw - 0.05)), Vec3::Z, 0.005, 0.05, 8), Mat::new(0x9ca3af, 0.5), mp);
+                m.add(&Piece::cylinder(lid + Vec3::new(0.0, 0.07, e * (hw - 0.05)), Vec3::Z, 0.005, 0.05, 8), Mat::new(0x9ca3af, 0.5), lids);
             }
             // otwór pojemnika: ciemne wnętrze w dnie schowka albo panelu
-            let open = Vec3::new(r.x - 0.07, FLOOR + hatch - 0.003, (a + b) / 2.0) + Vec3::Y * MASK_DROP;
-            m.add_all(&Piece::cuboid(open, Vec3::new(0.12, 0.002, hw - 0.02)), Mat::new(0x26292e, 0.2), mp);
+            let open = Vec3::new(r.x - 0.07, FLOOR + hatch - 0.003, (a + b) / 2.0);
+            m.add_all(&Piece::cuboid(open, Vec3::new(0.12, 0.002, hw - 0.02)), Mat::new(0x26292e, 0.2), lids);
         }
     }
 }
 
-/// Jedna maska (we współrzędnych sprzed opadnięcia – węzeł przesuwa ją o `MASK_DROP` w dół): miseczka na nos
-/// i usta otworem do twarzy (pasażer patrzy ku mniejszym x), miękki brzeg, gumka, płaski worek pod spodem
-/// i przewód w górę do pojemnika.
-fn mask(m: &mut MeshBuilder, x: f32, z: f32, hatch: f32, mp: u32) {
+/// Jedna maska wisząca na wysokości `MASK_HANG` (węzeł `fall` przesuwa ją przed opadnięciem w górę, do
+/// pojemnika): miseczka na nos i usta otworem do twarzy (pasażer patrzy ku mniejszym x), miękki brzeg, gumka,
+/// płaski worek pod spodem; przewód i linka do pojemnika na wysokości `hatch` (węzeł `hose` – rozwijany od góry).
+fn mask(m: &mut MeshBuilder, x: f32, z: f32, hatch: f32, fall: u32, hose_p: u32) {
+    let mp = fall;
     let yellow = Mat::new(0xf5c518, 0.45);
-    let up = Vec3::Y * MASK_DROP;
-    let c = Vec3::new(x, FLOOR + MASK_HANG, z) + up;
+    let c = Vec3::new(x, FLOOR + MASK_HANG, z);
     let tau = std::f32::consts::TAU;
     // pierścień wokół osi x (lekko owalny – wyższy niż szerszy, jak na nos i usta)
     let ring = |dx: f32, r: f32| -> Vec<Vec3> { (0..16).map(|k| { let a = k as f32 / 16.0 * tau; c + Vec3::new(dx, r * 1.12 * a.sin(), r * a.cos()) }).collect() };
@@ -340,19 +351,21 @@ fn mask(m: &mut MeshBuilder, x: f32, z: f32, hatch: f32, mp: u32) {
     m.add(&Piece::loft(&bag, true), Mat::new(0xe6eee8, 0.6), mp);
     // przewód tlenowy: z króćca w górę do pojemnika, z zielonym wskaźnikiem przepływu w połowie
     let hose = Mat::new(0xdfe9ee, 0.6);
-    let top = Vec3::new(nz.x, FLOOR + hatch, z) + up;
+    let top = Vec3::new(nz.x, FLOOR + hatch, z);
     let bend = nz + Vec3::new(-0.012, 0.03, 0.0);
     m.add(&Piece::tube(nz, bend, 0.005, 6), hose, mp);
     m.add(&Piece::sphere(bend, 0.005, 6), hose, mp);
-    m.add(&Piece::tube(bend, Vec3::new(bend.x, top.y, z), 0.005, 6), hose, mp);
-    let ind = bend + Vec3::Y * 0.22;
-    m.add(&Piece::cylinder(ind, Vec3::Y, 0.009, 0.04, 10), Mat::new(0xe5e7eb, 0.5), mp);
-    m.add(&Piece::cylinder(ind, Vec3::Y, 0.0095, 0.016, 10), Mat::new(0x22c55e, 0.5), mp);
+    m.add(&Piece::tube(bend, Vec3::new(bend.x, top.y, z), 0.004, 6), hose, hose_p);
+    // wskaźnik przepływu tuż nad maską (na przewodzie rozwijanym od góry)
+    let ind = bend + Vec3::Y * 0.12;
+    m.add(&Piece::cylinder(ind, Vec3::Y, 0.008, 0.035, 10), Mat::new(0xe5e7eb, 0.5), hose_p);
+    m.add(&Piece::cylinder(ind, Vec3::Y, 0.0085, 0.014, 10), Mat::new(0x22c55e, 0.5), hose_p);
     // linka do zawleczki generatora tlenu: pociągnięcie maski ją wyrywa (czerwona zawleczka przy pojemniku)
     let lan0 = c + Vec3::new(-0.02, 0.06, 0.012);
     let lan1 = Vec3::new(lan0.x, top.y - 0.03, z + 0.02);
-    m.add(&Piece::tube(lan0, lan1, 0.0014, 4), Mat::new(0xf1f1ec, 0.3), mp);
-    m.add_all(&Piece::cuboid(lan1 + Vec3::new(0.0, -0.015, 0.0), Vec3::new(0.003, 0.015, 0.008)), Mat::new(0xc0262d, 0.4), mp);
+    m.add(&Piece::tube(lan0, lan1, 0.0014, 4), Mat::new(0xf1f1ec, 0.3), hose_p);
+    // czerwona zawleczka generatora zostaje w pojemniku, przy otworze
+    m.add_all(&Piece::cuboid(lan1 + Vec3::new(0.0, 0.012, 0.0), Vec3::new(0.003, 0.012, 0.008)), Mat::new(0xc0262d, 0.4), p_lids(hose_p));
 }
 
 /// Maski tlenowe: dno schowka środkowego i panelu nad fotelami przy burcie (nad podłogą), wysokość, na której
@@ -360,7 +373,13 @@ fn mask(m: &mut MeshBuilder, x: f32, z: f32, hatch: f32, mp: u32) {
 pub const MASK_BIN_Y: f32 = 2.02;
 pub const MASK_PSU_Y: f32 = 1.43;
 pub const MASK_HANG: f32 = 1.2;
-pub const MASK_DROP: f32 = MASK_BIN_Y - MASK_HANG;
+/// Dno schowków w strefie odpoczynku (tam też są maski).
+pub const MASK_REST_Y: f32 = detail::REST_BIN_Y;
+
+/// Ta sama część, ale w węźle klapek (stoi na miejscu).
+fn p_lids(p: u32) -> u32 {
+    (p & !node::bits(0x1ff)) | node::bits(node::MASK_LIDS)
+}
 
 /// Walizka na kółkach: korpus z zaokrąglonymi krawędziami (obwódka), suwak wokół, rączka na górze, wysuwany
 /// uchwyt, cztery kółka i naroża.

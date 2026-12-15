@@ -1,7 +1,7 @@
 //! Nakładka modułu elektryki: prąd płynący przewodami (wspólne cząstki od źródeł do szaf rozdzielczych i dalej do
 //! odbiorników), wirujące śmigło RAT i opis bieżącego etapu przebiegu.
 
-use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Rect, Stroke};
+use eframe::egui::{self, vec2, Color32, Rect, Stroke};
 
 use super::theme;
 use crate::app::App;
@@ -39,26 +39,12 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     caption(&p, app.scene.rect, elec::stages(mode), st.stage);
 }
 
-/// Opis bieżącego etapu przebiegu (tytuł w kolorze etapu, tekst, pasek postępu etapów) u dołu sceny.
+/// Opis bieżącego etapu przebiegu (tytuł w kolorze etapu, tekst, postęp etapów) na pasku u dołu sceny.
 pub fn caption(p: &egui::Painter, r: Rect, stages: &[crate::story::Stage], stage: i32) {
     if stage >= 0 && !stages.is_empty() {
-        let s = &stages[(stage as usize).min(stages.len() - 1)];
-        let w = (r.width() * 0.42).clamp(360.0, 620.0);
-        let title = p.layout_no_wrap(format!("{}. {}", (stage as usize).min(stages.len() - 1) + 1, s.title), FontId::new(15.0, theme::bold()), Color32::from_rgb(s.color[0], s.color[1], s.color[2]));
-        let body = p.layout(s.text.to_string(), FontId::proportional(13.5), theme::PAPER_2, w - 32.0);
-        let h = title.size().y + body.size().y + 30.0;
-        let b = Rect::from_min_size(pos2(r.center().x - w / 2.0, r.bottom() - h - 40.0), vec2(w, h));
-        p.rect_filled(b, 14.0, theme::GLASS_FILL);
-        p.rect_stroke(b, 14.0, Stroke::new(1.0_f32, Color32::from_rgb(s.color[0], s.color[1], s.color[2]).gamma_multiply(0.6)), egui::StrokeKind::Inside);
-        p.galley(b.min + vec2(16.0, 12.0), title.clone(), theme::PAPER);
-        p.galley(b.min + vec2(16.0, 20.0 + title.size().y), body, theme::PAPER_2);
-        // pasek postępu etapów
-        let n = stages.len();
-        for i in 0..n {
-            let x0 = b.left() + 16.0 + i as f32 * (w - 32.0) / n as f32;
-            let seg = Rect::from_min_size(pos2(x0, b.bottom() - 8.0), vec2((w - 32.0) / n as f32 - 4.0, 3.0));
-            p.rect_filled(seg, 1.5, if (i as i32) <= stage { Color32::from_rgb(s.color[0], s.color[1], s.color[2]) } else { Color32::from_white_alpha(30) });
-        }
-        let _ = Align2::LEFT_TOP;
+        let i = (stage as usize).min(stages.len() - 1);
+        let s = &stages[i];
+        let accent = Color32::from_rgb(s.color[0], s.color[1], s.color[2]);
+        theme::bottom_note(p, r, theme::Note { title: Some(format!("{}. {}", i + 1, s.title)), body: s.text, accent, progress: Some((stages.len(), i, 1.0)), right: None, alpha: 1.0 });
     }
 }

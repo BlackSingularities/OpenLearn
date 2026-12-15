@@ -15,12 +15,26 @@ pub fn show(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
         scene_input(app, ui, view);
         overlays(app, ui);
         super::inset::paint(app, ui);
+        hint(app, ui);
     });
     top_bar(app, ctx, screen);
     sidebar(app, ctx, screen);
     if app.help {
         help(app, ctx);
     }
+}
+
+/// Podpowiedź sterowania kamerą w lewym dolnym rogu sceny – nad paskiem powiadomień, gdy jest pokazany
+/// (rysowana po wszystkich powiadomieniach).
+fn hint(app: &App, ui: &egui::Ui) {
+    let r = app.scene.rect;
+    ui.painter().text(
+        r.left_bottom() + egui::vec2(16.0, -14.0 - theme::note_height(ui.ctx())),
+        egui::Align2::LEFT_BOTTOM,
+        format!("{}  obrót · prawy przycisk – przesuwanie · kółko – zbliżenie · ← → zakładki · F1 pomoc", icon::MOUSE),
+        FontId::proportional(12.0),
+        Color32::from_white_alpha(130),
+    );
 }
 
 /// Obracanie, przybliżanie i przesuwanie kamery, wskazywanie i klikanie części.
@@ -162,15 +176,6 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
         numbers(app, ui, &p, &taken);
     }
     caption(app, &p);
-    // podpowiedź sterowania kamerą
-    let r = app.scene.rect;
-    p.text(
-        r.left_bottom() + egui::vec2(16.0, -14.0),
-        egui::Align2::LEFT_BOTTOM,
-        format!("{}  obrót · prawy przycisk – przesuwanie · kółko – zbliżenie · ← → zakładki · F1 pomoc", icon::MOUSE),
-        FontId::proportional(12.0),
-        Color32::from_white_alpha(130),
-    );
 }
 
 /// Podpisy wszystkich elementów modułu (złota zasada: tylko na stronie głównej modułu); kliknięty – opis w panelu.
@@ -339,29 +344,15 @@ fn numbers(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::R
     }
 }
 
-/// Dymek scenariusza; w kokpicie – opis czynności załogi.
+/// Dymek scenariusza; w kokpicie – opis czynności załogi (na pasku u dołu sceny).
 fn caption(app: &App, p: &egui::Painter) {
+    let r = app.scene.rect;
     if let Some(say) = &app.dir.say {
-        let r = app.scene.rect;
-        let g = p.layout(say.clone(), FontId::new(16.0, theme::bold()), theme::PAPER, (r.width() - 120.0).min(660.0));
-        let b = egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 74.0), g.size() + egui::vec2(40.0, 26.0));
-        p.rect_filled(b, 14.0, theme::GLASS_FILL);
-        p.rect_stroke(b, 14.0, Stroke::new(1.5_f32, theme::BRASS), egui::StrokeKind::Inside);
-        p.galley(b.center() - g.size() / 2.0, g, theme::PAPER);
-        let tag = p.layout_no_wrap("W KOKPICIE".into(), FontId::new(11.0, theme::bold()), theme::BRASS);
-        let tb = egui::Rect::from_center_size(egui::pos2(b.center().x, b.top()), tag.size() + egui::vec2(16.0, 6.0));
-        p.rect_filled(tb, 6.0, theme::GLASS_FILL);
-        p.galley(tb.center() - tag.size() / 2.0, tag, theme::BRASS);
+        theme::bottom_note(p, r, theme::Note { title: Some("W KOKPICIE".into()), ..theme::Note::text(say) });
         return;
     }
-    // dymek scenariusza
     if let Some(c) = app.caption {
-        let r = app.scene.rect;
-        let g = p.layout(c.to_string(), FontId::new(15.0, theme::bold()), theme::PAPER, (r.width() - 120.0).min(620.0));
-        let b = egui::Rect::from_center_size(egui::pos2(r.center().x, r.bottom() - 70.0), g.size() + egui::vec2(36.0, 22.0));
-        p.rect_filled(b, 14.0, theme::GLASS_FILL);
-        p.rect_stroke(b, 14.0, Stroke::new(1.0_f32, theme::BRASS.gamma_multiply(0.6)), egui::StrokeKind::Inside);
-        p.galley(b.center() - g.size() / 2.0, g, theme::PAPER);
+        theme::bottom_note(p, r, theme::Note::text(c));
     }
 }
 

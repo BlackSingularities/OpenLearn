@@ -597,10 +597,13 @@ fn modules(app: &App, b: &mut Base) {
                         }
                     }
                     FusMode::Fire => {
-                        if stage == 1 {
-                            b.look = Some((Spot::Ecam, "ECAM: czerwony alarm CARGO FWD SMOKE – czujniki wykryły dym w przedniej ładowni."));
+                        if stage == 2 {
+                            b.look = Some((Spot::Ecam, "ECAM: czerwony alarm SMOKE FWD CARGO SMOKE – czujniki wykryły dym w przedniej ładowni."));
                         }
-                        guarded(st, Ctl::CargoFwd, in_st(3));
+                        if stage == 6 {
+                            b.look = Some((Spot::Nd, "ND: nowa trasa prosto do najbliższego odpowiedniego lotniska."));
+                        }
+                        guarded(st, Ctl::CargoFwd, in_st(4));
                     }
                     _ => {}
                 }

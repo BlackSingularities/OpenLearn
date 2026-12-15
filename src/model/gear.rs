@@ -25,14 +25,22 @@ pub const MX: f32 = 1.3;
 pub const MZ: f32 = 5.37;
 pub const TOP: f32 = -1.62;
 const CYL_END: f32 = -4.0;
-const WY: f32 = GROUND + 0.7;
+/// Oś kół głównych nad ziemią.
+pub const WY: f32 = GROUND + R_MAIN;
 /// Kąt obrotu goleni głównej przy chowaniu (do środka kadłuba).
 const SWING: f32 = 79.0 * std::f32::consts::PI / 180.0;
-/// Promienie kół: głównych i przednich (m).
-pub const R_MAIN: f32 = 0.7;
+/// Koła główne A350-1000: opony radialne 50×20R22 – średnica 50″ (1,27 m), szerokość 20″ (0,508 m), felga 22″.
+/// (A350-900 ma większe, 1400×530R23 – stąd dawny promień 0,7 m.)
+pub const R_MAIN: f32 = 0.635;
+const W_MAIN: f32 = 0.508;
+/// Promień osadzenia stopki opony głównej (felga 22″ z rantem).
+const RIM_MAIN: f32 = 0.279 + 0.03;
 /// Rozstaw osi wózka głównego: obrys opon trzech osi ma 4,11 m długości (rysunek dołu serwisowego Airbusa).
 pub const AXLE: f32 = 1.355;
-pub const R_NOSE: f32 = 0.53;
+/// Koła przednie: opony 1050×395R16 – średnica 1,05 m, szerokość 0,395 m, felga 16″.
+pub const R_NOSE: f32 = 0.525;
+const W_NOSE: f32 = 0.395;
+const RIM_NOSE: f32 = 0.203 + 0.028;
 /// Pełny skok amortyzatora od postoju do lotu (m).
 pub const STROKE_AIR: f32 = 0.46;
 
@@ -40,7 +48,7 @@ pub const STROKE_AIR: f32 = 0.46;
 pub const NX: f32 = -31.4;
 const NL: f32 = NX - 0.06;
 const NP: f32 = -1.95;
-const NY: f32 = GROUND + 0.53;
+const NY: f32 = GROUND + R_NOSE;
 /// Reflektor kołowania na goleni przedniej.
 /// Reflektory na goleni przedniej (szybki, goleń wypuszczona): kołowania pośrodku niżej, startowe po bokach
 /// wyżej, zjazdu z pasa ukośnie w boki (rysunek świateł zewnętrznych Airbusa).
@@ -200,58 +208,100 @@ fn obox(c: Vec3, ax: [Vec3; 3], h: Vec3) -> Vec<Piece> {
     Piece::cuboid(Vec3::ZERO, h).into_iter().map(|p| p.transformed(|q| m.transform_point3(q))).collect()
 }
 
-/// Koło: opona z rowkami bieżnika, felga ze szprychami, piasta ze śrubami, od strony wózka hamulec z tłoczkami.
-/// Oś koła wzdłuż z, `hub` – strona zewnętrzna (+1 / −1), `brake` – koło główne z hamulcem węglowym.
-/// Opona, felga i piasta toczą się na węźle `nr`; obudowa hamulca z tłoczkami zostaje na osi (węzeł `n`).
-fn wheel(g: &mut G, c: Vec3, r: f32, w: f32, hub: f32, brake: bool, n: u32, nr: u32) {
+/// Koło: opona radialna z rowkami bieżnika, felga dzielona (dwie połówki skręcone śrubami), piasta z kołpakiem,
+/// zawór do pompowania i czujnik ciśnienia opony; od strony wózka hamulec z tłoczkami, trzpieniami zużycia
+/// i czujnikiem temperatury. Oś koła wzdłuż z, `rim` – promień osadzenia stopki opony, `hub` – strona
+/// zewnętrzna (+1 / −1), `brake` – koło główne z hamulcem węglowym. Opona, felga i piasta toczą się na węźle
+/// `nr`; obudowa hamulca z tłoczkami zostaje na osi (węzeł `n`).
+#[allow(clippy::too_many_arguments)]
+fn wheel(g: &mut G, c: Vec3, r: f32, rim: f32, w: f32, hub: f32, brake: bool, n: u32, nr: u32) {
     let hw = w / 2.0;
-    let ri = r * 0.6;
-    let rc = (hw * 0.6).min(r * 0.2);
-    let mut prof = vec![(-hw * 0.82, ri)];
-    for i in 0..=8 {
-        let t = -std::f32::consts::FRAC_PI_2 + i as f32 / 8.0 * std::f32::consts::FRAC_PI_2;
-        prof.push((-hw + rc + t.sin() * rc, r - rc + t.cos() * rc));
-    }
-    for i in 0..=8 {
-        let t = i as f32 / 8.0 * std::f32::consts::FRAC_PI_2;
-        prof.push((hw - rc + t.sin() * rc, r - rc + t.cos() * rc));
-    }
-    prof.push((hw * 0.82, ri));
-    g.rev_z(c, &prof, 44, TYRE, nr);
+    let ri = rim;
+    // profil opony radialnej (od stopki do bieżnika): bok wybrzuszony najszerzej mniej więcej w połowie
+    // wysokości, zaokrąglony bark i płaski bieżnik na ok. 60% szerokości
+    let side: [(f32, f32); 12] = [(0.0, 0.8), (0.05, 0.86), (0.15, 0.94), (0.3, 0.99), (0.45, 1.0), (0.6, 0.98), (0.72, 0.94), (0.82, 0.88), (0.9, 0.8), (0.95, 0.72), (0.985, 0.65), (1.0, 0.6)];
+    let mut prof: Vec<(f32, f32)> = side.iter().map(|&(t, k)| (-hw * k, ri + t * (r - ri))).collect();
+    prof.extend(side.iter().rev().map(|&(t, k)| (hw * k, ri + t * (r - ri))));
+    g.rev_z(c, &prof, 48, TYRE, nr);
     // cztery rowki wzdłuż obwodu (opony lotnicze nie mają poprzecznego wzoru)
-    for u in [-0.3f32, -0.1, 0.1, 0.3] {
-        g.ring_z(c + Vec3::Z * u * w, r + 0.001, 0.009, 56, GROOVE, nr);
+    for u in [-0.22f32, -0.075, 0.075, 0.22] {
+        g.ring_z(c + Vec3::Z * u * w, r + 0.001, 0.008, 60, GROOVE, nr);
     }
-    // felga: obręcz, ciemne wnętrze, szprychy, kołnierz
-    g.rev_z(c, &[(-0.42 * w, ri * 1.01), (0.42 * w, ri * 1.01)], 40, RIM, nr);
-    let face = c + Vec3::Z * hub * w * 0.36;
-    g.rev_z(face, &[(0.0, 0.0), (0.0, ri * 0.98)], 40, RIM_FACE, nr);
-    let sp = c + Vec3::Z * hub * w * 0.375;
-    for i in 0..12 {
-        let t = i as f32 / 12.0 * std::f32::consts::TAU;
+    // żeberko ochronne nad stopką po obu bokach
+    for s in [1.0f32, -1.0] {
+        g.ring_z(c + Vec3::Z * s * hw * 0.84, ri + 0.045, 0.007, 48, TYRE, nr);
+    }
+    // felga: obręcz pod oponą i ranty trzymające stopki
+    g.rev_z(c, &[(-0.42 * w, ri * 0.99), (0.42 * w, ri * 0.99)], 40, RIM, nr);
+    for s in [1.0f32, -1.0] {
+        g.ring_z(c + Vec3::Z * s * hw * 0.8, ri, 0.016, 48, RIM, nr);
+    }
+    // tarcza zewnętrznej połówki felgi: stożkowo wgłębiona ku piaście, z żebrami
+    let z = |k: f32| hub * w * k;
+    let web = [(z(0.4), ri * 0.98), (z(0.36), ri * 0.82), (z(0.3), ri * 0.6), (z(0.26), ri * 0.45), (z(0.26), 0.0)];
+    g.rev_z(c, &web, 40, RIM_FACE, nr);
+    g.ring_z(c + Vec3::Z * z(0.4), ri * 0.97, 0.018, 40, SPOKE, nr);
+    for i in 0..10 {
+        let t = (i as f32 + 0.5) / 10.0 * std::f32::consts::TAU;
         let rad = Vec3::new(t.cos(), t.sin(), 0.0);
         let tan = Vec3::new(-t.sin(), t.cos(), 0.0);
-        g.all(obox(sp + rad * ri * 0.62, [rad, tan, Vec3::Z], Vec3::new(ri * 0.36, ri * 0.065, 0.015)), SPOKE, nr);
+        let ax = (rad * ri * 0.27 + Vec3::Z * z(0.07)).normalize();
+        g.all(obox(c + rad * ri * 0.66 + Vec3::Z * z(0.315), [ax, tan, ax.cross(tan)], Vec3::new(ri * 0.15, 0.008, 0.012)), SPOKE, nr);
     }
-    g.ring_z(sp, ri * 0.97, 0.025, 40, SPOKE, nr);
-    // piasta z kołpakiem i dziesięcioma śrubami
-    let a = hub * w * 0.4;
-    g.rev_z(c, &[(a - 0.045 * hub, r * 0.24), (a + 0.045 * hub, r * 0.17), (a + 0.045 * hub, 0.0)], 28, HUB, nr);
-    g.rev_z(c, &[(a + 0.045 * hub, r * 0.12), (a + 0.085 * hub, r * 0.08), (a + 0.085 * hub, 0.0)], 20, STEEL, nr);
-    for i in 0..10 {
-        let t = i as f32 / 10.0 * std::f32::consts::TAU;
-        g.pin(c + Vec3::new(t.cos() * r * 0.205, t.sin() * r * 0.205, hub * w * 0.43), Vec3::Z, 0.016, 0.05, DARK, nr);
+    // śruby łączące połówki felgi: łeb z podkładką i nakrętka sześciokątna na wieńcu tarczy
+    let bolts = if brake { 18 } else { 14 };
+    for i in 0..bolts {
+        let t = i as f32 / bolts as f32 * std::f32::consts::TAU;
+        let p = c + Vec3::new(t.cos() * ri * 0.86, t.sin() * ri * 0.86, z(0.37));
+        g.add(&Piece::cylinder(p, Vec3::Z, 0.019, 0.018, 6), STEEL, nr);
+        g.pin(p + Vec3::Z * z(0.035), Vec3::Z, 0.009, 0.02, DARK, nr);
     }
+    // piasta z kołpakiem i śrubami kołpaka
+    let a = z(0.3);
+    let rh = ri * 0.48;
+    g.rev_z(c, &[(a - 0.03 * hub, rh), (a + 0.05 * hub, rh * 0.82), (a + 0.05 * hub, 0.0)], 28, HUB, nr);
+    g.rev_z(c, &[(a + 0.05 * hub, rh * 0.6), (a + 0.09 * hub, rh * 0.5), (a + 0.11 * hub, rh * 0.3), (a + 0.115 * hub, 0.0)], 24, STEEL, nr);
+    for i in 0..8 {
+        let t = i as f32 / 8.0 * std::f32::consts::TAU;
+        g.pin(c + Vec3::new(t.cos() * rh * 0.7, t.sin() * rh * 0.7, a + 0.055 * hub), Vec3::Z, 0.011, 0.02, DARK, nr);
+    }
+    // zawór do pompowania (azot) z kapturkiem i czujnik ciśnienia opony po przeciwnej stronie piasty;
+    // obok zaworu – zawór nadmiarowy (chroni przed przepompowaniem)
+    let (tv, tp) = (0.35f32, 0.35 + std::f32::consts::PI);
+    let vp = c + Vec3::new(tv.cos(), tv.sin(), 0.0) * ri * 0.7 + Vec3::Z * z(0.33);
+    g.pin(vp + Vec3::Z * z(0.05), Vec3::Z, 0.007, 0.09, STEEL, nr);
+    g.pin(vp + Vec3::Z * z(0.1), Vec3::Z, 0.011, 0.022, DARK, nr);
+    let ov = c + Vec3::new((tv + 0.5).cos(), (tv + 0.5).sin(), 0.0) * ri * 0.7 + Vec3::Z * z(0.33);
+    g.pin(ov + Vec3::Z * z(0.025), Vec3::Z, 0.014, 0.04, STEEL, nr);
+    let sp = c + Vec3::new(tp.cos(), tp.sin(), 0.0) * ri * 0.66 + Vec3::Z * z(0.32);
+    g.pin(sp + Vec3::Z * z(0.035), Vec3::Z, 0.026, 0.05, DARK, nr);
+    g.pin(sp + Vec3::Z * z(0.065), Vec3::Z, 0.018, 0.012, CALIPER, nr);
     if brake {
         // pakiet tarcz węglowych i obudowa tłoczków od strony wózka
         g.pin(c - Vec3::Z * hub * w * 0.12, Vec3::Z, ri * 0.92, w * 0.62, BRAKE, n);
         g.pin(c - Vec3::Z * hub * w * 0.46, Vec3::Z, ri * 0.78, 0.08, CALIPER, n);
         for i in 0..8 {
             let t = i as f32 / 8.0 * std::f32::consts::TAU;
-            g.pin(c + Vec3::new(t.cos() * ri * 0.62, t.sin() * ri * 0.62, -hub * w * 0.5), Vec3::Z, 0.035, 0.06, PISTON, n);
+            g.pin(c + Vec3::new(t.cos() * ri * 0.62, t.sin() * ri * 0.62, -hub * w * 0.5), Vec3::Z, 0.03, 0.06, PISTON, n);
         }
+        // dwa trzpienie zużycia: im krócej wystają z obudowy, tym cieńszy pakiet tarcz
+        for t in [0.8f32, 0.8 + std::f32::consts::PI] {
+            let q = c + Vec3::new(t.cos(), t.sin(), 0.0) * ri * 0.86 - Vec3::Z * hub * w * 0.46;
+            g.pin(q, Vec3::Z, 0.025, 0.05, CALIPER, n);
+            g.pin(q - Vec3::Z * hub * 0.07, Vec3::Z, 0.008, 0.1, CHROME, n);
+        }
+        // czujnik temperatury hamulca na górze obudowy, z przewodem ku osi
+        let ts = c + Vec3::Y * ri * 0.8 - Vec3::Z * hub * w * 0.47;
+        g.pin(ts, Vec3::Y, 0.018, 0.07, DARK, n);
+        g.hose(&[ts + Vec3::Y * 0.035, ts + Vec3::new(0.05, 0.06, -hub * 0.05), c + Vec3::new(0.12, 0.13, -hub * (w * 0.5 + 0.12))], 0.006, CABLE, n);
     } else {
         g.rev_z(c - Vec3::Z * hub * w * 0.36, &[(0.0, 0.0), (0.0, ri * 0.98)], 40, RIM_FACE, nr);
+        // wewnętrzna połówka felgi też ma śruby łączące (widać je od strony goleni)
+        for i in 0..bolts {
+            let t = i as f32 / bolts as f32 * std::f32::consts::TAU;
+            let p = c + Vec3::new(t.cos() * ri * 0.86, t.sin() * ri * 0.86, -hub * w * 0.37);
+            g.add(&Piece::cylinder(p, Vec3::Z, 0.017, 0.018, 6), STEEL, nr);
+        }
     }
 }
 
@@ -319,6 +369,20 @@ fn ndoor_act_pts(s: f32) -> (Vec3, Vec3) {
 /// Siłownik chowania: cylinder zawieszony w skrzydle (a), ucho na goleni (b), długość cylindra.
 fn ret_pts() -> (Vec3, Vec3, f32) {
     (Vec3::new(MX - 0.3, TOP + 0.3, MZ + 0.9), Vec3::new(MX - 0.3, TOP - 1.0, MZ), 1.1)
+}
+/// Rolka zamka górnego goleni głównej (lewej): na goleni wypuszczonej i po schowaniu (tam stoi hak zamka).
+fn uplock_main() -> (Vec3, Vec3) {
+    let r = Vec3::new(MX + 0.34, -3.2, MZ - 0.05);
+    let pv = Vec3::new(MX, TOP, MZ);
+    let up = Mat4::from_translation(pv) * Mat4::from_rotation_x(SWING) * Mat4::from_translation(-pv);
+    (r, up.transform_point3(r))
+}
+/// Rolka zamka górnego goleni przedniej (z przodu goleni): wypuszczona i schowana.
+fn uplock_nose() -> (Vec3, Vec3) {
+    let r = Vec3::new(NL - 0.2, -2.55, 0.0);
+    let np = Vec3::new(NL, NP, 0.0);
+    let up = Mat4::from_translation(np) * Mat4::from_rotation_z(-std::f32::consts::FRAC_PI_2) * Mat4::from_translation(-np);
+    (r, up.transform_point3(r))
 }
 /// Otwarcie drzwi wnęk w fazie chowania `r` (0 – wypuszczone, 1 – schowane): drzwi wnęk głównych i przednie
 /// skrzydła wnęki przedniej otwierają się na początku (0–0,12) i zamykają na końcu (0,88–1) – tak samo przy
@@ -401,6 +465,24 @@ fn main_leg(g: &mut G, i: usize) {
     for y in [-2.6f32, -3.2, -3.8] {
         g.pin(Vec3::new(MX, y, MZ), up, 0.235, 0.04, STEEL, gp);
     }
+    // rolka zamka górnego z tyłu goleni: po schowaniu wchodzi w hak zamka w konstrukcji nad wnęką
+    // (oś rolki wzdłuż x – prostopadle do płaszczyzny, w której goleń się obraca)
+    let (ur, _) = uplock_main();
+    g.cube(ur - Vec3::new(0.08, 0.0, 0.0), Vec3::new(0.06, 0.05, 0.045), GREY, gp);
+    g.pin(ur, Vec3::X, 0.04, 0.07, STEEL, gp);
+    g.pin(ur, Vec3::X, 0.018, 0.1, DARK, gp);
+    // zawór napełniania amortyzatora azotem (z kapturkiem) i tabliczka z wykresem napełniania na
+    // zewnętrznej stronie cylindra
+    let v = Vec3::new(MX + 0.06, -2.4, MZ + 0.215);
+    g.cube(v, Vec3::new(0.035, 0.045, 0.03), STEEL, gp);
+    g.pin(v + Vec3::Z * 0.045, Vec3::Z, 0.012, 0.04, STEEL, gp);
+    g.pin(v + Vec3::Z * 0.07, Vec3::Z, 0.016, 0.02, DARK, gp);
+    g.cube(Vec3::new(MX - 0.08, -2.75, MZ + 0.205), Vec3::new(0.075, 0.1, 0.012), GREY, gp);
+    g.cube(Vec3::new(MX - 0.08, -2.75, MZ + 0.218), Vec3::new(0.068, 0.092, 0.002), PANEL, gp);
+    // wiązka przewodów czujników (temperatura hamulców, ciśnienie opon, prędkość kół) w osłonie
+    // spiralnej wzdłuż goleni, z przewężeniem ku tłoczysku
+    g.pipe(&[Vec3::new(MX - 0.2, TOP - 0.4, MZ - 0.12), Vec3::new(MX - 0.2, -3.9, MZ - 0.12)], 0.016, CABLE, gp);
+    g.hose(&[Vec3::new(MX - 0.2, -3.9, MZ - 0.12), Vec3::new(MX - 0.36, -4.3, MZ - 0.24), Vec3::new(MX - 0.22, -4.75, MZ - 0.18), Vec3::new(MX - 0.2, WY + 0.4, MZ - 0.17)], 0.013, CABLE, gl);
     // osłona na goleni: po schowaniu leży na spodzie skrzydła (1 cm niżej) – liczona w położeniu schowanym
     {
         let pv = Vec3::new(MX, TOP, MZ);
@@ -452,6 +534,24 @@ fn main_leg(g: &mut G, i: usize) {
         for dx in [-0.05f32, 0.05] {
             g.spring(lk.lerp(le, 0.2) + Vec3::new(dx, 0.0, 0.0), sk.lerp(sb, 0.45) + Vec3::new(dx, 0.0, 0.0), 0.02, 8, ll);
         }
+        // czujnik zbliżeniowy zamka (podwójny – dla obu komputerów podwozia) i jego płytka na ramieniu:
+        // gdy zamek jest wyprostowany, płytka stoi tuż przed czujnikiem
+        let ps = lk.lerp(lg, 0.22) + Vec3::Y * 0.065;
+        g.cube(ps, Vec3::new(0.03, 0.02, 0.025), GREY, lu);
+        g.pin(ps + Vec3::Y * 0.035, Vec3::Y, 0.014, 0.05, DARK, lu);
+        g.hose(&[ps + Vec3::new(0.0, 0.06, 0.0), ps + Vec3::new(0.0, 0.1, 0.06), lg + Vec3::new(0.0, 0.08, 0.05)], 0.005, CABLE, lu);
+        g.cube(lk.lerp(le, 0.18) + Vec3::Y * 0.06, Vec3::new(0.03, 0.006, 0.02), STEEL, ll);
+    }
+    // zamek górny (hak z siłownikiem odblokowania) w konstrukcji nad schowaną goleną
+    {
+        let (_, st) = uplock_main();
+        let bx = st + Vec3::new(0.15, 0.04, 0.0);
+        g.cube(bx, Vec3::new(0.09, 0.11, 0.08), GREY, node::STATIC);
+        g.cube(st + Vec3::new(0.02, -0.06, 0.0), Vec3::new(0.08, 0.016, 0.035), DARK, node::STATIC); // hak pod rolką
+        g.rod(bx + Vec3::new(0.0, 0.11, 0.0), bx + Vec3::new(0.0, 0.32, 0.0), 0.04, GREY, node::STATIC);
+        g.rod(bx + Vec3::new(0.09, 0.0, 0.05), bx + Vec3::new(0.32, 0.05, 0.05), 0.022, DARK, node::STATIC); // siłownik
+        g.hose(&[bx + Vec3::new(0.32, 0.05, 0.05), bx + Vec3::new(0.42, 0.2, 0.08), bx + Vec3::new(0.45, 0.35, 0.05)], 0.008, HOSE, node::STATIC);
+        g.pin(bx + Vec3::new(-0.04, 0.0, 0.09), Vec3::Z, 0.012, 0.03, DARK, node::STATIC); // czujnik „zamknięty”
     }
     // siłownik chowania: cylinder w skrzydle i chromowane tłoczysko zaczepione u góry goleni
     let (ra, rb, body) = ret_pts();
@@ -494,7 +594,9 @@ fn main_leg(g: &mut G, i: usize) {
             let (hx, kx) = if dx > 1.0 { (dx + 0.3, dx - 0.6) } else { (dx + 0.3, dx + 0.62) };
             g.hose(&[Vec3::new(MX + hx, WY + 0.22, MZ + 0.06 * s), Vec3::new(MX + hx + 0.12, WY + 0.34, MZ + 0.24 * s), Vec3::new(MX + hx, WY + 0.3, MZ + 0.38 * s)], 0.014, HOSE, n);
             g.rod(Vec3::new(MX + dx, WY - 0.3, MZ + 0.34 * s), Vec3::new(MX + kx, WY - 0.06, MZ + 0.14 * s), 0.028, ROD, n);
-            wheel(g, Vec3::new(MX + dx, WY, MZ + 0.72 * s), R_MAIN, 0.5, s, true, n, nr);
+            // ucho obudowy hamulca, na którym kończy się drążek reakcyjny
+            g.rod(Vec3::new(MX + dx, WY - 0.3, MZ + 0.32 * s), Vec3::new(MX + dx, WY - 0.24, MZ + 0.5 * s), 0.035, CALIPER, n);
+            wheel(g, Vec3::new(MX + dx, WY, MZ + 0.72 * s), R_MAIN, RIM_MAIN, W_MAIN, s, true, n, nr);
         }
     }
     // ucho holownicze z przodu belki, ucha siłownika z tyłu
@@ -505,6 +607,12 @@ fn main_leg(g: &mut G, i: usize) {
         let z1 = MZ + 0.1 * s;
         let z2 = MZ + 0.19 * s;
         g.pipe(&[Vec3::new(MX - 1.15, WY + 0.24, z1), Vec3::new(MX - 0.32, WY + 0.24, z1), Vec3::new(MX - 0.32, WY + 0.3, z2), Vec3::new(MX + 0.32, WY + 0.3, z2), Vec3::new(MX + 0.32, WY + 0.24, z1), Vec3::new(MX + 1.57, WY + 0.24, z1)], 0.014, PIPE, b);
+        // przewody czujników wzdłuż boku belki, z obejmami, do każdej osi
+        let zc = MZ + 0.165 * s;
+        g.pipe(&[Vec3::new(MX - AXLE, WY + 0.08, zc), Vec3::new(MX + 0.5, WY + 0.08, zc), Vec3::new(MX + 0.6, WY + 0.17, zc), Vec3::new(MX + AXLE - 0.2, WY + 0.17, zc)], 0.008, CABLE, b);
+        for xc in [-0.9f32, -0.45, 0.4] {
+            g.pin(Vec3::new(MX + xc, WY + 0.08, zc), Vec3::X, 0.014, 0.025, STEEL, b);
+        }
     }
     g.pin(Vec3::new(MX + 1.79, WY + 0.2, MZ), Vec3::Z, 0.03, 0.2, STEEL, b);
     // siłownik tylnej osi skrętnej
@@ -566,6 +674,25 @@ fn nose_leg(g: &mut G) {
         g.pin(c + Vec3::new(0.088, 0.03, 0.0), Vec3::X, 0.018, 0.02, DARK, gp); // złącze
         g.cube(c - Vec3::Z * 0.06 * s, Vec3::new(0.05, 0.05, 0.012), GREY, gp); // wspornik
     }
+    // rolka zamka górnego z przodu goleni (oś w poprzek – goleń obraca się wokół osi z) i hak zamka we wnęce
+    // nad schowaną goleną: szczęka od przodu rolki, z siłownikiem odblokowania i czujnikiem
+    let (ur, st) = uplock_nose();
+    g.cube(ur + Vec3::X * 0.06, Vec3::new(0.05, 0.045, 0.04), GREY, gp);
+    g.pin(ur, Vec3::Z, 0.035, 0.1, STEEL, gp);
+    g.pin(ur, Vec3::Z, 0.016, 0.13, DARK, gp);
+    let bx = st + Vec3::Y * 0.12;
+    g.cube(bx, Vec3::new(0.08, 0.07, 0.07), GREY, node::STATIC);
+    g.cube(st + Vec3::new(-0.06, 0.01, 0.0), Vec3::new(0.016, 0.05, 0.03), DARK, node::STATIC);
+    g.rod(bx + Vec3::Y * 0.07, bx + Vec3::Y * 0.3, 0.035, GREY, node::STATIC);
+    g.rod(bx + Vec3::new(0.08, 0.02, 0.05), bx + Vec3::new(0.3, 0.06, 0.05), 0.02, DARK, node::STATIC);
+    g.pin(bx + Vec3::new(-0.03, 0.0, -0.08), Vec3::Z, 0.011, 0.03, DARK, node::STATIC);
+    // zawór napełniania amortyzatora azotem i tabliczka napełniania (prawa strona goleni)
+    let v = Vec3::new(x + 0.03, -3.3, -0.135);
+    g.cube(v, Vec3::new(0.03, 0.04, 0.025), STEEL, gp);
+    g.pin(v - Vec3::Z * 0.04, Vec3::Z, 0.011, 0.035, STEEL, gp);
+    g.pin(v - Vec3::Z * 0.062, Vec3::Z, 0.014, 0.018, DARK, gp);
+    g.cube(Vec3::new(x + 0.03, -3.02, -0.128), Vec3::new(0.06, 0.08, 0.01), GREY, gp);
+    g.cube(Vec3::new(x + 0.03, -3.02, -0.139), Vec3::new(0.055, 0.074, 0.002), PANEL, gp);
     // siłowniki sterowania kołem po obu stronach kołnierza
     for z in [0.21f32, -0.21] {
         g.rod(Vec3::new(x + 0.32, -4.05, z), Vec3::new(x + 0.02, -4.1, z * 1.05), 0.045, GREY, gp);
@@ -602,7 +729,7 @@ fn nose_leg(g: &mut G) {
     g.rod(Vec3::new(x - 0.36, -4.92, 0.0), Vec3::new(x - 0.06, NY + 0.2, 0.0), 0.035, GREY, gl);
     g.pin(Vec3::new(x - 0.36, -4.92, 0.0), Vec3::Z, 0.035, 0.12, STEEL, gl);
     for z in [0.405f32, -0.405] {
-        wheel(g, Vec3::new(x + 0.08, NY, z), R_NOSE, 0.33, z.signum(), false, gl, node::WHEEL[6]);
+        wheel(g, Vec3::new(x + 0.08, NY, z), R_NOSE, RIM_NOSE, W_NOSE, z.signum(), false, gl, node::WHEEL[6]);
     }
 }
 

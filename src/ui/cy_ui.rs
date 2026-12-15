@@ -215,23 +215,8 @@ fn bubble(app: &App, p: &egui::Painter, st: &St, seg: usize, t: f32, k: usize, t
     p.galley_with_override_text_color(b.min + vec2(14.0, 11.0), g, ink.gamma_multiply(a));
 }
 
-/// Nazwa etapu, zegar i pasek całego cyklu w lewym dolnym rogu.
+/// Nazwa etapu, zegar i postęp całego cyklu na pasku u dołu sceny.
 fn title(app: &App, p: &egui::Painter, st: &St, seg: usize, t: f32) {
-    let r = app.scene.rect;
-    let g = p.layout_no_wrap(format!("{}. {}", seg + 1, cy::TITLES[seg]), FontId::new(16.0, theme::bold()), theme::PAPER);
-    let h = p.layout_no_wrap(clock(st.clock), FontId::new(16.0, theme::bold()), theme::BRASS);
-    let w = (g.size().x + h.size().x + 46.0).max(340.0);
-    let b = Rect::from_min_size(pos2(r.left() + 16.0, r.bottom() - 90.0), vec2(w, 50.0));
-    p.rect_filled(b, 12.0, theme::GLASS_FILL);
-    p.galley(b.min + vec2(14.0, 8.0), g, theme::PAPER);
-    p.galley(pos2(b.right() - 14.0 - h.size().x, b.top() + 8.0), h, theme::BRASS);
-    let sw = (w - 28.0) / cy::N_SEG as f32;
-    for i in 0..cy::N_SEG {
-        let s = Rect::from_min_size(pos2(b.left() + 14.0 + i as f32 * sw, b.bottom() - 12.0), vec2(sw - 3.0, 4.0));
-        p.rect_filled(s, 2.0, Color32::from_white_alpha(34));
-        let f = if i < seg { 1.0 } else if i == seg { t / cy::segs()[i].dur } else { 0.0 };
-        if f > 0.0 {
-            p.rect_filled(Rect::from_min_size(s.min, vec2(s.width() * f, 4.0)), 2.0, theme::BRASS);
-        }
-    }
+    let fill = t / cy::segs()[seg].dur;
+    theme::bottom_note(p, app.scene.rect, theme::Note { title: Some(format!("{}. {}", seg + 1, cy::TITLES[seg])), right: Some(clock(st.clock)), progress: Some((cy::N_SEG, seg, fill)), ..theme::Note::text("") });
 }

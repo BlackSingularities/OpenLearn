@@ -1,7 +1,7 @@
 //! Tankowanie: etapy z opisem, kropki paliwa od złącza do zbiorników i od zbiornika do silnika,
 //! ramka jak strona FUEL na ekranie w kokpicie.
 
-use eframe::egui::{self, pos2, vec2, Color32, FontId, Rect};
+use eframe::egui::{self, Color32};
 use glam::Vec3;
 
 use super::theme;
@@ -54,9 +54,6 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     // paliwo w zbiornikach pokazuje strona FUEL na ECAM (ekran w kokpicie)
     let r = app.scene.rect;
     if running {
-        let g = p.layout(caption.to_string(), FontId::new(14.5, theme::bold()), theme::PAPER, 560.0);
-        let b = Rect::from_center_size(pos2(r.center().x, r.top() + 70.0), g.size() + vec2(30.0, 18.0));
-        p.rect_filled(b, 12.0, theme::GLASS_FILL);
-        p.galley(b.center() - g.size() / 2.0, g, theme::PAPER);
+        theme::bottom_note(&p, r, theme::Note::text(caption));
     }
 }

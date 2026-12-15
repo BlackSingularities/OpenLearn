@@ -9,10 +9,8 @@ use crate::model::cabin::{WASTE_X, WATER_X};
 use crate::story::{st, Stage};
 
 const D: [f32; 4] = a350::PAX_DOORS;
-/// Butle gaśnicze ładowni: pod podłogą tuż za ładownią przednią, przed centropłatem.
-pub const FIRE_BOTTLES_X: f32 = -7.0;
-/// Butle gaśnicze stoją obok siebie po prawej stronie (od kamery): butla 1 bliżej burty.
-pub const FIRE_BOTTLES_Z: [f32; 2] = [-1.25, -0.7];
+/// Tlący się kontener: miejsce w lewym rzędzie przedniej ładowni (z > 0 – widać go w przekroju).
+pub const FIRE_CAN_X: f32 = -17.43;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FusMode {
@@ -50,12 +48,16 @@ pub fn stages(m: FusMode) -> &'static [Stage] {
         }
         FusMode::Water => {
             const S: &[Stage] = &[
-                st("Napełnianie na ziemi", [96, 165, 250], 8.0, "Przed lotem pod tylną część samolotu podjeżdża cysterna z wodą pitną i podłącza wąż do panelu w spodzie kadłuba. Woda płynie do dwóch zbiorników pod podłogą (razem ok. 1100 litrów). Na krótkie loty nalewa się mniej – każdy litr to dodatkowy ciężar, a więc więcej spalonego paliwa."),
-                st("Zbiorniki pod ciśnieniem", [165, 180, 252], 8.0, "W samolocie nie ma pompy do wody. Nad wodą w zbiornikach jest sprężone powietrze i to ono wypycha wodę do rur – tak jak w syfonie do wody gazowanej. Rury są owinięte izolacją, a miejscami podgrzewane, żeby woda nie zamarzła."),
-                st("Do kuchni i umywalek", [56, 189, 248], 8.0, "Główna rura biegnie pod podłogą wzdłuż całej kabiny. Przy każdych drzwiach odchodzą od niej rurki w górę – do kuchni (kawa, herbata, piekarniki) i do umywalek w toaletach."),
-                st("Podgrzewacz i szara woda", [245, 158, 11], 8.0, "Pod każdą umywalką mały podgrzewacz daje ciepłą wodę. Zużyta woda z umywalek i zlewów (tzw. szara woda) nie wraca do zbiornika – spływa rurą do masztu pod kadłubem. Maszt jest podgrzewany, więc woda nie zamarza, tylko rozpyla się w powietrzu z dala od samolotu."),
-                st("Toaleta podciśnieniowa", [161, 98, 7], 8.0, "Po naciśnięciu przycisku na chwilę otwiera się zawór pod muszlą. Zbiornik ścieków jest połączony z powietrzem na zewnątrz, gdzie w locie ciśnienie jest kilka razy niższe niż w kabinie. Ta różnica zasysa zawartość z prędkością ponad 100 km/h. Spłukanie zużywa tylko ok. 0,2 litra wody."),
-                st("Zbiorniki ścieków i obsługa", [120, 113, 108], 8.0, "Ścieki trafiają do zbiorników z tyłu samolotu. Na ziemi i nisko, gdy różnica ciśnień jest za mała, pracuje dodatkowa pompa, która wytwarza podciśnienie. Po locie zbiorniki opróżnia na ziemi specjalny pojazd przez zawór z tyłu kadłuba – nigdy w powietrzu."),
+                st("Napełnianie na ziemi", [96, 165, 250], 9.0, "Przed lotem pod tylną część samolotu podjeżdża wóz z wodą pitną. Mechanik otwiera klapkę panelu w spodzie kadłuba i podłącza wąż. Wcześniej personel wybiera na ekranie przy drzwiach, ile wody zatankować – na krótki lot nalewa się mniej, bo każdy litr to dodatkowy ciężar i więcej spalonego paliwa. Gdy zbiorniki mają tyle, ile trzeba, zawór sam się zamyka, a nadmiar wypływa rurką przelewową."),
+                st("Sprężone powietrze zamiast pompy", [165, 180, 252], 8.0, "W instalacji nie ma pompy wody. Mała sprężarka przy tylnej grodzi tłoczy powietrze do górnej części zbiorników, a ono naciska na wodę i wypycha ją do rur – jak w syfonie do wody gazowanej. W zbiornikach jest wtedy ok. 2,5 bara. Czujniki na górze mierzą, ile zostało wody."),
+                st("Magistrala pod podłogą", [56, 189, 248], 8.0, "Samolot startuje. Pod podłogą kabiny biegną obok siebie trzy rury: najbliżej burty woda pitna, obok szara woda z umywalek, a bliżej środka – rura ścieków. Rura z wodą pitną idzie od zbiorników aż do przodu kabiny. Jest owinięta otuliną, a przy drzwiach, gdzie w locie najzimniej, także taśmą grzewczą – w ładowni bywa kilka stopni, a w rurze nie może zamarznąć woda."),
+                st("Kuchnie", [34, 211, 238], 8.0, "Przy każdej kuchni i toalecie od magistrali odchodzi rurka w górę, przez podłogę. Na każdym odgałęzieniu jest żółta dźwignia zaworu: gdy coś cieknie, personel zamyka wodę tylko w tym jednym miejscu, a reszta samolotu dalej ją ma. W kuchni woda trafia do ekspresów do kawy, warników do herbaty i zlewu."),
+                st("Umywalka i podgrzewacz", [245, 158, 11], 8.0, "W szafce pod umywalką jest mały podgrzewacz – grzeje tylko tyle wody, ile akurat płynie, do ok. 50 °C, więc nie da się poparzyć. Kran ma czujnik i sam się zamyka po kilku sekundach. Zużyta woda z umywalki i zlewu w kuchni to tzw. szara woda – nie wraca do zbiorników."),
+                st("Szara woda i maszty", [251, 146, 60], 8.0, "Szara woda spływa rurą pod podłogą, a potem po ścianie ładowni w dół, do jednego z dwóch masztów odpływowych – małych płetw pod kadłubem: przedni zbiera wodę z przodu kabiny, tylny – z tyłu. W locie wypycha ją różnica ciśnień, na ziemi spływa sama. Maszty są podgrzewane prądem, więc woda nie zamarza w nich mimo mrozu ok. −50 °C – wylatuje i rozpyla się w powietrzu w drobną mgiełkę, z dala od samolotu."),
+                st("Spłukanie toalety", [161, 98, 7], 10.0, "Pasażer naciska przycisk. Najpierw zawór płukania pryska na misę odrobinę wody – ok. 0,2 litra (w domu 6–9 litrów). Potem na ok. 4 sekundy otwiera się zawór pod muszlą. Rura ścieków ma w środku dużo niższe ciśnienie niż kabina, więc zawartość zostaje gwałtownie zassana – stąd głośny syk. Ścieki pędzą rurą pod podłogą z prędkością ponad 100 km/h do zbiorników z tyłu samolotu."),
+                st("Skąd podciśnienie", [148, 163, 184], 10.0, "Zbiorniki ścieków są połączone rurą z powietrzem za burtą. W locie wysoko ciśnienie na zewnątrz jest kilka razy niższe niż w kabinie i to ono zasysa ścieki – bez żadnej pompy. Separator na górze zbiorników oddziela powietrze od ścieków i wypuszcza za burtę samo powietrze. Przy zniżaniu różnica ciśnień maleje, więc poniżej ok. 16 000 stóp (ok. 5 km) i na ziemi włącza się generator podciśnienia – dmuchawa, która sama wysysa powietrze ze zbiorników."),
+                st("Opróżnianie po locie", [120, 113, 108], 9.0, "Ścieki nigdy nie są wyrzucane w powietrzu. Po lądowaniu pod samolot podjeżdża wóz do toalet. Mechanik podłącza gruby wąż do panelu w spodzie kadłuba i otwiera zawór spustowy – zbiorniki opróżniają się do wozu. Potem przez drugie złącze wpuszcza wodę, która dyszami płucze zbiorniki od środka, a na koniec dolewa kilkanaście litrów płynu dezynfekującego. Czujniki poziomu pokazują załodze, ile miejsca zostało – gdy zbiorniki się zapełnią, toalety przestają działać."),
+                st("Mróz na postoju", [203, 213, 225], 8.0, "Gdy samolot ma stać na mrozie bez ogrzewania, np. przez noc, wodę trzeba spuścić – zamarznięta rozsadziłaby rury i zbiorniki. Mechanik otwiera zawór spustu w panelu obsługi wody, a woda z rur i zbiorników wypływa przez złącze i przez maszty. Rano samolot napełnia się od nowa."),
             ];
             S
         }
@@ -71,12 +73,14 @@ pub fn stages(m: FusMode) -> &'static [Stage] {
         }
         FusMode::Fire => {
             const S: &[Stage] = &[
-                st("Zarzewie", [249, 115, 22], 8.0, "W jednym z kontenerów w przedniej ładowni zaczyna się tlić bagaż – np. uszkodzona bateria w walizce. Ładownia jest zamknięta i nikt jej nie widzi, a w samolocie przy pożarze liczą się minuty. Dlatego ładownie mają własną, samoczynną ochronę."),
-                st("Wykrycie dymu", [239, 68, 68], 8.0, "W suficie ładowni są czujniki dymu – wentylatory przepuszczają przez nie próbki powietrza. Gdy dwa niezależne czujniki wyczują dym, w kokpicie zapala się czerwona lampka alarmu, rozlega się dzwonek, a ekran ECAM pokazuje komunikat o dymie w ładowni i listę czynności."),
-                st("Odcięcie wentylacji", [148, 163, 184], 8.0, "Zawory odcinają wentylację ładowni, a wentylator i ogrzewanie się wyłączają. Ładownia staje się szczelna: ogień nie dostaje świeżego tlenu, a dym nie przedostaje się do kabiny. Ściany ładowni są ognioodporne i wytrzymują płomień."),
-                st("Wyładowanie gaśnicze", [226, 232, 240], 8.0, "Pilot naciska przycisk i pierwsza butla w ułamku sekundy wyrzuca gaz gaśniczy przez dysze w suficie. Gaz wypełnia całą ładownię i przerywa spalanie. W takim stężeniu nie szkodzi ludziom i nie zostawia osadu."),
-                st("Utrzymanie stężenia", [165, 180, 252], 8.0, "Gaz powoli ucieka z ładowni, a tlący się bagaż mógłby znowu się zapalić. Dlatego druga butla dopuszcza gaz małym strumieniem przez wiele godzin. Od tego zapasu zależy, jak daleko od lotniska samolot może latać, np. nad oceanem."),
-                st("Lądowanie na najbliższym lotnisku", [34, 197, 94], 8.0, "Gaz tłumi pożar, ale go całkiem nie gasi. Dlatego załoga od razu leci na najbliższe odpowiednie lotnisko. Po lądowaniu ładownię otwiera dopiero straż pożarna z kamerą termowizyjną – świeże powietrze mogłoby na nowo rozpalić ogień."),
+                st("Zarzewie", [249, 115, 22], 8.0, "Samolot jest w przelocie nad oceanem. W jednym z kontenerów w przedniej ładowni zaczyna się tlić bagaż – np. uszkodzona bateria litowa w walizce. Ładownia jest zamknięta, nikt do niej nie zajrzy, a w samolocie nie da się zjechać na pobocze. Dlatego ładownia ma własną ochronę: czujniki, szczelne ściany i instalację gaśniczą."),
+                st("Wykrycie dymu", [239, 68, 68], 8.0, "W stropie ładowni wiszą czujniki dymu – zawsze dwa obok siebie, na dwóch niezależnych obwodach. W środku każdego świeci światełko: dym je rozprasza i czujnik to wyczuwa. Alarm zapala się dopiero wtedy, gdy dym wyczują oba czujniki z pary – jeden mógłby się pomylić, np. przez kurz albo mgłę."),
+                st("Alarm w kokpicie", [220, 38, 38], 8.0, "W kokpicie rozlega się dzwonek, migają czerwone lampki ostrzegawcze, a ekran ECAM pokazuje komunikat SMOKE FWD CARGO SMOKE z listą czynności. W kabinie personel niczego nie widzi ani nie czuje – o pożarze w ładowni wiedzą tylko piloci."),
+                st("Odcięcie wentylacji", [148, 163, 184], 8.0, "Zawory na wlocie i wylocie wentylacji ładowni zamykają się, a wentylator wyciągu staje. Ładownia jest teraz szczelnym pudłem: ogień nie dostaje świeżego tlenu, a dym nie trafia do kabiny. Ściany i strop ładowni są z materiałów ognioodpornych i przez wiele godzin nie przepuszczają płomienia."),
+                st("Wyrzut gazu", [226, 232, 240], 9.0, "Pilot podnosi osłonę i wciska przycisk DISCH. Ładunek wybuchowy w głowicy pierwszej butli przebija membranę, zawór kierujący otwiera drogę do przedniej ładowni i w ciągu kilkudziesięciu sekund cały gaz – halon – wylatuje przez dysze w stropie. W ładowni robi się ok. 5% gazu: tyle wystarczy, żeby przerwać spalanie, a dla ludzi to stężenie nie jest groźne."),
+                st("Podawanie środka gaśniczego", [165, 180, 252], 9.0, "Gaz powoli ucieka przez nieszczelności, a tlący się bagaż mógłby znów się zapalić. Dlatego zaraz potem zaczyna działać druga butla: przez reduktor wypuszcza gaz małym strumieniem i przez kilka godzin trzyma w ładowni co najmniej 3%. Od tego zapasu zależy, jak daleko od lotniska samolot może latać – np. nad oceanem."),
+                st("Do najbliższego lotniska", [34, 197, 94], 8.0, "Gaz dusi pożar, ale go całkiem nie gasi. Piloci od razu zmieniają kurs na najbliższe odpowiednie lotnisko i zaczynają zniżanie. Na lotach daleko od lądu trasa jest wybrana tak, żeby lotnisko zawsze było bliżej, niż starczy gazu z drugiej butli – z zapasem."),
+                st("Lądowanie i straż", [250, 204, 21], 8.0, "Po lądowaniu samolot zatrzymuje się na drodze kołowania, a przy nim czeka straż pożarna. Strażacy najpierw sprawdzają kamerą termowizyjną, jak gorąca jest burta przy ładowni. Drzwi ładowni otwierają dopiero gotowi do gaszenia – świeże powietrze mogłoby na nowo rozpalić żar."),
             ];
             S
         }
@@ -104,17 +108,33 @@ pub fn views(m: FusMode) -> Vec<(Vec3, Vec3)> {
             ]
         }
         FusMode::Decomp => vec![],
-        FusMode::Water => vec![
-            v([WATER_X - 4.0, -6.8, -6.5], [WATER_X + 0.4, -2.4, -0.3]),
-            v([WATER_X - 4.0, -0.9, -5.2], [WATER_X, -1.8, 0.1]),
-            // rura pod podłogą wzdłuż kabiny – z boku, z wysokości ładowni, pod podłogę
-            v([-2.0, -1.9, -24.0], [-2.0, -1.2, 0.6]),
-            // umywalka za drzwiami 2 i rura szarej wody do masztu pod kadłubem
-            v([-14.0, -0.6, -10.5], [-16.0, -2.0, 0.8]),
-            // toaleta przy drzwiach 3 i rura ścieków pod podłogą do zbiorników z tyłu
-            v([13.5, 0.2, -19.0], [12.0, -1.2, 0.6]),
-            v([WASTE_X - 3.5, -5.2, -6.5], [WASTE_X + 0.3, -2.2, 0.3]),
-        ],
+        FusMode::Water => {
+            use crate::model::cabin::plumbing::MASTS;
+            let l = water_lav();
+            let g = water_galley();
+            vec![
+                // panel napełniania i zbiorniki – od spodu, z prawej strony
+                v([WATER_X - 4.0, -6.8, -6.5], [WATER_X + 0.4, -2.4, -0.3]),
+                // zbiorniki i sprężarka przy grodzi
+                v([WATER_X - 3.2, -0.9, -4.8], [WATER_X + 0.5, -1.75, 0.1]),
+                // trzy rury pod podłogą w przodzie kabiny – z boku przekroju, na wysokości podłogi
+                v([-18.5, -0.55, -3.4], [-13.5, -1.3, 0.4]),
+                // kuchnia przy drzwiach 2 i pion wody pod nią
+                v([g.x + 2.6, 0.4, -5.0], [g.x, -0.6, g.z]),
+                // toaleta z boku przekroju: zabudowa i rury pod nią (pion wody, syfon, odpływ)
+                v([l.x + 2.4, -0.5, -2.9], [l.x + 0.1, -1.2, 1.3]),
+                // przedni maszt odpływowy: z boku, trochę od dołu (w tle niebo, widać mgiełkę za masztem)
+                v([MASTS[0] + 4.5, -5.6, -5.5], [MASTS[0] + 2.0, -3.9, 0.3]),
+                // ta sama toaleta od tyłu: odgałęzienie od muszli i rura podciśnieniowa pod podłogą
+                v([l.bx - 2.2, -0.6, -2.7], [l.bx, -1.25, 1.2]),
+                // zbiorniki ścieków, separator i generator podciśnienia
+                v([WASTE_X - 3.5, -5.2, -6.5], [WASTE_X + 0.3, -2.2, 0.3]),
+                // panel obsługi toalet w spodzie kadłuba
+                v([WASTE_X + 3.2, -6.4, -6.0], [WASTE_X + 0.7, -3.3, -0.4]),
+                // spust wody: panel obsługi wody i tylny maszt
+                v([WATER_X - 7.0, -6.0, -9.0], [WATER_X - 2.5, -3.0, 0.0]),
+            ]
+        }
         FusMode::Cargo => vec![
             // drzwi i podnośniki – z zewnątrz, od prawej burty
             v([CARGO_X[0] + 7.0, -0.6, -15.0], [CARGO_X[0] + 0.5, -2.6, -4.5]),
@@ -125,15 +145,28 @@ pub fn views(m: FusMode) -> Vec<(Vec3, Vec3)> {
             v([CARGO_X[1] + 1.4, 0.0, 16.0], [CARGO_X[1] - 2.6, -2.4, 0.0]),
             v([-6.0, 6.0, 48.0], [-4.0, -2.4, 0.0]),
         ],
-        FusMode::Fire => vec![
-            // tlący się kontener stoi w bliższym rzędzie (prawa burta)
-            v([-13.2, -1.7, -5.8], [-16.7, -2.3, -1.4]),
-            v([-13.6, -1.1, -5.4], [-17.0, -1.7, -1.6]),
-            v([-18.5, -0.3, -6.8], [-16.0, -1.9, -0.8]),
-            v([-2.5, -0.6, -6.5], [-9.5, -2.2, -0.6]),
-            v([-14.0, -0.9, -5.8], [-17.0, -2.1, -1.2]),
-            v([-32.0, 8.0, -30.0], [-8.0, -1.0, 0.0]),
-        ],
+        FusMode::Fire => {
+            use crate::model::cabin::fire as fr;
+            let fx = FIRE_CAN_X + 0.765;
+            vec![
+                // tlący się kontener w lewym rzędzie, od strony przekroju
+                v([fx + 1.3, -2.0, -2.4], [fx - 0.9, -2.25, 0.7]),
+                // czujniki dymu w stropie nad kontenerami
+                v([fx + 2.2, -1.75, -3.2], [fx - 2.2, -1.5, 1.6]),
+                // alarm: cała przednia ładownia z boku (w kokpicie ECAM)
+                v([-21.0, 0.2, -9.0], [-16.0, -2.0, 0.6]),
+                // zawory odcinające wentylację i wentylator wyciągu przy końcu ładowni
+                v([-11.0, -1.9, -2.6], [fr::VENT_OUT.x, -2.3, 1.7]),
+                // wyrzut gazu: dysze w stropie nad kontenerami
+                v([fx + 2.4, -1.85, -3.4], [fx - 2.4, -1.55, 1.2]),
+                // butle, reduktor i zawory kierujące
+                v([fr::BOTTLE_X - 2.6, -2.1, -2.6], [fr::BOTTLE_X, -2.3, 0.9]),
+                // samolot z zewnątrz – zmiana kursu i zniżanie
+                v([-32.0, 8.0, -30.0], [-8.0, -1.0, 0.0]),
+                // po lądowaniu: kontener jeszcze ciepły, ładownia zamknięta do przyjazdu straży
+                v([fx + 1.3, -2.0, -2.6], [fx - 0.9, -2.25, 0.7]),
+            ]
+        }
     }
 }
 
@@ -173,32 +206,133 @@ pub fn flows(m: FusMode) -> Vec<(usize, Vec<Vec3>, [u8; 3])> {
             out.push((5, vec![v(-2.0, -1.4, 2.2), v(8.0, -1.5, 2.0), v(15.0, -2.4, 1.0), ov - on * 0.5, ov + on * 0.4], [148, 163, 184]));
         }
         FusMode::Water => {
-            let w = WATER_X;
-            let port = crate::cy::belly_port(w + 0.8);
-            out.push((0, vec![v(port.x, port.y - 0.4, 0.6), v(port.x, port.y, 0.6), v(w + 0.6, -1.75, 0.3)], [96, 165, 250]));
-            out.push((1, vec![v(w - 0.6, -1.75, -0.55), v(w + 0.6, -1.75, -0.55), v(w + 0.6, -1.75, 0.55), v(w - 0.6, -1.75, 0.55)], [165, 180, 252]));
-            out.push((2, vec![v(w - 0.75, -1.3, 0.8), v(D[0] + 1.0, -1.3, 0.8)], [56, 189, 248]));
-            for d in D {
-                out.push((2, vec![v(d - 1.1, -1.3, 0.8), v(d - 1.1, -0.2, 1.2)], [56, 189, 248]));
+            use crate::model::cabin::plumbing as pl;
+            let (blue, air, grey, waste) = ([96, 165, 250], [199, 210, 254], [251, 146, 60], [161, 98, 7]);
+            let rev = |mut p: Vec<Vec3>| { p.reverse(); p };
+            // 0: z panelu w spodzie do zbiorników
+            out.push((0, pl::fill_line(), blue));
+            // 1: sprężone powietrze do zbiorników i woda wypychana do magistrali
+            out.push((1, pl::air_line(), air));
+            out.push((1, pl::supply_main()[..3].to_vec(), blue));
+            // 2: cała magistrala wody pitnej, obok szara woda i rura ścieków
+            out.push((2, pl::supply_main(), blue));
+            for m in 0..2 {
+                out.push((2, pl::drain_mains()[m].clone(), grey));
             }
-            // szara woda z umywalki za drzwiami 2 do przedniego masztu odpływowego
-            let mast = -19.5 - a350::PF;
-            out.push((3, vec![v(D[1] + 1.35, -0.4, 1.2), v(D[1] + 1.0, -1.4, 0.8), v(mast + 0.3, -1.4, 0.6), v(mast, -3.6, 0.6), v(mast, -4.3, 0.6)], [245, 158, 11]));
-            out.push((4, vec![v(D[2] - 1.5, -0.2, 1.1), v(D[2] - 1.5, -1.5, 0.6), v(WASTE_X - 2.0, -1.5, 0.4), v(WASTE_X - 0.5, -1.85, 0.4)], [161, 98, 7]));
-            let lav = crate::cy::belly_port(WASTE_X + 0.7);
-            out.push((5, vec![v(WASTE_X, -2.2, 0.0), v(lav.x, lav.y + 0.2, -0.3), v(lav.x, lav.y - 0.5, -0.6)], [120, 113, 108]));
-            // odpowietrzenie zbiorników ścieków za burtę – to przez nie w locie działa podciśnienie
-            let vent = crate::cy::belly_port(WASTE_X + 2.6);
-            out.push((5, vec![v(WASTE_X + 0.4, -1.3, 0.6), v(WASTE_X + 1.6, -1.6, 0.9), v(vent.x, vent.y + 0.3, 0.6), v(vent.x, vent.y - 0.3, 0.6)], [203, 213, 225]));
+            out.push((2, pl::vac_main(), waste));
+            // 3: piony do kuchni
+            for o in pl::outlets().iter().filter(|o| !o.lav) {
+                out.push((3, pl::supply_riser(o), blue));
+            }
+            // 4: woda do umywalki w pokazywanej toalecie i szara woda spod niej
+            let l = water_lav();
+            out.push((4, pl::supply_to(&l), blue));
+            out.push((4, pl::drain_drop(&l), grey));
+            // 5: szara woda ze wszystkich przyłączy do obu masztów
+            for o in pl::outlets() {
+                out.push((5, pl::drain_drop(&o), grey));
+            }
+            for m in 0..2 {
+                out.push((5, pl::drain_mains()[m].clone(), grey));
+                out.push((5, pl::mast_leg(m), grey));
+            }
+            // 6: ścieki z pokazywanej toalety do zbiornika
+            out.push((6, pl::flush_path(&l), waste));
+            // 7: rura podciśnieniowa od wszystkich toalet, powietrze z separatora za burtę
+            for o in pl::lavs() {
+                out.push((7, pl::vac_branch(&o), waste));
+            }
+            out.push((7, pl::vac_main(), waste));
+            out.push((7, pl::vent_line(), [203, 213, 225]));
+            // 8: spust ścieków do wozu i woda do płukania zbiorników
+            out.push((8, pl::waste_drain(), waste));
+            out.push((8, rev(pl::rinse_line()), blue));
+            // 9: spust wody pitnej na zimę
+            out.push((9, rev(pl::fill_line()), blue));
+            out.push((9, pl::mast_leg(1), grey));
         }
         FusMode::Fire => {
-            let [z1, z2] = FIRE_BOTTLES_Z;
-            out.push((3, vec![v(FIRE_BOTTLES_X, -2.15, z1), v(FIRE_BOTTLES_X - 0.4, -1.35, z1), v(-26.0, -1.35, -1.6)], [226, 232, 240]));
-            out.push((4, vec![v(FIRE_BOTTLES_X, -2.15, z2), v(FIRE_BOTTLES_X - 0.4, -1.4, z2), v(-26.0, -1.4, -1.2)], [165, 180, 252]));
+            use crate::model::cabin::fire as fr;
+            // 4: butla szybkiego wyrzutu do przedniej ładowni, 5: butla dozująca przez reduktor
+            out.push((4, fr::discharge(0, 0), [226, 232, 240]));
+            out.push((5, fr::discharge(1, 0), [165, 180, 252]));
         }
         FusMode::Decomp | FusMode::Cargo => {}
     }
     out
+}
+
+/// Toaleta pokazywana w zakładce o wodzie: przy lewej burcie za drzwiami 2 (widać ją w przekroju).
+pub fn water_lav() -> crate::model::cabin::plumbing::Outlet {
+    let l = crate::model::cabin::plumbing::lavs();
+    *l.iter().filter(|o| o.z > 0.0).min_by(|a, b| (a.x - D[1]).abs().total_cmp(&(b.x - D[1]).abs())).unwrap()
+}
+
+/// Kuchnia pokazywana w zakładce o wodzie: pośrodku, tuż za drzwiami 2.
+pub fn water_galley() -> crate::model::cabin::plumbing::Outlet {
+    let o = crate::model::cabin::plumbing::outlets();
+    *o.iter().filter(|o| !o.lav && o.x > D[1]).min_by(|a, b| a.x.total_cmp(&b.x)).unwrap()
+}
+
+/// Stan instalacji wody i ścieków w chwili `t` zakładki: wysokość lotu i różnica ciśnień, ilość wody
+/// i ścieków, źródło podciśnienia, praca sprężarki i grzałek masztów, temperatura za burtą i faza spłukania.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Water {
+    pub alt: f32,
+    pub dp: f32,
+    pub ground: bool,
+    pub water: f32,
+    pub waste: f32,
+    pub air_bar: f32,
+    pub compressor: bool,
+    pub vac_gen: bool,
+    pub mast_hot: bool,
+    pub oat: f32,
+    /// Spłukanie: 0 – brak, 1 – płukanie misy, 2 – zawór otwarty (ssanie), z postępem 0–1.
+    pub flush: (u8, f32),
+    pub flushes: u32,
+}
+
+/// Wysokość, poniżej której pracuje generator podciśnienia (ft).
+pub const VAC_GEN_FT: f32 = 16000.0;
+/// Pojemność zbiorników wody i ścieków (l).
+pub const WATER_L: f32 = 1100.0;
+pub const WASTE_L: f32 = 700.0;
+
+pub fn water(t: f32) -> Water {
+    let s = stages(FusMode::Water);
+    let st = |i: usize| crate::story::start(s, i);
+    let t = if t < 0.0 { st(3) + 2.0 } else { t };
+    let stage = crate::story::stage_at(s, t).max(0) as usize;
+    // profil lotu: ziemia, start i wznoszenie w etapie 2, przelot, zniżanie w etapie 7, ziemia
+    let (c0, c1) = (st(2), st(3));
+    let (d0, d1) = (st(7), st(8));
+    let alt = if t < c0 || t >= d1 { 0.0 } else if t < c1 { CRZ * smooth((t - c0) / (c1 - c0)) } else if t < d0 { CRZ } else { CRZ * (1.0 - smooth((t - d0) / (d1 - d0))) };
+    let ground = alt < 1.0;
+    let dp = if ground { 0.0 } else { cabin_dp(alt) };
+    // woda: napełnianie w etapie 0 (od ok. 30%), potem zużycie, spust w etapie 9
+    let water = if t < st(1) { 0.3 + 0.7 * smooth((t - 1.0) / (s[0].dur - 2.0)) } else if t < st(9) { 1.0 - 0.55 * ((t - st(2)) / (st(8) - st(2))).clamp(0.0, 1.0) } else { 0.45 * (1.0 - smooth((t - st(9) - 1.0) / 5.0)) };
+    // ścieki: przybywa w locie (skok przy pokazywanym spłukaniu), opróżnianie w etapie 8
+    let fl = st(6) + 2.0;
+    let waste = if t < st(8) { 0.04 + 0.5 * ((t - st(2)) / (st(8) - st(2))).clamp(0.0, 1.0) + if t > fl + 2.0 { 0.01 } else { 0.0 } } else { 0.55 * (1.0 - smooth((t - st(8) - 1.5) / 4.5)) + 0.03 * smooth((t - st(8) - 6.5) / 1.5) };
+    // spłukanie w etapie 6: 1 s płukania misy, 4 s ssania
+    let flush = if t >= fl && t < fl + 1.0 { (1, t - fl) } else if t >= fl + 1.0 && t < fl + 5.0 { (2, (t - fl - 1.0) / 4.0) } else { (0, 0.0) };
+    let flushes = (((t - st(2)) / (st(8) - st(2))).clamp(0.0, 1.0) * 412.0) as u32 + u32::from(t > fl);
+    let oat = 15.0 - 1.98 * alt.min(36089.0) / 1000.0;
+    Water {
+        alt,
+        dp,
+        ground,
+        water,
+        waste,
+        air_bar: if water > 0.02 && stage != 9 { 2.5 } else { 2.5 * water / 0.02 },
+        compressor: stage != 9 && (t >= st(1) - 1.0),
+        vac_gen: alt < VAC_GEN_FT && stage != 9,
+        mast_hot: stage != 9,
+        oat: if ground { if stage == 9 { -12.0 } else { 15.0 } } else { oat },
+        flush,
+        flushes,
+    }
 }
 
 fn smooth(x: f32) -> f32 {
@@ -499,25 +633,81 @@ pub fn press(t: f32) -> Press {
 }
 
 /// Stężenie gazu gaśniczego w ładowni (%) w chwili `t` zakładki o pożarze: wyrzut z pierwszej butli
-/// na początku etapu 4, potem gaz ucieka, a druga butla trzyma stężenie powyżej 3%.
+/// na początku etapu 5, potem gaz ucieka, a druga butla trzyma stężenie powyżej 3%.
 pub fn agent(t: f32) -> f32 {
     let s = stages(FusMode::Fire);
-    let dis: f32 = s.iter().take(3).map(|s| s.dur).sum::<f32>() + 0.3;
-    let meter: f32 = s.iter().take(4).map(|s| s.dur).sum();
+    let dis = crate::story::start(s, 4) + 1.5;
+    let meter = crate::story::start(s, 5);
     if t < dis {
         return 0.0;
     }
     let u = t - dis;
-    if u < 1.2 {
-        return 5.8 * smooth(u / 1.2);
+    if u < 1.5 {
+        return 5.8 * smooth(u / 1.5);
     }
-    let fall = 5.8 - (u - 1.2) * 0.32;
+    let fall = 5.8 - (u - 1.5) * 0.4;
     if t < meter {
         fall.max(2.6)
     } else {
         // dozowanie: stężenie łagodnie wraca nad 3,5% i tak zostaje
         let m = smooth((t - meter) / 3.0);
         fall.max(2.6) * (1.0 - m) + (3.6 + 0.15 * ((t - meter) * 0.8).sin()) * m
+    }
+}
+
+/// Stan ochrony ładowni w chwili `t` zakładki o pożarze.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Fire {
+    /// Żar w kontenerze 0–1 i dym w ładowni 0–1.
+    pub glow: f32,
+    pub smoke: f32,
+    /// Ile czujników dymu z pary wyczuło dym (0–2) i czy jest alarm.
+    pub det: u8,
+    pub alarm: bool,
+    pub vent_open: bool,
+    /// Gaz w butlach 0–1 (szybki wyrzut, dozowanie).
+    pub bottle: [f32; 2],
+    pub agent: f32,
+    /// Wysokość lotu (ft), minuty do lądowania i minuty zapasu gazu z drugiej butli.
+    pub alt: f32,
+    pub to_land: f32,
+    pub reserve: f32,
+    pub ground: bool,
+}
+
+/// Czas pracy butli dozującej (min) i czas lotu do lotniska w chwili wykrycia (min).
+pub const FIRE_RESERVE_MIN: f32 = 180.0;
+pub const FIRE_DIVERT_MIN: f32 = 95.0;
+
+pub fn fire(t: f32) -> Fire {
+    let s = stages(FusMode::Fire);
+    let st = |i: usize| crate::story::start(s, i);
+    let stage = crate::story::stage_at(s, t);
+    let t = if t < 0.0 { st(1) } else { t };
+    let glow = if t < st(4) + 1.5 { smooth(t / 2.0) } else { (1.0 - smooth((t - st(4) - 1.5) / 3.0)).max(if t > st(7) { 0.3 } else { 0.08 }) };
+    let smoke = if t < st(4) { smooth(t / 6.0) } else { (1.0 - smooth((t - st(4) - 1.5) / 6.0)) * 0.9 + 0.1 * (1.0 - smooth((t - st(6)) / 6.0)) };
+    let det = if t < st(1) + 1.5 { 0 } else if t < st(1) + 4.0 { 1 } else { 2 };
+    let b1 = 1.0 - smooth((t - st(4) - 1.5) / 2.5);
+    // druga butla: ubywa przez cały czas dozowania (w skróconym czasie – pokazujemy część zapasu)
+    let dose = ((t - st(5)) / (st(8) - st(5))).clamp(0.0, 1.0);
+    let used = dose * (FIRE_DIVERT_MIN + 10.0) / FIRE_RESERVE_MIN;
+    let b2 = 1.0 - used;
+    let d0 = st(6);
+    let alt = if t < d0 { CRZ } else if t < st(7) + 4.0 { CRZ * (1.0 - smooth((t - d0) / (st(7) + 4.0 - d0))) } else { 0.0 };
+    // minuty do lądowania: od wykrycia odliczane do zera przy przyziemieniu
+    let to_land = if t < st(2) { FIRE_DIVERT_MIN } else { FIRE_DIVERT_MIN * (1.0 - ((t - st(2)) / (st(7) + 4.0 - st(2))).clamp(0.0, 1.0)) };
+    Fire {
+        glow,
+        smoke: smoke.clamp(0.0, 1.0),
+        det,
+        alarm: det >= 2,
+        vent_open: stage < 3 && t < st(3) + 1.0,
+        bottle: [b1.clamp(0.0, 1.0), b2],
+        agent: agent(t),
+        alt,
+        to_land,
+        reserve: FIRE_RESERVE_MIN * b2,
+        ground: alt < 1.0,
     }
 }
 

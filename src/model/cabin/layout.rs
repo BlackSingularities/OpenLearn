@@ -78,16 +78,17 @@ pub fn zones() -> Vec<Zone> {
     ]
 }
 
-/// Przedział odpoczynku personelu nad obniżonym sufitem tylnej kabiny, przed drzwiami 4 (schowki środkowe są
-/// tam płytsze i niżej – `detail::rest_bins`): od przodu sześć koi, przy drzwiach 4 przedsionek z wyjściem schodów. Wchodzi się z przejścia
+/// Przedział odpoczynku personelu nad sufitem tylnej kabiny, przed drzwiami 4 (schowki środkowe pod nim –
+/// `detail::rest_bins` – na zwykłej wysokości): od przodu sześć koi, przy drzwiach 4 przedsionek z wyjściem schodów. Wchodzi się z przejścia
 /// przy drzwiach 4 – drzwiami zamykanymi na kod i stromymi schodami w zabudowie pośrodku kabiny.
 pub const CREW_REST_AFT: [f32; 2] = [PAX_DOORS[3] - 8.9, PAX_DOORS[3] - 0.8];
 /// Odpoczynek pilotów nad wejściem przy drzwiach 1: przedsionek z wyjściem schodów i fotelem, za nim dwie koje.
 /// Schody w zabudowie przy lewej burcie, drzwi od strony kokpitu.
 pub const CREW_REST_FWD: [f32; 2] = [-30.95, -26.2];
-/// Podłoga przedziałów odpoczynku. Pod nimi środek sufitu kabiny jest obniżony do ok. 2,03 m nad podłogą (zwykle
-/// 2,45–2,6 m), a strop idzie tuż pod wręgami – w przejściu przedziału jest ok. 1–1,1 m.
-pub const REST_FLOOR: f32 = -1.08 + 2.1;
+/// Podłoga przedziałów odpoczynku: tuż nad schowkami środkowymi, które pod przedziałem są na tej samej wysokości
+/// co w reszcie kabiny (dno 2,02 m, góra ok. 2,5 m nad podłogą). Strop idzie tuż pod wręgami, więc w przejściu
+/// przedziału jest tylko ok. 0,7 m – do koi się wczołguje, nie da się w nim usiąść prosto.
+pub const REST_FLOOR: f32 = -1.08 + 2.56;
 /// Najwyżej położony strop przedziału (pośrodku, gdzie kadłub ma pełną średnicę).
 pub const REST_TOP: f32 = -1.08 + 3.22;
 /// Półszerokość przedziałów (i obniżonego sufitu pod nimi).

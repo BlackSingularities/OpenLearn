@@ -235,10 +235,7 @@ pub fn paint(app: &mut App, ui: &mut egui::Ui) {
     p.galley(tb.center() - tag.size() / 2.0, tag, theme::BRASS);
     // podpis pod tabliczką powiększonego okienka
     if let Some(say) = app.inset.say.filter(|_| k > 0.05) {
-        let g = p.layout(say.to_string(), FontId::new(15.0, theme::bold()), a(theme::PAPER, k), (app.scene.rect.width() - 120.0).min(620.0));
-        let b = egui::Rect::from_center_size(egui::pos2(r.center().x, tb.bottom() + 12.0 + g.size().y / 2.0 + 10.0), g.size() + egui::vec2(32.0, 20.0));
-        p.rect_filled(b, 12.0, a(theme::GLASS_FILL, k));
-        p.galley(b.center() - g.size() / 2.0, g, theme::PAPER);
+        theme::bottom_note(&p, app.scene.rect, theme::Note { alpha: k * vis, ..theme::Note::text(say) });
     }
     // kliknięcie: powiększ albo schowaj do rogu
     if std::env::var_os("OPENLEARN_SHOT").is_some() {

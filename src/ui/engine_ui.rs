@@ -639,11 +639,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
                 txt(p, r.min + vec2(0.0, 20.0), Align2::LEFT_TOP, format!("scenariusz: {}", match scenario_of(t.e(EP::Scenario)) { "hot" => "gorący start", "hung" => "zawis", "wet" => "mokry start", _ => "prawidłowy rozruch" }), 11.5, theme::PAPER_3);
             }
             if !g.caption.is_empty() && t.on(EP::Run) {
-                let rr = app.scene.rect;
-                let gal = p.layout(g.caption.to_string(), FontId::new(14.5, theme::bold()), white, 560.0);
-                let b = Rect::from_center_size(pos2(rr.center().x + 120.0, rr.top() + 70.0), gal.size() + vec2(30.0, 18.0));
-                p.rect_filled(b, 12.0, theme::GLASS_FILL);
-                p.galley(b.center() - gal.size() / 2.0, gal, white);
+                theme::bottom_note(p, app.scene.rect, theme::Note::text(&g.caption));
             }
         }
         EMode::Accessories => {
