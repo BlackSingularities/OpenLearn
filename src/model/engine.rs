@@ -306,14 +306,14 @@ const BLOCK_X: (f32, f32) = (382.0, 428.0);
 
 /* ------------------------------------------------------------------ materiały */
 
-const PAINT: Mat = Mat::new(0xe9ecef, 0.72);
-const LINER: Mat = Mat::new(0x3a3f46, 0.12);
-const LIP: Mat = Mat::metal(0xd6dadf, 0.85);
+const PAINT: Mat = Mat::new(0xe9ecef, 0.72).finish(crate::geom::Finish::Paint);
+const LINER: Mat = Mat::new(0x3a3f46, 0.12).finish(crate::geom::Finish::Composite);
+const LIP: Mat = Mat::metal(0xd6dadf, 0.85).finish(crate::geom::Finish::Brushed);
 const DUCT: Mat = Mat::metal(0x5a626c, 0.5);
 const CASE: Mat = Mat::new(0x7d8590, 0.5);
 const DARK: Mat = Mat::metal(0x5a626c, 0.55);
-const TITAN: Mat = Mat::metal(0xb4bcc5, 0.75);
-const COMPOSITE: Mat = Mat::new(0x1f242b, 0.9);
+const TITAN: Mat = Mat::metal(0xb4bcc5, 0.75).finish(crate::geom::Finish::Brushed);
+const COMPOSITE: Mat = Mat::new(0x1f242b, 0.9).finish(crate::geom::Finish::Composite);
 const BRIGHT: Mat = Mat::new(0xc9ced6, 0.8);
 const STATOR: Mat = Mat::metal(0x7c8590, 0.6);
 const STEEL: Mat = Mat::metal(0x9aa2ac, 0.66);
@@ -327,7 +327,7 @@ const NGV_HP: Mat = Mat::new(0xb3a48c, 0.45);
 const NGV_LP: Mat = Mat::metal(0x857b6e, 0.55);
 const DISK: Mat = Mat::metal(0x6d747d, 0.6);
 const TRF: Mat = Mat::metal(0x8a9099, 0.55);
-const NOZZLE_LIP: Mat = Mat::metal(0x9c958c, 0.6);
+const NOZZLE_LIP: Mat = Mat::metal(0x9c958c, 0.6).finish(crate::geom::Finish::Brushed);
 const HOT: Mat = Mat::metal(0x6a5546, 0.45);
 
 fn spool_mat(spool: u8) -> Mat {
@@ -911,13 +911,28 @@ impl Engine {
         m.add(&rev(&f, &[(690.0, 34.0), (690.0, 36.0), (722.0, 36.0), (722.0, 34.0)], 48), TRF, np);
         // stożek wylotowy z przebarwieniem od gorących spalin
         let plug = {
-            let pr: Vec<(f32, f32)> = PLUG.iter().map(|&(x, r)| (f.x(x), f.r(r))).collect();
+            let xs = crate::geom::refine(&PLUG.iter().map(|p| p.0).collect::<Vec<_>>(), 5.0);
+            let pr: Vec<_> = xs.iter().map(|&x| (f.x(x), f.r(lerp_table(PLUG, x)))).collect();
             let mut p = Piece::revolve(&pr, 64, Vec3::ZERO);
-            p.cols = Some(PLUG.iter().flat_map(|&(x, _)| {
-                let k = ((x - 690.0) / 255.0).clamp(0.0, 1.0);
-                let c = |a: f32, b: f32| (a + (b - a) * k) as u32;
-                std::iter::repeat_n(Mat::metal((c(140.0, 96.0) << 16) | (c(128.0, 101.0) << 8) | c(116.0, 110.0), 0.55), 64)
-            }).collect());
+            // Strefy utleniania metalu i smugi osadu wzdłuż strugi, przywiązane do stożka.
+            let mut colors = Vec::with_capacity(p.pos.len());
+            for x in xs {
+                for sector in 0..64 {
+                    let a = std::f32::consts::TAU * sector as f32 / 64.0;
+                    let t = x + 3.5 * (7.0 * a).sin() + 1.8 * (13.0 * a).cos();
+                    let steel = Vec3::new(156.0, 149.0, 132.0);
+                    let straw = Vec3::new(149.0, 115.0, 81.0);
+                    let oxide = Vec3::new(93.0, 82.0, 103.0);
+                    let c = steel.lerp(straw, smooth(753.0, 799.0, t))
+                        .lerp(oxide, smooth(799.0, 824.0, t))
+                        .lerp(Vec3::new(85.0, 101.0, 118.0), smooth(823.0, 848.0, t))
+                        .lerp(Vec3::splat(75.0), smooth(858.0, 940.0, t));
+                    let soot = smooth(758.0, 943.0, t) * (0.18 + 0.12 * (11.0 * a).sin() + 0.055 * (19.0 * a).cos());
+                    let rgb = (c * (1.0 - soot)).to_array().map(|v| v as u8);
+                    colors.push(Mat { rgb, ..Mat::metal(0, 0.63 - 0.67 * soot) });
+                }
+            }
+            p.cols = Some(colors);
             p
         };
         m.add(&plug, NOZZLE, np);
@@ -1263,29 +1278,60 @@ impl Engine {
             m.add(&Piece::loft(&rows, true), PAINT, node_part(EPart::Pylon, en::NACELLE, 0));
             labels.push((EPart::Pylon.id(), Vec3::new(f.x(420.0), f.r(top_r + 40.0), f.r(18.0))));
             // osłona cieplna pod tylną częścią pylonu (nad strumieniem spalin) i kratka wylotu chłodnicy upustu
-            let py = |x: f32| {
-                let bot = if x <= 600.0 { lerp_table(NAC_OUT, x) * (fan_r / 166.0) - 6.0 } else { lerp_table(COWL, x.min(765.0)) + 20.0 };
-                let wf = smooth(150.0, 300.0, x) * (1.0 - 0.6 * smooth(690.0, 760.0, x));
-                (bot, 4.0 + 16.0 * wf)
+            // Próbkowanie tych samych przekrojów co poszycie, również po zmianie średnicy silnika.
+            let skin = |x: f32, j: usize| {
+                let i = xs.partition_point(|&v| v < x).clamp(1, xs.len() - 1);
+                rows[i - 1][j].lerp(rows[i][j], (x - xs[i - 1]) / (xs[i] - xs[i - 1]))
             };
-            let us = lin(612.0, 758.0, 12);
-            let vs = lin(-0.8, 0.8, 6);
-            let shield = Piece::grid(&us, &vs, |x, t| {
-                let (b, hw) = py(x);
-                Vec3::new(f.x(x), f.r(b - 0.6), f.r(t * hw))
-            }, None);
-            m.add(&shield, Mat::metal(0x9c8f80, 0.6), 71 | (en::NACELLE << 16));
-            sub_labels.push((71, Vec3::new(f.x(690.0), f.r(py(690.0).0 - 14.0), f.r(14.0))));
-            for side in [-1.0f32, 1.0] {
-                for k in 0..7 {
-                    let x = 396.0 + k as f32 * 7.0;
-                    let (_, hw) = py(x);
-                    let nac_top = lerp_table(NAC_OUT, x) * (fan_r / 166.0);
-                    let c = Vec3::new(f.x(x), f.r(nac_top + 34.0), f.r(side * (hw + 0.3)));
-                    m.add_all(&Piece::cuboid(c, Vec3::new(f.r(1.4), f.r(12.0), f.r(0.5))), Mat::new(0x2a2e34, 0.4), 61 | (en::NACELLE << 16));
+            let py = node_part(EPart::Pylon, en::NACELLE, 0);
+            let shield = 71 | (en::NACELLE << 16);
+            let vent = 61 | (en::NACELLE << 16);
+            let seam = Mat::new(0x69717b, 0.30);
+            let stations = crate::geom::refine(&xs, 10.0);
+            for j in [3, 7] {
+                let path: Vec<_> = stations.iter().map(|&x| skin(x, j) + Vec3::Z * 0.002).collect();
+                for w in path.windows(2) {
+                    m.add_sym(&Piece::tube(w[0], w[1], 0.003, 5), seam, py);
                 }
             }
-            sub_labels.push((61, Vec3::new(f.x(418.0), f.r(lerp_table(NAC_OUT, 418.0) * (fan_r / 166.0) + 56.0), f.r(24.0))));
+            for x in [282.0, 363.0, 478.0, 574.0, 654.0, 740.0, 825.0, 895.0] {
+                if x >= x_end - 10.0 { continue; }
+                for j in 1..9 {
+                    let a = skin(x, j) + Vec3::Z * 0.002;
+                    let b = skin(x, j + 1) + Vec3::Z * 0.002;
+                    m.add_sym(&Piece::tube(a, b, 0.004, 6), seam, py);
+                    m.add_sym(&Piece::cylinder(a + Vec3::X * 0.022, Vec3::Z, 0.006, 0.006, 8), STEEL, py);
+                }
+            }
+            // Wylot z ramką, głębokim ciemnym tłem i skośnymi żaluzjami.
+            let grille = |x, v, offset| skin(x, 5).lerp(skin(x, 6), v) + Vec3::Z * offset;
+            for (lo, hi, h, lift, mat) in [(388.0, 451.0, 0.62, 0.005, STEEL), (390.0, 449.0, 0.56, 0.009, DARK)] {
+                let face = Piece::grid(&lin(lo, hi, 16), &[0.0, h], |x, v| grille(x, v, lift), None);
+                m.add_sym(&face, mat, vent);
+            }
+            for i in 0..9 {
+                let x = 391.0 + 6.5 * i as f32;
+                let blade = Piece::grid(&[0.0, 1.0], &[0.015, 0.55], |u,v| grille(x + 3.4*u, v, 0.012+0.017*u), None);
+                m.add_sym(&blade, STEEL, vent);
+            }
+            let mut edges = vec![612.0, 686.0, 749.0];
+            if x_end > 800.0 { edges.extend([826.0, 891.0, x_end - 15.0]); }
+            for (i, pair) in edges.windows(2).enumerate() {
+                let a = pair[0] + 0.45;
+                let b = pair[1] - 0.45;
+                let cut = crate::geom::refine(&xs.iter().copied().filter(|&x| x>a && x<b).chain([a,b]).collect::<Vec<_>>(), 12.0);
+                let sheet = Piece::grid(&cut, &lin(7.0, 10.0, 3), |x, j| {
+                    let q = skin(x, j as usize);
+                    q + Vec3::new(0.0,-0.006,0.005 * (10.0-j).min(1.0))
+                }, None);
+                let color = [0x9c9488,0x92867c,0x8c8587,0x797e89,0x797977][i];
+                m.add_sym(&sheet, Mat::metal(color, 0.56).finish(crate::geom::Finish::Brushed), shield);
+                for x in [a+3.0,b-3.0] {
+                    m.add_sym(&Piece::cylinder(skin(x,8) + Vec3::new(0.0,-0.006,0.008), Vec3::Z, 0.009,0.008,8), STEEL,shield);
+                }
+            }
+            sub_labels.push((71, skin(690.0, 8)));
+            sub_labels.push((61, grille(418.0, 0.27, 0.03)));
             if cfg.wing {
                 // skrzydło: profil wyciągnięty w poprzek (z), skos krawędzi natarcia
                 let y0 = f.r(top_r + 70.0);

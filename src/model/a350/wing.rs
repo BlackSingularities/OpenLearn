@@ -18,7 +18,7 @@ pub const S_RS: f32 = 0.6;
 /// Zdjęty panel górnego poszycia lewego skrzydła: cięciwa s0–s1, rozpiętość r0–r1.
 pub const HOLE: (f32, f32, f32, f32) = (0.17, 0.58, 4.6, 19.2);
 /// Rozpiętość noska opuszczanego i slotów; sześć slotów z wąskimi przerwami.
-pub const DROOP: (f32, f32) = (3.4, 9.3);
+pub const DROOP: (f32, f32) = (4.18, 9.3);
 pub const SLAT_SPAN: (f32, f32) = (11.9, W_TIP - 0.6);
 
 pub fn slats() -> Vec<(f32, f32)> {
@@ -56,7 +56,7 @@ fn chord(r: f32) -> f32 {
 
 /// Podział cięciwy części stałej od `sa` do `se`: gęsto przy nosku, brzegi panelu i dźwigarów dokładnie na liniach.
 fn s_list(sa: f32, se: f32) -> Vec<f32> {
-    let mut v: Vec<f32> = if sa == 0.0 { (0..14).map(|i| 0.15 * (1.0 - (i as f32 / 14.0 * std::f32::consts::FRAC_PI_2).cos())).collect() } else { refine(&[sa, 0.15], 0.015) };
+    let mut v: Vec<f32> = if sa == 0.0 { (0..28).map(|i| 0.15 * (1.0 - (i as f32 / 28.0 * std::f32::consts::FRAC_PI_2).cos())).collect() } else { refine(&[sa, 0.15], 0.015) };
     v.pop();
     let mut br: Vec<f32> = [0.15, 0.17, 0.3, 0.45, 0.58, 0.6, 0.64, 0.75].into_iter().filter(|&b| b < se - 1e-4).collect();
     br.push(se);
@@ -106,8 +106,16 @@ pub struct Seg {
 /// `hole` – w górnym poszyciu otwór zdjętego panelu (lewe skrzydło); zwraca też sam panel.
 pub fn body(g: Seg, hole: bool, cap0: bool, cap1: bool) -> (Vec<Piece>, Option<Piece>) {
     let rs = refine(&[g.r0, g.r1], 0.32);
-    let us = s_list(g.su, g.se);
-    let ls = s_list(g.sl, g.se);
+    let mut us = s_list(g.su, g.se);
+    let mut ls = s_list(g.sl, g.se);
+    // Całą przednią łatę tej sekcji zastępuje poszycie z otworem na reflektor.
+    if g.r0 == super::FLAP_IN_SPAN.0 && g.r1 == DROOP.0 {
+        let start = super::landing::CUT;
+        us.retain(|&s| s > start);
+        ls.retain(|&s| s > start);
+        us.insert(0, start);
+        ls.insert(0, start);
+    }
     let (h0, h1, hr0, hr1) = HOLE;
     let in_hole = hole && g.r0 >= hr0 - 1e-4 && g.r1 <= hr1 + 1e-4;
     let skip = move |s: f32, _r: f32| in_hole && s > h0 && s < h1;
@@ -136,14 +144,35 @@ pub fn body(g: Seg, hole: bool, cap0: bool, cap1: bool) -> (Vec<Piece>, Option<P
     (out, panel)
 }
 
+/// Dwie cienkie powłoki z osobnymi krawędziami. Górna obraca się
+/// wokół przedniego zawiasu, dolna pozostaje częścią stałego skrzydła.
+pub fn spoiler_panel(a: f32, b: f32, upper: bool) -> Piece {
+    let chords = lin(super::SPOILER_S, super::FLAP_S, 9);
+    let rows: Vec<_> = refine(&[a, b], 0.24).into_iter().map(|r| {
+        let surface = |s, top| {
+            let outer = Surf::Wing.pt(r, s, upper);
+            if top == upper {
+                outer
+            } else {
+                let other = Surf::Wing.pt(r, s, !upper);
+                outer + ((other - outer) * 0.16).clamp_length_max(0.035)
+            }
+        };
+        chords.iter().rev().map(|&s| surface(s, true))
+            .chain(chords.iter().map(|&s| surface(s, false))).collect::<Vec<_>>()
+    }).collect();
+    Piece::loft(&rows, true)
+}
+
+
 /// Przekrój slotu (albo noska): góra od `su` do noska, dół do `sl`, wklęsły tył.
 fn slat_ring(r: f32, su: f32, sl: f32) -> Vec<Vec3> {
     let mut p = Vec::new();
-    for i in 0..=14 {
-        p.push(Surf::Wing.pt(r, su * (1.0 - (i as f32 / 14.0 * std::f32::consts::FRAC_PI_2).sin()), true));
+    for i in 0..=28 {
+        p.push(Surf::Wing.pt(r, su * (1.0 - (i as f32 / 28.0 * std::f32::consts::FRAC_PI_2).sin()), true));
     }
-    for i in 1..=8 {
-        p.push(Surf::Wing.pt(r, sl * (1.0 - (i as f32 / 8.0 * std::f32::consts::FRAC_PI_2).cos()), false));
+    for i in 1..=16 {
+        p.push(Surf::Wing.pt(r, sl * (1.0 - (i as f32 / 16.0 * std::f32::consts::FRAC_PI_2).cos()), false));
     }
     let lo = Surf::Wing.pt(r, sl, false);
     let hi = wsp(r, su, true, 0.035);
@@ -160,8 +189,49 @@ fn slat_ring(r: f32, su: f32, sl: f32) -> Vec<Vec3> {
 /// Slot (albo nosek opuszczany) na odcinku a–b.
 pub fn slat(a: f32, b: f32, droop: bool) -> Piece {
     let (su, sl) = if droop { (S_DROOP_U, S_DROOP_L) } else { (S_SLAT_U, S_SLAT_L) };
-    let rows: Vec<Vec<Vec3>> = refine(&[a + 0.02, b - 0.02], 0.5).iter().map(|&r| slat_ring(r, su, sl)).collect();
-    Piece::loft(&rows, true)
+    let rows: Vec<_> = refine(&[a + 0.009, b - 0.009], 0.24).into_iter().map(|r| slat_ring(r, su, sl)).collect();
+    let mut p = Piece::loft(&rows, true);
+    let metal = Mat::metal(0xb9c2c9, 0.71).finish(crate::geom::Finish::Brushed);
+    let back = Mat::metal(0x697482, 0.42);
+    // Flagi materiału są stałe dla trójkąta. Każdy pas ma własne
+    // wierzchołki na szwie, więc obie połówki czworokąta mają ten sam lakier.
+    let width = rows[0].len();
+    let mut cols = vec![super::WING_MOV; p.pos.len()];
+    let seams = [18, 35, 44, 0];
+    let base = p.pos.len();
+    for (j, row) in rows.iter().enumerate() {
+        cols[j*width+18..j*width+35].fill(metal);
+        cols[j*width+44..(j+1)*width].fill(back);
+        for i in seams {
+            p.pos.push(row[i]);
+        }
+        cols.extend([super::WING_MOV, metal, super::WING_MOV, back]);
+    }
+    for j in 0..rows.len()-1 {
+        for (k, i) in seams.into_iter().enumerate() {
+            let prev = (i + width - 1) % width;
+            let q = (j*width + prev)*6;
+            let end = (base + j*seams.len() + k) as u32;
+            p.idx[q+2] = end;
+            p.idx[q+3] = end;
+            p.idx[q+5] = end + seams.len() as u32;
+        }
+    }
+    p.cols = Some(cols);
+    p
+}
+
+#[test]
+fn leading_edge_materials_do_not_split_triangles() {
+    for (a, b, droop) in [(DROOP.0, DROOP.1, true), (SLAT_SPAN.0, SLAT_SPAN.0 + 2.0, false)] {
+        let p = slat(a, b, droop);
+        let colors = p.cols.unwrap();
+        assert_eq!(colors.len(), p.pos.len());
+        for tri in p.idx.chunks_exact(3) {
+            let flags = colors[tri[0] as usize].flags;
+            assert!(tri.iter().all(|&i| colors[i as usize].flags == flags));
+        }
+    }
 }
 
 /// Oś obrotu slotów: daleko za i pod nimi (jak środek łukowej szyny) – obrót wysuwa je do przodu i w dół.
@@ -365,6 +435,14 @@ pub fn details(m: &mut MeshBuilder, part: u32, panel: u32) {
         for upper in [true, false] {
             let path: Vec<(f32, f32)> = rs.iter().map(|&r| (s, r)).collect();
             m.add_sym(&strip(&path, upper, 0.02, 0.008), SEAM, part);
+        }
+    }
+    for r in [5.4, 7.6, 9.8, 12.0, 14.2, 16.4, 18.6, 20.8, 23.0, 25.2, 27.4] {
+        let path: Vec<_> = lin(HOLE.0, HOLE.1, 22).iter().map(|&s| (s, r)).collect();
+        for upper in [true, false] {
+            let seam = strip(&path, upper, 0.009, 0.005);
+            m.add(&seam, SEAM, if upper && (HOLE.2..HOLE.3).contains(&r) { panel } else { part });
+            m.add(&seam.mirrored_z(), SEAM, part);
         }
     }
     // włazy rewizyjne zbiorników: owalne pokrywy w dolnym poszyciu co ok. 1,45 m, przerwa przy pylonie

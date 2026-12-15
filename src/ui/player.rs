@@ -160,10 +160,46 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
         if m.determinant().abs() <= 1e-9 {
             continue;
         }
+        let tip = pos.z.abs() >= crate::model::a350::W_TIP;
+        let axis = if tip && crate::model::a350::wing_lights::aft(pos) { glam::Vec3::X } else {
+            glam::Vec3::new(-1.0, -0.12, 0.65 * pos.z.signum()).normalize()
+        };
+        let m = m * crate::model::a350::flex_mat(pos.z, app.live.plane.flex);
         let pos = m.transform_point3(pos);
         let Some(s) = app.project(pos) else { continue };
         let dist = (app.scene.cam.eye() - pos).length().max(1.0);
         let r = (180.0 / dist).clamp(3.0, 40.0) * (0.5 + night * 1.2);
+        if tip {
+            let view = (app.scene.cam.eye() - pos).normalize_or_zero();
+            let facing = m.transform_vector3(axis).normalize_or_zero().dot(view);
+            let flash = nd == crate::model::a350::node::STROBE;
+            let gain = (facing * 1.6).clamp(0.0, 1.0) * (0.18 + 0.82 * night);
+            if gain > 0.0 {
+                wing_glare(&p, s, rgb, r * if flash { 1.65 } else { 1.0 }, gain);
+            }
+            continue;
+        }
+        if nd == crate::model::a350::node::LANDING {
+            let axis = m.transform_vector3(glam::Vec3::new(-1.0, -0.1, 0.0)).normalize();
+            let facing = axis.dot((app.scene.cam.eye() - pos).normalize_or_zero()).max(0.0);
+            let gain = facing.powi(8) * (0.32 + night * 0.68) * (0.56 + 0.44 * (6.0 / dist).min(1.0));
+            let radius = r.max(9.0 + night * 10.0);
+            for k in 1..=28 {
+                let t = k as f32 / 28.0;
+                let alpha = (gain * 60.0 * (1.0 - t).powi(3)) as u8;
+                p.circle_filled(s, radius * 2.4 * t, Color32::from_rgba_unmultiplied(255, 248, 224, alpha));
+            }
+            for k in 0..12 {
+                let a = k as f32 * std::f32::consts::PI / 6.0 + 0.13;
+                let ray = egui::vec2(a.cos(), a.sin()) * radius * if k % 2 == 0 { 2.2 } else { 1.4 };
+                for i in 0..12 {
+                    let t = i as f32 / 12.0;
+                    let alpha = (gain * 170.0 * (1.0 - t).powi(2)) as u8;
+                    p.line_segment([s + ray * t, s + ray * (t + 1.0 / 12.0)], Stroke::new(1.3_f32, Color32::from_rgba_unmultiplied(255, 248, 230, alpha)));
+                }
+            }
+            continue;
+        }
         for k in 0..5 {
             let f = 1.0 - k as f32 / 5.0;
             let a = (0.06 + 0.12 * night) * (1.0 - f * 0.6);
@@ -190,7 +226,11 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
             continue;
         }
         let g = p.layout_no_wrap(e.name.to_string(), FontId::proportional(12.5), theme::PAPER);
-        let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(16.0, 8.0));
+        let mut r = egui::Rect::from_center_size(s, g.size() + egui::vec2(16.0, 8.0));
+        if e.at.z.abs() >= crate::model::a350::W_TIP && (app.scene.cam.eye() - e.at).length() < 12.0 {
+            let dy = if s.y > app.scene.rect.top() + 130.0 { -100.0 } else { 100.0 };
+            r = r.translate(egui::vec2(0.0, dy));
+        }
         items.push((i, s, r, g));
     }
     super::engine_ui::spread_labels(&mut items.iter_mut().map(|it| &mut it.2).collect::<Vec<_>>());
@@ -801,4 +841,32 @@ fn help(app: &mut App, ctx: &egui::Context) {
     if !open {
         app.help = false;
     }
+}
+
+
+// Poświata addytywna z łagodnym zanikiem i smużką obiektywu.
+fn wing_glare(p: &egui::Painter, s: egui::Pos2, rgb: [u8; 3], radius: f32, gain: f32) {
+    let mut mesh = egui::Mesh::default();
+    let mut ellipse = |angle: f32, length: f32, width: f32, color: [u8; 3], power: f32| {
+        let u = egui::Vec2::angled(angle) * radius;
+        let v = u.rot90();
+        let base = mesh.vertices.len() as u32;
+        let [r, g, b] = color.map(|x| (x as f32 * gain * power) as u8);
+        mesh.colored_vertex(s, Color32::from_rgb_additive(r, g, b));
+        for j in 0..32 {
+            let a = j as f32 * std::f32::consts::TAU / 32.0;
+            mesh.colored_vertex(s + u * (a.cos() * length) + v * (a.sin() * width), Color32::TRANSPARENT);
+            mesh.add_triangle(base, base + 1 + j, base + 1 + (j + 1) % 32);
+        }
+    };
+    for (size, power) in [(3.4, 0.08), (2.1, 0.14), (1.2, 0.35), (0.65, 0.7), (0.32, 0.9)] {
+        ellipse(0.0, size, size, rgb, power);
+    }
+    ellipse(0.0, 4.5, 0.055, rgb, 0.34);
+    for j in 0..6 {
+        let a = j as f32 * std::f32::consts::PI / 6.0 + 0.12;
+        ellipse(a, if j % 2 == 0 { 1.55 } else { 0.92 }, 0.05, rgb, 0.19);
+    }
+    ellipse(0.0, 0.26, 0.21, [255; 3], 1.0);
+    p.add(egui::Shape::mesh(mesh));
 }

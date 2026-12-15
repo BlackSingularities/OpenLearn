@@ -18,6 +18,7 @@ impl Anim {
     pub fn duration(self) -> f32 {
         match self {
             Anim::ControlsCycle => 12.0,
+            Anim::WingCycle => 24.0,
             Anim::FlapsCycle => 26.0,
             Anim::Touchdown => 9.0,
             Anim::GearCycle => 24.0,
@@ -54,6 +55,24 @@ impl Anim {
                         Some("Ster kierunku – nos w lewo i w prawo")
                     }
                 }
+            }
+            Anim::WingCycle => {
+                let ease = |a, b| {
+                    let u = ramp(t, a, b);
+                    u * u * (3.0 - 2.0 * u)
+                };
+                p.flaps = ease(0.0, 6.0) - ease(17.5, 23.5);
+                p.roll = 0.85 * (ease(6.0, 7.5) - 2.0 * ease(8.0, 10.5) + ease(11.0, 12.5));
+                p.spoilers = ease(13.0, 14.5) - ease(16.0, 17.5);
+                Some(if t < 6.0 {
+                    "Wysuwają się sloty i klapy"
+                } else if t < 13.0 {
+                    "Lotki wychylają się przeciwnie, a spojlery pomagają w przechyleniu"
+                } else if t < 17.5 {
+                    "Po przyziemieniu unoszą się spojlery na obu skrzydłach"
+                } else {
+                    "Klapy i sloty wracają do położenia schowanego"
+                })
             }
             Anim::FlapsCycle => {
                 let up = [0.0, 0.2, 0.45, 0.7, 1.0];
@@ -153,9 +172,22 @@ mod tests {
     use crate::model::a350::PlaneState;
 
     #[test]
+    fn wing_demo_loops_with_both_roll_directions_and_ground_spoilers() {
+        let base = SceneState { plane: PlaneState { wing_open: true, ..Default::default() }, night: false, eng: crate::lesson::eng_defaults() };
+        let at = |t| Anim::WingCycle.at(t, &base).state.plane;
+        assert!(at(7.5).roll > 0.8 && at(11.0).roll < -0.8);
+        let landing = at(15.0);
+        assert!(landing.wing_open && landing.flaps == 1.0 && landing.spoilers == 1.0 && landing.roll == 0.0);
+        for t in [0.0, Anim::WingCycle.duration()] {
+            let p = at(t);
+            assert_eq!((p.flaps, p.roll, p.spoilers), (0.0, 0.0, 0.0));
+        }
+    }
+
+    #[test]
     fn sequences_end() {
         let base = SceneState { plane: PlaneState::default(), night: false, eng: crate::lesson::eng_defaults() };
-        for a in [Anim::ControlsCycle, Anim::FlapsCycle, Anim::Touchdown, Anim::GearCycle, Anim::EngineStart, Anim::LightsSequence, Anim::DoorCycle] {
+        for a in [Anim::ControlsCycle, Anim::WingCycle, Anim::FlapsCycle, Anim::Touchdown, Anim::GearCycle, Anim::EngineStart, Anim::LightsSequence, Anim::DoorCycle] {
             assert!(a.at(a.duration() + 1.0, &base).done);
             assert!(!a.at(0.5, &base).done);
         }

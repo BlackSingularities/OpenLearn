@@ -1870,6 +1870,7 @@ dependencies = [
  "egui-phosphor",
  "env_logger",
  "glam",
+ "half",
  "image",
  "log",
  "naga",

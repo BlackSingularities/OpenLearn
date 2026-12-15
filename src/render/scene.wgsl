@@ -154,6 +154,9 @@ fn node_of(part: u32) -> u32 {
 // atlas wyłożenia kabiny pasażerskiej
 @group(0) @binding(10) var cabin_tex: texture_2d<f32>;
 
+@group(0) @binding(12) var environment: texture_cube<f32>;
+@group(0) @binding(13) var env_sampler: sampler;
+
 struct VIn {
     @location(0) pos: vec3<f32>,
     @location(1) nrm: vec3<f32>,
@@ -297,14 +300,34 @@ fn shadow(world: vec3<f32>, n: vec3<f32>) -> f32 {
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0 || lp.z > 1.0) {
         return 1.0;
     }
-    let texel = 1.0 / vec2<f32>(textureDimensions(shadow_map));
-    var s = 0.0;
-    for (var y = -2; y <= 2; y++) {
-        for (var x = -2; x <= 2; x++) {
-            s += textureSampleCompareLevel(shadow_map, shadow_cmp, uv + vec2<f32>(f32(x), f32(y)) * texel * 1.2, lp.z - 0.0008);
+    // PCSS: odległość od przeszkody w ortograficznej mapie słońca
+    // (zakres głębi 1–260 m, szerokość 92 m, jak w render_to).
+    let size = vec2<f32>(textureDimensions(shadow_map));
+    let texel = 1.0 / size;
+    let receiver = lp.z - 0.00028;
+    var blockers = 0.0;
+    var separation = 0.0;
+
+    for (var i = 0; i < 8; i++) {
+        let angle = f32(i) * 2.399963;
+        let dir = vec2<f32>(cos(angle), sin(angle));
+        let q = clamp(uv * size + dir * (0.7 * f32(i)), vec2<f32>(0.0), size - 1.0);
+        let dz = receiver - textureLoad(shadow_map, vec2<i32>(q), 0);
+        if (dz > 0.0) {
+            blockers += 1.0;
+            separation += dz;
         }
     }
-    return s / 25.0;
+    let distance_m = separation * 259.0 / max(blockers, 1.0);
+    let radius = clamp(1.05 + distance_m * 0.015 * size.x / 92.0, 1.05, 8.0);
+    var visibility = 0.0;
+    for (var i = 0; i < 24; i++) {
+        let angle = f32(i) * 2.399963;
+        let dir = vec2<f32>(cos(angle), sin(angle));
+        let offset = dir * (radius * sqrt((f32(i) + 0.5) / 24.0));
+        visibility += textureSampleCompareLevel(shadow_map, shadow_cmp, uv + offset * texel, receiver);
+    }
+    return visibility / 24.0;
 }
 
 /// Hash całkowitoliczbowy (stabilny także daleko od początku układu).
@@ -363,6 +386,10 @@ fn sky(dir: vec3<f32>) -> vec3<f32> {
             c = mix(below, g.sky_hor.rgb, exp(dir.y * 18.0));
         }
     }
+    if (dir.y >= 0.0) {
+        let hdr = textureSampleLevel(environment, env_sampler, dir, 0.0).rgb;
+        c = mix(hdr, c, g.p0.w);
+    }
     let sd = max(dot(dir, normalize(g.sun.xyz)), 0.0);
     c += vec3<f32>(1.0, 0.92, 0.78) * (pow(sd, 900.0) * 6.0 + pow(sd, 12.0) * 0.12) * g.sun.w * (1.0 - g.p0.w);
     return c;
@@ -391,7 +418,41 @@ fn ggx(n: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32, f0: vec3<f32>) -> v
     return min(d * gg / (4.0 * nv * nl + 0.0001), 60.0) * f * nl;
 }
 
-fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u32, facing: bool) -> vec3<f32> {
+// GGX anizotropowy, oś szlifu w przestrzeni poruszającego się elementu.
+fn brushed_ggx(n: vec3<f32>, t: vec3<f32>, v: vec3<f32>, l: vec3<f32>, rough: f32, f0: vec3<f32>) -> vec3<f32> {
+    let b = cross(n, t);
+    let h = normalize(l + v);
+    let axes = max(vec2<f32>(0.019), rough * rough * vec2<f32>(2.6, 0.52));
+    let hv = vec3<f32>(dot(h, t) / axes.x, dot(h, b) / axes.y, dot(h, n));
+    let d = 1.0 / (3.14159265 * axes.x * axes.y * pow(dot(hv, hv), 2.0));
+    let nv = max(dot(n, v), 0.001);
+    let nl = max(dot(n, l), 0.0);
+    let gv = length(vec3<f32>(axes * vec2<f32>(dot(t, v), dot(b, v)), nv));
+    let gl = length(vec3<f32>(axes * vec2<f32>(dot(t, l), dot(b, l)), nl));
+    let f = f0 + (vec3<f32>(1.0) - f0) * pow(1.0 - clamp(dot(h, v), 0.0, 1.0), 5.0);
+    return f * min(60.0, 0.5 * d * nl / max(nl * gv + nv * gl, 0.0001));
+}
+
+fn ibl(r: vec3<f32>, rough: f32) -> vec3<f32> {
+    if (g.misc.z > 0.5) {
+        return mix(studio_env(r), vec3<f32>(0.28), rough * rough);
+    }
+    var hdr = textureSampleLevel(environment, env_sampler, r, rough * 6.0).rgb;
+    if (g.p1.y < 0.5) {
+        // W locie dolną półkulę wypełnia warstwa chmur zamiast płyty lotniska.
+        hdr = mix(hdr, vec3<f32>(0.62, 0.71, 0.84), smoothstep(0.0, 0.25, -r.y));
+    }
+    let night = mix(g.sky_hor.rgb, g.sky_top.rgb, max(0.0, r.y));
+    return mix(hdr, night, g.p0.w);
+}
+
+fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u32, facing: bool, part: u32, obj: vec3<f32>) -> vec3<f32> {
+    // Bity 29–31 odpowiadają geom::Finish.
+    let finish = part >> 29u;
+    let coated = finish == 1u;
+    let rubber = finish == 2u;
+    let composite = finish == 3u;
+    let brushed = finish == 4u;
     var n = normalize(n0);
     let v = normalize(g.eye.xyz - world);
     if (!facing) {
@@ -404,45 +465,62 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u
     var rough = clamp(1.0 - gloss, 0.06, 1.0);
     var base = base0;
     if (metal) {
-        let q = world * 23.0;
+        let q = obj * 23.0;
         let nz = vnoise(q.xy + q.zz * 0.7) * 0.6 + vnoise(q.zy * 3.1) * 0.4;
         rough = clamp(rough + (nz - 0.5) * 0.16, 0.06, 1.0);
         base *= 0.93 + 0.14 * nz;
     }
+    if (rubber) { rough = max(0.78, rough); }
+    if (composite) { rough = clamp(rough, 0.32, 0.74); }
+    if (brushed) { rough = clamp(rough, 0.23, 0.46); }
+    var tangent = vec3<f32>(0.0);
+    if (brushed) {
+        let transform = nb.m[node_of(part)];
+        var axis = transform[0].xyz;
+        if (abs(dot(normalize(axis), n)) > 0.98) { axis = transform[1].xyz; }
+        tangent = normalize(cross(n, axis));
+    }
     let sh = mix(1.0, shadow(world, n), g.p1.x);
     let ndl = max(dot(n, l), 0.0);
-    let ndv = max(dot(n, v), 0.0);
+    let ndv = clamp(dot(n, v), 0.0, 1.0);
     // otoczenie: niebo z góry, odbita ziemia z dołu
     var hemi = mix(vec3<f32>(0.32, 0.30, 0.28), g.sky_top.rgb * 0.9 + vec3<f32>(0.1), n.y * 0.5 + 0.5);
     if (studio) {
         hemi = mix(vec3<f32>(0.22, 0.22, 0.24), vec3<f32>(0.85, 0.86, 0.9), n.y * 0.5 + 0.5);
     }
     let night = g.p0.w;
-    let amb = hemi * mix(0.55, 0.2, night) + vec3<f32>(0.03, 0.04, 0.07) * night;
-    let f0 = select(vec3<f32>(0.04), base, metal);
+    if (!studio && g.p1.y > 0.5) {
+        let irradiance = textureSampleLevel(environment, env_sampler, n, 7.0).rgb;
+        hemi = mix(hemi, irradiance, 0.68 * (1.0 - night));
+    }
+    let amb = hemi * mix(0.52, 0.2, night) + vec3<f32>(0.03, 0.04, 0.07) * night;
+    let dielectric = select(select(0.04, 0.026, rubber), 0.055, composite);
+    let f0 = select(vec3<f32>(dielectric), base, metal);
     // Fresnel z uwzględnieniem chropowatości (matowe powierzchnie nie lśnią na brzegach)
     let fr = f0 + (max(vec3<f32>(1.0 - rough), f0) - f0) * pow(1.0 - ndv, 5.0);
-    let diff_col = select(base * (vec3<f32>(1.0) - fr), base * 0.12, metal);
+    let diff_col = select(base * (vec3<f32>(1.0) - fr), vec3<f32>(0.0), metal);
     let sun_col = vec3<f32>(1.0, 0.96, 0.9) * g.sun.w * (1.0 - night * 0.92);
-    var c = diff_col * (amb + sun_col * ndl * sh);
-    c += ggx(n, v, l, rough, f0) * sun_col * sh * (1.0 - night * 0.08);
-    // odbicie otoczenia rozmyte chropowatością: ostre niebo przechodzi w uśrednione światło z góry i z dołu
+    var spec = ggx(n, v, l, rough, f0);
     let r = reflect(-v, n);
-    var env = sky(r);
-    var env_avg = mix(vec3<f32>(0.3, 0.29, 0.28), g.sky_top.rgb * 0.9 + vec3<f32>(0.1), clamp(r.y * 0.5 + 0.5, 0.0, 1.0));
-    if (metal || studio) {
-        env = studio_env(r);
-        env_avg = mix(vec3<f32>(0.06, 0.065, 0.075), vec3<f32>(0.5, 0.52, 0.56), smoothstep(-0.5, 0.9, r.y));
+    var reflected = ibl(r, rough);
+    if (brushed) {
+        spec = brushed_ggx(n, tangent, v, l, rough, f0);
+        let spread = tangent * (rough * rough * 2.2);
+        reflected = reflected * 0.4 + 0.3 * (ibl(normalize(r + spread), rough * 0.72) + ibl(normalize(r - spread), rough * 0.72));
     }
-    let blur = smoothstep(0.08, 0.75, rough);
-    let env_c = mix(env, env_avg, blur);
-    // w cieniu odbicia przygasają (zastępczo za zasłonięcie otoczenia)
-    let occ = mix(0.55, 1.0, sh) * mix(0.8, 1.0, clamp(n.y * 0.5 + 0.5, 0.0, 1.0));
-    let refl = select(0.75, 1.0, metal);
-    c += fr * env_c * refl * occ * mix(1.0, 0.15, night);
-    // reflektory i lampy samolotu
+    let occ = mix(0.52, 1.0, sh);
     let lit = lamps_at(world, n, v, rough, f0, false);
-    c += diff_col * lit.diff + lit.spec;
+    var c = diff_col * (amb + sun_col * ndl * sh + lit.diff);
+    c += spec * sun_col * sh + lit.spec + fr * reflected * occ;
+    if (coated) {
+        // Lakier bezbarwny: oddzielna warstwa dielektryka, energia przechodząca do pigmentu.
+        let strength = 0.78;
+        let coat_rough = mix(0.22, 0.095, gloss);
+        let fresnel = 0.04 + 0.96 * pow(1.0 - clamp(ndv, 0.0, 1.0), 5.0);
+        let transmission = 1.0 - strength * fresnel;
+        let coat = ggx(n, v, l, coat_rough, vec3<f32>(0.04)) * sun_col * sh;
+        c = c * transmission * transmission + strength * (coat + fresnel * ibl(r, coat_rough) * occ);
+    }
     // światło konturowe od tyłu i lampa od strony kamery w studiu (wnętrze przekroju nie ginie w cieniu)
     if (g.p2.x > 0.5) {
         c += max(diff_col, base * 0.25) * select(0.3, 0.5, studio) * pow(ndv, 1.5);
@@ -598,7 +676,7 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
         let cap = mix(srgb_to_linear(f.col.rgb), vec3<f32>(0.62, 0.22, 0.2), 0.35) * 0.9 + vec3<f32>(0.03);
         return vec4<f32>(tonemap(cap), 1.0);
     }
-    var c = shade(f.world, nrm, base, gloss, flags, facing);
+    var c = shade(f.world, nrm, base, gloss, flags, facing, f.part, f.obj);
     // lico panelu (np. górnego, patrzącego w dół) doświetlone lampami kokpitu; lica patrzące w górę (pulpit)
     // dostają światło z okien same – bez dodatkowego rozjaśnienia byłyby szare jak na zdjęciach, a nie wyblakłe
     if (tex == 14u) {
@@ -637,6 +715,35 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     var alpha = 1.0;
     if ((flags & 4u) != 0u) {
         alpha = 0.5;
+        // Przezroczysta osłona reflektora z odbiciem otoczenia pod kątem.
+        if ((f.part >> 29u) == 6u) {
+            let view = normalize(g.eye.xyz - f.world);
+            let normal = normalize(nrm);
+            let edge = pow(1.0 - clamp(abs(dot(view, normal)), 0.0, 1.0), 5.0);
+            alpha = 0.12 + 0.68 * edge;
+            c = mix(c, ibl(reflect(-view, normal), 0.045), 0.62);
+        }
+        // Dwie warstwy okien pasażerskich. Z kabiny widok na zewnątrz jest jaśniejszy.
+        if ((f.part >> 29u) == 5u) {
+            let v = normalize(g.eye.xyz - f.world);
+            let n = normalize(nrm);
+            let edge = pow(1.0 - clamp(abs(dot(v,n)), 0.0, 1.0), 4.0);
+            alpha = select(0.42 + 0.41 * edge, 0.09, g.p2.y > 0.5);
+            c = mix(c, ibl(reflect(-v, n), 0.12), 0.08 + 0.46 * edge);
+        }
+        // Szyby kokpitu (Part::Cockpit). Z fotela pilota zachowujemy widoczność pasa.
+        if (part == 7u && !engine_mesh) {
+            let view = normalize(g.eye.xyz - f.world);
+            let normal = normalize(nrm);
+            let grazing = pow(1.0 - clamp(abs(dot(view, normal)), 0.0, 1.0), 4.0);
+            let reflection = ibl(reflect(-view, normal), 0.035);
+            if (g.p2.y > 0.5) {
+                alpha = 0.10;
+            } else {
+                alpha = 0.39 + 0.53 * grazing;
+                c = mix(c, reflection * vec3<f32>(0.62, 0.84, 0.95), 0.28 + 0.56 * grazing);
+            }
+        }
     }
     // mgła powietrzna z odległością
     let d = length(g.eye.xyz - f.world);

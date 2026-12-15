@@ -63,35 +63,35 @@ const BAY_A1: f32 = 1.45;
 /// Wnęka przednia: przód, podział drzwi, tył (x) i półszerokość (z).
 const NB: (f32, f32, f32, f32) = (-35.0 + super::a350::FWD, -31.95, -31.0, 0.56);
 
-const GREY: Mat = Mat::metal(0xb9bfc7, 0.6);
+const GREY: Mat = Mat::new(0xc5cbd0, 0.52).finish(crate::geom::Finish::Paint);
 const STEEL: Mat = Mat::metal(0xa4adb7, 0.7);
-const CHROME: Mat = Mat::metal(0xe6ebf0, 0.9);
+const CHROME: Mat = Mat::metal(0xe6ebf0, 0.965);
 const DARK: Mat = Mat::metal(0x3d434b, 0.45);
-const TYRE: Mat = Mat::new(0x1b1e22, 0.12);
-const GROOVE: Mat = Mat::new(0x0a0c0e, 0.05);
-const RIM: Mat = Mat::metal(0xc9cfd6, 0.7);
+const TYRE: Mat = Mat::new(0x303236, 0.15).finish(crate::geom::Finish::Rubber);
+const GROOVE: Mat = Mat::new(0x0a0c0e, 0.05).finish(crate::geom::Finish::Rubber);
+const RIM: Mat = Mat::metal(0xc9cfd6, 0.7).finish(crate::geom::Finish::Brushed);
 const RIM_FACE: Mat = Mat::new(0x2a2f35, 0.3);
-const SPOKE: Mat = Mat::metal(0xd6dbe1, 0.7);
-const HUB: Mat = Mat::metal(0xe2e6ea, 0.75);
+const SPOKE: Mat = Mat::metal(0xd6dbe1, 0.7).finish(crate::geom::Finish::Brushed);
+const HUB: Mat = Mat::metal(0xe2e6ea, 0.75).finish(crate::geom::Finish::Brushed);
 const BRAKE: Mat = Mat::metal(0x2b2f35, 0.4);
 const CALIPER: Mat = Mat::metal(0x9aa2ab, 0.55);
 const PISTON: Mat = Mat::metal(0xb9c0c8, 0.6);
 const MANIFOLD: Mat = Mat::metal(0x8b939c, 0.5);
 const ROD: Mat = Mat::metal(0x7c848e, 0.5);
 const PIPE: Mat = Mat::metal(0x3b4048, 0.4);
-const HOSE: Mat = Mat::new(0x2a2e34, 0.25);
+const HOSE: Mat = Mat::new(0x2a2e34, 0.25).finish(crate::geom::Finish::Rubber);
 const CABLE: Mat = Mat::new(0x11151a, 0.2);
 const SPRING: Mat = Mat::metal(0xc9ced4, 0.7);
 const LENS: Mat = Mat::new(0xf2f6fa, 0.95);
-const BELLY: Mat = Mat::new(0xd6dadf, 0.45);
-const WING: Mat = Mat::new(0xd3d8de, 0.45);
-const PAINT: Mat = Mat::new(0xeef1f4, 0.62);
+const BELLY: Mat = Mat::new(0xd6dadf, 0.45).finish(crate::geom::Finish::Paint);
+const WING: Mat = Mat::new(0xd3d8de, 0.45).finish(crate::geom::Finish::Paint);
+const PAINT: Mat = Mat::new(0xeef1f4, 0.62).finish(crate::geom::Finish::Paint);
 const BAY: Mat = Mat::new(0x0d1013, 0.1);
 const SEAM: Mat = Mat::new(0x59616a, 0.2);
 const FITTING: Mat = Mat::metal(0xb08a3a, 0.5);
 /// Wnętrze drzwi wnęk: podkład antykorozyjny (zielonkawoszary).
 const PRIMER: Mat = Mat::new(0x9fb3a6, 0.35);
-const RUBBER: Mat = Mat::new(0x16191d, 0.15);
+const RUBBER: Mat = Mat::new(0x16191d, 0.15).finish(crate::geom::Finish::Rubber);
 const PANEL: Mat = Mat::new(0xc3c8ce, 0.5);
 const SAFETY: Mat = Mat::new(0xf08a1c, 0.5);
 const FLAG: Mat = Mat::new(0xd91c1c, 0.35);
@@ -222,7 +222,18 @@ fn wheel(g: &mut G, c: Vec3, r: f32, rim: f32, w: f32, hub: f32, brake: bool, n:
     let side: [(f32, f32); 12] = [(0.0, 0.8), (0.05, 0.86), (0.15, 0.94), (0.3, 0.99), (0.45, 1.0), (0.6, 0.98), (0.72, 0.94), (0.82, 0.88), (0.9, 0.8), (0.95, 0.72), (0.985, 0.65), (1.0, 0.6)];
     let mut prof: Vec<(f32, f32)> = side.iter().map(|&(t, k)| (-hw * k, ri + t * (r - ri))).collect();
     prof.extend(side.iter().rev().map(|&(t, k)| (hw * k, ri + t * (r - ri))));
-    g.rev_z(c, &prof, 48, TYRE, nr);
+    let mut tyre = Piece::revolve(&prof, 48, Vec3::ZERO).transformed(|q| c + Vec3::new(q.y, q.z, q.x));
+    tyre.cols = Some(tyre.pos.iter().map(|&q| {
+        let v = q - c;
+        let angle = v.y.atan2(v.x);
+        let dust = (10.0 + 5.0 * (angle * 7.0 + v.z * 41.0).sin() + 4.0 * (angle * 13.0).cos()) as u8;
+        if v.z.abs() < w * 0.33 {
+            Mat { rgb: [66 + dust, 65 + dust, 64 + dust], gloss: 0.22, ..TYRE }
+        } else {
+            Mat { rgb: [53 + dust, 54 + dust, 56 + dust], ..TYRE }
+        }
+    }).collect());
+    g.add(&tyre, TYRE, nr);
     // cztery rowki wzdłuż obwodu (opony lotnicze nie mają poprzecznego wzoru)
     for u in [-0.22f32, -0.075, 0.075, 0.22] {
         g.ring_z(c + Vec3::Z * u * w, r + 0.001, 0.008, 60, GROOVE, nr);
@@ -265,6 +276,14 @@ fn wheel(g: &mut G, c: Vec3, r: f32, rim: f32, w: f32, hub: f32, brake: bool, n:
         let t = i as f32 / 8.0 * std::f32::consts::TAU;
         g.pin(c + Vec3::new(t.cos() * rh * 0.7, t.sin() * rh * 0.7, a + 0.055 * hub), Vec3::Z, 0.011, 0.02, DARK, nr);
     }
+    let nut = c + Vec3::Z * (a + 0.116 * hub);
+    g.add(&Piece::cylinder(nut, Vec3::Z, rh * 0.26, 0.026, 6), DARK, nr);
+    let lock = nut + Vec3::Z * hub * 0.014;
+    g.ring_z(lock + Vec3::Y * 0.032, 0.007, 0.002, 10, STEEL, nr);
+    for sign in [-1.0, 1.0] {
+        g.pipe(&[lock + Vec3::Y * 0.026, lock - Vec3::Y * 0.009,
+            lock + Vec3::new(sign * 0.014, -0.035, -0.008 * hub)], 0.002, STEEL, nr);
+    }
     // zawór do pompowania (azot) z kapturkiem i czujnik ciśnienia opony po przeciwnej stronie piasty;
     // obok zaworu – zawór nadmiarowy (chroni przed przepompowaniem)
     let (tv, tp) = (0.35f32, 0.35 + std::f32::consts::PI);
@@ -278,7 +297,19 @@ fn wheel(g: &mut G, c: Vec3, r: f32, rim: f32, w: f32, hub: f32, brake: bool, n:
     g.pin(sp + Vec3::Z * z(0.065), Vec3::Z, 0.018, 0.012, CALIPER, nr);
     if brake {
         // pakiet tarcz węglowych i obudowa tłoczków od strony wózka
-        g.pin(c - Vec3::Z * hub * w * 0.12, Vec3::Z, ri * 0.92, w * 0.62, BRAKE, n);
+        g.pin(c - Vec3::Z * z(0.12), Vec3::Z, ri * 0.60, w * 0.62, BRAKE, n);
+        for j in 0..9 {
+            let rotor = j % 2 == 1;
+            let center = c + Vec3::Z * z(0.15 - j as f32 * 0.067);
+            let mat = if rotor { Mat::new(0x443f3a, 0.22).finish(crate::geom::Finish::Composite) } else { BRAKE };
+            g.pin(center, Vec3::Z, ri * if rotor { 0.93 } else { 0.87 }, w * 0.056, mat, if rotor { nr } else { n });
+        }
+        g.ring_z(c - Vec3::Z * z(0.46), ri * 0.78, 0.012, 36, Mat::metal(0x655346, 0.34), n);
+        for j in 0..8 {
+            let t = (j as f32 + 0.5) * std::f32::consts::FRAC_PI_4;
+            let key = c + Vec3::new(t.cos(), t.sin(), 0.0) * ri * 0.94;
+            g.pin(key - Vec3::Z * z(0.12), Vec3::Z, 0.012, w * 0.62, STEEL, nr);
+        }
         g.pin(c - Vec3::Z * hub * w * 0.46, Vec3::Z, ri * 0.78, 0.08, CALIPER, n);
         for i in 0..8 {
             let t = i as f32 / 8.0 * std::f32::consts::TAU;
@@ -318,7 +349,8 @@ fn torque_pts() -> (Vec3, Vec3, Vec3) {
 /// od linii zastrzału – tak się składa przy chowaniu), punkt na goleni.
 fn stays() -> [(Vec3, Vec3, Vec3); 2] {
     [-1.0f32, 1.0].map(|s| {
-        let a = Vec3::new(MX + if s < 0.0 { -1.05 } else { 1.15 }, -1.95, MZ - 1.2);
+        // Tylne okucie pod stałą częścią skrzydła, przed obrysem opuszczonej klapy.
+        let a = Vec3::new(MX + if s < 0.0 { -1.05 } else { -0.31 }, -1.95, MZ - 1.2);
         let b = Vec3::new(MX + 0.12 * s, -3.5, MZ - 0.17);
         let (dy, dz) = (b.y - a.y, b.z - a.z);
         let l = dy.hypot(dz);
@@ -372,7 +404,8 @@ fn ret_pts() -> (Vec3, Vec3, f32) {
 }
 /// Rolka zamka górnego goleni głównej (lewej): na goleni wypuszczonej i po schowaniu (tam stoi hak zamka).
 fn uplock_main() -> (Vec3, Vec3) {
-    let r = Vec3::new(MX + 0.34, -3.2, MZ - 0.05);
+    // Po złożeniu goleni rolka i hak trafiają do wnęki po wewnętrznej stronie klapy.
+    let r = Vec3::new(MX + 0.34, -4.0, MZ - 0.05);
     let pv = Vec3::new(MX, TOP, MZ);
     let up = Mat4::from_translation(pv) * Mat4::from_rotation_x(SWING) * Mat4::from_translation(-pv);
     (r, up.transform_point3(r))
@@ -443,6 +476,12 @@ pub fn build(m: &mut MeshBuilder) {
     bays(&mut g);
 }
 
+fn clamp(g: &mut G, center: Vec3, sign: f32, node: u32) {
+    g.cube(center - Vec3::X * sign * 0.023, Vec3::new(0.043, 0.016, 0.033), STEEL, node);
+    g.pin(center, Vec3::Y, 0.021, 0.044, DARK, node);
+    g.add(&Piece::cylinder(center + Vec3::X * sign * 0.025, Vec3::X, 0.013, 0.012, 6), HUB, node);
+}
+
 fn main_leg(g: &mut G, i: usize) {
     let gp = node::MAIN_GEAR[i];
     let gl = node::MAIN_LOW[i];
@@ -464,6 +503,9 @@ fn main_leg(g: &mut G, i: usize) {
     // obejmy przewodów
     for y in [-2.6f32, -3.2, -3.8] {
         g.pin(Vec3::new(MX, y, MZ), up, 0.235, 0.04, STEEL, gp);
+        for s in [-1.0, 1.0] {
+            clamp(g, Vec3::new(MX + 0.24 * s, y, MZ + 0.12), s, gp);
+        }
     }
     // rolka zamka górnego z tyłu goleni: po schowaniu wchodzi w hak zamka w konstrukcji nad wnęką
     // (oś rolki wzdłuż x – prostopadle do płaszczyzny, w której goleń się obraca)
@@ -561,6 +603,9 @@ fn main_leg(g: &mut G, i: usize) {
     g.rod(ra + d0 * (body - 0.15), rb, 0.055, CHROME, node::RET_ROD[i]);
 
     // tłoczysko z widełkami (sięga w głąb cylindra dalej niż pełny skok)
+    g.pin(Vec3::new(MX, CYL_END - 0.105, MZ), up, 0.216, 0.035, STEEL, gp);
+    g.pin(Vec3::new(MX, CYL_END - 0.13, MZ), up, 0.173, 0.024, GROOVE, gp);
+    g.pin(Vec3::new(MX, CYL_END - 0.19, MZ), up, 0.156, 0.009, Mat::metal(0x847465, 0.58), gl);
     g.rod(Vec3::new(MX, CYL_END + 0.75, MZ), Vec3::new(MX, WY + 0.18, MZ), 0.155, CHROME, gl);
     g.pin(Vec3::new(MX, WY + 0.12, MZ), Vec3::Z, 0.15, 0.56, GREY, gl);
     g.cube(Vec3::new(MX, WY + 0.32, MZ), Vec3::new(0.21, 0.07, 0.26), GREY, gl);
@@ -700,6 +745,15 @@ fn nose_leg(g: &mut G) {
     }
     g.hose(&[Vec3::new(x + 0.32, -3.0, 0.16), Vec3::new(x + 0.4, -3.6, 0.22), Vec3::new(x + 0.33, -4.0, 0.22)], 0.018, HOSE, gp);
     g.pipe(&[Vec3::new(x + 0.16, -2.9, 0.1), Vec3::new(x + 0.16, -4.0, 0.1), Vec3::new(x + 0.2, -4.1, 0.05)], 0.014, PIPE, gp);
+    g.pipe(&[Vec3::new(x + 0.16, -2.9, -0.1), Vec3::new(x + 0.16, -4.0, -0.1), Vec3::new(x + 0.2, -4.1, -0.05)], 0.014, PIPE, gp);
+    for z in [-0.1, 0.1] {
+        for y in [-3.1, -3.48, -3.9] {
+            clamp(g, Vec3::new(x + 0.16, y, z), 1.0, gp);
+        }
+        g.add(&Piece::cylinder(Vec3::new(x + 0.16, -3.98, z), Vec3::Y, 0.022, 0.042, 6), STEEL, gp);
+    }
+    g.pin(Vec3::new(x + 0.04, -4.21, 0.0), Vec3::Y, 0.115, 0.04, STEEL, gp);
+    g.pin(Vec3::new(x + 0.04, -4.24, 0.0), Vec3::Y, 0.101, 0.025, GROOVE, gp);
     // reflektory: kołowania i startu (przód goleni), zjazdu z pasa (ukośnie na boki)
     let glow = crate::geom::Mat::emit(0xfff4dc);
     for z in [0.12f32, -0.12] {
@@ -799,6 +853,23 @@ fn ground_locks(m: &mut MeshBuilder) {
 }
 
 /// Drzwi wnęk i ciemne wnęki pod nimi.
+// Wiązka, przewody sztywne i skrzynki przy krawędzi wnęki.
+fn bay_lines(g: &mut G, xs: &[f32], surface: impl Fn(f32, f32) -> Vec3, n: u32) {
+    for (j, mat) in [PIPE, STEEL, CABLE].into_iter().enumerate() {
+        let path: Vec<_> = xs.iter().map(|&x| surface(x, j as f32 - 1.0)).collect();
+        g.pipe(&path, if j == 2 { 0.017 } else { 0.012 }, mat, n);
+    }
+    for (i, &x) in xs.iter().enumerate().skip(1).step_by(2) {
+        let q = surface(x, 0.0);
+        if i == 3 {
+            g.cube(q, Vec3::new(0.085, 0.053, 0.104), DARK, n);
+            g.cube(q - Vec3::Y * 0.055, Vec3::new(0.074, 0.007, 0.092), STEEL, n);
+        } else {
+            g.cube(q, Vec3::new(0.012, 0.022, 0.078), GREY, n);
+        }
+    }
+}
+
 fn bays(g: &mut G) {
     // główne: spód owiewki od osi kadłuba i bok aż pod skrzydło
     let a0 = bay_a0();
@@ -867,6 +938,9 @@ fn bays(g: &mut G) {
         rim.extend(xs.iter().rev().map(|&x| e(x, BAY_A1)));
         rim.extend(as_.iter().rev().map(|&a| e(BAY_X.0, a)));
         g.pipe(&rim, 0.012, SEAM, n);
+        for t in [0.12, 0.42] {
+            bay_lines(g, &xs, |x, j| pt(x, a0 + t * (BAY_A1 - a0) + j * 0.012, 0.038), node::BAY);
+        }
         let dark = mk(0.003);
         g.add(&dark, BAY, node::BAY);
         g.add(&dark.flipped(), BAY, node::BAY);
@@ -905,6 +979,7 @@ fn bays(g: &mut G) {
             rim.extend(zs.iter().rev().map(|&z| e(xa, z)));
             g.pipe(&rim, 0.01, SEAM, open[k]);
             let patch = mk(0.003);
+            bay_lines(g, &xs, |x, j| fus_bottom(x, side * (0.41 + 0.05 * j), 0.036), dark);
             g.add(&patch, BAY, dark);
             g.add(&patch.flipped(), BAY, dark);
         }

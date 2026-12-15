@@ -397,19 +397,6 @@ impl App {
                 r.start += full_dt as f64;
             }
         }
-        // przełącznik „Ruch mechanizacji”: zatrzymuje albo wznawia zapętloną animację zakładki
-        if self.screen == Screen::Lesson {
-            let tab = self.tab();
-            let has = tab.controls.iter().any(|c| matches!(c, crate::lesson::Ctl::Toggle { field: crate::lesson::Field::E(crate::lesson::EP::WAnim), .. }));
-            if let (true, Some(a)) = (has, tab.auto) {
-                let on = self.target.on(crate::lesson::EP::WAnim);
-                match (&self.running, on) {
-                    (Some(r), false) if r.looping => self.running = None,
-                    (None, true) => self.running = Some(Running { anim: a, start: self.time, looping: true }),
-                    _ => {}
-                }
-            }
-        }
         let mut goal = self.target;
         if let Some(r) = &self.running {
             let mut t = (self.time - r.start) as f32;
@@ -633,7 +620,11 @@ impl App {
         self.dir.tick(base, flying, full_dt);
         crate::ui::inset::tick(self, full_dt);
         self.live.plane.ck.ctl = self.dir.shown();
-        self.scene.nodes = self.scene.plane.pose(&self.live.plane, self.time as f32, self.fan_angle).to_vec();
+        // Zrzut krótkiego błysku niezależnie od szybkości renderowania.
+        let light_time = std::env::var_os("OPENLEARN_SHOT")
+            .and_then(|_| std::env::var("OPENLEARN_LIGHT_TIME").ok()?.parse::<f32>().ok())
+            .unwrap_or(self.time as f32);
+        self.scene.nodes = self.scene.plane.pose(&self.live.plane, light_time, self.fan_angle).to_vec();
         let anchor = self.scene.nodes[node::STATIC as usize];
         let (win, win_up) = crate::ckdir::window_shot();
         // w module kokpitu kamera już jest w kabinie – bez przystanku przed szybą
@@ -922,7 +913,7 @@ impl App {
                 .iter()
                 .filter_map(|l| {
                     let m = nodes[l.node as usize];
-                    (m.determinant().abs() > 1e-9).then(|| crate::render::SceneLight { pos: m.transform_point3(l.pos), dir: m.transform_vector3(l.dir).normalize_or(l.dir), rgb: l.rgb, power: l.power, cone: l.cone, range: l.range })
+                    (m.determinant().abs() > 1e-9).then(|| crate::render::SceneLight { pos: (m * crate::model::a350::flex_mat(l.pos.z, self.live.plane.flex)).transform_point3(l.pos), dir: m.transform_vector3(l.dir).normalize_or(l.dir), rgb: l.rgb, power: l.power, cone: l.cone, range: l.range })
                 })
                 .collect();
         }
@@ -1045,16 +1036,43 @@ impl App {
 }
 
 impl App {
+    fn preview_camera() -> Option<Shot> {
+        let input = std::env::var("OPENLEARN_CAM").ok()?;
+        let values = input.split(',').map(|x| x.trim().parse::<f32>()).collect::<Result<Vec<_>, _>>().ok()?;
+        let [x, y, z, tx, ty, tz] = values[..] else { return None };
+        let shot = Shot { eye: Vec3::new(x, y, z), target: Vec3::new(tx, ty, tz) };
+        (shot.eye.is_finite() && shot.target.is_finite() && shot.eye.distance(shot.target) > 0.001).then_some(shot)
+    }
+
+    fn preview_location(&mut self, at: &str) {
+        let (m, t) = at.split_once(':').unwrap_or((at, "0"));
+        let module = self.topic().module(m);
+        let tab = t.parse().unwrap_or(0);
+        self.go(Loc { topic: 0, module, tab });
+    }
+
     /// Zrzuty do dokumentacji: `OPENLEARN_SHOT=plik.png` i opcjonalnie `OPENLEARN_AT=moduł:zakładka`
     /// (`-` – widok całości, `home` – strona główna). Program ustawia widok, czeka i kończy pracę.
     fn auto_shot(&mut self, ctx: &egui::Context) {
-        let Ok(path) = std::env::var("OPENLEARN_SHOT") else { return };
         let frame = ctx.cumulative_frame_nr();
+        let Ok(path) = std::env::var("OPENLEARN_SHOT") else {
+            // Samo OPENLEARN_CAM otwiera interaktywny podgląd bez blokowania kamery.
+            if frame == 2 {
+                if let Some(shot) = Self::preview_camera() {
+                    if let Ok(at) = std::env::var("OPENLEARN_AT") {
+                        self.preview_location(&at);
+                    } else {
+                        self.open_topic(0);
+                    }
+                    self.scene.cam.set(shot);
+                }
+            }
+            return;
+        };
         // OPENLEARN_CAM=ox,oy,oz,cx,cy,cz – stałe ujęcie (oko, cel w układzie samolotu) do zrzutów
         if frame > 2 {
-            let cam: Vec<f32> = std::env::var("OPENLEARN_CAM").ok().map(|v| v.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
-            if cam.len() == 6 {
-                self.scene.cam.set(crate::camera::Shot { eye: glam::Vec3::new(cam[0], cam[1], cam[2]), target: glam::Vec3::new(cam[3], cam[4], cam[5]) });
+            if let Some(shot) = Self::preview_camera() {
+                self.scene.cam.set(shot);
             }
         }
         if frame == 2 {
@@ -1063,10 +1081,7 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(1480.0, 920.0)));
             let at = std::env::var("OPENLEARN_AT").unwrap_or_else(|_| "-:0".into());
             if at != "home" {
-                let (m, t) = at.split_once(':').unwrap_or((at.as_str(), "0"));
-                let module = self.topic().module(m);
-                let tab = t.parse().unwrap_or(0);
-                self.go(Loc { topic: 0, module, tab });
+                self.preview_location(&at);
                 // OPENLEARN_INSET – drugi ekran od razu powiększony (do zrzutów)
                 if std::env::var_os("OPENLEARN_INSET").is_some() {
                     self.inset.show(crate::ckdir::Spot::Ecam, "Ekran z kokpitu powiększony na chwilę – tu podpis, co na nim widać.");
@@ -1121,13 +1136,10 @@ impl App {
         // etapu historii go nie nadpisała)
         let at_frame = std::env::var("OPENLEARN_FRAMES").ok().and_then(|v| v.parse().ok()).unwrap_or(240u64);
         if frame == at_frame.saturating_sub(30).max(120) {
-            if let Ok(c) = std::env::var("OPENLEARN_CAM") {
-                let v: Vec<f32> = c.split(',').filter_map(|x| x.trim().parse().ok()).collect();
-                if v.len() == 6 {
-                    let inside = self.scene.cam.inside;
-                    self.scene.cam.set(Shot { eye: Vec3::new(v[0], v[1], v[2]), target: Vec3::new(v[3], v[4], v[5]) });
-                    self.scene.cam.inside = inside;
-                }
+            if let Some(shot) = Self::preview_camera() {
+                let inside = self.scene.cam.inside;
+                self.scene.cam.set(shot);
+                self.scene.cam.inside = inside;
             }
         }
         if frame == at_frame {

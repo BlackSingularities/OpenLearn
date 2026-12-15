@@ -97,15 +97,15 @@ pub fn doors() -> Vec<Element> {
 }
 
 pub fn lights() -> Vec<Element> {
-    let tip = m::wing_pt(W_TIP + 0.1, 0.03, true);
+    let tip = m::wing_lights::nav();
     let tail = Vec3::new(TAIL_X - 0.1, fus_sec(TAIL_X).0 + 0.55, 0.0);
     vec![
         el("światło pozycyjne lewe", "Czerwone na lewym skrzydle – inni widzą, w którą stronę lecimy.", tip),
         el("światło pozycyjne prawe", "Zielone na prawym skrzydle.", tip * Vec3::new(1.0, 1.0, -1.0)),
         el("światło pozycyjne tylne", "Białe na końcu kadłuba.", tail),
-        el("stroboskopy", "Białe błyski na końcach skrzydeł i ogonie – samolot widać z daleka.", tip + Vec3::new(0.6, 0.3, 0.0)),
+        el("stroboskopy", "Białe błyski na końcach skrzydeł i ogonie – samolot widać z daleka.", m::wing_lights::strobe()),
         el("beacon", "Czerwone migające światła: na grzbiecie między drzwiami 1 a 2 i pod brzuchem, na owiewce centropłata – włączone, gdy pracują silniki.", m::beacons()[0].0 + Vec3::Y * 0.2),
-        el("reflektory lądowania", "Silne reflektory u nasady skrzydeł – oświetlają pas przy lądowaniu.", m::wing_pt(4.2, 0.02, false)),
+        el("reflektory lądowania", "Silne reflektory u nasady skrzydeł – oświetlają pas przy lądowaniu.", m::landing_lamp()),
         el("reflektory na goleni przedniej", "Pięć reflektorów na goleni przedniej: pośrodku reflektor kołowania (szeroka wiązka przed samolotem), nad nim dwa startowe (wąskie, daleko sięgające) i po bokach dwa reflektory zjazdu z pasa, świecące ukośnie w boki zakrętu. Chowają się razem z podwoziem.", crate::model::gear::TAXI_LAMP),
         el("reflektory skrzydła i silnika", "Na obu burtach przed skrzydłem: wyższy reflektor oświetla krawędź natarcia skrzydła, niższy – wlot silnika. Załoga sprawdza nimi nocą, czy osadza się lód.", m::scan_lamps()[0].0 + Vec3::Z * 0.3),
         el("światła logo", "Na górze statecznika poziomego przy kadłubie – świecą w górę na statecznik pionowy z logo linii lotniczej.", m::logo_lamp().0 + Vec3::Y * 0.3),

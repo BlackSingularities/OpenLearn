@@ -2,6 +2,7 @@
 //! (dokładność także z bliska, np. w kokpicie), niebo, płyta lotniska, szyby z przezroczystością.
 //! Obraz trafia do tekstury, którą egui rysuje jak zwykły obrazek pod interfejsem.
 
+mod environment;
 pub mod screens;
 pub mod streaks;
 pub mod tex;
@@ -236,10 +237,13 @@ struct Target {
     msaa: wgpu::TextureView,
     depth: wgpu::TextureView,
     resolve: wgpu::TextureView,
+    output: wgpu::TextureView,
+    ao_bind: wgpu::BindGroup,
     id: egui::TextureId,
 }
 
 pub struct Renderer {
+    ao_pipe: wgpu::RenderPipeline,
     mesh_pipe: wgpu::RenderPipeline,
     glass_pipe: wgpu::RenderPipeline,
     flame_pipe: wgpu::RenderPipeline,
@@ -343,7 +347,16 @@ impl Renderer {
                 wgpu::BindGroupLayoutEntry { binding: 9, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 10, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::D2, multisampled: false }, count: None },
                 wgpu::BindGroupLayoutEntry { binding: 11, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Depth, view_dimension: wgpu::TextureViewDimension::D2Array, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 12, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Texture { sample_type: wgpu::TextureSampleType::Float { filterable: true }, view_dimension: wgpu::TextureViewDimension::Cube, multisampled: false }, count: None },
+                wgpu::BindGroupLayoutEntry { binding: 13, visibility: wgpu::ShaderStages::FRAGMENT, ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering), count: None },
             ],
+        });
+        let env = environment::create(device, &rs.queue);
+        let env_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::FilterMode::Linear,
+            ..Default::default()
         });
         let tx = tex::load(device, &rs.queue);
         let make_bind = |view: &wgpu::TextureView, spots: &wgpu::TextureView| {
@@ -363,6 +376,8 @@ impl Renderer {
                     wgpu::BindGroupEntry { binding: 9, resource: wgpu::BindingResource::TextureView(&tx.npanels) },
                     wgpu::BindGroupEntry { binding: 10, resource: wgpu::BindingResource::TextureView(&tx.cabin) },
                     wgpu::BindGroupEntry { binding: 11, resource: wgpu::BindingResource::TextureView(spots) },
+                    wgpu::BindGroupEntry { binding: 12, resource: wgpu::BindingResource::TextureView(&env) },
+                    wgpu::BindGroupEntry { binding: 13, resource: wgpu::BindingResource::Sampler(&env_sampler) },
                 ],
             })
         };
@@ -448,7 +463,16 @@ impl Renderer {
         });
         let meshes = vec![upload(device, verts, idx)];
         log::info!("scena: {} wierzchołków, {} trójkątów", verts.len(), idx.len() / 3);
-        Self { mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, spot_pipe, spot_layers, spot_buf, spot_bind, meshes, target: [None, None], screens: None, streaks: None, tex_mean: tx.means, nrm_layer: tx.nrm_layer }
+        let ao = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("SSAO"), source: wgpu::ShaderSource::Wgsl(include_str!("ao.wgsl").into()),
+        });
+        let ao_pipe = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("SSAO"), layout: None,
+            vertex: wgpu::VertexState { module: &ao, entry_point: Some("vs"), compilation_options: Default::default(), buffers: &[] },
+            fragment: Some(wgpu::FragmentState { module: &ao, entry_point: Some("fs"), compilation_options: Default::default(), targets: &[Some(COLOR.into())] }),
+            primitive: Default::default(), depth_stencil: None, multisample: Default::default(), multiview: None, cache: None,
+        });
+        Self { ao_pipe, mesh_pipe, glass_pipe, flame_pipe, shadow_pipe, ground_pipe, sky_pipe, globals, nodes, bind, shadow_bind, shadow_view, spot_pipe, spot_layers, spot_buf, spot_bind, meshes, target: [None, None], screens: None, streaks: None, tex_mean: tx.means, nrm_layer: tx.nrm_layer }
     }
 
     /// Wstawia albo podmienia siatkę w gnieździe `slot` (np. silnik przebudowany po zmianie parametrów).
@@ -482,17 +506,26 @@ impl Renderer {
                 .create_view(&Default::default())
         };
         let msaa = mk("obraz msaa", COLOR, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT);
-        let depth = mk("głębia", DEPTH, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT);
+        let depth = mk("głębia", DEPTH, SAMPLES, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
         let resolve = mk("obraz", COLOR, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+        let output = mk("obraz po SSAO", COLOR, 1, wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::TEXTURE_BINDING);
+        let ao_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("SSAO"), layout: &self.ao_pipe.get_bind_group_layout(0),
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: self.globals.as_entire_binding() },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(&resolve) },
+                wgpu::BindGroupEntry { binding: 2, resource: wgpu::BindingResource::TextureView(&depth) },
+            ],
+        });
         let mut r = rs.renderer.write();
         let id = match self.target[slot].take() {
             Some(old) => {
-                r.update_egui_texture_from_wgpu_texture(device, &resolve, wgpu::FilterMode::Linear, old.id);
+                r.update_egui_texture_from_wgpu_texture(device, &output, wgpu::FilterMode::Linear, old.id);
                 old.id
             }
-            None => r.register_native_texture(device, &resolve, wgpu::FilterMode::Linear),
+            None => r.register_native_texture(device, &output, wgpu::FilterMode::Linear),
         };
-        self.target[slot] = Some(Target { size, msaa, depth, resolve, id });
+        self.target[slot] = Some(Target { size, msaa, depth, resolve, output, ao_bind, id });
         id
     }
 
@@ -515,7 +548,7 @@ impl Renderer {
         let size = [size[0].clamp(1, 8192), size[1].clamp(1, 8192)];
         let id = self.ensure_target(rs, slot, size);
         let night = f.night.clamp(0.0, 1.0);
-        let sun_dir = Vec3::new(-0.45, 0.78, 0.43).normalize();
+        let sun_dir = environment::sun();
         // słońce: rzut prostokątny obejmujący samolot (rozpiętość 65 m) z zapasem
         let light_view = Mat4::look_at_rh(sun_dir * 120.0 + Vec3::new(0.0, -2.0, 0.0), Vec3::new(0.0, -2.0, 0.0), Vec3::Y);
         let light_proj = Mat4::orthographic_rh(-46.0, 46.0, -46.0, 46.0, 1.0, 260.0);
@@ -663,7 +696,7 @@ impl Renderer {
                 })],
                 depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
                     view: &t.depth,
-                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Discard }),
+                    depth_ops: Some(wgpu::Operations { load: wgpu::LoadOp::Clear(0.0), store: wgpu::StoreOp::Store }),
                     stencil_ops: None,
                 }),
                 timestamp_writes: None,
@@ -717,6 +750,19 @@ impl Renderer {
                 st.draw(&mut pass);
             }
         }
+        {
+            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("SSAO"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &t.output, resolve_target: None, depth_slice: None,
+                    ops: wgpu::Operations { load: wgpu::LoadOp::Clear(wgpu::Color::BLACK), store: wgpu::StoreOp::Store },
+                })],
+                depth_stencil_attachment: None, timestamp_writes: None, occlusion_query_set: None,
+            });
+            pass.set_pipeline(&self.ao_pipe);
+            pass.set_bind_group(0, &t.ao_bind, &[]);
+            pass.draw(0..3, 0..1);
+        }
         queue.submit(Some(enc.finish()));
         let _ = Vec4::ZERO;
         id
@@ -726,8 +772,22 @@ impl Renderer {
 #[cfg(test)]
 mod tests {
     #[test]
+    fn finishes_preserve_node_and_texture() {
+        use crate::geom::{Finish, Mat, F_METAL, T_DARK, T_SHIFT};
+        for finish in [Finish::Paint, Finish::Rubber, Finish::Composite, Finish::Brushed] {
+            let mat = Mat::metal(0xcccccc, 0.5).tex(T_DARK).finish(finish);
+            let part = mat.flags | crate::model::a350::node::bits(300) | 5;
+            assert_eq!(super::node_of(part), 300);
+            assert_eq!(part & (15 << T_SHIFT), T_DARK);
+            assert_eq!(part & F_METAL, F_METAL);
+            assert_eq!(part & 255, 5);
+            assert_eq!(part >> 29, finish as u32);
+        }
+    }
+
+    #[test]
     fn shader_validates() {
-        for src in [include_str!("screens.wgsl"), include_str!("mips.wgsl")] {
+        for src in [include_str!("ao.wgsl"), include_str!("screens.wgsl"), include_str!("mips.wgsl")] {
             let m = naga::front::wgsl::parse_str(src).unwrap_or_else(|e| panic!("{}", e.emit_to_string(src)));
             naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::all()).validate(&m).unwrap_or_else(|e| panic!("{e:?}"));
         }

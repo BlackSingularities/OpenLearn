@@ -151,12 +151,11 @@ fn wing() -> Module {
 - nad klapami: **spojlery** – płyty unoszące się do góry,
 - na końcu: **lotki** i zagięta do góry końcówka – **winglet**.
 
-Z lewego skrzydła zdjęliśmy kawałek górnego poszycia – widać, co jest w środku. Wybierz zakładkę z numerem, żeby zobaczyć każdą z tych części z bliska i w ruchu.",
+Na lewym skrzydle widać wnętrze kesonu. Obserwuj, jak wysuwają się klapy i sloty, a potem jak lotki i spojlery pracują przy przechylaniu samolotu. Na koniec unoszą się wszystkie spojlery, jak po przyziemieniu. Pokaz powtarza się automatycznie.",
             )
             .focus(Part::Wing)
             .plane(|p| p.wing_open = true)
-            .auto(Anim::FlapsCycle)
-            .ctl(Ctl::Toggle { field: Field::E(EP::WAnim), label: "Ruch mechanizacji" })
+            .auto(Anim::WingCycle)
             .spot([0.0, 1.0, 8.0]),
             Tab::new(
                 "Konstrukcja z bliska",

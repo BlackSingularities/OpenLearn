@@ -62,7 +62,23 @@ pub struct Mat {
     pub flags: u32,
 }
 
+// Bity 29–31 nie nachodzą na numer węzła ani warstwę tekstury (scene.wgsl).
+#[repr(u32)]
+#[derive(Clone, Copy)]
+pub enum Finish {
+    Paint = 1,
+    Rubber = 2,
+    Composite = 3,
+    Brushed = 4,
+    CabinGlass = 5,
+    OpticalGlass = 6,
+}
+
 impl Mat {
+    pub const fn finish(self, finish: Finish) -> Self {
+        Self { flags: (self.flags & 0x1fff_ffff) | ((finish as u32) << 29), ..self }
+    }
+
     pub const fn new(rgb: u32, gloss: f32) -> Self {
         Self { rgb: [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8], gloss, flags: 0 }
     }

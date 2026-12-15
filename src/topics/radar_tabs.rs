@@ -29,29 +29,22 @@ fn flight(t: Tab) -> Tab {
     })
 }
 
-/// Punkt owiewki po podniesieniu (podpis owiewki na stronie głównej).
-fn radome_open(p: Vec3) -> Vec3 {
-    let h = m::radome_hinge();
-    let r = glam::Mat3::from_rotation_z(-95f32.to_radians());
-    h + r * (p - h)
-}
-
 fn elements() -> Vec<Element> {
     let pv = m::radar_pivot();
-    let (yc, _, _) = m::fus_sec(-35.5 + m::FWD);
+    let (yc, _, _) = m::fus_sec(m::RADOME_X);
     let el = |name, desc, at| Element { name, desc, at };
     vec![
-        el("owiewka (radom)", "Osłona nosa z tworzywa przepuszczającego fale radiowe. Na ziemi podnosi się ją jak maskę samochodu.", radome_open(Vec3::new(-36.4 + m::FWD, yc + 0.3, 0.75))),
+        el("owiewka (radom)", "Osłona nosa z tworzywa przepuszczającego fale radiowe. Na ziemi podnosi się ją jak maskę samochodu.", m::radome_pose(1.0).transform_point3(m::fus_pt(m::RADOME_X - 0.46, 1.25, 0.0))),
         el("antena", "Płaska antena szczelinowa (ok. 76 cm). Wysyła wąską wiązkę fal (ok. 3,5°) i odbiera echo od kropel deszczu.", pv + Vec3::new(-m::RADAR_ARM - 0.05, 0.25, 0.3)),
         el("napęd anteny", "Silniki obracają antenę na boki (±80°) i pochylają ją w górę i w dół.", pv + Vec3::new(0.08, 0.2, 0.12)),
-        el("nadajniki-odbiorniki", "Dwa zestawy (drugi zapasowy): wytwarzają impulsy fal radiowych i liczą z echa obraz pogody.", Vec3::new(-35.8 + m::FWD, yc - 0.72, 0.4)),
-        el("gródź ciśnieniowa", "Ściana zamykająca kabinę pod ciśnieniem – przed nią owiewka nie jest szczelna.", Vec3::new(-35.48 + m::FWD, yc + 0.75, 0.75)),
+        el("nadajniki-odbiorniki", "Dwa zestawy (drugi zapasowy): wytwarzają impulsy fal radiowych i liczą z echa obraz pogody.", Vec3::new(m::RADOME_X - 0.22, yc - 0.44, 0.22)),
+        el("gródź ciśnieniowa", "Ściana zamykająca kabinę pod ciśnieniem – przed nią owiewka nie jest szczelna.", Vec3::new(m::RADOME_X, yc + 0.49, 0.64)),
     ]
 }
 
 pub fn radar() -> Module {
     let pv = m::radar_pivot();
-    let (yc, h, _) = m::fus_sec(-35.5 + m::FWD);
+    let (yc, h, _) = m::fus_sec(m::RADOME_X);
     let sp = |v: Vec3| v.to_array();
     Module {
         id: "radar",
@@ -63,7 +56,7 @@ pub fn radar() -> Module {
         tabs: vec![
             Tab::new(
                 "Radar w nosie samolotu",
-                view([-42.2, 1.6, 6.2], [-35.8 + m::FWD, 0.2, 0.0]),
+                view([-39.5, -2.65, 3.65], [m::RADOME_X - 0.42, yc + 0.43, 0.0]),
                 "W samym nosie samolotu, pod opływową osłoną (**radomem**), pracuje **radar pogodowy**. Na ziemi osłonę można podnieść jak maskę samochodu – tak jest tutaj. Do ściany kadłuba przymocowana jest okrągła, płaska **antena**, która obraca się na boki i pochyla w górę i w dół, a pod nią stoją dwa **nadajniki-odbiorniki** (drugi jest zapasowy).
 
 Radar wysyła przed samolot krótkie impulsy fal radiowych i odbiera ich odbicie od kropel deszczu i gradu. Na ekranie nawigacyjnym w kokpicie rysuje opady kolorami – od zielonego (słaby deszcz) po fioletowy (ulewa, grad). Ostrzega też przed silnymi turbulencjami i przed groźną, nagłą zmianą wiatru przy lądowaniu, tzw. **uskokiem wiatru**.

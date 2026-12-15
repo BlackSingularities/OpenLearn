@@ -325,27 +325,124 @@ fn mast(a: Vec3, b: Vec3, chord: Vec3, c: (f32, f32), t: (f32, f32)) -> Piece {
     Piece::loft(&rows, true)
 }
 
+/// Wszystkie detale osłony obracają się razem z nią w lekcji o radarze.
+pub(super) fn radome_details(m: &mut MeshBuilder, angles: &[f32], part: u32) {
+    let edge = super::RADOME_X;
+    let joint = Piece::grid(&[edge - 0.005, edge], angles, |x, th| fus_pt(x, th, 0.002), None);
+    m.add(&joint, Mat::new(0x959a9e, 0.25), part);
+    // Wewnętrzny kołnierz i uszczelka widoczne po podniesieniu owiewki.
+    for (r, mat) in [(0.0, SENSOR), (-0.024, WIPER)] {
+        m.add(&Piece::grid(&[r - 0.024, r], angles, |u, th| fus_pt(edge, th, u), None), mat, part);
+    }
+    for side in [-1.0, 1.0] {
+        for angle in [0.46, 1.21, 1.94, 2.67] {
+            let th = angle * side;
+            // Krótkie, wpuszczone w poszycie zamki wzdłuż szwu.
+            let inset = |w: f32, lift: f32| Piece::grid(&[edge - 0.123, edge - 0.072, edge - 0.021],
+                &[th - w, th + w], |x, t| fus_pt(x, t, lift), None);
+            m.add(&inset(0.013, 0.003), WIPER, part);
+            m.add(&inset(0.008, 0.005), STATIC, part);
+            for offset in [0.035, 0.109] {
+                m.add(&disc(edge - offset, th, 0.012, 0.002, 0.006), DARK, part);
+            }
+        }
+    }
+}
+
+pub(super) fn radar_details(m: &mut MeshBuilder, angles: &[f32], pivot: Vec3, plate: Vec3, part: u32, ant: u32) {
+    let edge = super::RADOME_X;
+    let yc = fus_sec(edge).0;
+    let at = |depth, y, z| Vec3::new(edge - depth, yc + y, z);
+    // Obwód grodzi, pierścień uszczelniający i punkty mocowania osłony.
+    for (r, mat) in [(0.0, WIPER), (-0.015, SENSOR)] {
+        m.add(&Piece::grid(&[r - 0.022, r], angles, |u, th| fus_pt(edge, th, u), None), mat, part);
+    }
+    for i in 0..36 {
+        let th = i as f32 * std::f32::consts::TAU / 36.0;
+        m.add(&Piece::cylinder(fus_pt(edge, th, -0.052), Vec3::X, 0.009, 0.018, 6), DARK, part);
+    }
+    for side in [-1.0, 1.0] {
+        let z = |v: f32| side * v;
+        for angle in [0.46, 1.21, 1.94, 2.67] {
+            let c = fus_pt(edge, side * angle, -0.076);
+            m.add_all(&Piece::cuboid(c, Vec3::new(0.025, 0.025, 0.027)), STEEL, part);
+            m.add(&Piece::cylinder(c - Vec3::X * 0.026, Vec3::X, 0.013, 0.013, 8), DARK, part);
+        }
+        let hinge = super::radome_hinge() + Vec3::new(0.0, -0.024, z(0.16));
+        m.add(&Piece::cylinder(hinge, Vec3::Z, 0.025, 0.10, 16), STEEL, part);
+        m.add(&Piece::tube(hinge, at(0.024, 0.84, z(0.16)), 0.019, 10), DARK, part);
+        // Okrągłe pokrywy po obu stronach zespołu napędowego.
+        for (y, dz, r) in [(-0.37, 0.66, 0.103), (0.18, 0.49, 0.076), (0.53, 0.24, 0.057)] {
+            let c = at(0.004, y, z(dz));
+            m.add(&Piece::cylinder(c, Vec3::X, r + 0.014, 0.02, 32), STEEL, part);
+            m.add(&Piece::cylinder(c - Vec3::X * 0.012, Vec3::X, r, 0.012, 32), WIPER, part);
+        }
+        let c = at(0.11, -0.44, z(0.218));
+        m.add_all(&Piece::cuboid(c, Vec3::new(0.114, 0.117, 0.096)), DARK, part);
+        m.add_all(&Piece::cuboid(c - Vec3::X * 0.117, Vec3::new(0.006, 0.099, 0.082)), STATIC, part);
+        for k in -3..=3 {
+            m.add_all(&Piece::cuboid(c + Vec3::new(-0.126, k as f32 * 0.022, 0.0), Vec3::new(0.005, 0.005, 0.061)), WIPER, part);
+        }
+        // Wsporniki, obudowa przegubu i wiązki na nieruchomej grodzi.
+        for y in [-0.19, 0.28] {
+            m.add(&Piece::tube(at(0.0, y, z(0.22)), pivot + Vec3::Z * z(0.092), 0.025, 10), STEEL, part);
+        }
+        m.add(&Piece::cylinder(pivot + Vec3::Z * z(0.12), Vec3::Z, 0.079, 0.056, 20), STATIC, part);
+        for offset in [0.0, 0.027] {
+            let route = [at(0.225, -0.42, z(0.29)), at(0.24, -0.36, z(0.36 + offset)),
+                at(0.11, -0.22, z(0.43 + offset)), at(0.065, 0.05, z(0.38 + offset)),
+                at(0.10, 0.18, z(0.28 + offset)), at(0.18, 0.11, z(0.11))];
+            for w in route.windows(2) {
+                m.add(&Piece::tube(w[0], w[1], 0.011, 8), WIPER, part);
+            }
+        }
+    }
+    // Obręcz i żebra tylnej strony anteny obracają się z płytą.
+    for i in 0..16 {
+        let th = i as f32 * std::f32::consts::TAU / 16.0;
+        let dir = Vec3::new(0.0, th.cos(), th.sin());
+        let c = plate + dir * (super::RADAR_R - 0.012);
+        m.add(&Piece::cylinder(c, Vec3::X, 0.009, 0.043, 8), DARK, ant);
+        if i % 2 == 0 {
+            m.add(&Piece::tube(plate + Vec3::X * 0.07, c + Vec3::X * 0.019, 0.01, 8), STEEL, ant);
+        }
+    }
+}
+
 pub fn details(m: &mut MeshBuilder, part: u32) {
     let tip = NOSE_X;
     for side in [1.0f32, -1.0] {
         // rurki Pitota: po dwie na burcie ok. 1,95 m za czubkiem nosa – okrągła podstawa, opływowy maszt
         // pochylony do przodu i rurka równoległa do kadłuba, z wąskim wlotem z przodu
-        for y in [-0.8f32, -1.05] {
-            let x = tip + 1.9;
+        for y in [-0.64f32, -0.96] {
+            let x = tip + 1.98;
             let th = fus_theta(x, y + FUS_DY) * side;
             let p = fus_pt(x, th, 0.0);
             let n = fus_n(x, th);
             let fwd = (-Vec3::X - n * n.dot(-Vec3::X)).normalize();
             let top = p + n * 0.11 + fwd * 0.05;
-            m.add(&disc(x, th, 0.15, 0.006, 0.0), SENSOR, part);
+            m.add(&disc(x, th, 0.161, 0.004, 0.0), DARK, part);
+            m.add(&disc(x, th, 0.15, 0.006, 0.003), SENSOR, part);
+            let center = fus_pt(x, th, 0.012);
+            for k in 0..8 {
+                let a = k as f32 * std::f32::consts::FRAC_PI_4;
+                let mark = Piece::grid(&[0.094, 0.100], &[a, a + 0.2, a + 0.4],
+                    |r, t| fus_pt(x + r * t.cos(), th + r * t.sin() / fus_sec(x).1, 0.004), None);
+                m.add(&mark, RED, part);
+            }
+            for k in 0..6 {
+                let a = k as f32 * std::f32::consts::TAU / 6.0;
+                let bolt = center + (fwd * a.cos() + n.cross(fwd) * a.sin()) * 0.061;
+                m.add(&Piece::cylinder(bolt, n, 0.005, 0.004, 8), DARK, part);
+            }
             m.add(&mast(p - n * 0.01, top, fwd, (0.05, 0.03), (0.014, 0.01)), STEEL, part);
             let tube = along(top - fwd * 0.05, -Vec3::X, &[(0.0, 0.004), (0.01, 0.012), (0.04, 0.016), (0.17, 0.016), (0.215, 0.012), (0.23, 0.007), (0.232, 0.0)], 14);
             m.add(&tube, STEEL, part);
             m.add(&Piece::cylinder(top - fwd * 0.05 - Vec3::X * 0.231, Vec3::X, 0.0045, 0.004, 8), DARK, part);
         }
         // łopatka kąta natarcia: okrągła podstawa i cienka płetwa ustawiona z wiatrem (do tyłu)
-        let xv = tip + 1.9;
-        let thv = fus_theta(xv, if side > 0.0 { -1.55 } else { -1.17 } + FUS_DY) * side;
+        let xv = tip + 1.98;
+        let thv = fus_theta(xv, -1.42 + FUS_DY) * side;
         let pv = fus_pt(xv, thv, 0.0);
         let nv = fus_n(xv, thv);
         m.add(&disc(xv, thv, 0.13, 0.005, 0.0), SENSOR, part);
@@ -372,12 +469,35 @@ pub fn details(m: &mut MeshBuilder, part: u32) {
             m.add(&Piece::cylinder(c + ex * 0.04, n, 0.085, 0.003, 24), PORT, part);
             m.add(&Piece::cylinder(c + ex * 0.04 + n * 0.0015, n, 0.03, 0.003, 16), DARK, part);
         }
-        // wycieraczki zaparkowane w dolnym rogu przedniej szyby, przy słupku środkowym (ramię i pióro wzdłuż słupka)
+        // Dwie wycieraczki spoczywają na słupku. Osie są rozstawione szerzej niż pióra.
+        let ck = super::Part::Cockpit.id();
         let at = |d: f32, z: f32, lift: f32| fus_pt(tip + d, fus_theta_z(tip + d, z) * side, lift);
-        let (a, b, c) = (at(1.555, 0.17, 0.02), at(1.62, 0.14, 0.03), at(1.92, 0.085, 0.028));
-        m.add(&Piece::cylinder(a, fus_n(tip + 1.555, fus_theta_z(tip + 1.555, 0.17) * side), 0.025, 0.03, 12), WIPER, part);
-        m.add(&Piece::tube(a, b, 0.012, 8), WIPER, part);
-        m.add(&Piece::tube(b, c, 0.008, 8), WIPER, part);
+        let x = tip + 1.508;
+        let th = fus_theta_z(x, 0.151) * side;
+        let axis = fus_n(x, th);
+        let pivot = fus_pt(x, th, 0.012);
+        m.add_all(&flat(x, th, Vec3::new(0.077, 0.006, 0.069), 0.006), SENSOR, ck);
+        m.add(&Piece::cylinder(pivot, axis, 0.023, 0.028, 20), WIPER, ck);
+        let hub = pivot + axis * 0.030;
+        m.add(&Piece::cylinder(hub, axis, 0.018, 0.035, 16), DARK, ck);
+        m.add(&Piece::cylinder(hub + axis * 0.020, axis, 0.009, 0.007, 6), STEEL, ck);
+        let arm = Mat::new(0x777a7b, 0.48);
+        let elbow = at(1.625, 0.051, 0.065);
+        let joint = at(1.722, 0.044, 0.060);
+        let clamp = at(1.952, 0.042, 0.046);
+        m.add(&Piece::tube(hub, elbow, 0.011, 10), arm, ck);
+        m.add(&Piece::tube(elbow, joint, 0.014, 10), arm, ck);
+        m.add(&Piece::tube(joint, clamp, 0.008, 10), DARK, ck);
+        m.add(&Piece::cylinder(clamp, Vec3::Z, 0.012, 0.026, 12), WIPER, ck);
+        let blade = |d: f32| at(d, 0.048, 0.024);
+        for span in refine(&[1.701, 2.245], 0.025).windows(2) {
+            m.add(&Piece::tube(blade(span[0]), blade(span[1]), 0.008, 8), WIPER, ck);
+        }
+        for d in [1.804, 2.116] {
+            m.add(&Piece::tube(blade(d), clamp, 0.005, 8), WIPER, ck);
+        }
+        let nozzle = at(1.515, 0.267, 0.009);
+        m.add(&Piece::tube(nozzle, nozzle + axis * 0.018, 0.006, 8), STEEL, ck);
         // porty ciśnienia statycznego: niemalowane płytki równo z poszyciem, z małym otworkiem pośrodku
         for (d, y) in [(5.55f32, -0.3f32), (5.8, -0.3), (5.55, -0.55)] {
             let x = tip + d;
@@ -386,11 +506,30 @@ pub fn details(m: &mut MeshBuilder, part: u32) {
             m.add(&disc(x, th, 0.014, 0.002, 0.0015), DARK, part);
         }
     }
-    // dwa małe czujniki pod przednią szybą (równo z poszyciem)
-    for z in [-0.12f32, 0.12] {
-        let x = tip + 1.43;
+    // Trzy niewielkie występy nad linią podziału osłony.
+    for z in [-0.31f32, 0.0, 0.31] {
+        let x = tip + 1.45;
         let th = fus_theta_z(x, z.abs()) * z.signum();
-        m.add(&disc(x, th, 0.05, 0.003, 0.0), STATIC, part);
+        let n = fus_n(x, th);
+        let c = fus_pt(x, th, 0.0);
+        m.add(&disc(x, th, 0.112, 0.007, 0.0), SENSOR, part);
+        m.add(&Piece::cylinder(c + n * 0.014, n, 0.029, 0.025, 12), STEEL, part);
+        m.add(&Piece::tube(c + n * 0.018, c + n * 0.081 + Vec3::X * 0.023, 0.012, 8), DARK, part);
+    }
+    // Panel dostępowy pod nosem, od obrzeża grodzi do wnęki goleni.
+    let x0 = super::RADOME_X + 0.045;
+    let x1 = tip + 3.24;
+    let pi = std::f32::consts::PI;
+    let angle = |x: f32| 0.78 - 0.34 * (x - x0) / (x1 - x0);
+    for side in [-1.0, 1.0] {
+        m.add(&Piece::grid(&refine(&[x0, x1], 0.026), &[-0.005, 0.005],
+            |x, u| fus_pt(x, pi + side * angle(x) + u, 0.004), None), DARK, part);
+        let th = fus_theta(tip + 1.98, FUS_DY - 1.69) * side;
+        m.add(&disc(tip + 1.98, th, 0.081, 0.014, 0.0), WIPER, part);
+    }
+    for x in [x0, x1] {
+        m.add(&Piece::grid(&[x, x + 0.012], &refine(&[pi - angle(x), pi + angle(x)], 0.024),
+            |d, th| fus_pt(d, th, 0.004), None), DARK, part);
     }
     // panel na grzbiecie za kokpitem: zaokrąglony prostokąt (linia styku) z małą anteną-płetwą w środku
     {
