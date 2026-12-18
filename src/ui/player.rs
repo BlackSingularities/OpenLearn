@@ -14,7 +14,6 @@ pub fn show(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
         app.draw_scene(ui, frame, view);
         scene_input(app, ui, view);
         overlays(app, ui);
-        super::inset::paint(app, ui);
         hint(app, ui);
     });
     top_bar(app, ctx, screen);
@@ -57,25 +56,6 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
     }
     // wskazywanie części tylko tam, gdzie wolno kliknąć (widok całości i strona główna modułu)
     app.hover = None;
-    // scena silnika: każdą część można wskazać i kliknąć (opis w panelu)
-    if app.engine_mode().is_some() {
-        app.eng.hover = if resp.dragged() { None } else { resp.hover_pos().and_then(|pos| app.pick_engine(pos)) };
-        if let Some(part) = app.eng.hover {
-            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
-            resp.clone().on_hover_text_at_pointer(crate::model::engine::info(part).map(|i| i.0).unwrap_or(""));
-            if resp.clicked() {
-                app.eng.selected = Some(part);
-            }
-            return;
-        }
-        if resp.clicked() {
-            app.eng.selected = None;
-        }
-        // strona główna modułu: reszta samolotu prowadzi do innych modułów
-        if !(app.module_home() && app.plane_visible()) {
-            return;
-        }
-    }
     if app.module_home() && !resp.dragged() {
         if let Some(pos) = resp.hover_pos() {
             // części otwartego modułu nie podświetlają się pod kursorem – i tak już tu jesteśmy
@@ -107,99 +87,17 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
 
 fn overlays(app: &mut App, ui: &mut egui::Ui) {
     let p = ui.painter().clone();
-    // ekrany kokpitu liczone przez moduły od nowa w każdej klatce
-    *app.sink.borrow_mut() = Default::default();
-    // kamera w kokpicie: nakładki modułów (strzałki, podpisy przy samolocie) liczą się dalej – zasilają ekrany
-    // kokpitu – ale ich nie widać
-    let hidden = app.dir.in_ck;
-    let mut ui = ui.new_child(egui::UiBuilder::new());
-    if hidden {
-        ui.set_clip_rect(egui::Rect::NOTHING);
-    }
-    let ui = &mut ui;
-    if app.engine_mode().is_some() {
-        super::engine_ui::draw(app, ui);
-        // złota zasada: na stronie głównej modułu odnośniki do innych modułów i numery zakładek
-        let eng: Vec<egui::Rect> = ui.ctx().data(|d| d.get_temp(egui::Id::new(super::engine_ui::LABELS_TAKEN))).unwrap_or_default();
-        let taken = if app.module_home() && app.plane_visible() { links(app, ui, &p, &eng) } else { eng };
-        if app.module_home() {
-            numbers(app, ui, &p, &taken);
-        }
-        caption(app, &p);
-        return;
-    }
-    if app.tab().refuel {
-        super::refuel::draw(app, ui);
-    }
-    if app.tab().flow {
-        super::flow::draw(app, ui);
-    }
-    if app.tab().radar.is_some() {
-        super::radar_ui::draw(app, ui);
-    }
-    match app.tab().story {
-        Some(crate::story::Story::Elec(_)) => super::elec_ui::draw(app, ui),
-        Some(crate::story::Story::Rec(_)) => super::rec_ui::draw(app, ui),
-        Some(crate::story::Story::Fus(_)) => super::fus_ui::draw(app, ui),
-        Some(crate::story::Story::Door(_)) => super::dr_ui::draw(app, ui),
-        None => {}
-    }
-    if app.tab().cy == Some(crate::lesson::CyMode::Cycle) {
-        super::cy_ui::draw(app, ui);
-    }
-    if app.tab().ck.is_some() {
-        super::ck_ui::draw(app, ui);
-    }
-    if app.tab().tl.is_some() {
-        super::tl_ui::draw(app, ui);
-    }
     // poświata świateł (silniejsza nocą)
     let night = app.night;
-    for (pos, rgb, nd) in if hidden { Vec::new() } else { app.scene.plane.lamps.clone() } {
+    for (pos, rgb, nd) in app.scene.plane.lamps.clone() {
         let m = app.scene.nodes[nd as usize];
         if m.determinant().abs() <= 1e-9 {
             continue;
         }
-        let tip = pos.z.abs() >= crate::model::a350::W_TIP;
-        let axis = if tip && crate::model::a350::wing_lights::aft(pos) { glam::Vec3::X } else {
-            glam::Vec3::new(-1.0, -0.12, 0.65 * pos.z.signum()).normalize()
-        };
-        let m = m * crate::model::a350::flex_mat(pos.z, app.live.plane.flex);
         let pos = m.transform_point3(pos);
         let Some(s) = app.project(pos) else { continue };
         let dist = (app.scene.cam.eye() - pos).length().max(1.0);
         let r = (180.0 / dist).clamp(3.0, 40.0) * (0.5 + night * 1.2);
-        if tip {
-            let view = (app.scene.cam.eye() - pos).normalize_or_zero();
-            let facing = m.transform_vector3(axis).normalize_or_zero().dot(view);
-            let flash = nd == crate::model::a350::node::STROBE;
-            let gain = (facing * 1.6).clamp(0.0, 1.0) * (0.18 + 0.82 * night);
-            if gain > 0.0 {
-                wing_glare(&p, s, rgb, r * if flash { 1.65 } else { 1.0 }, gain);
-            }
-            continue;
-        }
-        if nd == crate::model::a350::node::LANDING {
-            let axis = m.transform_vector3(glam::Vec3::new(-1.0, -0.1, 0.0)).normalize();
-            let facing = axis.dot((app.scene.cam.eye() - pos).normalize_or_zero()).max(0.0);
-            let gain = facing.powi(8) * (0.32 + night * 0.68) * (0.56 + 0.44 * (6.0 / dist).min(1.0));
-            let radius = r.max(9.0 + night * 10.0);
-            for k in 1..=28 {
-                let t = k as f32 / 28.0;
-                let alpha = (gain * 60.0 * (1.0 - t).powi(3)) as u8;
-                p.circle_filled(s, radius * 2.4 * t, Color32::from_rgba_unmultiplied(255, 248, 224, alpha));
-            }
-            for k in 0..12 {
-                let a = k as f32 * std::f32::consts::PI / 6.0 + 0.13;
-                let ray = egui::vec2(a.cos(), a.sin()) * radius * if k % 2 == 0 { 2.2 } else { 1.4 };
-                for i in 0..12 {
-                    let t = i as f32 / 12.0;
-                    let alpha = (gain * 170.0 * (1.0 - t).powi(2)) as u8;
-                    p.line_segment([s + ray * t, s + ray * (t + 1.0 / 12.0)], Stroke::new(1.3_f32, Color32::from_rgba_unmultiplied(255, 248, 230, alpha)));
-                }
-            }
-            continue;
-        }
         for k in 0..5 {
             let f = 1.0 - k as f32 / 5.0;
             let a = (0.06 + 0.12 * night) * (1.0 - f * 0.6);
@@ -226,14 +124,10 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
             continue;
         }
         let g = p.layout_no_wrap(e.name.to_string(), FontId::proportional(12.5), theme::PAPER);
-        let mut r = egui::Rect::from_center_size(s, g.size() + egui::vec2(16.0, 8.0));
-        if e.at.z.abs() >= crate::model::a350::W_TIP && (app.scene.cam.eye() - e.at).length() < 12.0 {
-            let dy = if s.y > app.scene.rect.top() + 130.0 { -100.0 } else { 100.0 };
-            r = r.translate(egui::vec2(0.0, dy));
-        }
+        let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(16.0, 8.0));
         items.push((i, s, r, g));
     }
-    super::engine_ui::spread_labels(&mut items.iter_mut().map(|it| &mut it.2).collect::<Vec<_>>());
+    spread_labels(&mut items.iter_mut().map(|it| &mut it.2).collect::<Vec<_>>());
     let taken: Vec<egui::Rect> = items.iter().map(|it| it.2).collect();
     let mut open = None;
     for (i, s, r, g) in items {
@@ -248,8 +142,6 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
         p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
             app.element = if app.element == Some(i) { None } else { Some(i) };
-            // naraz tylko jeden dymek: wybór podpisu zamyka dymek części silnika
-            app.eng.selected = None;
         }
         if app.element == Some(i) {
             open = Some((r, i));
@@ -384,13 +276,9 @@ fn numbers(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::R
     }
 }
 
-/// Dymek scenariusza; w kokpicie – opis czynności załogi (na pasku u dołu sceny).
+/// Dymek scenariusza (na pasku u dołu sceny).
 fn caption(app: &App, p: &egui::Painter) {
     let r = app.scene.rect;
-    if let Some(say) = &app.dir.say {
-        theme::bottom_note(p, r, theme::Note { title: Some("W KOKPICIE".into()), ..theme::Note::text(say) });
-        return;
-    }
     if let Some(c) = app.caption {
         theme::bottom_note(p, r, theme::Note::text(c));
     }
@@ -615,7 +503,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
         }
     }
     // przyciski startu nie są pokazywane (scenariusze ruszają same)
-    let controls: Vec<Ctl> = controls.into_iter().filter(|c| !matches!(c, Ctl::Play { .. } | Ctl::Run { field: crate::lesson::Field::E(crate::lesson::EP::Run), .. })).collect();
+    let controls: Vec<Ctl> = controls.into_iter().filter(|c| !matches!(c, Ctl::Play { .. } | Ctl::Run { field: lesson::Field::E(lesson::EP::Run), .. })).collect();
     if !controls.is_empty() {
         ui.add_space(6.0);
         ui.label(theme::kicker("Sterowanie"));
@@ -628,7 +516,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
         });
     }
     // opis klikniętego podpisu (element modułu albo część silnika) jest w dymku przy podpisie, nie tutaj
-    if app.loc.module.is_none() {
+    if app.loc.module.is_none() && !app.topic().modules.is_empty() {
         ui.add_space(14.0);
         ui.label(theme::kicker("Podzespoły – kliknij albo wybierz z listy"));
         for i in 0..app.topic().modules.len() {
@@ -782,7 +670,7 @@ fn control(app: &mut App, ui: &mut egui::Ui, c: &Ctl) {
             });
             ui.add_space(6.0);
         }
-        Ctl::Run { field: crate::lesson::Field::E(crate::lesson::EP::Run), .. } | Ctl::Play { .. } => {}
+        Ctl::Run { field: lesson::Field::E(lesson::EP::Run), .. } | Ctl::Play { .. } => {}
         Ctl::Run { field, label, label_on } => {
             let on = field.get(&app.target) > 0.5;
             let text = if on { format!("{}  {label_on}", icon::STOP) } else { format!("{}  {label}", icon::PLAY) };
@@ -844,29 +732,39 @@ fn help(app: &mut App, ctx: &egui::Context) {
 }
 
 
-// Poświata addytywna z łagodnym zanikiem i smużką obiektywu.
-fn wing_glare(p: &egui::Painter, s: egui::Pos2, rgb: [u8; 3], radius: f32, gain: f32) {
-    let mut mesh = egui::Mesh::default();
-    let mut ellipse = |angle: f32, length: f32, width: f32, color: [u8; 3], power: f32| {
-        let u = egui::Vec2::angled(angle) * radius;
-        let v = u.rot90();
-        let base = mesh.vertices.len() as u32;
-        let [r, g, b] = color.map(|x| (x as f32 * gain * power) as u8);
-        mesh.colored_vertex(s, Color32::from_rgb_additive(r, g, b));
-        for j in 0..32 {
-            let a = j as f32 * std::f32::consts::TAU / 32.0;
-            mesh.colored_vertex(s + u * (a.cos() * length) + v * (a.sin() * width), Color32::TRANSPARENT);
-            mesh.add_triangle(base, base + 1 + j, base + 1 + (j + 1) % 32);
+/// Rozsuwa nachodzące na siebie prostokąty podpisów (w pionie, z lekkim odsunięciem w poziomie).
+fn spread_labels(rs: &mut [&mut egui::Rect]) {
+    const GAP: f32 = 3.0;
+    for _ in 0..40 {
+        let mut moved = false;
+        for i in 0..rs.len() {
+            for j in (i + 1)..rs.len() {
+                let (a, b) = (*rs[i], *rs[j]);
+                let a2 = a.expand(GAP / 2.0);
+                let b2 = b.expand(GAP / 2.0);
+                if !a2.intersects(b2) {
+                    continue;
+                }
+                let ox = a2.max.x.min(b2.max.x) - a2.min.x.max(b2.min.x);
+                let oy = a2.max.y.min(b2.max.y) - a2.min.y.max(b2.min.y);
+                if ox <= 0.0 || oy <= 0.0 {
+                    continue;
+                }
+                // przesuwamy wzdłuż krótszego nachodzenia, po połowie na każdy
+                let d = if oy <= ox {
+                    let s = if a.center().y <= b.center().y { -1.0 } else { 1.0 };
+                    egui::vec2(0.0, s * (oy / 2.0 + 0.5))
+                } else {
+                    let s = if a.center().x <= b.center().x { -1.0 } else { 1.0 };
+                    egui::vec2(s * (ox / 2.0 + 0.5), 0.0)
+                };
+                *rs[i] = a.translate(d);
+                *rs[j] = b.translate(-d);
+                moved = true;
+            }
         }
-    };
-    for (size, power) in [(3.4, 0.08), (2.1, 0.14), (1.2, 0.35), (0.65, 0.7), (0.32, 0.9)] {
-        ellipse(0.0, size, size, rgb, power);
+        if !moved {
+            break;
+        }
     }
-    ellipse(0.0, 4.5, 0.055, rgb, 0.34);
-    for j in 0..6 {
-        let a = j as f32 * std::f32::consts::PI / 6.0 + 0.12;
-        ellipse(a, if j % 2 == 0 { 1.55 } else { 0.92 }, 0.05, rgb, 0.19);
-    }
-    ellipse(0.0, 0.26, 0.21, [255; 3], 1.0);
-    p.add(egui::Shape::mesh(mesh));
 }

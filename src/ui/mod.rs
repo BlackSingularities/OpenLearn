@@ -1,29 +1,11 @@
 //! Interfejs: strona główna, odtwarzacz lekcji, paleta poleceń.
 
-pub mod ck_ui;
-pub mod ckview;
-pub mod ap_ui;
 pub mod card;
-pub mod cockpit;
-pub mod cy_ui;
-pub mod dr_ui;
-pub mod elec_ui;
-pub mod engine_ui;
-pub mod flow;
-pub mod gl_ui;
-pub mod fus_ui;
 pub mod home;
-pub mod inset;
-pub mod ll_ui;
 pub mod palette;
 pub mod particles;
 pub mod player;
-pub mod radar_ui;
-pub mod rec_ui;
-pub mod refuel;
 pub mod theme;
-pub mod tl_ui;
-pub mod wl_ui;
 
 use eframe::egui;
 

@@ -9,9 +9,9 @@ use crate::camera::Shot;
 pub fn show(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
     // samolot powoli obraca się w tle
     let t = app.time as f32 * 0.06;
-    let d = 92.0;
-    let eye = glam::Vec3::new(t.cos() * d, 20.0, t.sin() * d);
-    app.scene.cam.set(Shot { eye, target: glam::Vec3::new(-6.0, -1.0, 0.0) });
+    let d = 50.0;
+    let eye = glam::Vec3::new(t.cos() * d, 11.0, t.sin() * d);
+    app.scene.cam.set(Shot { eye, target: glam::Vec3::new(-3.0, -0.5, 0.0) });
     app.hover = None;
     egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
         let screen = ui.max_rect();

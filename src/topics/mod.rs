@@ -1,19 +1,11 @@
 //! Rejestr modeli. Nowy model = moduł z funkcją `topic()` zwracającą `lesson::Topic` i wpis w `all()`.
 
-pub mod airliner;
-pub mod ck_tabs;
-pub mod cy_tabs;
-pub mod elec_tabs;
-pub mod elements;
-pub mod fus_tabs;
-pub mod radar_tabs;
-pub mod rec_tabs;
-pub mod engine_tabs;
+pub mod a320;
 
 use crate::lesson::Topic;
 
 pub fn all() -> Vec<Topic> {
-    vec![airliner::topic()]
+    vec![a320::topic()]
 }
 
 /// Modele zapowiedziane na stronie głównej (kolejne etapy przenoszenia do wersji natywnej).

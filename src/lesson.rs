@@ -4,7 +4,7 @@
 
 use glam::Vec3;
 
-use crate::model::a350::{Part, PlaneState};
+use crate::model::a320::{Part, PlaneState};
 
 /// Wielkość sterowana suwakiem albo przełącznikiem.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -28,145 +28,38 @@ pub enum Field {
     E(EP),
 }
 
-/// Parametry sceny silnika (suwaki, przełączniki i listy zakładek modułu silnika).
+/// Parametry zakładek poza stanem samolotu (suwaki, przełączniki i listy modułów). Kolejne moduły A320
+/// dopisują tu swoje.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 #[repr(usize)]
 pub enum EP {
-    Throttle,
-    Explode,
-    Cut,
-    Labels,
-    V0,
-    Alt,
-    View,
-    Stream,
-    Follow,
-    Trail,
-    Pace,
-    Q,
-    Regime,
-    X,
-    Stations,
-    Stages,
-    Pis,
-    N2,
-    Vsv,
-    CExplode,
-    Fuel,
-    Air,
-    Cfg,
-    Bearings,
-    Bpr,
-    RType,
-    Deploy,
-    Ab,
-    Nozzle,
-    Scenario,
-    Speed,
+    /// Scenariusz zakładki uruchomiony (rusza sam po wejściu; po końcu – „Jeszcze raz”).
     Run,
-    Failure,
-    EngRun,
-    /// Radar pogodowy: pochylenie anteny (°), zasięg ND (NM), pogoda, AUTO, poziom lotu, tłumienie odbić
-    /// od ziemi, WX+T, PWS, strona obejścia burzy, owiewka otwarta.
-    Tilt,
-    Range,
-    Storm,
-    Auto,
-    Fl,
-    Gcs,
-    Wxt,
-    PwsOn,
-    Side,
-    Open,
-    /// Kokpit: wybrany scenariusz albo ekran.
-    CkScn,
-    /// Usterzenie: lotki, sposób sterowania odchyleniem, środek ciężkości (% SCA), fly-by-wire, prędkość (km/h),
-    /// doskonałość, doświadczenie (przechylenie/odchylenie), wznios (°), układ skrzydła, wielkość statecznika,
-    /// pasażerowie z przodu (pierwsza klasa i biznes) i z tyłu (premium i ekonomiczna), ładunek w lukach (kg), paliwo (kg).
-    Ail,
-    YawMode,
-    Cg,
-    Fbw,
-    Vel,
-    Ld,
-    Exp,
-    Dih,
-    Layout,
-    Fin,
-    PaxF,
-    PaxR,
-    CargoF,
-    CargoR,
-    Load,
-    /// Skrzydło: wysokość (m), współczynnik siły nośnej, masa (% MTOW), przechylenie (°), zastosowanie spojlerów,
-    /// winglety, ujęcie kamery.
-    WHeight,
-    WCl,
-    WMass,
-    WBank,
-    WUse,
-    Winglets,
-    WCam,
-    /// Plaster skrzydła: kąt natarcia (°), linie czasu zamiast smug, pole ciśnienia, opisy.
-    WAlpha,
-    WView,
-    WPress,
-    WLabels,
-    /// Skrzydło: widok 3D większego wycinka zamiast plastra, konfiguracja klap, samolot w śladzie wirów,
-    /// sidestick w bok (−1…1).
-    WDim,
-    WCfg,
-    WFollow,
-    WStick,
-    /// Profil NACA do porównania z profilem A350.
-    WProfile,
-    /// Podwozie: obciążenie goleni (%), lądowanie (animacja), autobrake, skręt koła przedniego (°), pas,
-    /// przewidywany tor.
-    GLoad,
-    GLand,
-    GAb,
-    GTiller,
-    GLvl,
-    GHint,
-    /// Światła: miejsce obserwatora (sektory), samolot w powietrzu, lód na skrzydle, śnieg.
-    LView,
-    LAir,
-    LIce,
-    LSnow,
-    /// APU: pobór prądu w samolocie (kVA), scenariusz wyłączenia (zwykłe, pożar, nadobroty, olej, EGT).
-    ApLoad,
-    ApFault,
-    /// Cykl „Od lądowania do lądowania”: bieżący etap (0–14).
-    CyStage,
 }
 
 impl EP {
-    pub const N: usize = EP::CyStage as usize + 1;
+    pub const N: usize = EP::Run as usize + 1;
 }
 
-/// Wartości domyślne parametrów silnika.
-pub fn eng_defaults() -> [f32; EP::N] {
-    let mut e = [0.0f32; EP::N];
-    for (k, v) in [(EP::Throttle, 0.6), (EP::Cut, 1.0), (EP::Labels, 1.0), (EP::Pace, 1.0), (EP::Follow, 1.0), (EP::Trail, 1.0), (EP::X, 440.0), (EP::Stations, 1.0), (EP::Stages, 6.0), (EP::Pis, 1.32), (EP::N2, 0.95), (EP::Vsv, 1.0), (EP::Fuel, 0.7), (EP::Cfg, 2.0), (EP::Bearings, 1.0), (EP::Bpr, 9.3), (EP::Nozzle, 0.3), (EP::Speed, 1.5), (EP::EngRun, 1.0), (EP::V0, 0.0), (EP::Tilt, -1.5), (EP::Range, 80.0), (EP::Fl, 350.0), (EP::Wxt, 1.0), (EP::PwsOn, 1.0), (EP::Open, 1.0), (EP::Ail, 0.6), (EP::Cg, 25.0), (EP::Fbw, 1.0), (EP::Vel, 500.0), (EP::Ld, 18.0), (EP::Dih, 5.5), (EP::Fin, 1.0), (EP::PaxF, 50.0), (EP::PaxR, 160.0), (EP::CargoF, 12000.0), (EP::CargoR, 8000.0), (EP::Load, 80000.0), (EP::WHeight, 11000.0), (EP::WCl, 0.5), (EP::WMass, 75.0), (EP::WBank, 30.0), (EP::Winglets, 1.0), (EP::WAlpha, 5.0), (EP::WPress, 1.0), (EP::WLabels, 1.0), (EP::WFollow, 1.0), (EP::GLoad, 100.0), (EP::GLand, 1.0), (EP::GAb, 2.0), (EP::GTiller, 70.0), (EP::GHint, 1.0), (EP::LAir, 1.0), (EP::LIce, 1.0), (EP::LSnow, 1.0), (EP::ApLoad, 60.0)] {
-        e[k as usize] = v;
-    }
-    e
+/// Wartości domyślne parametrów.
+pub fn par_defaults() -> [f32; EP::N] {
+    [0.0f32; EP::N]
 }
 
-/// Stan sceny zakładki: samolot, pora dnia, parametry silnika.
+/// Stan sceny zakładki: samolot, pora dnia, parametry.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SceneState {
     pub plane: PlaneState,
     pub night: bool,
-    pub eng: [f32; EP::N],
+    pub par: [f32; EP::N],
 }
 
 impl SceneState {
     pub fn e(&self, k: EP) -> f32 {
-        self.eng[k as usize]
+        self.par[k as usize]
     }
     pub fn on(&self, k: EP) -> bool {
-        self.eng[k as usize] > 0.5
+        self.par[k as usize] > 0.5
     }
 }
 
@@ -193,7 +86,7 @@ impl Field {
             Field::Night => b(s.night),
             Field::Door => p.door,
             Field::Trim => p.trim / TRIM_MAX,
-            Field::E(k) => s.eng[k as usize],
+            Field::E(k) => s.par[k as usize],
         }
     }
     pub fn set(self, s: &mut SceneState, v: f32) {
@@ -215,7 +108,7 @@ impl Field {
             Field::Night => s.night = on,
             Field::Door => p.door = v,
             Field::Trim => p.trim = v * TRIM_MAX,
-            Field::E(k) => s.eng[k as usize] = v,
+            Field::E(k) => s.par[k as usize] = v,
         }
     }
 }
@@ -239,40 +132,8 @@ pub enum Ctl {
 /// Scenariusze – zaplanowane w czasie zmiany stanu z opisami w dymku.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Anim {
-    /// Wszystkie stery po kolei (strona główna usterzenia).
+    /// Wszystkie stery po kolei.
     ControlsCycle,
-    /// Zapętlony pokaz klap, slotów, lotek i spojlerów.
-    WingCycle,
-    /// Klapy i sloty od schowanych do pełnych i z powrotem.
-    FlapsCycle,
-    /// Przyziemienie: spojlery w górę, ciąg wsteczny.
-    Touchdown,
-    /// Chowanie i wypuszczanie podwozia.
-    GearCycle,
-    /// Rozruch silników.
-    EngineStart,
-    /// Światła od postoju do startu.
-    LightsSequence,
-    /// Otwieranie i zamykanie drzwi.
-    DoorCycle,
-}
-
-/// Tryb sceny silnika (każda zakładka modułu silnika ma własne symulacje i ramki).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum EMode {
-    View3d,
-    Thrust,
-    AirPath,
-    Stations,
-    Compressor,
-    Combustor,
-    Shafts,
-    Bypass,
-    Reverser,
-    Afterburner,
-    Start,
-    Accessories,
-    Failures,
 }
 
 /// Ujęcie kamery zakładki.
@@ -309,37 +170,13 @@ pub struct Tab {
     pub auto: Option<Anim>,
     /// Miejsce numeru zakładki na modelu.
     pub spot: Option<Vec3>,
-    /// Strugi powietrza opływające skrzydło.
-    pub flow: bool,
-    /// Przekrój lewego silnika.
-    pub cutaway: bool,
-    /// Scena samego silnika (zamiast samolotu).
-    pub engine: Option<EMode>,
-    /// Scenariusz tankowania na samolocie.
-    pub refuel: bool,
-    /// Zakładka modułu radaru pogodowego.
-    pub radar: Option<crate::radar::RMode>,
-    /// Przebieg etapami (elektryka, czarne skrzynki).
-    pub story: Option<crate::story::Story>,
-    /// Zakładka modułu kokpitu.
-    pub ck: Option<crate::ck::CkMode>,
     /// Przekrój samolotu płaszczyzną symetrii (1 – zdjęta prawa połowa, −1 – lewa, 0 – brak).
     pub half: f32,
-    /// Zakładka laboratorium usterzenia.
-    pub tl: Option<crate::tl::TlMode>,
-    /// Samolot na lotnisku (cykl „Od lądowania do lądowania”): pełna animacja albo postój z całą obsługą.
-    pub cy: Option<CyMode>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CyMode {
-    Home,
-    Cycle,
 }
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, eng: eng_defaults() }, controls: Vec::new(), auto: None, spot: None, flow: false, cutaway: false, engine: None, refuel: false, radar: None, story: None, ck: None, half: 0.0, tl: None, cy: None }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, par: par_defaults() }, controls: Vec::new(), auto: None, spot: None, half: 0.0 }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);
@@ -365,45 +202,14 @@ impl Tab {
         self.spot = Some(Vec3::from_array(p));
         self
     }
-    pub fn engine(mut self, m: EMode) -> Self {
-        self.engine = Some(m);
-        self
-    }
-    pub fn radar(mut self, m: crate::radar::RMode) -> Self {
-        self.radar = Some(m);
-        self
-    }
-    pub fn elec(mut self, m: crate::elec::EMode) -> Self {
-        self.story = Some(crate::story::Story::Elec(m));
-        self
-    }
-    pub fn rec(mut self, m: crate::rec::RecMode) -> Self {
-        self.story = Some(crate::story::Story::Rec(m));
-        self
-    }
-    pub fn tl(mut self, m: crate::tl::TlMode) -> Self {
-        self.tl = Some(m);
-        self
-    }
-    pub fn cy(mut self, m: CyMode) -> Self {
-        self.cy = Some(m);
-        self
-    }
-    pub fn refuel(mut self) -> Self {
-        self.refuel = true;
-        self
-    }
-    /// Ustawia parametr silnika.
+    /// Ustawia parametr zakładki.
     pub fn e(mut self, k: EP, v: f32) -> Self {
-        self.scene.eng[k as usize] = v;
+        self.scene.par[k as usize] = v;
         self
     }
-    pub fn cutaway(mut self) -> Self {
-        self.cutaway = true;
-        self
-    }
-    pub fn flow(mut self) -> Self {
-        self.flow = true;
+    /// Przekrój płaszczyzną symetrii: zdjęta prawa połowa.
+    pub fn half(mut self) -> Self {
+        self.half = 1.0;
         self
     }
     pub fn inside(mut self) -> Self {
@@ -513,7 +319,7 @@ mod tests {
 
     #[test]
     fn markup() {
-        let b = parse("To **Airbus** A350.\n\n[[skrzydlo]]");
+        let b = parse("To **Airbus** A320.\n\n[[skrzydlo]]");
         assert_eq!(b.len(), 2);
         let Block::Para(p) = &b[0] else { panic!() };
         assert_eq!(p[1], Span { text: "Airbus".into(), bold: true });

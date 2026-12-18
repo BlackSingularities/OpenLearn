@@ -210,7 +210,7 @@ impl Camera {
 
     /// Kamera nie schodzi pod płytę lotniska.
     fn clamp_ground(&mut self) {
-        let floor = crate::model::a350::GROUND + 0.4;
+        let floor = crate::model::a320::GROUND + 0.4;
         let min = ((floor - self.cur.target.y) / self.cur.dist).clamp(-1.0, 1.0).asin();
         self.cur.pitch = self.cur.pitch.max(min);
     }

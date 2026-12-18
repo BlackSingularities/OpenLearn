@@ -1,15 +1,6 @@
 //! Modele 3D i wskazywanie ich części kursorem.
 
-pub mod a350;
-pub mod apu;
-pub mod cabin;
-pub mod ck_ctl;
-pub mod cockpit;
-pub mod engine;
-pub mod gear;
-pub mod minijet;
-pub mod panel_keys;
-pub mod world;
+pub mod a320;
 
 use glam::{Mat4, Vec3};
 
@@ -37,7 +28,7 @@ impl Picker {
             if v.part & F_EMIT != 0 {
                 continue;
             }
-            let key = (v.part & 0xff, a350::node::of(v.part));
+            let key = (v.part & 0xff, a320::node::of(v.part));
             map.entry(key).or_default().push([0, 1, 2].map(|k| Vec3::from(m.verts[t[k] as usize].pos)));
         }
         let groups = map
@@ -125,12 +116,11 @@ mod tests {
 
     #[test]
     fn picks_fuselage_from_side() {
-        let p = a350::Plane::build();
+        let p = a320::Plane::build();
         let pk = Picker::new(&p.mesh);
-        let nodes = vec![Mat4::IDENTITY; a350::node::COUNT];
-        let hit = pk.pick(Vec3::new(-20.0, -0.5, 40.0), Vec3::new(0.0, 0.0, -1.0), &nodes);
-        assert_eq!(hit.map(|h| h.0), Some(a350::Part::Fuselage.id()));
-        let hit = pk.pick(Vec3::new(5.0, 30.0, 18.0), Vec3::new(0.0, -1.0, 0.0), &nodes);
-        assert_eq!(hit.map(|h| h.0), Some(a350::Part::Wing.id()));
+        let nodes = vec![Mat4::IDENTITY; a320::node::COUNT];
+        let hit = pk.pick(Vec3::new(0.0, 0.0, 30.0), Vec3::new(0.0, 0.0, -1.0), &nodes);
+        assert_eq!(hit.map(|h| h.0), Some(a320::Part::Fuselage.id()));
+        assert!(hit.is_some_and(|h| (h.1 - (30.0 - 3.95 / 2.0)).abs() < 0.05));
     }
 }

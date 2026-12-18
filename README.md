@@ -13,7 +13,7 @@ Pobierz `OpenLearn-Setup-<wersja>.exe` z [wydań](https://github.com/BlackSingul
 
 | model | stan |
 | --- | --- |
-| Samolot pasażerski – Airbus A350-1000 | spacer dookoła i 7 modułów: kadłub, skrzydło, silnik, usterzenie, podwozie, światła, APU |
+| Samolot pasażerski – Airbus A320ceo (CFM56-5B) | budowany od nowa etapami; ostatnia wersja z A350-1000 jest pod tagiem `a350-final` |
 | Wulkan, elektrownie (wiatrowa, jądrowa, wodna, węglowa), komputer osobisty, router Wi-Fi | w drodze do wersji natywnej |
 
 ## Obsługa
@@ -34,8 +34,8 @@ Pobierz `OpenLearn-Setup-<wersja>.exe` z [wydań](https://github.com/BlackSingul
 | ścieżka | zawartość |
 | --- | --- |
 | `src/lesson.rs` | model danych lekcji: temat → moduły → zakładki, kontrolki, zapis tekstu (`**pogrubienie**`, `[[moduł]]`, wyliczenia `- `) |
-| `src/topics/` | treść modeli (`airliner.rs` – A350) i rejestr `all()` |
-| `src/model/a350.rs` | geometria A350 z równań, części do klikania, węzły ruchome (sloty, klapy, spojlery, lotki, stery, wentylatory, podwozie, światła) |
+| `src/topics/` | treść modeli (`a320.rs` – A320) i rejestr `all()` |
+| `src/model/a320.rs` | geometria A320 z równań, części do klikania, węzły ruchome |
 | `src/anim.rs` | scenariusze zakładek z opisami w dymku |
 | `src/render/` | renderer wgpu: mapa cieni, MSAA ×4, odwrócona głębia, niebo, płyta lotniska, szyby |
 | `src/camera.rs` | kamera z przelotami między ujęciami |

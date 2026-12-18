@@ -579,7 +579,7 @@ impl Renderer {
             sky_top: day_top.lerp(night_top, night).extend(1.0).to_array(),
             sky_hor: day_hor.lerp(night_hor, night).extend(1.0).to_array(),
             p0: [f.time, f.hover as f32, f.focus as f32, night],
-            p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a350::GROUND - f.airport.map(|a| a[3]).unwrap_or(0.0), if f.airport.is_some() { 3200.0 } else { 900.0 }],
+            p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a320::GROUND - f.airport.map(|a| a[3]).unwrap_or(0.0), if f.airport.is_some() { 3200.0 } else { 900.0 }],
             cut: f.cut.map(|(c, l)| [c.x, c.y, c.z, l]).unwrap_or([0.0; 4]),
             misc: [if f.xray_x.is_some() { 2.0 } else if f.xray { 1.0 } else { 0.0 }, f.glow as f32, if f.studio { 1.0 } else { 0.0 }, if f.cut_lower { -1.0 } else { 1.0 }],
             p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, if f.inside { 1.0 } else { 0.0 }, f.half, f.xray_x.unwrap_or(0.0)],
@@ -776,7 +776,7 @@ mod tests {
         use crate::geom::{Finish, Mat, F_METAL, T_DARK, T_SHIFT};
         for finish in [Finish::Paint, Finish::Rubber, Finish::Composite, Finish::Brushed] {
             let mat = Mat::metal(0xcccccc, 0.5).tex(T_DARK).finish(finish);
-            let part = mat.flags | crate::model::a350::node::bits(300) | 5;
+            let part = mat.flags | crate::model::a320::node::bits(300) | 5;
             assert_eq!(super::node_of(part), 300);
             assert_eq!(part & (15 << T_SHIFT), T_DARK);
             assert_eq!(part & F_METAL, F_METAL);

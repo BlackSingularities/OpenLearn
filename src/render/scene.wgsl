@@ -179,7 +179,8 @@ fn srgb_to_linear(c: vec3<f32>) -> vec3<f32> {
     return select(pow((c + 0.055) / 1.055, vec3<f32>(2.4)), c / 12.92, c <= vec3<f32>(0.04045));
 }
 
-// stałe skrzydła (model/a350.rs): burta, koniec skrzydła, wysokość i wznios płaszczyzny skrzydła
+// stałe skrzydła: burta, koniec skrzydła, wysokość i wznios płaszczyzny skrzydła – jeszcze z A350, do
+// przestawienia, gdy powstanie skrzydło A320 (do tego czasu ugięcie jest zerowe)
 const W_SIDE: f32 = 2.98;
 const W_TIP: f32 = 29.5;
 const W_Y0: f32 = -1.55;
@@ -190,7 +191,7 @@ struct Bent {
     n: vec3<f32>,
 };
 
-/// Ugięcie skrzydła (to samo co `a350::flex_mat`): w układzie samolotu (odwrotność macierzy świata z węzła 255)
+/// Ugięcie skrzydła: w układzie samolotu (odwrotność macierzy świata z węzła 255)
 /// przekrój w odległości z od osi unosi się po paraboli i obraca o nachylenie linii ugięcia.
 fn flex(part: u32, pw: vec3<f32>, nw: vec3<f32>) -> Bent {
     let d = nb.blur.z;
@@ -695,7 +696,7 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     if (tex == 14u) {
         let up = clamp(normalize(f.nrm).y, 0.0, 1.0);
         c += base * 0.35 * (1.0 - 0.85 * up);
-        // podświetlenie paneli nocą (jak w A350): białe napisy, kreski i symbole świecą od spodu ciepłym
+        // podświetlenie paneli nocą: białe napisy, kreski i symbole świecą od spodu ciepłym
         // światłem, lakier paneli zostaje ciemny; kolorowe legendy (FAULT, ON) i ekrany – bez zmian
         let night = g.p0.w;
         if (night > 0.0) {

@@ -2,28 +2,12 @@
 //! Natywny program (Rust, wgpu, egui): własny renderer, modele budowane z równań i lekcje jako dane.
 
 pub mod anim;
-pub mod ap;
 pub mod app;
 pub mod camera;
-pub mod ck;
-pub mod ckdir;
-pub mod cy;
-pub mod dr;
-pub mod elec;
-pub mod engine_scene;
-pub mod fus;
 pub mod geom;
-pub mod gl;
 pub mod lesson;
-pub mod ll;
 pub mod model;
-pub mod radar;
-pub mod rec;
 pub mod render;
-pub mod sim;
-pub mod story;
-pub mod tl;
-pub mod wl;
 pub mod topics;
 pub mod ui;
 pub mod updater;
@@ -53,7 +37,7 @@ fn wgpu_config() -> eframe::egui_wgpu::WgpuConfiguration {
     // bez warstw walidacji i debugowania także w wersji deweloperskiej (spowalniają każde wywołanie grafiki,
     // obraz ten sam); w razie potrzeby włącza je WGPU_VALIDATION=1 / WGPU_DEBUG=1
     setup.instance_descriptor.flags = wgpu::InstanceFlags::empty().with_env();
-    // wspólny model samolotu ze wszystkimi wnętrzami ma kilka milionów wierzchołków – bufor większy niż
+    // model samolotu ze wszystkimi wnętrzami może mieć kilka milionów wierzchołków – bufor większy niż
     // domyślne 256 MB, w granicach tego, na co pozwala karta
     setup.device_descriptor = std::sync::Arc::new(|adapter: &wgpu::Adapter| {
         let base = if adapter.get_info().backend == wgpu::Backend::Gl { wgpu::Limits::downlevel_webgl2_defaults() } else { wgpu::Limits::default() };
