@@ -193,6 +193,11 @@ pub struct PlaneState {
     pub lift: f32,
     /// Położenie i stery ustawia symulacja zakładki – bez dodatkowego wygładzania.
     pub snap: bool,
+    /// Ugięcie amortyzatorów względem postoju (m; dodatnie – mocniej ugięte): goleń główna i przednia.
+    pub stroke: f32,
+    pub stroke_nose: f32,
+    /// Widoczne światła pozycyjne: czerwone, zielone, białe (obserwator widzi tylko swój sektor).
+    pub nav_vis: [bool; 3],
 }
 
 impl Default for PlaneState {
@@ -233,6 +238,9 @@ impl Default for PlaneState {
             tug: 0.0,
             lift: 0.0,
             snap: false,
+            stroke: 0.0,
+            stroke_nose: 0.0,
+            nav_vis: [true; 3],
         }
     }
 }
@@ -292,6 +300,9 @@ impl PlaneState {
         self.pivot = to.pivot;
         self.lift += (to.lift - self.lift) * k;
         self.snap = to.snap;
+        self.stroke += (to.stroke - self.stroke) * k;
+        self.stroke_nose += (to.stroke_nose - self.stroke_nose) * k;
+        self.nav_vis = to.nav_vis;
         if to.snap {
             self.bank = to.bank;
             self.att_pitch = to.att_pitch;
@@ -300,6 +311,9 @@ impl PlaneState {
             self.roll = to.roll;
             self.pitch = to.pitch;
             self.yaw = to.yaw;
+            self.stroke = to.stroke;
+            self.stroke_nose = to.stroke_nose;
+            self.steer = to.steer;
         }
         self.nav = to.nav;
         self.beacon = to.beacon;

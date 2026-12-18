@@ -1,5 +1,5 @@
 //! Nakładki laboratoriów: strzałki sił przyklejone do samolotu, podpisy w pigułkach i ramka z opisem, liczbami
-//! i wykresami w panelu bocznym. Zakładki skrzydła rysuje `wl_ui`, usterzenia – `tail_ui`.
+//! i wykresami w panelu bocznym. Zakładki skrzydła rysuje `wl_ui`, usterzenia – `tail_ui`, podwozia – `gear_ui`, świateł – `lights_ui`.
 
 use std::sync::Arc;
 
@@ -203,5 +203,14 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         TlMode::Turn => super::wl_ui::turn(&c, &pr),
         TlMode::Profile | TlMode::Flow | TlMode::Pressure | TlMode::Stall | TlMode::Flaps => super::wl_ui::slice(&c, &pr, mode),
         TlMode::Roll => super::wl_ui::roll(&c, &pr),
+        TlMode::Shock => super::gear_ui::shock(&c, &pr),
+        TlMode::Brakes => super::gear_ui::brakes(&c, &pr),
+        TlMode::Steer => super::gear_ui::steer(&c, &pr),
+        TlMode::LNav => super::lights_ui::nav(&c, &pr),
+        TlMode::LAnti => super::lights_ui::anti(&c, &pr),
+        TlMode::LLand => super::lights_ui::land(&c),
+        TlMode::LTaxi => super::lights_ui::taxi(&c),
+        TlMode::LWing => super::lights_ui::wing(&c, &pr),
+        TlMode::LLogo => super::lights_ui::logo(&c),
     }
 }

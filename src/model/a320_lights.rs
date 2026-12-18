@@ -25,6 +25,9 @@ pub const N_TAXI: u32 = 84;
 pub const N_TURNOFF: u32 = 85;
 pub const N_LOGO: u32 = 86;
 pub const N_WING: u32 = 87;
+/// Pozycyjne zielone i białe (czerwone – `N_NAV`), żeby pokazać tylko sektor widziany przez obserwatora.
+pub const N_NAV_G: u32 = 88;
+pub const N_NAV_W: u32 = 89;
 /// Klapa wlotu APU i płomień/żar wylotu APU (widoczny, gdy pracuje).
 pub const N_APU_DOOR: u32 = 90;
 pub const N_APU_RUN: u32 = 91;
@@ -62,7 +65,7 @@ fn landing() -> Vec3 {
 fn logo() -> Vec3 {
     htp_pt(2.4, 0.78, 1.0) + Vec3::Y * 0.02
 }
-fn wing_scan() -> (Vec3, Vec3) {
+pub fn wing_scan() -> (Vec3, Vec3) {
     at_height(12.6, 4.25)
 }
 
@@ -75,8 +78,8 @@ pub fn add(mesh: &mut MeshBuilder, lamps: &mut Vec<(Vec3, [u8; 3], u32)>, lights
     };
     // pozycyjne i stroboskopy na końcach skrzydeł, na ogonie
     lens(mesh, tip_front(), 0.06, RED, N_NAV);
-    lens(mesh, tip_front() * mz, 0.06, GREEN, N_NAV);
-    lens(mesh, tail_tip() + Vec3::Y * 0.12, 0.05, WHITE, N_NAV);
+    lens(mesh, tip_front() * mz, 0.06, GREEN, N_NAV_G);
+    lens(mesh, tail_tip() + Vec3::Y * 0.12, 0.05, WHITE, N_NAV_W);
     for c in [tip_aft(), tip_aft() * mz, tail_tip() - Vec3::Y * 0.12] {
         lens(mesh, c, 0.05, [250, 252, 255], N_STROBE);
     }
@@ -103,8 +106,8 @@ pub fn add(mesh: &mut MeshBuilder, lamps: &mut Vec<(Vec3, [u8; 3], u32)>, lights
     let point = |pos: Vec3, rgb: [f32; 3], power: f32, range: f32, n: u32| Light { pos, dir: Vec3::Y, rgb, power, cone: 0.0, range, node: n };
     let spot = |pos: Vec3, dir: Vec3, cone: f32, power: f32, range: f32, n: u32| Light { pos, dir: dir.normalize(), rgb: [1.0, 0.95, 0.84], power, cone, range, node: n };
     lights.push(point(tip_front() + Vec3::new(-0.1, 0.0, 0.05), [1.0, 0.15, 0.1], 0.25, 8.0, N_NAV));
-    lights.push(point(tip_front() * mz + Vec3::new(-0.1, 0.0, -0.05), [0.15, 1.0, 0.4], 0.25, 8.0, N_NAV));
-    lights.push(point(tail_tip() + Vec3::new(0.25, 0.1, 0.0), [1.0, 1.0, 1.0], 0.6, 8.0, N_NAV));
+    lights.push(point(tip_front() * mz + Vec3::new(-0.1, 0.0, -0.05), [0.15, 1.0, 0.4], 0.25, 8.0, N_NAV_G));
+    lights.push(point(tail_tip() + Vec3::new(0.25, 0.1, 0.0), [1.0, 1.0, 1.0], 0.6, 8.0, N_NAV_W));
     for c in [tip_aft(), tip_aft() * mz, tail_tip()] {
         lights.push(point(c + Vec3::X * 0.15, [0.95, 0.97, 1.0], 20.0, 50.0, N_STROBE));
     }
@@ -158,7 +161,9 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState, time: f
     let blink = |on: bool, period: f32, width: f32, phase: f32| on && ((time + phase).rem_euclid(period)) < width;
     let leg = out[N_NOSE as usize];
     let lit = [
-        (N_NAV, st.nav, world),
+        (N_NAV, st.nav && st.nav_vis[0], world),
+        (N_NAV_G, st.nav && st.nav_vis[1], world),
+        (N_NAV_W, st.nav && st.nav_vis[2], world),
         (N_BEACON, blink(st.beacon, 1.0, 0.18, 0.0), world),
         // stroboskopy: podwójny błysk co 1,2 s
         (N_STROBE, blink(st.strobe, 1.2, 0.06, 0.3) || blink(st.strobe, 1.2, 0.06, 0.15), world),

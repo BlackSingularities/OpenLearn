@@ -15,7 +15,7 @@ use crate::model::a320::GROUND;
 
 /// Odcinek drogi: prosty albo łuk (środek, promień, kąt początku i końca).
 #[derive(Clone, Copy)]
-enum Seg {
+pub(crate) enum Seg {
     Line([f32; 2], [f32; 2]),
     Arc([f32; 2], f32, f32, f32),
 }
@@ -41,11 +41,11 @@ impl Seg {
     }
 }
 
-fn path_len(p: &[Seg]) -> f32 {
+pub(crate) fn path_len(p: &[Seg]) -> f32 {
     p.iter().map(|s| s.len()).sum()
 }
 
-fn path_at(p: &[Seg], mut d: f32) -> ([f32; 2], f32, f32) {
+pub(crate) fn path_at(p: &[Seg], mut d: f32) -> ([f32; 2], f32, f32) {
     for (i, s) in p.iter().enumerate() {
         let l = s.len();
         if d <= l || i == p.len() - 1 {
@@ -62,7 +62,7 @@ const TAXI_OUT: [Seg; 1] = [Seg::Line([1594.0, -180.0], [1500.0, -180.0])];
 /// Łącznik A1 i wjazd na pas w kierunku 09.
 const LINEUP: [Seg; 3] = [Seg::Line([40.0, -110.0], [40.0, -36.0]), Seg::Arc([76.0, -36.0], 36.0, PI, FRAC_PI_2), Seg::Line([76.0, 0.0], [4200.0, 0.0])];
 /// Podejście i dobieg na pasie 09, zjazd na końcu pasa.
-const ROLLOUT: [Seg; 3] = [Seg::Line([-1200.0, 0.0], [1800.0, 0.0]), Seg::Arc([1800.0, -50.0], 50.0, FRAC_PI_2, 0.0), Seg::Line([1850.0, -50.0], [1850.0, -160.0])];
+pub(crate) const ROLLOUT: [Seg; 3] = [Seg::Line([-1200.0, 0.0], [1800.0, 0.0]), Seg::Arc([1800.0, -50.0], 50.0, FRAC_PI_2, 0.0), Seg::Line([1850.0, -50.0], [1850.0, -160.0])];
 /// Wjazd na stanowisko z drogi równoległej.
 const STAND_IN: [Seg; 3] = [Seg::Line([1720.0, -180.0], [1594.0, -180.0]), Seg::Arc([1594.0, -214.0], 34.0, FRAC_PI_2, PI), Seg::Line([1560.0, -214.0], [1560.0, -303.4])];
 

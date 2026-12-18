@@ -46,6 +46,12 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   A320ceo (MTOW 78 t, MZFW 62,5 t), 180 miejsc, ładownie (ok. 3,4 t i 4,5 t) i zbiorniki (skrzydła 2 × ok. 6,2 t,
   centralny ok. 6,5 t) według ogólnodostępnych danych Airbusa; obwiednia środka ciężkości, masa pustego samolotu
   i trymer do startu – przybliżone. Fugoida ze wzorów Lanchestera.
+- **Laboratoria podwozia i świateł A320** – przeniesione z wersji webowej i modelu A350. Skok amortyzatora
+  głównego (ok. 47 cm), rozstaw osi (12,6 m) i kół głównych (7,6 m), skręt kół przednich tillerem (75°), cztery
+  hamowane koła główne i ustawienia autobrake LO/MED (ok. 1,7 i 3 m/s²) według ogólnodostępnych danych Airbusa;
+  ciśnienia gazu, nagrzewanie tarcz i szerokość potrzebna do zawrócenia – model uproszczony (zapas 3 m od
+  krawędzi jak dla samolotów kodu C). Światła lotniska (krawędzie, oś, próg, podejście, PAPI, drogi kołowania)
+  według ogólnych zasad ICAO, rozmieszczenie poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

@@ -214,7 +214,7 @@ fn gear() -> Module {
     Module {
         id: "podwozie",
         title: "Podwozie",
-        summary: "Goleń z amortyzatorem, koła i hamulce, chowanie w locie i skręcanie kół przednich",
+        summary: "Goleń z amortyzatorem, koła i hamulce z autobrake, chowanie w locie, skręcanie kół i zawracanie na pasie",
         icon: icon::CIRCLES_THREE,
         part: Some(Part::Gear),
         elements: vec![
@@ -236,6 +236,26 @@ fn gear() -> Module {
                  w zawieszeniu samochodu, tylko dużo mocniej.",
             )
             .focus(Part::Gear),
+            Tab::new(
+                "Amortyzator",
+                view([6.5, -2.5, 10.5], [-0.2, -2.7, 3.9]),
+                "W każdej goleni jest **amortyzator**: cylinder wypełniony sprężonym azotem i olejem. Gdy goleń \
+                 przyjmuje ciężar, błyszczące **tłoczysko** wsuwa się w cylinder, gaz się ściska i odpycha coraz \
+                 mocniej – działa jak sprężyna. Na postoju tłoczysko jest wsunięte o ok. 33 cm, a najwięcej może \
+                 o 47 cm.\n\n\
+                 Olej przeciska się przy tym przez małe otwory i stawia opór – zamienia energię uderzenia w ciepło. \
+                 Dzięki temu samolot po przyziemieniu nie podskakuje, tylko łagodnie siada. **Nożyce** z przodu \
+                 goleni pozwalają tłoczysku wsuwać się i wysuwać, ale nie obracać.\n\n\
+                 Animacja pokazuje przyziemienie na pasie: koła zbliżają się do niego z wysuniętymi amortyzatorami, \
+                 dotykają go, tłoczyska wsuwają się głęboko, a po kilku gasnących wahaniach goleń przyjmuje ciężar \
+                 samolotu. Potem pilot opuszcza nos, aż koła przednie dotkną pasa.\n\n\
+                 Po wyłączeniu animacji suwak zmienia obciążenie: 0% – koła ledwo dotykają pasa (np. tuż przed \
+                 oderwaniem), 100% – postój, 200% – twarde lądowanie.",
+            )
+            .focus(Part::Gear)
+            .tl(TlMode::Shock)
+            .ctl(Ctl::Toggle { field: Field::E(EP::GLand), label: "Lądowanie (animacja)" })
+            .ctl(Ctl::Slider { field: Field::E(EP::GLoad), label: "Obciążenie goleni (bez animacji)", min: 0.0, max: 200.0, unit: "%", scale: 1.0 }),
             Tab::new(
                 "Chowanie podwozia",
                 view([-12.0, -8.5, 17.0], [-4.0, -2.4, 1.0]),
@@ -263,6 +283,24 @@ fn gear() -> Module {
             )
             .focus(Part::Gear),
             Tab::new(
+                "Hamulce i autobrake",
+                view([7.5, -2.4, 12.5], [-1.0, -3.1, 3.8]),
+                "A320 właśnie wylądował, ok. 400 m za progiem pasa, z prędkością ok. 130 węzłów (240 km/h). Pas ma \
+                 3 km – czy samolot się zatrzyma i jak długo to potrwa, zależy od hamowania.\n\n\
+                 Hamują tylko **cztery koła główne**. W każdym jest zestaw tarcz z **kompozytu węglowego**: lekkiego \
+                 i odpornego na bardzo wysoką temperaturę. Hamowanie zamienia ruch samolotu w ciepło – tarcze \
+                 nagrzewają się do kilkuset stopni i potem długo stygną.\n\n\
+                 Przed lądowaniem pilot wybiera siłę **automatycznego hamowania** (autobrake): **LO** – łagodnie, \
+                 na długich pasach, albo **MED** – mocniej, na krótszych. Po przyziemieniu samolot sam hamuje \
+                 równo, z wybraną siłą. Bez hamulców kół zwalniają go tylko odwracacze ciągu i opór spoilerów – \
+                 wtedy dobieg jest bardzo długi.\n\n\
+                 Patrz na temperatury w ramce, takie jak na ekranie kół (WHEEL) w kokpicie: przy mocnym hamowaniu \
+                 tarcze zaczynają się żarzyć.",
+            )
+            .focus(Part::Gear)
+            .tl(TlMode::Brakes)
+            .ctl(Ctl::Choice { field: Field::E(EP::GAb), label: "Hamowanie", options: crate::gl::AB_OPTS }),
+            Tab::new(
                 "Skręcanie kół",
                 view([-20.0, -1.5, 6.5], [-12.8, -3.2, 0.0]),
                 "Skręcają się tylko **koła przednie**. Pilot kręci nimi małym kółkiem przy fotelu – tillerem – \
@@ -272,6 +310,26 @@ fn gear() -> Module {
             )
             .focus(Part::Gear)
             .ctl(play("Skręt kół", Anim::Steering)),
+            Tab::new(
+                "Zawracanie na pasie",
+                view([-40.0, 82.0, -30.0], [-3.0, -3.7, 7.0]),
+                "Czasem samolot musi zawrócić na końcu pasa – np. na małym lotnisku, gdzie nie ma drogi \
+                 kołowania wzdłuż pasa. Samolot nie umie jechać do tyłu, więc zawraca jednym ciągłym łukiem.\n\n\
+                 Obraca się wokół punktu leżącego na przedłużeniu **osi kół głównych**, które się nie skręcają. \
+                 Im mocniej skręcone koła przednie, tym bliżej kadłuba ten punkt i tym ciaśniejszy zakręt. Dlatego \
+                 pilot najpierw podjeżdża pod przeciwną krawędź pasa, a dopiero potem skręca kierownicę (tiller) \
+                 do oporu.\n\n\
+                 Ustaw suwakiem skręt kół (w lewo albo w prawo) i wybierz nawierzchnię – od razu zobaczysz, czy \
+                 samolot się zmieści, a animacja pokaże cały zawrót. Przerywane linie to przewidywany tor kół \
+                 i końcówek skrzydeł, a pomarańczowe – wymagany zapas 3 m od krawędzi. Jeśli któreś koło wjedzie \
+                 w zapas, samolot staje, a miejsce zaznacza czerwone kółko. A320 przy pełnym skręcie potrzebuje \
+                 ok. 27 m nawierzchni – na pasie szerokości 30 m zawróci, na drodze kołowania już nie.",
+            )
+            .focus(Part::Gear)
+            .tl(TlMode::Steer)
+            .ctl(Ctl::Slider { field: Field::E(EP::GTiller), label: "Skręt kół przednich (tiller): ← prawo · lewo →", min: -75.0, max: 75.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Choice { field: Field::E(EP::GLvl), label: "Nawierzchnia", options: crate::gl::LVL_OPTS })
+            .ctl(Ctl::Toggle { field: Field::E(EP::GHint), label: "Przewidywany tor" }),
         ],
     }
 }
@@ -343,7 +401,7 @@ fn lights() -> Module {
     Module {
         id: "swiatla",
         title: "Światła",
-        summary: "Pozycyjne, beacon, stroboskopy, lądowania i kołowania – co świeci i kiedy",
+        summary: "Pozycyjne, beacon, stroboskopy, lądowania i kołowania, reflektor skrzydła i logo – co świeci i kiedy",
         icon: icon::LIGHTBULB,
         part: Some(Part::Lights),
         elements: vec![
@@ -399,9 +457,111 @@ fn lights() -> Module {
                 p.taxi = true;
                 p.turnoff = true;
             }),
+            Tab::new(
+                "Światła pozycyjne (NAV)",
+                view([-12.0, 2.5, 62.0], [-1.0, 0.0, 0.0]),
+                "Nocą z samolotu widać tylko jego światła. Żeby pilot innego samolotu wiedział, w którą stronę \
+                 lecimy, **światła pozycyjne** świecą tylko w wyznaczonych kierunkach (sektorach): **czerwone** na \
+                 końcu lewego skrzydła – od nosa 110° w lewo, **zielone** na prawym – 110° w prawo, a **białe** \
+                 z tyłu – 140° do tyłu. Sektory prawie na siebie nie zachodzą.\n\n\
+                 Patrzysz z kokpitu innego samolotu, nocą. Widzisz **czerwone**? To jego lewy bok – leci z prawej na \
+                 lewo. **Zielone** – prawy bok, leci z lewej na prawo. **Czerwone i zielone naraz** – leci prosto na \
+                 ciebie. **Tylko białe** – oddala się. Mapka w ramce pokazuje z góry, w który sektor patrzysz. Tak \
+                 samo oznakowane są statki.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LNav)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+            })
+            .ctl(Ctl::Choice { field: Field::E(EP::LView), label: "Samolot przed tobą", options: NAV_VIEW }),
+            Tab::new(
+                "Beacon i stroboskopy",
+                view([-14.0, 12.0, 32.0], [1.0, -1.0, 0.0]),
+                "Światła ostrzegawcze błyskają, bo błysk przyciąga wzrok dużo lepiej niż stałe światło. Czerwone \
+                 **beacony** na grzbiecie i pod brzuchem błyskają mniej więcej raz na sekundę. Piloci zapalają je \
+                 tuż przed wypchnięciem i uruchomieniem silników. Dla ludzi na płycie to znak: silniki pracują albo \
+                 zaraz ruszą – trzymaj się z daleka.\n\n\
+                 Białe **stroboskopy** na końcach skrzydeł błyskają podwójnie, a na ogonie – pojedynczo. Są tak \
+                 jasne, że na ziemi oślepiałyby innych, więc świecą dopiero na pasie startowym i w powietrzu. \
+                 W położeniu **AUTO** zapalają się same, gdy koła oderwą się od ziemi – wyłącz „Samolot \
+                 w powietrzu” i zobacz.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LAnti)
+            .ctl(Ctl::Toggle { field: Field::E(EP::LAir), label: "Samolot w powietrzu" }),
+            Tab::new(
+                "Lądowanie nocą",
+                view([42.0, 6.0, 6.0], [-60.0, -8.0, 0.0]),
+                "Lądowanie nocą. Dwa **reflektory lądowania** pod skrzydłami oświetlają pas przed samolotem – im \
+                 niżej samolot, tym jaśniejsza plama światła na pasie. Gdy samolot zwolni do prędkości kołowania, \
+                 załoga gasi reflektory lądowania i zapala reflektory na przedniej goleni.\n\n\
+                 Do pasa prowadzą **światła podejścia** – „biegnący” błysk wskazuje, gdzie zaczyna się pas. \
+                 Zielone światła oznaczają **początek pasa**, białe – jego krawędzie i środek. Z lewej świecą \
+                 cztery lampy **PAPI**, które mówią pilotowi, czy schodzi pod właściwym kątem: dwie białe i dwie \
+                 czerwone – dobrze; więcej białych – za wysoko; więcej czerwonych – za nisko.\n\n\
+                 Reflektory lądowania zapala się przy starcie i przy zniżaniu poniżej ok. 3 km: wtedy samolot \
+                 lepiej widzą inni piloci – i ptaki.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LLand),
+            Tab::new(
+                "Kołowanie i zjazd z pasa",
+                view([30.0, 15.0, 28.0], [-30.0, -4.0, -6.0]),
+                "Po wylądowaniu samolot zwalnia i skręca z pasa na drogę kołowania – tu po łuku **szybkiego \
+                 zjazdu**. Na przedniej goleni świeci **reflektor kołowania** – szeroka wiązka przed samolotem – \
+                 a dwa **reflektory zjazdu z pasa** oświetlają ukośnie boki zakrętu, tam, gdzie samolot zaraz \
+                 skręci.\n\n\
+                 Drogę wskazują światła w nawierzchni: **zielone** wyznaczają oś drogi kołowania, a **niebieskie** \
+                 świecą na jej krawędziach. Gdy samolot zjedzie z pasa, załoga gasi reflektory zjazdu i stroboskopy \
+                 – zobacz, jak znika światło po bokach.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LTaxi),
+            Tab::new(
+                "Oświetlenie skrzydła",
+                view([-12.5, 2.4, 2.4], [-2.0, -0.8, 10.0]),
+                "Lot nocą, w chmurze ze śniegiem. Na boku kadłuba przed skrzydłem jest **reflektor skrzydła**. \
+                 Oświetla **przednią krawędź skrzydła** i **wlot silnika** – miejsca, na których lód osadza się \
+                 najpierw.\n\n\
+                 Załoga zapala go na chwilę, żeby sprawdzić, czy na skrzydle jest lód i czy działa ogrzewanie \
+                 przeciw oblodzeniu. Na początku reflektor jest zgaszony – skrzydła prawie nie widać i lód łatwo \
+                 przegapić. Po chwili pilot włącza go przełącznikiem **WING** na panelu górnym. Płatki śniegu \
+                 błyszczą tylko w świetle reflektora – widać, dokąd on świeci.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LWing)
+            .plane(|p| {
+                p.air = 1.0;
+                p.gear_up = 1.0;
+            })
+            .ctl(Ctl::Toggle { field: Field::E(EP::LIce), label: "Lód na krawędzi natarcia" })
+            .ctl(Ctl::Toggle { field: Field::E(EP::LSnow), label: "Lot w chmurze ze śniegiem" }),
+            Tab::new(
+                "Światła logo",
+                view([36.0, 5.0, 22.0], [15.0, 4.0, 0.0]),
+                "Na górze poziomych „skrzydełek” ogona, przy kadłubie, są **światła logo**. Świecą w górę \
+                 i oświetlają statecznik pionowy ze znakiem linii lotniczej. To nie tylko reklama: jasno oświetlony \
+                 ogon dobrze widać z wieży i z innych samolotów na lotnisku.\n\n\
+                 W A320 włącza je ten sam przełącznik co światła pozycyjne – **NAV & LOGO** na panelu górnym. Logo \
+                 świeci tylko na ziemi albo przy wypuszczonych klapach, czyli przy starcie i lądowaniu. Na \
+                 początku ogon tonie w ciemności – po chwili pilot włącza przełącznik i statecznik się rozjaśnia.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .tl(TlMode::LLogo),
         ],
     }
 }
+
+/// Położenie obserwatora w zakładce o światłach pozycyjnych.
+const NAV_VIEW: &[(&str, f32)] = &[("z lewej strony", 0.0), ("z prawej strony", 1.0), ("z przodu", 2.0), ("z tyłu", 3.0), ("z góry – sektory", 4.0)];
 
 /* ------------------------------------------------------------------ APU */
 

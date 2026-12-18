@@ -96,16 +96,28 @@ pub enum EP {
     CargoF,
     CargoR,
     MFuel,
+    /// Laboratorium podwozia: lądowanie (animacja), obciążenie goleni (%), autobrake, skręt koła przedniego (°),
+    /// nawierzchnia, przewidywany tor. Świateł: samolot przed obserwatorem, w powietrzu, lód, śnieg.
+    GLand,
+    GLoad,
+    GAb,
+    GTiller,
+    GLvl,
+    GHint,
+    LView,
+    LAir,
+    LIce,
+    LSnow,
 }
 
 impl EP {
-    pub const N: usize = EP::MFuel as usize + 1;
+    pub const N: usize = EP::LSnow as usize + 1;
 }
 
 /// Wartości domyślne parametrów.
 pub fn par_defaults() -> [f32; EP::N] {
     let mut p = [0.0f32; EP::N];
-    for (k, v) in [(EP::Vel, 830.0), (EP::WHeight, 11000.0), (EP::WCl, 0.5), (EP::WMass, 75.0), (EP::WBank, 30.0), (EP::Fence, 1.0), (EP::WAlpha, 5.0), (EP::WPress, 1.0), (EP::WLabels, 1.0), (EP::WFollow, 1.0), (EP::Ail, 0.6), (EP::Cg, 25.0), (EP::Fbw, 1.0), (EP::Ld, 18.0), (EP::Dih, 5.1), (EP::Fin, 1.0), (EP::PaxF, 60.0), (EP::PaxR, 90.0), (EP::CargoF, 1500.0), (EP::CargoR, 2000.0), (EP::MFuel, 10000.0)] {
+    for (k, v) in [(EP::Vel, 830.0), (EP::WHeight, 11000.0), (EP::WCl, 0.5), (EP::WMass, 75.0), (EP::WBank, 30.0), (EP::Fence, 1.0), (EP::WAlpha, 5.0), (EP::WPress, 1.0), (EP::WLabels, 1.0), (EP::WFollow, 1.0), (EP::Ail, 0.6), (EP::Cg, 25.0), (EP::Fbw, 1.0), (EP::Ld, 18.0), (EP::Dih, 5.1), (EP::Fin, 1.0), (EP::PaxF, 60.0), (EP::PaxR, 90.0), (EP::CargoF, 1500.0), (EP::CargoR, 2000.0), (EP::MFuel, 10000.0), (EP::GLand, 1.0), (EP::GLoad, 100.0), (EP::GAb, 1.0), (EP::GTiller, 70.0), (EP::GHint, 1.0), (EP::LAir, 1.0), (EP::LIce, 1.0), (EP::LSnow, 1.0)] {
         p[k as usize] = v;
     }
     p

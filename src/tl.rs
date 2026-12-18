@@ -3,6 +3,8 @@
 //! Skrzydło: wzór na siłę nośną, spoilery, wiry brzegowe, siły w zakręcie, lotki i przechylanie oraz plaster
 //! skrzydła (budowa profilu, opływ, rozkład ciśnienia, przeciągnięcie, klapy i sloty w przekroju). Usterzenie:
 //! odchylenie niekorzystne, równowaga momentów, podmuch, fugoida, wznios i statecznik pionowy, masa i wyważenie.
+//! Podwozie: amortyzator, hamulce i autobrake, zawracanie. Światła: pozycyjne, beacon i stroboskopy, lądowanie
+//! nocą, zjazd z pasa, reflektor skrzydła, logo.
 
 use crate::lesson::{SceneState, EP};
 use crate::model::a320;
@@ -29,6 +31,17 @@ pub enum TlMode {
     Flaps,
     /// Skrzydło: lotki i przechylanie (sidestick zadaje prędkość przechylania).
     Roll,
+    /// Podwozie: amortyzator, hamulce i autobrake, sterowanie na ziemi.
+    Shock,
+    Brakes,
+    Steer,
+    /// Światła: pozycyjne, beacon i stroboskopy, lądowanie nocą, zjazd z pasa, reflektor skrzydła, logo.
+    LNav,
+    LAnti,
+    LLand,
+    LTaxi,
+    LWing,
+    LLogo,
 }
 
 impl TlMode {
@@ -130,6 +143,17 @@ pub struct Pose {
     /// Oś obrotu samolotu (domyślnie środek ciężkości).
     pub pivot: Option<glam::Vec3>,
     pub thrust: Option<f32>,
+    /// Podwozie: ugięcie amortyzatorów względem postoju (m, dodatnie – mocniej ugięte), skręt kół przednich (−1…1).
+    pub stroke: f32,
+    pub stroke_nose: f32,
+    pub steer: f32,
+    /// Światła: pozycyjne, beacon, stroboskopy, lądowania, kołowania; logo, reflektory skrzydła, zjazdu z pasa;
+    /// widoczne sektory pozycyjnych (czerwone, zielone, białe).
+    pub lights: Option<[bool; 5]>,
+    pub extra: Option<[bool; 3]>,
+    pub nav_vis: Option<[bool; 3]>,
+    /// Lotnisko pod samolotem: położenie w układzie pasa (u, v w m), kurs (rad), wysokość nad ziemią (m).
+    pub apt: Option<[f32; 4]>,
 }
 
 /// Stan małych symulacji (zerowany przy zmianie zakładki).
@@ -181,6 +205,10 @@ pub struct Sim {
     pub next: f32,
     pub hold: f32,
     side: f32,
+    // podwozie: dobieg, klucz ustawień (zmiana – od nowa), postój po zawróceniu
+    pub roll: crate::gl::Roll,
+    pub key: i32,
+    pub wait: f32,
 }
 
 /// Parametry zakładki z suwaków.
@@ -213,6 +241,19 @@ pub struct Params {
     pub stick: f32,
     /// Profil NACA do porównania (0 – bez porównania, 1–4 – `wl::NACA`).
     pub profile: usize,
+    /// Podwozie: lądowanie (animacja), obciążenie goleni (ułamek ciężaru), autobrake, skręt koła przedniego (°),
+    /// nawierzchnia, przewidywany tor.
+    pub land: bool,
+    pub load: f32,
+    pub ab: usize,
+    pub tiller: f32,
+    pub lvl: usize,
+    pub hint: bool,
+    /// Światła: samolot przed obserwatorem, w powietrzu, lód na krawędzi natarcia, śnieg.
+    pub lview: usize,
+    pub lair: bool,
+    pub ice: bool,
+    pub snow: bool,
 }
 
 impl Params {
@@ -244,6 +285,16 @@ impl Params {
             cfg: (s.e(EP::WCfg).round() as usize).min(3),
             stick: s.e(EP::WStick).clamp(-1.0, 1.0),
             profile: (s.e(EP::WProfile).round() as usize).min(crate::wl::NACA.len()),
+            land: s.on(EP::GLand),
+            load: s.e(EP::GLoad) / 100.0,
+            ab: (s.e(EP::GAb).round() as usize).min(crate::gl::AUTOBRAKE.len() - 1),
+            tiller: s.e(EP::GTiller),
+            lvl: (s.e(EP::GLvl).round() as usize).min(crate::gl::LEVELS.len() - 1),
+            hint: s.on(EP::GHint),
+            lview: (s.e(EP::LView).round() as usize).min(4),
+            lair: s.on(EP::LAir),
+            ice: s.on(EP::LIce),
+            snow: s.on(EP::LSnow),
         }
     }
     /// Wznios efektywny: geometryczny + efekt położenia skrzydła.
@@ -303,6 +354,33 @@ impl Sim {
             TlMode::Lateral => self.lateral(pr, dt),
             TlMode::Mass => {
                 self.pose = Pose { ground: true, ..Default::default() };
+            }
+            TlMode::Shock => self.shock(pr, dt),
+            TlMode::Brakes => self.brakes(pr, dt),
+            TlMode::Steer => self.steer(pr, dt),
+            TlMode::LNav => {
+                let vis = match pr.lview {
+                    0 => [true, false, false],
+                    1 => [false, true, false],
+                    2 => [true, true, false],
+                    3 => [false, false, true],
+                    _ => [true; 3],
+                };
+                self.pose = Pose { lights: Some([true, true, true, false, false]), extra: Some([false; 3]), nav_vis: Some(vis), thrust: Some(0.6), ..Default::default() };
+            }
+            TlMode::LAnti => {
+                // STROBE w położeniu AUTO: błyska dopiero w powietrzu
+                self.pose = Pose { ground: !pr.lair, lights: Some([true, true, pr.lair, false, !pr.lair]), extra: Some([!pr.lair, false, false]), thrust: Some(if pr.lair { 0.6 } else { 0.2 }), ..Default::default() };
+            }
+            TlMode::LLand => self.night_landing(),
+            TlMode::LTaxi => self.exit_taxi(dt),
+            TlMode::LWing => {
+                let on = crate::ll::light_on(self.t);
+                self.pose = Pose { lights: Some([true, true, true, false, false]), extra: Some([false, on, false]), thrust: Some(0.6), ..Default::default() };
+            }
+            TlMode::LLogo => {
+                let on = crate::ll::light_on(self.t);
+                self.pose = Pose { ground: true, lights: Some([on, true, false, false, false]), extra: Some([on, false, false]), thrust: Some(0.2), ..Default::default() };
             }
             TlMode::Lift => {
                 let s = crate::wl::lift_state(pr);
@@ -440,6 +518,132 @@ impl Sim {
         self.t * 0.5 - self.last_gust
     }
 
+    /// Amortyzator: lądowanie w pętli albo obciążenie z suwaka. Samolot obraca się wokół styku kół głównych.
+    fn shock(&mut self, pr: &Params, dt: f32) {
+        use crate::gl;
+        let tc = self.t % gl::LAND_CYCLE;
+        let (h, l, pitch, _) = if pr.land { gl::landing(tc) } else { (0.0, pr.load, 0.0, 0.0) };
+        self.push_hist(l, dt, 1.0 / 60.0, 300);
+        let (s, _) = gl::shock(l);
+        let rel = s - gl::STROKE_STATIC;
+        let nose_on = pitch < 0.2;
+        // lotnisko: przyziemienie ok. 350 m za progiem, samolot jedzie po pasie
+        let u = if pr.land { gl::U_TD - gl::V_TD * gl::T_TD + gl::landing_dist(tc) } else { 1500.0 };
+        self.pose = Pose {
+            ground: true,
+            lift: h - rel,
+            pitch,
+            stroke: rel,
+            stroke_nose: if nose_on { rel * gl::NOSE_K } else { -gl::STROKE_STATIC * gl::NOSE_K },
+            pivot: Some(glam::Vec3::new(gl::mlg_x(), a320::GROUND, 0.0)),
+            spoil: if pr.land && tc > gl::T_TD + 0.8 { 1.0 } else { 0.0 },
+            flaps: 1.0,
+            thrust: Some(0.15),
+            apt: Some([u, 0.0, 0.0, 0.0]),
+            ..Default::default()
+        };
+    }
+
+    /// Dobieg po pasie z hamowaniem; tarcze się nagrzewają, po zatrzymaniu – od nowa.
+    fn brakes(&mut self, pr: &Params, dt: f32) {
+        use crate::gl;
+        let key = pr.ab as i32;
+        if self.roll.v == 0.0 && self.roll.t == 0.0 || key != self.key {
+            self.key = key;
+            self.roll.reset();
+            self.hist.clear();
+        }
+        self.roll.step(gl::AUTOBRAKE[pr.ab].1, dt);
+        let v = self.roll.v;
+        self.push_hist(v, dt, 0.25, 400);
+        let r = self.roll;
+        self.pose = Pose {
+            ground: true,
+            spoil: if r.t > 1.0 && r.v > 4.0 { 1.0 } else { 0.0 },
+            flaps: 1.0,
+            thrust: Some(0.1),
+            apt: Some([gl::U_TD + r.dist, 0.0, 0.0, 0.0]),
+            ..Default::default()
+        };
+    }
+
+    /// Zawracanie: obrót wokół środka zakrętu aż do pełnego obrotu albo do zjechania koła z nawierzchni.
+    fn steer(&mut self, pr: &Params, dt: f32) {
+        use crate::gl;
+        let key = (pr.tiller.round() as i32) * 10 + pr.lvl as i32;
+        if key != self.key {
+            self.key = key;
+            self.th = 0.0;
+            self.wait = 0.0;
+        }
+        let sign = if pr.tiller >= 0.0 { 1.0 } else { -1.0 };
+        let mut yaw = 0.0;
+        let mut pivot = None;
+        if let Some(u) = gl::u_turn(pr.tiller) {
+            let limit = gl::first_off(&u, gl::LEVELS[pr.lvl].1).map(|o| o.0).unwrap_or(std::f32::consts::PI);
+            if self.th < limit {
+                self.th = (self.th + dt * gl::TURN_V * gl::TURN_K / u.r.nose).min(limit);
+            } else {
+                self.wait += dt;
+                if self.wait > 2.5 {
+                    self.th = 0.0;
+                    self.wait = 0.0;
+                }
+            }
+            yaw = self.th * sign;
+            pivot = Some(glam::Vec3::new(gl::turn_x(), a320::GROUND, u.r.rc * sign));
+        }
+        self.pose = Pose { ground: true, yaw: yaw.to_degrees(), pivot, steer: (pr.tiller / gl::STEER_MAX).clamp(-1.0, 1.0), thrust: Some(0.2), ..Default::default() };
+    }
+
+    /// Lądowanie nocą: podejście, przyziemienie i dobieg na prawdziwym pasie.
+    fn night_landing(&mut self) {
+        let s = crate::ll::approach(self.t % crate::ll::LAND_CYCLE);
+        self.pose = Pose {
+            ground: s.h <= 0.0,
+            pitch: s.pitch,
+            pivot: Some(glam::Vec3::new(crate::gl::mlg_x(), a320::GROUND, 0.0)),
+            flaps: 1.0,
+            spoil: if s.h <= 0.0 && s.v > 12.0 { 1.0 } else { 0.0 },
+            lights: Some([true, true, true, s.landing, s.taxi]),
+            extra: Some([true, false, !s.landing]),
+            thrust: Some(if s.h > 0.0 { 0.35 } else { 0.15 }),
+            // samolot zostaje w środku sceny, a pas opada i przesuwa się pod nim
+            apt: Some([s.d - crate::ll::d_threshold(), 0.0, 0.0, s.h.max(0.0)]),
+            ..Default::default()
+        };
+    }
+
+    /// Zjazd z pasa szybkim zjazdem na drogę kołowania; reflektory zjazdu gasną po opuszczeniu pasa.
+    fn exit_taxi(&mut self, dt: f32) {
+        use crate::flight::{path_at, path_len, ROLLOUT};
+        use crate::ll::{EXIT_D0, EXIT_HOLD, EXIT_OFF_V, EXIT_V};
+        let len = path_len(&ROLLOUT) - 5.0;
+        if self.th == 0.0 {
+            self.th = EXIT_D0;
+        }
+        if self.th < len {
+            self.th = (self.th + EXIT_V * dt).min(len);
+        } else {
+            self.wait += dt;
+            if self.wait > EXIT_HOLD {
+                self.wait = 0.0;
+                self.th = EXIT_D0;
+            }
+        }
+        let (uv, h, turn) = path_at(&ROLLOUT, self.th);
+        let on_runway = uv[1] > EXIT_OFF_V;
+        self.pose = Pose {
+            ground: true,
+            steer: turn * 0.5,
+            lights: Some([true, true, on_runway, false, true]),
+            extra: Some([true, false, on_runway]),
+            thrust: Some(0.2),
+            apt: Some([uv[0], uv[1], h, 0.0]),
+            ..Default::default()
+        };
+    }
+
     fn push_hist(&mut self, v: f32, dt: f32, step: f32, max: usize) {
         self.acc += dt;
         while self.acc > step {
@@ -545,6 +749,7 @@ impl Sim {
 pub fn view_key(mode: TlMode, pr: &Params) -> i32 {
     match mode {
         TlMode::Lateral => pr.exp,
+        TlMode::LNav => pr.lview as i32,
         TlMode::Vortex => pr.cam as i32,
         m if m.slice() => pr.dim as i32,
         _ => 0,
@@ -555,6 +760,12 @@ pub fn view_key(mode: TlMode, pr: &Params) -> i32 {
 pub fn view_of(mode: TlMode, key: i32) -> Option<(glam::Vec3, glam::Vec3)> {
     use glam::Vec3 as V;
     match (mode, key) {
+        // światła pozycyjne: obserwator po lewej, po prawej, z przodu, z tyłu albo widok z góry na sektory
+        (TlMode::LNav, 0) => Some((V::new(-12.0, 2.5, 62.0), V::new(-1.0, 0.0, 0.0))),
+        (TlMode::LNav, 1) => Some((V::new(-12.0, 2.5, -62.0), V::new(-1.0, 0.0, 0.0))),
+        (TlMode::LNav, 2) => Some((V::new(-62.0, 2.5, 0.0), V::new(0.0, 0.0, 0.0))),
+        (TlMode::LNav, 3) => Some((V::new(62.0, 3.5, 0.0), V::new(0.0, 0.0, 0.0))),
+        (TlMode::LNav, _) => Some((V::new(-12.0, 36.0, 26.0), V::new(1.0, -2.0, 0.0))),
         (TlMode::Lateral, 1) => Some((V::new(-10.0, 66.0, 16.0), V::new(-10.0, 0.0, -4.0))),
         (TlMode::Lateral, _) => Some((V::new(50.0, 11.0, 7.0), V::new(0.0, 0.0, 4.0))),
         (TlMode::Vortex, 1) => Some((V::new(32.0, 4.0, 82.0), V::new(38.0, -3.0, 0.0))),

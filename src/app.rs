@@ -313,6 +313,22 @@ impl App {
             goal.plane.flaps = ps.flaps;
             goal.plane.air = if ps.ground { 0.0 } else { 1.0 };
             goal.plane.gear_up = if ps.ground || ps.flaps > 0.5 { 0.0 } else { 1.0 };
+            goal.plane.stroke = ps.stroke;
+            goal.plane.stroke_nose = ps.stroke_nose;
+            goal.plane.steer = ps.steer;
+            if let Some([nav, beacon, strobe, landing, taxi]) = ps.lights {
+                (goal.plane.nav, goal.plane.beacon, goal.plane.strobe, goal.plane.landing, goal.plane.taxi) = (nav, beacon, strobe, landing, taxi);
+            }
+            if let Some([logo, wing, turnoff]) = ps.extra {
+                (goal.plane.logo, goal.plane.wing_light, goal.plane.turnoff) = (logo, wing, turnoff);
+            }
+            goal.plane.nav_vis = ps.nav_vis.unwrap_or([true; 3]);
+            if let Some([u, v, h, alt]) = ps.apt {
+                use crate::lesson::EP;
+                for (k, x) in [(EP::Apt, 1.0), (EP::AptU, u), (EP::AptV, v), (EP::AptH, h), (EP::AptAlt, alt)] {
+                    goal.par[k as usize] = x;
+                }
+            }
         }
         self.live.plane.approach(&goal.plane, dt);
         self.live.plane.spin(dt);

@@ -9,6 +9,8 @@ pub mod geom;
 pub mod lesson;
 pub mod model;
 pub mod render;
+pub mod gl;
+pub mod ll;
 pub mod tl;
 pub mod topics;
 pub mod ui;

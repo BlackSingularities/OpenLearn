@@ -32,6 +32,8 @@ pub const N_STEER: u32 = 63;
 pub const N_NOSE_DOOR: u32 = 64;
 /// Holownik z dyszlem (cykl lotu) – bez numeru części, niewidoczny, gdy go nie ma.
 pub const N_TUG: u32 = 66;
+/// Tłoczysko z kołami goleni głównej (lewa, prawa) – przesuwa się w goleni o ugięcie amortyzatora.
+pub const N_MAIN_LOW: u32 = 67;
 
 const TYRE: Mat = Mat::new(0x1c1c1e, 0.15).finish(Finish::Rubber);
 const HUB: Mat = Mat::metal(0xb3b7bc, 0.55);
@@ -106,16 +108,22 @@ pub fn add(mesh: &mut MeshBuilder) {
     let mid = piv + (axle - piv) * 0.55;
     let mut main: Vec<(Piece, Mat)> = vec![
         (Piece::tube(piv + Vec3::Y * 0.1, mid, 0.13, 20), STRUT),
-        (Piece::tube(mid - along * 0.05, axle + along * 0.05, 0.085, 18), CHROME),
-        (Piece::tube(axle - Vec3::Z * 0.55, axle + Vec3::Z * 0.55, 0.075, 14), STRUT),
         // oś obrotu golenia (poprzeczka w skrzydle)
         (Piece::tube(piv - Vec3::X * 0.5, piv + Vec3::X * 0.5, 0.09, 14), STRUT),
         // zastrzał boczny do kadłuba i nożyce przed amortyzatorem
         (Piece::tube(piv + (axle - piv) * 0.4, pt(17.84, 2.55, 1.95), 0.06, 12), STRUT),
         (Piece::tube(mid + Vec3::new(-0.16, 0.05, 0.0), axle + Vec3::new(-0.16, 0.35, 0.0), 0.03, 8), STRUT),
     ];
+    // tłoczysko (głęboko w cylindrze – przy wysuniętym amortyzatorze nie powstaje szpara), oś i koła
+    let mut low: Vec<(Piece, Mat)> = vec![
+        (Piece::tube(mid - along * 0.6, axle + along * 0.05, 0.085, 18), CHROME),
+        (Piece::tube(axle - Vec3::Z * 0.55, axle + Vec3::Z * 0.55, 0.075, 14), STRUT),
+    ];
     for s in [-1.0f32, 1.0] {
-        main.extend(wheel(axle + Vec3::Z * 0.465 * s, MAIN_R, 0.42, s));
+        low.extend(wheel(axle + Vec3::Z * 0.465 * s, MAIN_R, 0.42, s));
+    }
+    for (p, m) in &low {
+        put(p, *m, N_MAIN_LOW, N_MAIN_LOW + 1);
     }
     // osłona na goleni (zamyka wnękę od strony skrzydła po schowaniu)
     let side = Vec3::new(0.0, along.z, -along.y).normalize() * 0.17;
@@ -141,7 +149,7 @@ pub fn add(mesh: &mut MeshBuilder) {
     for (p, m) in &leg {
         mesh.add(p, *m, part | node::bits(N_NOSE));
     }
-    let mut steer: Vec<(Piece, Mat)> = vec![(Piece::tube(nm - Vec3::Y * 0.05, na, 0.07, 16), CHROME), (Piece::tube(na - Vec3::Z * 0.34, na + Vec3::Z * 0.34, 0.05, 12), STRUT)];
+    let mut steer: Vec<(Piece, Mat)> = vec![(Piece::tube(nm - (na - np).normalize() * 0.45, na, 0.07, 16), CHROME), (Piece::tube(na - Vec3::Z * 0.34, na + Vec3::Z * 0.34, 0.05, 12), STRUT)];
     for s in [-1.0f32, 1.0] {
         steer.extend(wheel(na + Vec3::Z * 0.27 * s, NOSE_R, 0.23, s));
     }
@@ -172,13 +180,21 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState) {
     let m = hinge(piv, piv + Vec3::X, up * 100f32.to_radians());
     out[N_MAIN as usize] = world * m;
     out[(N_MAIN + 1) as usize] = world * mirror * m * mirror;
+    // ugięcie amortyzatora: tłoczysko z kołami wsuwa się w cylinder wzdłuż goleni (o `stroke` w pionie)
+    let along = (p3(MAIN_AXLE) - piv).normalize();
+    let push = |s: f32| Mat4::from_translation(-along * (s / along.y.abs().max(0.3)) * (1.0 - up));
+    let low = m * push(st.stroke);
+    out[N_MAIN_LOW as usize] = world * low;
+    out[(N_MAIN_LOW + 1) as usize] = world * mirror * low * mirror;
     // przednie: obrót do przodu (95°), koła skręcane wokół osi goleni (na ziemi, do ±75°)
     let np = pt(NOSE_PIVOT.0, NOSE_PIVOT.1, 0.0);
     let leg = hinge(np, np + Vec3::Z, -up * 95f32.to_radians());
     out[N_NOSE as usize] = world * leg;
     let na = pt(NOSE_AXLE.0, NOSE_AXLE.1, 0.0);
     let steer = hinge(na, np, st.steer.clamp(-1.0, 1.0) * 75f32.to_radians() * (1.0 - up));
-    out[N_STEER as usize] = world * leg * steer;
+    let dir = (np - na).normalize();
+    let push = Mat4::from_translation(dir * (st.stroke_nose / dir.y.abs().max(0.3)) * (1.0 - up));
+    out[N_STEER as usize] = world * leg * push * steer;
     // drzwi wnęki przedniej: otwarte, gdy goleń przechodzi (w obu położeniach krańcowych zamknięte)
     let open = (up * PI).sin().max(0.0).powf(0.4);
     let (x0, _, hw) = NOSE_BAY;

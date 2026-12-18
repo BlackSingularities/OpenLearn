@@ -3,7 +3,9 @@
 pub mod a320_du;
 pub mod card;
 pub mod home;
+pub mod gear_ui;
 pub mod lab;
+pub mod lights_ui;
 pub mod palette;
 pub mod particles;
 pub mod player;
