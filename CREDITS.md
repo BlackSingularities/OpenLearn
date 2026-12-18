@@ -17,6 +17,9 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   producentów. Wszystko zbudowane w kodzie z tych liczb, bez gotowych siatek.
 - **Kabina i ładownie A320** – podłoga, rzędy foteli, schowki, kuchnie i toalety z pomiarów wnętrza we własnym
   modelu autora; kontenery LD3-45 i ładownie z dokumentacji Airbusa. Zbudowane w kodzie, bez gotowych siatek.
+- **Kokpit A320** – wymiary paneli (panel środkowy, pedestał, panel górny, panele EFIS i ENG MASTER) z pomiarów
+  własnych modeli kokpitu autora; rozkład ekranów, dźwigni i przełączników według ogólnodostępnych opisów kokpitu
+  Airbusa. Bryły i obraz ekranów (PFD, ND, E/WD, SD) rysowane w kodzie od zera.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

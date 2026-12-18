@@ -15,7 +15,7 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{Mat4, Vec3};
 
-use crate::geom::{lerp_table, Mat, MeshBuilder, Piece, F_SKIN};
+use crate::geom::{lerp_table, refine, Mat, MeshBuilder, Piece, F_SKIN};
 
 /// Przesunięcie z układu pomiarów do układu programu.
 pub(crate) const DX: f32 = -18.0;
@@ -377,19 +377,41 @@ fn fuselage(mesh: &mut MeshBuilder) {
     }
     xs.push(37.3);
     let seg = 72;
-    let rows: Vec<Vec<Vec3>> = xs
-        .iter()
-        .map(|&x| {
-            (0..seg)
-                .map(|k| {
-                    let (y, z) = fus_point(x, k as f32 / seg as f32 * TAU);
-                    pt(x, y, z)
-                })
-                .collect()
-        })
-        .collect();
-    mesh.add(&Piece::loft(&rows, true), PAINT, Part::Fuselage.id() | F_SKIN);
+    let ring = |x: f32| -> Vec<Vec3> {
+        (0..seg)
+            .map(|k| {
+                let (y, z) = fus_point(x, k as f32 / seg as f32 * TAU);
+                pt(x, y, z)
+            })
+            .collect()
+    };
+    let part = Part::Fuselage.id() | F_SKIN;
+    // nos przed i kadłub za odcinkiem kokpitu – zwykłe pierścienie
+    let (a, b) = (NOSE_GLASS.0, NOSE_GLASS.1);
+    let front: Vec<Vec<Vec3>> = xs.iter().filter(|&&x| x < a).copied().chain([a]).map(|x| ring(x)).collect();
+    let mut rest: Vec<Vec<Vec3>> = [b].into_iter().chain(xs.iter().filter(|&&x| x > b).copied()).map(|x| ring(x)).collect();
+    // koniec stożka ogonowego zamknięty pierścieniem ściągniętym do środka (bez zaślepki od strony kokpitu)
+    let last = rest.last().unwrap().clone();
+    let c = last.iter().copied().sum::<Vec3>() / last.len() as f32;
+    rest.push(vec![c; last.len()]);
+    // pierwszy pierścień nosa jest punktem – bryła zamknięta z przodu bez zaślepki
+    mesh.add(&Piece::loft(&front, false), PAINT, part);
+    mesh.add(&Piece::loft(&rest, false), PAINT, part);
+    // odcinek kokpitu: gęsta siatka z otworami pod szybami (z kokpitu widać przez nie niebo)
+    let n = 8 * seg;
+    let ts: Vec<f32> = (0..=n).map(|k| k as f32 / n as f32 * TAU).collect();
+    // gęsto w x tam, gdzie krawędzie szyb biegną skośnie (inaczej otwór ma schodki)
+    let xg = refine(&[a, 1.40, 3.26, b], 0.006);
+    let hole = |x: f32, t: f32| {
+        let (y, z) = fus_point(x, t);
+        let deg = z.abs().atan2(y - fus_row(x)[3]).to_degrees();
+        super::a320_skin::in_cockpit_window(x, deg, 0.97)
+    };
+    mesh.add(&Piece::grid(&xg, &ts, |x, t| { let (y, z) = fus_point(x, t); pt(x, y, z) }, Some(&hole)), PAINT, part);
 }
+
+/// Odcinek kadłuba z oknami kokpitu (x od – do, układ pomiarów).
+const NOSE_GLASS: (f32, f32) = (1.30, 3.40);
 
 /* ------------------------------------------------------------------ skrzydło */
 
@@ -730,6 +752,7 @@ impl Plane {
         super::a320_gear::add(&mut mesh);
         super::a320_skin::add(&mut mesh);
         super::a320_cabin::add(&mut mesh);
+        super::a320_cockpit::add(&mut mesh);
         let (mut lamps, mut lights) = (Vec::new(), Vec::new());
         super::a320_lights::add(&mut mesh, &mut lamps, &mut lights);
         Self { mesh, lamps, lights }
@@ -786,6 +809,7 @@ impl Plane {
         super::cfm56::pose(&mut out, world, st, engine_inlet());
         super::a320_gear::pose(&mut out, world, st);
         super::a320_skin::pose(&mut out, world, st);
+        super::a320_cockpit::pose(&mut out, world, st);
         super::a320_lights::pose(&mut out, world, st, _time);
         out
     }

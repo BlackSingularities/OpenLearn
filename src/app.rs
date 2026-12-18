@@ -141,7 +141,13 @@ impl App {
         self.loc = loc;
         let tab = self.tab();
         let (view, scene, auto) = (tab.view, tab.scene, tab.auto);
-        self.scene.cam.fly_to(Shot { eye: view.eye, target: view.target }, view.inside);
+        // ujęcia z wnętrza (kokpit, kabina) jadą z samolotem – także gdy ten przechyla się w locie
+        if view.inside {
+            let world = self.scene.nodes[node::WORLD as usize];
+            self.scene.cam.fly_to_local(Shot { eye: view.eye, target: view.target }, glam::Vec3::Y, world);
+        } else {
+            self.scene.cam.fly_to(Shot { eye: view.eye, target: view.target }, view.inside);
+        }
         self.scene.cam.min_hfov = if view.wide > 0.0 { view.wide } else { 56.0 }.to_radians();
         self.target = scene;
         self.running = auto.map(|a| Running { anim: a, start: self.time, looping: true });
@@ -248,6 +254,9 @@ impl App {
         let nt = if goal.night { 1.0 } else { 0.0 };
         self.night += (nt - self.night) * (dt * 2.5).min(1.0);
         self.scene.nodes = self.scene.plane.pose(&self.live.plane, self.time as f32).to_vec();
+        if self.scene.cam.anchored() {
+            self.scene.cam.track(self.scene.nodes[node::WORLD as usize]);
+        }
         // obracanie widoku (ustawienie z górnego paska)
         if self.rotate_on && !self.scene.cam.inside {
             self.scene.cam.orbit(dt * 25.0, 0.0);
@@ -344,7 +353,14 @@ impl App {
             streaks: crate::ui::particles::ready(),
             ppp,
         };
+        let mut f = f;
+        // ekrany kokpitu: obraz malowany do atlasu i nakładany na szkła ekranów w scenie
+        let screens = crate::ui::a320_du::screens(self, ui.ctx());
         if let Some(r) = self.scene.renderer.as_mut() {
+            if let Some((prims, quads)) = screens {
+                r.paint_screens(rs, &prims);
+                f.screens = quads;
+            }
             let id = r.render(rs, size, &f);
             ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
         }

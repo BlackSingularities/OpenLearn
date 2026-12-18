@@ -1,5 +1,6 @@
 //! Interfejs: strona główna, odtwarzacz lekcji, paleta poleceń.
 
+pub mod a320_du;
 pub mod card;
 pub mod home;
 pub mod palette;

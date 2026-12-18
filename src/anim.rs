@@ -23,6 +23,8 @@ impl Anim {
             Anim::LightsSequence => 30.0,
             Anim::ApuStart => 16.0,
             Anim::Loading => 16.0,
+            Anim::Sidestick => 12.0,
+            Anim::ThrustLevers => 14.0,
         }
     }
 
@@ -175,6 +177,42 @@ impl Anim {
                     Some("APU pracuje: daje prąd i sprężone powietrze do klimatyzacji i rozruchu silników")
                 }
             }
+            Anim::Sidestick => {
+                let k = (t / 4.0) as u32;
+                let v = ((t % 4.0) / 4.0 * std::f32::consts::TAU).sin();
+                match k {
+                    0 => {
+                        p.roll = v;
+                        p.bank = v * 30f32.to_radians();
+                        Some("Sidestick w lewo i w prawo – samolot przechyla się, horyzont na PFD się obraca")
+                    }
+                    1 => {
+                        p.pitch = v;
+                        p.att_pitch = v * 8f32.to_radians();
+                        Some("Sidestick do siebie i od siebie – nos w górę i w dół")
+                    }
+                    _ => {
+                        p.yaw = v;
+                        Some("Pedały orczyka – ster kierunku; na ziemi także hamulce kół")
+                    }
+                }
+            }
+            Anim::ThrustLevers => {
+                p.run = 1.0;
+                if t < 3.0 {
+                    p.thrust = 0.0;
+                    Some("Dźwignie ciągu na biegu jałowym (IDLE) – silniki pracują, ale prawie nie pchają")
+                } else if t < 7.0 {
+                    p.thrust = 0.5;
+                    Some("Do przodu: rośnie N1 na górnym ekranie ECAM")
+                } else if t < 11.0 {
+                    p.thrust = 1.0;
+                    Some("Do oporu – TOGA, pełny ciąg do startu")
+                } else {
+                    p.thrust = 0.7;
+                    Some("Po starcie dźwignie wracają na CL – dalej ciągiem steruje autopilot (A/THR)")
+                }
+            }
             Anim::Loading => {
                 p.cargo = 1.0;
                 p.load = ((t - 2.0) / 11.0).clamp(0.0, 1.0);
@@ -200,7 +238,7 @@ mod tests {
     #[test]
     fn sequences_end() {
         let base = SceneState { plane: PlaneState::default(), night: false, par: crate::lesson::par_defaults() };
-        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse, Anim::GearCycle, Anim::Steering, Anim::DoorOpen, Anim::CargoOpen, Anim::LightsSequence, Anim::ApuStart, Anim::Loading] {
+        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse, Anim::GearCycle, Anim::Steering, Anim::DoorOpen, Anim::CargoOpen, Anim::LightsSequence, Anim::ApuStart, Anim::Loading, Anim::Sidestick, Anim::ThrustLevers] {
             assert!(a.at(a.duration() + 1.0, &base).done);
             assert!(!a.at(0.5, &base).done);
         }

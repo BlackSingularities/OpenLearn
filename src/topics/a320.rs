@@ -13,7 +13,7 @@ pub fn topic() -> Topic {
         summary: "Airbus A320 w 3D – najpopularniejszy samolot rodziny wąskokadłubowej Airbusa. Model powstaje od nowa, podzespół po podzespole.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![engine(), gear(), doors(), lights(), apu(), cabin()],
+        modules: vec![cockpit(), engine(), gear(), doors(), lights(), apu(), cabin()],
         labels: vec![
             (Part::Engine, Vec3::new(-5.6, -0.4, 7.2)),
             (Part::Gear, Vec3::new(-0.2, -3.0, 4.6)),
@@ -21,6 +21,7 @@ pub fn topic() -> Topic {
             (Part::Lights, Vec3::new(2.8, 0.4, 17.1)),
             (Part::Apu, Vec3::new(18.0, 1.4, 0.0)),
             (Part::Cabin, Vec3::new(-6.0, 2.3, 0.0)),
+            (Part::Cockpit, Vec3::new(-16.0, 1.2, 0.9)),
         ],
     }
 }
@@ -41,7 +42,7 @@ fn tour() -> Vec<Tab> {
          przekrój około 4 m), skrzydło o rozpiętości 34,1 m z małymi płetwami na końcach (tzw. wingtip fence, \
          znak rozpoznawczy wersji ceo), usterzenie, chowane podwozie, drzwi i okna, światła, APU w ogonie, kabina z fotelami, \
          ładownie i silniki **CFM56-5B** z całym środkiem. Kliknij podpis części, żeby otworzyć jej moduł. Kabina pasażerska \
-         i ładownie są w środku – zobaczysz je w przekroju. Kokpit dojdzie w kolejnym etapie.",
+         i ładownie są w środku – zobaczysz je w przekroju. Kokpit ma panele, dźwignie i działające ekrany.",
     )]
 }
 
@@ -520,6 +521,110 @@ fn cabin() -> Module {
             .focus(Part::Hold)
             .half_left()
             .ctl(play("Załadunek", Anim::Loading)),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ kokpit */
+
+fn cockpit() -> Module {
+    Module {
+        id: "kokpit",
+        title: "Kokpit",
+        summary: "Sześć ekranów, sidesticki, pedestał z dźwigniami i panel górny – miejsce pracy dwóch pilotów",
+        icon: icon::STEERING_WHEEL,
+        part: Some(Part::Cockpit),
+        elements: vec![
+            el("Panel główny", "Sześć jednakowych ekranów: przed każdym pilotem PFD i ND, pośrodku dwa ekrany ECAM o silnikach i systemach.", [-15.95, 0.38, 0.5]),
+            el("Osłona z FCU", "Daszek nad ekranami chroni je przed słońcem. Na nim panel autopilota (FCU): pokrętła prędkości, kursu, wysokości i wznoszenia.", [-15.86, 0.47, 0.0]),
+            el("Pedestał", "Konsola między fotelami: komputery nawigacyjne (MCDU), dźwignie, radia.", [-15.15, 0.14, 0.0]),
+            el("Dźwignie ciągu", "Dwie dźwignie z zatrzaskami CL, FLX/MCT i TOGA. Do tyłu – odwracacz ciągu.", [-15.5, 0.32, -0.05]),
+            el("Panel górny", "Przełączniki systemów: paliwo, prąd, hydraulika, klimatyzacja, światła. Zgaszony przycisk znaczy: wszystko w porządku.", [-15.4, 1.2, 0.0]),
+            el("Sidestick", "Mały drążek z boku fotela zamiast wolantu. Ruch sidesticka trafia do komputerów sterowania lotem.", [-15.34, 0.36, 1.2]),
+            el("Fotel kapitana", "Kapitan siedzi po lewej, pierwszy oficer po prawej. Fotele przesuwają się elektrycznie.", [-14.95, 0.55, 0.57]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Kokpit A320",
+                view([-14.45, 1.0, 0.0], [-15.95, 0.2, 0.0]),
+                "Kokpit A320 jest dla **dwóch pilotów**. Kapitan siedzi po lewej, pierwszy oficer po prawej, \
+                 a wszystko, czego potrzebują, jest w zasięgu ręki: ekrany przed nimi, dźwignie między nimi, \
+                 przełączniki nad głową.\n\n\
+                 To był pierwszy samolot pasażerski z **sidestickami** i komputerami między pilotem a sterami \
+                 (fly-by-wire). Ten sam układ kokpitu mają A318, A319, A321 – pilot przesiada się między nimi \
+                 po krótkim szkoleniu.",
+            )
+            .focus(Part::Cockpit)
+            .inside(),
+            Tab::new(
+                "Sześć ekranów",
+                view([-14.75, 0.9, 0.0], [-15.94, 0.21, 0.0]),
+                "Przed każdym pilotem są dwa ekrany: **PFD** (najważniejsze przyrządy lotu) i **ND** (mapa \
+                 z trasą). Pośrodku dwa ekrany **ECAM**: górny (E/WD) pokazuje silniki, klapy i ostrzeżenia, \
+                 dolny (SD) – wybrany system, tu podwozie i hamulce.\n\n\
+                 Ekrany są jednakowe – gdy jeden się zepsuje, jego obraz przechodzi na sąsiedni.",
+            )
+            .focus(Part::Cockpit)
+            .inside(),
+            Tab::new(
+                "PFD – przyrządy lotu",
+                view([-15.42, 0.3, 0.8], [-15.93, 0.205, 0.8]),
+                "Na środku **sztuczny horyzont**: niebieskie niebo, brązowa ziemia, żółty symbol samolotu. \
+                 Gdy samolot się przechyla, horyzont obraca się na ekranie.\n\n\
+                 Po lewej taśma **prędkości** (w węzłach), po prawej **wysokości** (w stopach) i prędkości \
+                 pionowej, na dole **kurs**. U góry tryby pracy autopilota i automatu ciągu.",
+            )
+            .focus(Part::Cockpit)
+            .inside()
+            .plane(|p| {
+                p.air = 1.0;
+                p.run = 1.0;
+                p.thrust = 0.55;
+                p.gear_up = 1.0;
+            })
+            .ctl(play("Ruchy sidesticka", Anim::Sidestick)),
+            Tab::new(
+                "Sidestick i pedały",
+                view([-14.85, 0.68, 0.72], [-15.36, 0.2, 1.16]),
+                "Pilot steruje **sidestickiem** – małym drążkiem z boku fotela. W lewo i w prawo przechyla \
+                 samolot, do siebie i od siebie podnosi i opuszcza nos. Pedały pod nogami poruszają sterem \
+                 kierunku.\n\n\
+                 Sidestick nie jest połączony linkami ze sterami: jego ruch odczytują **komputery** i same \
+                 wychylają powierzchnie sterowe, pilnując, żeby samolot nie wyszedł poza bezpieczne granice. \
+                 Sidesticki kapitana i pierwszego oficera nie ruszają się razem.",
+            )
+            .focus(Part::Cockpit)
+            .inside()
+            .plane(|p| {
+                p.air = 1.0;
+                p.run = 1.0;
+                p.thrust = 0.55;
+                p.gear_up = 1.0;
+            })
+            .ctl(play("Ruchy sidesticka", Anim::Sidestick)),
+            Tab::new(
+                "Pedestał i dźwignie ciągu",
+                view([-15.08, 0.72, 0.22], [-15.55, 0.18, 0.0]),
+                "Między fotelami jest **pedestał**. Z przodu dwa komputery **MCDU** – przez nie pilot wpisuje \
+                 trasę. Pośrodku **dźwignie ciągu** z zatrzaskami: IDLE, CL (wznoszenie), FLX/MCT i TOGA (pełny \
+                 ciąg do startu). Po bokach kółka trymera, z lewej dźwignia hamulców aerodynamicznych, \
+                 z prawej – klap.\n\n\
+                 W A320 dźwignie nie ruszają się same, gdy ciągiem steruje autopilot: stoją w zatrzasku CL, \
+                 a komputer zmienia ciąg w granicach ustawionych dźwignią.",
+            )
+            .focus(Part::Cockpit)
+            .inside()
+            .ctl(play("Dźwignie ciągu", Anim::ThrustLevers)),
+            Tab::new(
+                "Panel górny",
+                view([-14.8, 0.55, 0.0], [-15.42, 1.15, 0.0]),
+                "Nad głowami pilotów jest **panel górny** z przełącznikami systemów: paliwo, prąd, hydraulika, \
+                 klimatyzacja, przeciwoblodzenie, światła zewnętrzne, APU.\n\n\
+                 Airbus przyjął zasadę **ciemnego kokpitu**: gdy wszystko działa, przyciski są zgaszone. \
+                 Świeci tylko to, co wymaga uwagi – na niebiesko stan chwilowy, na bursztynowo usterka.",
+            )
+            .focus(Part::Cockpit)
+            .inside(),
         ],
     }
 }

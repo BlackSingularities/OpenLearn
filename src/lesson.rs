@@ -180,6 +180,10 @@ pub enum Anim {
     ApuStart,
     /// Załadunek ładowni.
     Loading,
+    /// Sidestick i pedały w kokpicie.
+    Sidestick,
+    /// Dźwignie ciągu od biegu jałowego do startu.
+    ThrustLevers,
 }
 
 /// Ujęcie kamery zakładki.

@@ -11,7 +11,7 @@ use std::f32::consts::{FRAC_PI_2, PI};
 use glam::{Mat4, Vec3};
 
 use super::a320::{fus_point, fus_row, hinge, node, pt, Part, PlaneState, PAINT};
-use crate::geom::{Mat, MeshBuilder, Piece};
+use crate::geom::{Mat, MeshBuilder, Piece, F_ONESIDE};
 
 /* ------------------------------------------------------------------ punkty poszycia */
 
@@ -144,11 +144,23 @@ const EXITS: [(f32, f32, f32, f32, f32); 2] = [(14.10, 4.45, 0.51, 0.91, 0.12), 
 pub const CARGO: [(f32, f32, f32, f32, f32); 3] = [(8.85, 2.78, 1.82, 1.24, 0.12), (24.0, 2.80, 1.82, 1.24, 0.12), (27.15, 2.95, 0.95, 0.77, 0.1)];
 
 /// Okna kokpitu: wielokąty w przestrzeni (x, kąt od pionu w stopniach) – szyba przednia i dwa okna boczne.
-const COCKPIT: [[(f32, f32); 4]; 3] = [
+pub const COCKPIT: [[(f32, f32); 4]; 3] = [
     [(1.44, 3.0), (1.80, 3.0), (2.03, 40.0), (1.72, 44.0)],
     [(2.09, 38.0), (2.43, 33.0), (2.49, 58.0), (2.13, 61.0)],
     [(2.57, 37.0), (3.20, 46.0), (3.22, 66.0), (2.61, 63.0)],
 ];
+
+/// Czy punkt (x, kąt od pionu w stopniach) leży w oknie kokpitu zmniejszonym do `k` (wokół środka okna).
+pub fn in_cockpit_window(x: f32, deg: f32, k: f32) -> bool {
+    COCKPIT.iter().any(|w| {
+        let c = w.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / 4.0, s.1 + p.1 / 4.0));
+        let q: Vec<(f32, f32)> = w.iter().map(|&(a, b)| (c.0 + (a - c.0) * k, c.1 + (b - c.1) * k)).collect();
+        // wielokąt wypukły: punkt po tej samej stronie każdej krawędzi (x i kąt w porównywalnej skali)
+        let s = |a: (f32, f32), b: (f32, f32)| (b.0 - a.0) * (deg - a.1) / 100.0 - (b.1 - a.1) / 100.0 * (x - a.0);
+        let v: Vec<f32> = (0..4).map(|i| s(q[i], q[(i + 1) % 4])).collect();
+        v.iter().all(|&t| t > 0.0) || v.iter().all(|&t| t < 0.0)
+    })
+}
 
 /// Węzły drzwi: pasażerskie L1, L2, R1, R2 (R – lustrzane), luki ładowni (prawa burta).
 pub const N_DOOR: u32 = 70;
@@ -174,11 +186,12 @@ pub fn add(mesh: &mut MeshBuilder) {
     }
     for w in COCKPIT {
         let o = densify(&w, 0.05);
-        both(mesh, &patch(&o, &by_angle, 0.008), GLASS, Part::Cockpit.id());
+        // szyba i ramka widoczne tylko z zewnątrz – z kokpitu przez otwór w poszyciu widać niebo
+        both(mesh, &patch(&o, &by_angle, 0.008), GLASS, Part::Cockpit.id() | F_ONESIDE);
         // ramka: ciemna obwódka wokół szyby
         let c = w.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / 4.0, s.1 + p.1 / 4.0));
         let big: Vec<(f32, f32)> = densify(&w.map(|(x, d)| (c.0 + (x - c.0) * 1.06, c.1 + (d - c.1) * 1.06)), 0.05);
-        both(mesh, &patch(&big, &by_angle, 0.004), GAP, Part::Cockpit.id());
+        both(mesh, &patch(&big, &by_angle, 0.004), GAP, Part::Cockpit.id() | F_ONESIDE);
     }
     // wyjścia nad skrzydłem: szczelina, okno w klapie
     for e in EXITS {

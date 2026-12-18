@@ -15,7 +15,7 @@ use crate::geom::{lin, Mat, MeshBuilder, Piece, F_CARGO};
 /// Podłoga kabiny, sufit, wnętrze kadłuba od – do (ściana kokpitu, tylna przegroda ciśnieniowa).
 pub const FLOOR: f32 = 3.52;
 const CEIL: f32 = 5.80;
-const X0: f32 = 3.62;
+pub const X0: f32 = 3.62;
 const X1: f32 = 31.30;
 /// Grubość ściany (poszycie, wręgi, izolacja, wykładzina).
 const WALL: f32 = 0.10;
