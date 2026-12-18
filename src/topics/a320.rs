@@ -1,5 +1,5 @@
 //! Samolot pasażerski na przykładzie Airbusa A320ceo: spacer dookoła i moduły podzespołów.
-//! Etap 3 przejścia z A350: płatowiec i silnik CFM56-5B z modułem; kolejne moduły dochodzą z podzespołami.
+//! Etap 4 przejścia z A350: płatowiec, silnik, podwozie, drzwi, światła i APU z modułami.
 
 use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic};
 use crate::model::a320::Part;
@@ -13,8 +13,14 @@ pub fn topic() -> Topic {
         summary: "Airbus A320 w 3D – najpopularniejszy samolot rodziny wąskokadłubowej Airbusa. Model powstaje od nowa, podzespół po podzespole.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![engine()],
-        labels: vec![(Part::Engine, Vec3::new(-5.6, -0.4, 7.2))],
+        modules: vec![engine(), gear(), doors(), lights(), apu()],
+        labels: vec![
+            (Part::Engine, Vec3::new(-5.6, -0.4, 7.2)),
+            (Part::Gear, Vec3::new(-0.2, -3.0, 4.6)),
+            (Part::Doors, Vec3::new(-13.4, 0.6, 2.1)),
+            (Part::Lights, Vec3::new(2.8, 0.4, 17.1)),
+            (Part::Apu, Vec3::new(18.0, 1.4, 0.0)),
+        ],
     }
 }
 
@@ -32,8 +38,9 @@ fn tour() -> Vec<Tab> {
          odmianach opowie osobny moduł.\n\n\
          Model jest budowany od nowa, podzespół po podzespole. Jest już płatowiec: kadłub (37,6 m długości, \
          przekrój około 4 m), skrzydło o rozpiętości 34,1 m z małymi płetwami na końcach (tzw. wingtip fence, \
-         znak rozpoznawczy wersji ceo), usterzenie, podwozie i silniki **CFM56-5B** – te mają już cały środek \
-         (kliknij silnik). Podwozie w szczegółach, drzwi, światła i kabina dojdą w kolejnych etapach.",
+         znak rozpoznawczy wersji ceo), usterzenie, chowane podwozie, drzwi i okna, światła, APU w ogonie i silniki **CFM56-5B** \
+         z całym środkiem. Kliknij podpis części, żeby otworzyć jej moduł. Kabina i kokpit dojdą \
+         w kolejnych etapach.",
     )]
 }
 
@@ -183,4 +190,256 @@ fn engine_elements() -> Vec<Element> {
         el("Dysza rdzenia i stożek", "Wylot gorących spalin z rdzenia. Stożek w środku wygładza strumień na końcu silnika.", [-2.6, -2.0, 6.05]),
         el("Pylon", "Wysięgnik, na którym silnik wisi pod skrzydłem. Prowadzi przewody paliwa, powietrza, prądu i sterowania. Jest tak zbudowany, żeby w razie wielkiego przeciążenia silnik oderwał się bez rozrywania zbiornika paliwa w skrzydle.", [-4.2, -0.65, 5.8]),
     ]
+}
+
+/* ------------------------------------------------------------------ podwozie */
+
+fn play(label: &'static str, anim: Anim) -> Ctl {
+    Ctl::Play { label, anim }
+}
+
+fn el(name: &'static str, desc: &'static str, at: [f32; 3]) -> Element {
+    Element { name, desc, at: Vec3::from_array(at) }
+}
+
+fn gear() -> Module {
+    Module {
+        id: "podwozie",
+        title: "Podwozie",
+        summary: "Goleń z amortyzatorem, koła i hamulce, chowanie w locie i skręcanie kół przednich",
+        icon: icon::CIRCLES_THREE,
+        part: Some(Part::Gear),
+        elements: vec![
+            el("Podwozie przednie", "Dwa mniejsze koła pod kokpitem. Można je skręcać – tak samolot kołuje po lotnisku. W locie goleń chowa się do przodu, do wnęki w nosie.", [-12.8, -2.4, 0.9]),
+            el("Podwozie główne", "Dwie golenie pod skrzydłami, każda z dwoma dużymi kołami. Niosą prawie cały ciężar samolotu – nawet 78 ton.", [-0.2, -1.9, 4.5]),
+            el("Amortyzator", "Chromowany tłok w goleni, wypełniony olejem i azotem. Przy przyziemieniu ugina się i łagodzi uderzenie o pas.", [-0.15, -2.7, 4.1]),
+            el("Hamulce", "Tarcze z włókna węglowego wewnątrz kół głównych. Po mocnym hamowaniu nagrzewają się do kilkuset stopni.", [-0.2, -3.2, 3.2]),
+            el("Wnęka podwozia", "Miejsce na schowane koła w owiewce pod kadłubem. W A320 koła główne nie mają drzwi – w locie widać je od spodu.", [-0.5, -2.35, 1.3]),
+            el("Drzwi wnęki przedniej", "Otwierają się tylko na czas chowania i wypuszczania golenia, potem zamykają – kadłub jest gładszy.", [-13.8, -2.15, 0.6]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Podwozie z bliska",
+                view([-22.0, -2.5, 16.0], [-6.0, -2.8, 2.0]),
+                "Na ziemi A320 stoi na **trzech goleniach**: przedniej pod kokpitem i dwóch głównych pod \
+                 skrzydłami, 7,6 m od siebie. Koła przednie i główne dzieli 12,6 m.\n\n\
+                 Każda goleń to wielki **amortyzator**: rura z tłokiem, w środku olej i sprężony azot. Azot \
+                 działa jak sprężyna, a olej przeciskany przez wąskie otwory hamuje odbicie – jak \
+                 w zawieszeniu samochodu, tylko dużo mocniej.",
+            )
+            .focus(Part::Gear),
+            Tab::new(
+                "Chowanie podwozia",
+                view([-12.0, -8.5, 17.0], [-4.0, -2.4, 1.0]),
+                "Zaraz po starcie pilot przestawia dźwignię podwozia na **UP**. Schowane koła nie stawiają \
+                 oporu powietrza – samolot leci szybciej i spala mniej paliwa.\n\n\
+                 Goleń przednia obraca się **do przodu**, do wnęki w nosie, a jej drzwi zamykają się za nią. \
+                 Golenie główne składają się **do środka**, do wnęki w owiewce pod kadłubem. Wszystko \
+                 porusza hydraulika – płyn pod ciśnieniem ok. 200 atmosfer. Gdyby zawiodła, podwozie \
+                 wypadnie samo pod własnym ciężarem.",
+            )
+            .focus(Part::Gear)
+            .plane(|p| {
+                p.air = 1.0;
+                p.run = 1.0;
+            })
+            .ctl(play("Chowanie i wypuszczanie", Anim::GearCycle)),
+            Tab::new(
+                "Koła i hamulce",
+                view([5.5, -2.7, 10.0], [-0.2, -2.6, 3.6]),
+                "Koła główne mają opony o średnicy prawie **1,2 m**, napompowane azotem do ok. **14 atmosfer** \
+                 – pięć razy mocniej niż opony samochodu. Azot nie pali się i nie zawiera wilgoci.\n\n\
+                 W środku każdego koła głównego jest pakiet **tarcz hamulcowych z węgla**. Komputer pilnuje, \
+                 żeby koło się nie zablokowało (jak ABS w aucie), a po wylądowaniu może hamować sam, \
+                 z siłą wybraną przez pilota (autobrake).",
+            )
+            .focus(Part::Gear),
+            Tab::new(
+                "Skręcanie kół",
+                view([-20.0, -1.5, 6.5], [-12.8, -3.2, 0.0]),
+                "Skręcają się tylko **koła przednie**. Pilot kręci nimi małym kółkiem przy fotelu – tillerem – \
+                 aż o 75° w każdą stronę, więc A320 zawraca na zwykłej drodze kołowania. Przy dużej \
+                 prędkości na pasie wystarczają pedały orczyka (do 6°).\n\n\
+                 Koła główne się nie skręcają: samolot obraca się wokół nich jak wózek sklepowy.",
+            )
+            .focus(Part::Gear)
+            .ctl(play("Skręt kół", Anim::Steering)),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ drzwi */
+
+fn doors() -> Module {
+    Module {
+        id: "drzwi",
+        title: "Drzwi i wyjścia",
+        summary: "Drzwi pasażerskie, wyjścia nad skrzydłem, luki ładowni i ewakuacja",
+        icon: icon::DOOR_OPEN,
+        part: Some(Part::Doors),
+        elements: vec![
+            el("Drzwi przednie", "Lewe przednie drzwi – tędy wchodzą pasażerowie. Po prawej stronie są takie same drzwi dla obsługi (catering).", [-13.4, 1.3, 2.0]),
+            el("Drzwi tylne", "Drugie drzwi pasażerskie, przy tylnej kuchni. Też po obu stronach.", [11.3, 1.3, 1.95]),
+            el("Wyjścia nad skrzydłem", "Dwie pary małych wyjść awaryjnych. Klapę wyjmuje się do środka albo odchyla na zewnątrz, a pasażerowie wychodzą na skrzydło.", [-3.5, 1.1, 2.0]),
+            el("Okna", "43 okna po każdej stronie, co 53,5 cm. Mają trzy szyby z akrylu; w środkowej jest mały otworek wyrównujący ciśnienie.", [2.0, 0.85, 1.98]),
+            el("Okna kokpitu", "Szyba przednia i dwa okna boczne z każdej strony. Pierwsze okno boczne można odsunąć – to też wyjście awaryjne pilotów.", [-15.9, 1.0, 0.9]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Drzwi i okna",
+                view([-26.0, 1.5, 14.0], [-8.0, -0.5, 0.0]),
+                "A320 ma **cztery drzwi pasażerskie** – dwie pary, z przodu i z tyłu, po obu stronach – oraz \
+                 **cztery wyjścia awaryjne** nad skrzydłem. Wszystkie wyjścia tak rozmieszczono, żeby 180 \
+                 osób opuściło samolot w **90 sekund**, nawet gdy połowa wyjść jest zablokowana.\n\n\
+                 Na prawej burcie, nisko, są **luki ładowni** na bagaż.",
+            )
+            .focus(Part::Doors),
+            Tab::new(
+                "Jak otwierają się drzwi",
+                view([-20.0, 0.8, 7.5], [-13.4, 0.2, 1.9]),
+                "W locie powietrze w kabinie ma większe ciśnienie niż na zewnątrz i z siłą kilku ton dociska \
+                 drzwi do framugi – w locie nie da się ich otworzyć.\n\n\
+                 Żeby otworzyć drzwi na ziemi, trzeba je najpierw **unieść i wysunąć** na zewnątrz z otworu. \
+                 Potem obracają się na ramieniu **do przodu** i stają równolegle do kadłuba. W dolnej części \
+                 drzwi jest złożona **zjeżdżalnia** – gdy drzwi są uzbrojone, otwarcie ich sama napompuje \
+                 ją w kilka sekund.",
+            )
+            .focus(Part::Doors)
+            .ctl(play("Otwieranie drzwi", Anim::DoorOpen)),
+            Tab::new(
+                "Wyjścia nad skrzydłem",
+                view([-6.0, 2.4, 9.5], [-3.5, 0.3, 1.9]),
+                "Nad skrzydłem są **dwie pary** mniejszych wyjść awaryjnych (typu III). Otwiera je pasażer \
+                 siedzący obok – dlatego przed startem załoga pyta, czy zgadza się pomóc.\n\n\
+                 Pasażerowie wychodzą na **skrzydło**, a z jego tylnej krawędzi zsuwają się na ziemię po \
+                 krótkiej zjeżdżalni wysuwanej z owiewki pod kadłubem.",
+            )
+            .focus(Part::Doors),
+            Tab::new(
+                "Luki ładowni",
+                view([-17.0, -1.6, -11.0], [-5.0, -1.3, -1.8]),
+                "Pod podłogą kabiny są dwie **ładownie** na bagaż i towar: przednia i tylna, a za tylną mała \
+                 ładownia na bagaż luzem. Ich luki są na **prawej** burcie, nisko – na wysokości wózków.\n\n\
+                 Luk unosi się na zawiasie górnej krawędzi. Bagaż ładuje się luzem albo w kontenerach – \
+                 A320 jako jeden z nielicznych samolotów tej wielkości może je zabierać.",
+            )
+            .focus(Part::Doors)
+            .ctl(play("Otwieranie luków", Anim::CargoOpen)),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ światła */
+
+fn lights() -> Module {
+    Module {
+        id: "swiatla",
+        title: "Światła",
+        summary: "Pozycyjne, beacon, stroboskopy, lądowania i kołowania – co świeci i kiedy",
+        icon: icon::LIGHTBULB,
+        part: Some(Part::Lights),
+        elements: vec![
+            el("Pozycyjne", "Czerwone na lewym końcu skrzydła, zielone na prawym, białe z tyłu. Po ich kolorach widać z daleka, w którą stronę leci samolot.", [2.8, 0.6, 17.1]),
+            el("Beacon", "Czerwone, migające światło na grzbiecie i pod brzuchem. Świeci, gdy pracują silniki – ostrzega obsługę naziemną.", [-3.0, 2.5, 0.0]),
+            el("Stroboskopy", "Białe, bardzo jasne błyski na końcach skrzydeł i ogonie. Włączane przy wejściu na pas.", [4.3, 0.2, 17.1]),
+            el("Światła lądowania", "Dwa silne reflektory pod skrzydłami, przy kadłubie. Wysuwają się w dół i oświetlają pas.", [-4.4, -1.3, 3.3]),
+            el("Światła na goleni", "Na przedniej goleni: światło kołowania (do przodu) i dwa światła zjazdu z pasa (na boki).", [-12.9, -2.2, 0.4]),
+            el("Logo", "Lampy w stateczniku poziomym oświetlają znak linii na usterzeniu pionowym.", [17.5, 1.3, 2.4]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Światła nocą",
+                view([-38.0, 10.0, 34.0], [0.0, -1.0, 0.0]),
+                "Światła samolotu są po to, żeby **widzieć** (pas, drogę kołowania, skrzydło) i żeby **być \
+                 widzianym** przez inne samoloty i ludzi na lotnisku. Każde ma swoją rolę i swój moment \
+                 włączenia.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .plane(|p| {
+                p.run = 1.0;
+                p.beacon = true;
+                p.strobe = true;
+                p.logo = true;
+                p.landing = true;
+                p.taxi = true;
+            }),
+            Tab::new(
+                "Od postoju do startu",
+                view([-34.0, 6.0, 28.0], [-2.0, -1.5, 2.0]),
+                "Załoga włącza światła po kolei, a każde mówi coś innym. **Pozycyjne** – tu stoi samolot. \
+                 **Beacon** – zaraz ruszą silniki, nie podchodź. **Kołowanie i zjazd z pasa** – samolot jedzie. \
+                 **Stroboskopy i lądowania** – wchodzi na pas i startuje.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .ctl(play("Światła po kolei", Anim::LightsSequence)),
+            Tab::new(
+                "Światła lądowania i kołowania",
+                view([-26.0, -2.6, 9.0], [-8.0, -2.4, 2.0]),
+                "**Światła lądowania** to dwa reflektory pod skrzydłami. Przy prędkości ok. 250 km/h muszą \
+                 oświetlić pas kilkaset metrów przed samolotem, więc mają wąską, bardzo jasną wiązkę. Gdy \
+                 nie są potrzebne, chowają się w skrzydło.\n\n\
+                 **Światło kołowania** na goleni przedniej świeci szerzej i bliżej, a dwa **światła zjazdu \
+                 z pasa** – na boki, żeby w nocy trafić w zakręt drogi kołowania.",
+            )
+            .focus(Part::Lights)
+            .night()
+            .plane(|p| {
+                p.run = 1.0;
+                p.landing = true;
+                p.taxi = true;
+                p.turnoff = true;
+            }),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ APU */
+
+fn apu() -> Module {
+    Module {
+        id: "apu",
+        title: "APU",
+        summary: "Mały silnik w ogonie: prąd i sprężone powietrze na ziemi",
+        icon: icon::LIGHTNING,
+        part: Some(Part::Apu),
+        elements: vec![
+            el("APU", "Mała turbina gazowa w stożku ogonowym, za tylną przegrodą ciśnieniową.", [17.2, 1.4, 0.0]),
+            el("Wlot powietrza", "Otwór z klapą na prawej burcie stożka. Klapa otwiera się przy rozruchu APU.", [15.9, 0.15, -0.95]),
+            el("Wylot spalin", "Otwór na samym końcu stożka ogonowego.", [19.4, 1.1, 0.0]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Silnik w ogonie",
+                view([26.0, 3.0, 11.0], [16.0, 0.6, 0.0]),
+                "**APU** (Auxiliary Power Unit) to mały silnik turbinowy w stożku ogonowym. Nie pcha \
+                 samolotu – daje **prąd** i **sprężone powietrze**, gdy duże silniki stoją.\n\n\
+                 Dzięki niemu na postoju działa klimatyzacja i oświetlenie, a sprężone powietrze z APU \
+                 kręci rozruszniki silników przed odlotem. W razie awarii może też zasilać samolot w locie.",
+            )
+            .focus(Part::Apu),
+            Tab::new(
+                "APU od środka",
+                view([17.5, 1.8, 6.0], [17.0, 0.8, 0.0]),
+                "W przekroju widać, jak mało miejsca zajmuje APU: to turbina wielkości dużej walizki, \
+                 o mocy ok. **450 kW**, ważąca ok. 160 kg. Z przodu ma przekładnię z **prądnicą**, \
+                 za nią sprężarkę, która daje powietrze do samolotu, a z tyłu turbinę.\n\n\
+                 Spaliny wylatują przez otwór na końcu stożka, a cała komora APU jest oddzielona od kabiny \
+                 ognioodporną przegrodą i ma własną instalację gaśniczą.",
+            )
+            .focus(Part::Apu)
+            .half_left(),
+            Tab::new(
+                "Rozruch APU",
+                view([12.5, -0.6, -6.5], [16.2, 0.3, -0.6]),
+                "APU uruchamia się z akumulatorów samolotu – to pierwsze, co robi załoga po wejściu na pokład, \
+                 jeśli na lotnisku nie ma zasilania naziemnego. Najpierw otwiera się **klapa wlotu \
+                 powietrza**, potem elektryczny rozrusznik kręci turbinę, a po ok. minucie APU pracuje \
+                 samo.",
+            )
+            .focus(Part::Apu)
+            .ctl(play("Rozruch APU", Anim::ApuStart)),
+        ],
+    }
 }

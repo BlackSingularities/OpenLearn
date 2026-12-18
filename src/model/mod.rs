@@ -1,6 +1,9 @@
 //! Modele 3D i wskazywanie ich części kursorem.
 
 pub mod a320;
+pub mod a320_gear;
+pub mod a320_lights;
+pub mod a320_skin;
 pub mod cfm56;
 
 use glam::{Mat4, Vec3};

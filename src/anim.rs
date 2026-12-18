@@ -16,6 +16,12 @@ impl Anim {
             Anim::ControlsCycle => 12.0,
             Anim::EngineStart => 20.0,
             Anim::Reverse => 17.0,
+            Anim::GearCycle => 16.0,
+            Anim::Steering => 12.0,
+            Anim::DoorOpen => 12.0,
+            Anim::CargoOpen => 12.0,
+            Anim::LightsSequence => 30.0,
+            Anim::ApuStart => 16.0,
         }
     }
 
@@ -85,6 +91,89 @@ impl Anim {
                     Some("Drzwi się zamykają, spojlery chowają – samolot kołuje")
                 }
             }
+            Anim::GearCycle => {
+                p.air = 1.0;
+                p.run = 1.0;
+                p.thrust = 0.6;
+                if t < 2.0 {
+                    Some("Samolot oderwał się od pasa – pilot przestawia dźwignię podwozia na UP")
+                } else if t < 8.0 {
+                    p.gear_up = 1.0;
+                    Some("Drzwi wnęki przedniej się otwierają, golenie chowają się: przednia do przodu, główne do środka")
+                } else if t < 10.0 {
+                    p.gear_up = 1.0;
+                    Some("Podwozie schowane – koła główne zostają w owiewce odkryte, drzwi wnęki przedniej zamknięte")
+                } else {
+                    Some("Przed lądowaniem dźwignia DOWN – podwozie wypada i blokuje się w pozycji wypuszczonej")
+                }
+            }
+            Anim::Steering => {
+                let w = (t / self.duration() * std::f32::consts::TAU).sin();
+                p.steer = w;
+                Some(if w.abs() < 0.3 { "Koła przednie prosto" } else if w > 0.0 { "Skręt w lewo – pilot kręci małym kółkiem (tillerem) przy fotelu" } else { "Skręt w prawo – koła główne się nie skręcają, samolot obraca się wokół nich" })
+            }
+            Anim::DoorOpen => {
+                if t < 2.0 {
+                    Some("Drzwi są zamknięte i zablokowane – kadłub jest szczelny")
+                } else if t < 5.0 {
+                    p.door = 0.25;
+                    Some("Klamka w górę: drzwi unoszą się i wysuwają na zewnątrz z otworu")
+                } else {
+                    p.door = 1.0;
+                    Some("Drzwi obracają się na ramieniu do przodu i opierają o kadłub")
+                }
+            }
+            Anim::CargoOpen => {
+                if t < 2.0 {
+                    Some("Luki ładowni po prawej stronie, nisko – na wysokości wózków bagażowych")
+                } else {
+                    p.cargo = 1.0;
+                    Some("Luk unosi się na zawiasie górnej krawędzi – napęd hydrauliczny z ręcznej pompki albo elektrycznej")
+                }
+            }
+            Anim::LightsSequence => {
+                p.nav = true;
+                if t < 5.0 {
+                    Some("Postój: świecą tylko światła pozycyjne – czerwone z lewej, zielone z prawej, białe z tyłu")
+                } else if t < 10.0 {
+                    p.beacon = true;
+                    p.logo = true;
+                    Some("Przed uruchomieniem silników – czerwony beacon: uwaga, silniki zaraz ruszą")
+                } else if t < 16.0 {
+                    p.beacon = true;
+                    p.logo = true;
+                    p.taxi = true;
+                    p.turnoff = true;
+                    p.run = 1.0;
+                    Some("Kołowanie: światło kołowania i światła zjazdu z pasa na goleni przedniej")
+                } else if t < 24.0 {
+                    p.beacon = true;
+                    p.logo = true;
+                    p.taxi = true;
+                    p.turnoff = true;
+                    p.strobe = true;
+                    p.landing = true;
+                    p.run = 1.0;
+                    Some("Wejście na pas: białe stroboskopy i światła lądowania – samolot dobrze widać z daleka")
+                } else {
+                    p.beacon = true;
+                    p.strobe = true;
+                    p.wing_light = true;
+                    p.run = 1.0;
+                    Some("Reflektory krawędzi natarcia – w nocy załoga sprawdza nimi, czy na skrzydle nie osiada lód")
+                }
+            }
+            Anim::ApuStart => {
+                if t < 3.0 {
+                    Some("APU wyłączone – samolot zasila z lotniska albo z akumulatorów")
+                } else if t < 6.0 {
+                    p.apu = 0.3;
+                    Some("Klapa wlotu powietrza otwiera się na prawej burcie stożka ogonowego")
+                } else {
+                    p.apu = 1.0;
+                    Some("APU pracuje: daje prąd i sprężone powietrze do klimatyzacji i rozruchu silników")
+                }
+            }
         };
         Beat { state: s, caption, done }
     }
@@ -98,7 +187,7 @@ mod tests {
     #[test]
     fn sequences_end() {
         let base = SceneState { plane: PlaneState::default(), night: false, par: crate::lesson::par_defaults() };
-        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse] {
+        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse, Anim::GearCycle, Anim::Steering, Anim::DoorOpen, Anim::CargoOpen, Anim::LightsSequence, Anim::ApuStart] {
             assert!(a.at(a.duration() + 1.0, &base).done);
             assert!(!a.at(0.5, &base).done);
         }

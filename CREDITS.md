@@ -11,6 +11,10 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
 - **Silnik CFM56-5B** – obrys gondoli z pomiarów własnego modelu autora; dane silnika (średnica wentylatora 68,3 cala,
   liczba łopat i stopni, obroty wałów, stosunek obejścia, odwracacz z czterema drzwiami) z ogólnodostępnych opisów
   producenta CFM International i dokumentacji lotniskowej Airbusa. Wnętrze narysowane schematycznie z tych liczb.
+- **Podwozie, drzwi, okna, światła i APU A320** – położenia okien, wyjść nad skrzydłem, okien kokpitu, beaconów
+  i golenia z pomiarów własnych modeli autora; wymiary drzwi i luków, rozstaw i baza kół, rozmieszczenie świateł
+  zewnętrznych i położenie APU (Honeywell 131-9A) z dokumentacji lotniskowej Airbusa i ogólnodostępnych opisów
+  producentów. Wszystko zbudowane w kodzie z tych liczb, bez gotowych siatek.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

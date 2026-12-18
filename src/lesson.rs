@@ -28,6 +28,12 @@ pub enum Field {
     /// Silniki pracują (0/1) i odwracacz ciągu (0–1).
     Engines,
     Reverser,
+    Steer,
+    Cargo,
+    Apu,
+    Turnoff,
+    Logo,
+    WingLight,
     E(EP),
 }
 
@@ -91,6 +97,12 @@ impl Field {
             Field::Trim => p.trim / TRIM_MAX,
             Field::Engines => p.run,
             Field::Reverser => p.reverser,
+            Field::Steer => p.steer,
+            Field::Cargo => p.cargo,
+            Field::Apu => p.apu,
+            Field::Turnoff => b(p.turnoff),
+            Field::Logo => b(p.logo),
+            Field::WingLight => b(p.wing_light),
             Field::E(k) => s.par[k as usize],
         }
     }
@@ -115,6 +127,12 @@ impl Field {
             Field::Trim => p.trim = v * TRIM_MAX,
             Field::Engines => p.run = v,
             Field::Reverser => p.reverser = v,
+            Field::Steer => p.steer = v,
+            Field::Cargo => p.cargo = v,
+            Field::Apu => p.apu = v,
+            Field::Turnoff => p.turnoff = on,
+            Field::Logo => p.logo = on,
+            Field::WingLight => p.wing_light = on,
             Field::E(k) => s.par[k as usize] = v,
         }
     }
@@ -145,6 +163,18 @@ pub enum Anim {
     EngineStart,
     /// Lądowanie z odwracaczem ciągu.
     Reverse,
+    /// Chowanie i wypuszczanie podwozia.
+    GearCycle,
+    /// Skręt kół przednich przy kołowaniu.
+    Steering,
+    /// Otwieranie drzwi pasażerskich.
+    DoorOpen,
+    /// Otwieranie luków ładowni.
+    CargoOpen,
+    /// Światła przy kolejnych fazach lotu (noc).
+    LightsSequence,
+    /// Rozruch APU.
+    ApuStart,
 }
 
 /// Ujęcie kamery zakładki.
@@ -223,6 +253,11 @@ impl Tab {
     /// Przekrój płaszczyzną symetrii: zdjęta prawa połowa.
     pub fn half(mut self) -> Self {
         self.half = 1.0;
+        self
+    }
+    /// Przekrój płaszczyzną symetrii: zdjęta lewa połowa (widok z lewej do środka).
+    pub fn half_left(mut self) -> Self {
+        self.half = -1.0;
         self
     }
     /// Lewy silnik w przekroju.

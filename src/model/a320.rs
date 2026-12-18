@@ -15,18 +15,18 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{Mat4, Vec3};
 
-use crate::geom::{lerp_table, Finish, Mat, MeshBuilder, Piece, F_SKIN};
+use crate::geom::{lerp_table, Mat, MeshBuilder, Piece, F_SKIN};
 
 /// Przesunięcie z układu pomiarów do układu programu.
-const DX: f32 = -18.0;
-const DY: f32 = -3.955;
+pub(crate) const DX: f32 = -18.0;
+pub(crate) const DY: f32 = -3.955;
 
 /// Płyta postojowa (koła na ziemi, amortyzatory ugięte pod ciężarem).
 pub const GROUND: f32 = 0.20 + DY;
 pub const NOSE_X: f32 = DX;
 pub const TAIL_X: f32 = 37.30 + DX;
 
-fn pt(x: f32, y: f32, z: f32) -> Vec3 {
+pub(crate) fn pt(x: f32, y: f32, z: f32) -> Vec3 {
     Vec3::new(x + DX, y + DY, z)
 }
 
@@ -156,6 +156,16 @@ pub struct PlaneState {
     /// Kąty obrotu wirników N1 i N2 (rad) – liczone w czasie z prędkości, nie ustawiane w zakładkach.
     pub n1_turn: f32,
     pub n2_turn: f32,
+    /// Skręt kół przednich (−1…1, ±75°).
+    pub steer: f32,
+    /// Luki ładowni: 0 – zamknięte, 1 – otwarte.
+    pub cargo: f32,
+    /// APU: 0 – wyłączone, 1 – pracuje.
+    pub apu: f32,
+    pub turnoff: bool,
+    pub logo: bool,
+    /// Reflektory krawędzi natarcia (oglądanie oblodzenia).
+    pub wing_light: bool,
 }
 
 impl Default for PlaneState {
@@ -184,6 +194,12 @@ impl Default for PlaneState {
             reverser: 0.0,
             n1_turn: 0.0,
             n2_turn: 0.0,
+            steer: 0.0,
+            cargo: 0.0,
+            apu: 0.0,
+            turnoff: false,
+            logo: false,
+            wing_light: false,
         }
     }
 }
@@ -218,14 +234,21 @@ impl PlaneState {
         go(&mut self.pitch, to.pitch);
         go(&mut self.yaw, to.yaw);
         go(&mut self.trim, to.trim);
-        go(&mut self.gear_up, to.gear_up);
+        self.gear_up += (to.gear_up - self.gear_up) * (dt * 0.7).min(1.0);
         go(&mut self.thrust, to.thrust);
-        go(&mut self.door, to.door);
         go(&mut self.air, to.air);
         go(&mut self.bank, to.bank);
         go(&mut self.att_pitch, to.att_pitch);
         go(&mut self.att_yaw, to.att_yaw);
         go(&mut self.reverser, to.reverser);
+        go(&mut self.steer, to.steer);
+        // drzwi i luki ruszają się wolniej (napęd ręczny albo elektryczny)
+        self.door += (to.door - self.door) * (dt * 1.4).min(1.0);
+        self.cargo += (to.cargo - self.cargo) * (dt * 1.0).min(1.0);
+        self.apu += (to.apu - self.apu) * (dt * 0.5).min(1.0);
+        self.turnoff = to.turnoff;
+        self.logo = to.logo;
+        self.wing_light = to.wing_light;
         // silnik rozkręca się i zwalnia wolniej niż ruszają się stery
         self.run += (to.run - self.run) * (dt * 0.8).min(1.0);
         self.pivot = to.pivot;
@@ -284,7 +307,7 @@ const BELLY_Y: f32 = 3.25;
 const BELLY_UP: f32 = 0.85;
 const BELLY_N: f32 = 3.6;
 
-fn fus_row(x: f32) -> [f32; 6] {
+pub(crate) fn fus_row(x: f32) -> [f32; 6] {
     let i = FUS.iter().position(|r| r[0] >= x).unwrap_or(FUS.len() - 1).max(1);
     let (a, b) = (FUS[i - 1], FUS[i]);
     let k = ((x - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0);
@@ -297,7 +320,7 @@ fn sp(v: f32, e: f32) -> f32 {
 }
 
 /// Punkt obrysu kadłuba w miejscu `x` (układ pomiarów) dla kąta `t` (0 – góra, π/2 – lewy bok).
-fn fus_point(x: f32, t: f32) -> (f32, f32) {
+pub(crate) fn fus_point(x: f32, t: f32) -> (f32, f32) {
     let [top, bot, hw, yw, nu, nl] = fus_row(x);
     let (s, c) = t.sin_cos();
     let (mut y, mut z) = if c >= 0.0 { (yw + (top - yw) * sp(c, 2.0 / nu), hw * sp(s, 2.0 / nu)) } else { (yw - (yw - bot) * sp(-c, 2.0 / nl), hw * sp(s, 2.0 / nl)) };
@@ -375,29 +398,29 @@ const FOIL_TC: f32 = 0.1108;
 /// Grubość względna wzdłuż rozpiętości (pomiar).
 const WING_TC: [(f32, f32); 6] = [(1.9, 0.150), (2.6, 0.142), (3.6, 0.130), (5.0, 0.122), (6.5, 0.112), (17.0, 0.115)];
 /// Wysokość krawędzi natarcia i spływu (cięciwa – razem wznios i skręcenie).
-const WING_LE_Y: [(f32, f32); 10] = [(1.9, 3.060), (2.6, 3.117), (3.6, 3.201), (4.0, 3.233), (6.0, 3.392), (7.5, 3.498), (10.0, 3.669), (13.0, 3.875), (16.0, 4.057), (17.0, 4.139)];
-const WING_TE_Y: [(f32, f32); 10] = [(1.9, 2.583), (2.6, 2.700), (3.6, 2.867), (4.0, 2.934), (6.0, 3.267), (7.5, 3.408), (10.0, 3.589), (13.0, 3.807), (16.0, 4.006), (17.0, 4.085)];
+pub(crate) const WING_LE_Y: [(f32, f32); 10] = [(1.9, 3.060), (2.6, 3.117), (3.6, 3.201), (4.0, 3.233), (6.0, 3.392), (7.5, 3.498), (10.0, 3.669), (13.0, 3.875), (16.0, 4.057), (17.0, 4.139)];
+pub(crate) const WING_TE_Y: [(f32, f32); 10] = [(1.9, 2.583), (2.6, 2.700), (3.6, 2.867), (4.0, 2.934), (6.0, 3.267), (7.5, 3.408), (10.0, 3.589), (13.0, 3.807), (16.0, 4.006), (17.0, 4.085)];
 const WING_ROOT: f32 = 1.9;
-const WING_TIP: f32 = 17.0;
+pub(crate) const WING_TIP: f32 = 17.0;
 /// Załamanie krawędzi spływu (do niego krawędź spływu jest prostopadła do kadłuba).
 const WING_KINK: f32 = 6.335;
 
-fn wing_le(z: f32) -> f32 {
+pub(crate) fn wing_le(z: f32) -> f32 {
     13.299 + (z - 3.0) * 0.5297
 }
-fn wing_te(z: f32) -> f32 {
+pub(crate) fn wing_te(z: f32) -> f32 {
     19.179 + (z - WING_KINK).max(0.0) * 0.2873
 }
 
 /// Punkt na cięciwie skrzydła (układ programu): `s` – ułamek cięciwy od krawędzi natarcia.
-fn wing_chord(z: f32, s: f32) -> Vec3 {
+pub(crate) fn wing_chord(z: f32, s: f32) -> Vec3 {
     let (le, te) = (wing_le(z), wing_te(z));
     let (yl, yt) = (lerp_table(&WING_LE_Y, z), lerp_table(&WING_TE_Y, z));
     pt(le + (te - le) * s, yl + (yt - yl) * s, z)
 }
 
 /// Punkt powierzchni skrzydła: grzbiet (`upper`) albo spód.
-fn wing_pt(z: f32, s: f32, upper: bool) -> Vec3 {
+pub(crate) fn wing_pt(z: f32, s: f32, upper: bool) -> Vec3 {
     let c = wing_te(z) - wing_le(z);
     let k = lerp_table(&WING_TC, z) / FOIL_TC;
     let t = if upper { lerp_table(&FOIL_UP, s) } else { lerp_table(&FOIL_LO, s) };
@@ -570,7 +593,7 @@ const ELEVATOR_S: f32 = 0.70;
 /// Oś przestawiania statecznika poziomego (układ pomiarów).
 const THS_PIVOT: (f32, f32) = (35.3, 4.85);
 
-fn htp_pt(z: f32, s: f32, side: f32) -> Vec3 {
+pub(crate) fn htp_pt(z: f32, s: f32, side: f32) -> Vec3 {
     let le = 33.021 + (z - 2.0) * 0.6305;
     let c = 36.028 + (z - 2.0) * 0.2229 - le;
     let y = 4.90 + (z - 2.0) * 0.089;
@@ -646,41 +669,9 @@ fn engine(mesh: &mut MeshBuilder) {
     mesh.add_sym(&Piece::loft(&rows, true), PAINT, part);
 }
 
-/// Podwozie (proste, nieruchome – pełne w etapie 4): przednie pod kokpitem, główne pod skrzydłami.
-fn gear(mesh: &mut MeshBuilder) {
-    let part = Part::Gear.id();
-    let g = 0.20;
-    let tyre = Mat::new(0x1c1c1e, 0.15).finish(Finish::Rubber);
-    let hub = Mat::metal(0xa9adb2, 0.5);
-    let strut = Mat::metal(0xc3c7cc, 0.6);
-    // przednie: dwa koła 30 × 8,8 in
-    let (nx, nr) = (5.2, 0.381);
-    let na = pt(nx, g + nr, 0.0);
-    for s in [-1.0f32, 1.0] {
-        mesh.add(&Piece::cylinder(na + Vec3::Z * 0.27 * s, Vec3::Z, nr, 0.22, 28), tyre, part);
-        mesh.add(&Piece::cylinder(na + Vec3::Z * 0.272 * s, Vec3::Z, 0.2, 0.225, 20), hub, part);
-    }
-    mesh.add(&Piece::tube(na - Vec3::Z * 0.3, na + Vec3::Z * 0.3, 0.05, 10), strut, part);
-    mesh.add(&Piece::tube(na, pt(nx - 0.05, 2.0, 0.0), 0.085, 14), strut, part);
-    // główne: po dwa koła 46 × 17 in, rozstaw 7,59 m
-    let (mx, mz, mr) = (17.84, 3.795, 0.5715);
-    let ma = pt(mx, g + mr, mz);
-    let mut ps = Vec::new();
-    for s in [-1.0f32, 1.0] {
-        ps.push((Piece::cylinder(ma + Vec3::Z * 0.465 * s, Vec3::Z, mr, 0.40, 32), tyre));
-        ps.push((Piece::cylinder(ma + Vec3::Z * 0.47 * s, Vec3::Z, 0.30, 0.405, 20), hub));
-    }
-    ps.push((Piece::tube(ma - Vec3::Z * 0.5, ma + Vec3::Z * 0.5, 0.07, 12), strut));
-    ps.push((Piece::tube(ma, pt(mx, 2.9, mz), 0.12, 16), strut));
-    ps.push((Piece::tube(pt(mx, 1.7, mz), pt(mx, 2.55, 1.85), 0.05, 10), strut));
-    for (p, m) in &ps {
-        mesh.add_sym(p, *m, part);
-    }
-}
-
 /* ------------------------------------------------------------------ model */
 
-const PAINT: Mat = Mat::new(0xf2f3f5, 0.55);
+pub(crate) const PAINT: Mat = Mat::new(0xf2f3f5, 0.55);
 const WING_MAT: Mat = Mat::new(0xd9dce0, 0.45);
 const SLAT_MAT: Mat = Mat::metal(0xbfc3c8, 0.55);
 
@@ -726,8 +717,11 @@ impl Plane {
         }
         tail_pieces(&mut mesh);
         engine(&mut mesh);
-        gear(&mut mesh);
-        Self { mesh, lamps: Vec::new(), lights: Vec::new() }
+        super::a320_gear::add(&mut mesh);
+        super::a320_skin::add(&mut mesh);
+        let (mut lamps, mut lights) = (Vec::new(), Vec::new());
+        super::a320_lights::add(&mut mesh, &mut lamps, &mut lights);
+        Self { mesh, lamps, lights }
     }
 
     /// Położenie węzłów w bieżącym stanie: cały samolot i ruchome powierzchnie sterowe.
@@ -779,6 +773,9 @@ impl Plane {
         let (a, b) = (fin_pt(RUDDER.0, RUDDER_S, 0.0), fin_pt(RUDDER.1, RUDDER_S, 0.0));
         out[node::RUDDER as usize] = world * hinge(a, b, -deg(25.0) * st.yaw);
         super::cfm56::pose(&mut out, world, st, engine_inlet());
+        super::a320_gear::pose(&mut out, world, st);
+        super::a320_skin::pose(&mut out, world, st);
+        super::a320_lights::pose(&mut out, world, st, _time);
         out
     }
 }

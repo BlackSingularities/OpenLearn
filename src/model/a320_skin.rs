@@ -1,0 +1,259 @@
+//! Poszycie A320: okna kabiny i kokpitu, drzwi pasażerskie, wyjścia nad skrzydłem i luki ładowni.
+//! Każdy element to łata dopasowana do kształtu kadłuba (pierścienie obrysu zwężane do środka – łata leży
+//! na zakrzywionym poszyciu, nie przecina go cięciwą).
+//!
+//! Położenia: okna i wyjścia nad skrzydłem – pomiar własnego modelu autora (rozstaw okien 0,535 m);
+//! wymiary drzwi i luków – dokumentacja lotniskowa Airbusa (drzwi pasażerskie 0,81 × 1,85 m, wyjścia
+//! awaryjne typu III 0,51 × 0,91 m, luki ładowni 1,82 × 1,24 m, luk ładowni tylnej części 0,95 × 0,77 m).
+
+use std::f32::consts::{FRAC_PI_2, PI};
+
+use glam::{Mat4, Vec3};
+
+use super::a320::{fus_point, fus_row, hinge, node, pt, Part, PlaneState, PAINT};
+use crate::geom::{Mat, MeshBuilder, Piece};
+
+/* ------------------------------------------------------------------ punkty poszycia */
+
+/// Punkt poszycia lewej burty dla parametru obrysu `t` (0 – grzbiet, π – spód), układ programu.
+fn surf(x: f32, t: f32) -> Vec3 {
+    let (y, z) = fus_point(x, t);
+    pt(x, y, z)
+}
+
+fn normal(x: f32, t: f32) -> Vec3 {
+    let e = 0.01;
+    let n = (surf(x, t + e) - surf(x, t - e)).cross(surf(x + e, t) - surf(x - e, t)).normalize_or(Vec3::Z);
+    let (y, z) = fus_point(x, t);
+    let out = Vec3::new(0.0, y - fus_row(x)[3], z);
+    if n.dot(out) < 0.0 {
+        -n
+    } else {
+        n
+    }
+}
+
+/// Bisekcja parametru obrysu: `f` maleje od grzbietu do spodu.
+fn solve_t(f: impl Fn(f32) -> f32, target: f32) -> f32 {
+    let (mut lo, mut hi) = (0.0f32, PI);
+    for _ in 0..28 {
+        let m = 0.5 * (lo + hi);
+        if f(m) > target {
+            lo = m
+        } else {
+            hi = m
+        }
+    }
+    0.5 * (lo + hi)
+}
+
+/// Punkt i normalna poszycia lewej burty na wysokości `y` (układ pomiarów) w miejscu `x`.
+pub fn at_height(x: f32, y: f32) -> (Vec3, Vec3) {
+    let t = solve_t(|t| fus_point(x, t).0, y);
+    (surf(x, t), normal(x, t))
+}
+
+/// Punkt i normalna poszycia lewej burty pod kątem `deg` od pionu (mierzonym od osi przekroju).
+pub fn at_angle(x: f32, deg: f32) -> (Vec3, Vec3) {
+    let yw = fus_row(x)[3];
+    let t = solve_t(
+        |t| {
+            let (y, z) = fus_point(x, t);
+            -z.atan2(y - yw).to_degrees()
+        },
+        -deg,
+    );
+    (surf(x, t), normal(x, t))
+}
+
+/// Zaokrąglony prostokąt (środek, szerokość, wysokość, promień narożników) – obrys w płaszczyźnie (x, v).
+fn rrect(cx: f32, cy: f32, w: f32, h: f32, r: f32) -> Vec<(f32, f32)> {
+    let r = r.min(w * 0.5).min(h * 0.5);
+    let (hx, hy) = (w * 0.5 - r, h * 0.5 - r);
+    let mut v = Vec::new();
+    for (k, (sx, sy)) in [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].into_iter().enumerate() {
+        let a0 = k as f32 * FRAC_PI_2;
+        for i in 0..=5 {
+            let a = a0 + i as f32 / 5.0 * FRAC_PI_2;
+            v.push((cx + sx * hx + r * a.cos(), cy + sy * hy + r * a.sin()));
+        }
+    }
+    densify(&v, 0.08)
+}
+
+fn densify(v: &[(f32, f32)], step: f32) -> Vec<(f32, f32)> {
+    let mut out = Vec::new();
+    for i in 0..v.len() {
+        let (a, b) = (v[i], v[(i + 1) % v.len()]);
+        let n = (((b.0 - a.0).hypot(b.1 - a.1)) / step).ceil().max(1.0) as usize;
+        for k in 0..n {
+            let t = k as f32 / n as f32;
+            out.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t));
+        }
+    }
+    out
+}
+
+/// Łata na poszyciu: obrys w przestrzeni (x, v), odwzorowanie `map` na punkt i normalną, odsunięcie `off`.
+fn patch(outline: &[(f32, f32)], map: &dyn Fn(f32, f32) -> (Vec3, Vec3), off: f32) -> Piece {
+    let n = outline.len() as f32;
+    let c = outline.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / n, s.1 + p.1 / n));
+    let rows: Vec<Vec<Vec3>> = (0..=6)
+        .map(|k| {
+            let s = k as f32 / 6.0;
+            outline
+                .iter()
+                .map(|&(x, v)| {
+                    let (p, nn) = map(c.0 + (x - c.0) * s, c.1 + (v - c.1) * s);
+                    p + nn * off
+                })
+                .collect()
+        })
+        .collect();
+    Piece::loft(&rows, false)
+}
+
+fn by_height(x: f32, y: f32) -> (Vec3, Vec3) {
+    at_height(x, y)
+}
+fn by_angle(x: f32, d: f32) -> (Vec3, Vec3) {
+    at_angle(x, d)
+}
+
+/// Obrys powiększony o `d` (szczelina wokół drzwi).
+fn grow(c: (f32, f32, f32, f32, f32), d: f32) -> Vec<(f32, f32)> {
+    rrect(c.0, c.1, c.2 + 2.0 * d, c.3 + 2.0 * d, c.4 + d)
+}
+
+/* ------------------------------------------------------------------ dane */
+
+/// Środki okien kabiny (x, układ pomiarów) – lewa i prawa burta jednakowo, razem z oknami w wyjściach
+/// nad skrzydłem (14,10 i 14,95).
+const WINDOWS: [f32; 43] = [
+    6.14, 6.68, 7.22, 7.76, 8.29, 8.83, 9.37, 9.90, 10.45, 10.99, 11.53, 12.07, 12.61, 13.16, 13.69, 14.10, 14.52, 14.95, 15.37, 16.01, 16.55, 17.09, 17.64, 18.17, 18.71,
+    19.25, 19.80, 20.30, 20.85, 21.38, 21.93, 22.47, 23.01, 23.55, 24.08, 24.62, 25.17, 25.71, 26.25, 26.79, 27.33, 27.87, 28.40,
+];
+const WINDOW_Y: f32 = 4.57;
+const WINDOW_W: f32 = 0.24;
+const WINDOW_H: f32 = 0.34;
+
+/// Drzwi i luki: (x, y środka, szerokość, wysokość, promień narożników) w układzie pomiarów.
+pub const DOOR_FWD: (f32, f32, f32, f32, f32) = (4.62, 4.18, 0.81, 1.85, 0.2);
+pub const DOOR_AFT: (f32, f32, f32, f32, f32) = (29.30, 4.20, 0.81, 1.85, 0.2);
+const EXITS: [(f32, f32, f32, f32, f32); 2] = [(14.10, 4.45, 0.51, 0.91, 0.12), (14.95, 4.45, 0.51, 0.91, 0.12)];
+pub const CARGO: [(f32, f32, f32, f32, f32); 3] = [(8.85, 2.78, 1.82, 1.24, 0.12), (24.0, 2.80, 1.82, 1.24, 0.12), (27.15, 2.95, 0.95, 0.77, 0.1)];
+
+/// Okna kokpitu: wielokąty w przestrzeni (x, kąt od pionu w stopniach) – szyba przednia i dwa okna boczne.
+const COCKPIT: [[(f32, f32); 4]; 3] = [
+    [(1.44, 3.0), (1.80, 3.0), (2.03, 40.0), (1.72, 44.0)],
+    [(2.09, 38.0), (2.43, 33.0), (2.49, 58.0), (2.13, 61.0)],
+    [(2.57, 37.0), (3.20, 46.0), (3.22, 66.0), (2.61, 63.0)],
+];
+
+/// Węzły drzwi: pasażerskie L1, L2, R1, R2 (R – lustrzane), luki ładowni (prawa burta).
+pub const N_DOOR: u32 = 70;
+pub const N_CARGO: u32 = 74;
+
+const GLASS: Mat = Mat::new(0x1b2128, 0.93);
+const GAP: Mat = Mat::new(0x30343a, 0.3);
+const HOLE: Mat = Mat::new(0x15171a, 0.1);
+
+/* ------------------------------------------------------------------ budowa */
+
+pub fn add(mesh: &mut MeshBuilder) {
+    let part = Part::Fuselage.id();
+    let doors = Part::Doors.id();
+    let both = |mesh: &mut MeshBuilder, p: &Piece, m: Mat, part: u32| {
+        mesh.add(p, m, part);
+        mesh.add(&p.mirrored_z(), m, part);
+    };
+    // okna kabiny (bez okien zakrytych drzwiami) i okna kokpitu
+    for x in WINDOWS {
+        let o = rrect(x, WINDOW_Y, WINDOW_W, WINDOW_H, 0.09);
+        both(mesh, &patch(&o, &by_height, 0.006), GLASS, part);
+    }
+    for w in COCKPIT {
+        let o = densify(&w, 0.05);
+        both(mesh, &patch(&o, &by_angle, 0.008), GLASS, Part::Cockpit.id());
+        // ramka: ciemna obwódka wokół szyby
+        let c = w.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / 4.0, s.1 + p.1 / 4.0));
+        let big: Vec<(f32, f32)> = densify(&w.map(|(x, d)| (c.0 + (x - c.0) * 1.06, c.1 + (d - c.1) * 1.06)), 0.05);
+        both(mesh, &patch(&big, &by_angle, 0.004), GAP, Part::Cockpit.id());
+    }
+    // wyjścia nad skrzydłem: szczelina, okno w klapie
+    for e in EXITS {
+        both(mesh, &patch(&grow(e, 0.015), &by_height, 0.003), GAP, doors);
+        both(mesh, &patch(&rrect(e.0, e.1, e.2, e.3, e.4), &by_height, 0.0045), PAINT, doors);
+    }
+    // drzwi pasażerskie: otwór (ciemny), szczelina i skrzydło drzwi na własnym węźle (z oknem)
+    for (k, d) in [DOOR_FWD, DOOR_AFT].into_iter().enumerate() {
+        let hole = patch(&grow(d, 0.02), &by_height, 0.003);
+        both(mesh, &hole, HOLE, doors);
+        let leaf = [patch(&rrect(d.0, d.1, d.2, d.3, d.4), &by_height, 0.012), patch(&rrect(d.0, d.1 + 0.42, WINDOW_W * 0.9, WINDOW_H * 0.75, 0.08), &by_height, 0.016)];
+        for (p, m) in leaf.iter().zip([PAINT, GLASS]) {
+            mesh.add(p, m, doors | node::bits(N_DOOR + k as u32));
+            mesh.add(&p.mirrored_z(), m, doors | node::bits(N_DOOR + 2 + k as u32));
+        }
+    }
+    // luki ładowni na prawej burcie
+    for (k, c) in CARGO.into_iter().enumerate() {
+        let hole = patch(&grow(c, 0.02), &by_height, 0.003).mirrored_z();
+        mesh.add(&hole, HOLE, doors);
+        let leaf = patch(&rrect(c.0, c.1, c.2, c.3, c.4), &by_height, 0.012).mirrored_z();
+        mesh.add(&leaf, PAINT, doors | node::bits(N_CARGO + k as u32));
+    }
+}
+
+/// Drzwi pasażerskie: wysuwają się na zewnątrz i lekko w górę, potem obracają do przodu wzdłuż kadłuba.
+fn door_pose(d: (f32, f32, f32, f32, f32), open: f32) -> Mat4 {
+    let (c, n) = at_height(d.0, d.1);
+    let push = smooth01(open / 0.2);
+    let swing = smooth01((open - 0.2) / 0.8);
+    let lift = Mat4::from_translation(n * 0.07 * push + Vec3::Y * 0.03 * push);
+    let h = c + n * 0.42 - Vec3::X * (d.2 * 0.5 + 0.02);
+    hinge(h, h + Vec3::Y, -swing * 175f32.to_radians()) * lift
+}
+
+fn smooth01(t: f32) -> f32 {
+    let t = t.clamp(0.0, 1.0);
+    t * t * (3.0 - 2.0 * t)
+}
+
+pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState) {
+    let mirror = Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0));
+    for (k, d) in [DOOR_FWD, DOOR_AFT].into_iter().enumerate() {
+        // na postoju otwierane są lewe drzwi 1 (wejście) i 2 (catering z prawej) – suwak „drzwi” rusza oboma lewymi
+        let m = door_pose(d, st.door);
+        out[(N_DOOR + k as u32) as usize] = world * m;
+        out[(N_DOOR + 2 + k as u32) as usize] = world;
+    }
+    for (k, c) in CARGO.into_iter().enumerate() {
+        // luk na zawiasie górnej krawędzi: dół wychyla się na zewnątrz i w górę
+        let (top, _) = at_height(c.0, c.1 + c.3 * 0.5);
+        let m = hinge(top, top + Vec3::X, -st.cargo.clamp(0.0, 1.0) * 120f32.to_radians());
+        out[(N_CARGO + k as u32) as usize] = world * mirror * m * mirror;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skin_points_lie_on_fuselage() {
+        let (p, n) = at_height(15.0, 4.57);
+        assert!((p.y - (4.57 + super::super::a320::DY)).abs() < 1e-3);
+        assert!(p.z > 1.8 && n.z > 0.9);
+        let (q, m) = at_angle(10.0, 90.0);
+        assert!(q.z > 1.9 && m.z > 0.95);
+    }
+
+    #[test]
+    fn door_opens_forward_outside() {
+        let open = door_pose(DOOR_FWD, 1.0);
+        let (c, _) = at_height(DOOR_FWD.0, DOOR_FWD.1);
+        let p = open.transform_point3(c);
+        assert!(p.x < c.x - 0.5, "drzwi przed otworem: {c} → {p}");
+        assert!(p.z > c.z + 0.2, "drzwi na zewnątrz kadłuba");
+    }
+}
