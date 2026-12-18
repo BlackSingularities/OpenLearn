@@ -13,7 +13,7 @@ pub fn topic() -> Topic {
         summary: "Airbus A320 w 3D – najpopularniejszy samolot rodziny wąskokadłubowej Airbusa. Model powstaje od nowa, podzespół po podzespole.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![cockpit(), wing(), tail(), systems(), engine(), gear(), doors(), lights(), apu(), cabin()],
+        modules: vec![cockpit(), wing(), tail(), systems(), engine(), gear(), doors(), lights(), apu(), cabin(), variants()],
         labels: vec![
             (Part::Engine, Vec3::new(-5.6, -0.4, 7.2)),
             (Part::Gear, Vec3::new(-0.2, -3.0, 4.6)),
@@ -845,6 +845,113 @@ fn systems() -> Module {
                  **pakietów klimatyzacji** pod kadłubem, które je chłodzą i wpuszczają do kabiny. To samo powietrze \
                  utrzymuje ciśnienie w kabinie na wysokości 11 km i ogrzewa przednie krawędzie skrzydeł przed lodem.\n\n\
                  Na ziemi powietrze daje **APU** – ono też kręci rozrusznikami silników.",
+            ),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ warianty */
+
+/// Widok z boku obejmujący najdłuższy wariant (A321, prawie 45 m).
+fn side() -> crate::lesson::View {
+    view([4.0, 6.0, 58.0], [1.5, 0.5, 0.0])
+}
+
+fn variant_tab(title: &'static str, k: f32, text: &'static str) -> Tab {
+    Tab::new(title, side(), text).e(EP::Variant, k)
+}
+
+/// Silnik i końcówka skrzydła z przodu, z boku.
+fn engine_tab(title: &'static str, k: f32, text: &'static str) -> Tab {
+    Tab::new(title, view([-20.0, 1.0, 19.0], [-3.0, -0.6, 7.5]), text).e(EP::Variant, k)
+}
+
+fn variants() -> Module {
+    Module {
+        id: "warianty",
+        title: "Warianty",
+        summary: "Rodzina A320: krótsze A318 i A319, dłuższy A321, inne silniki i nowa wersja neo z sharkletami",
+        icon: icon::AIRPLANE,
+        part: None,
+        elements: vec![
+            el("Odcinki przed skrzydłem", "Tu dokłada się albo wycina kawałki kadłuba, gdy powstaje krótszy lub dłuższy wariant.", [-8.0, 2.2, 0.0]),
+            el("Odcinki za skrzydłem", "Drugie miejsce zmiany długości – kadłub rośnie albo maleje po obu stronach skrzydła.", [6.0, 2.2, 0.0]),
+            el("Silnik", "W rodzinie A320 są dwa rodzaje silników starszej wersji (CFM56 i V2500) i dwa nowej (LEAP-1A i PW1100G).", [-4.8, -1.6, 5.8]),
+            el("Końcówka skrzydła", "W starszej wersji mała płytka (wingtip fence), w nowej – wysoki, wygięty w górę sharklet.", [5.5, 0.4, 17.0]),
+            el("Statecznik pionowy", "W A318 wyższy, bo krótki kadłub daje mniejsze ramię dźwigni do utrzymania kierunku.", [14.6, 4.4, 0.0]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Rodzina A320",
+                side(),
+                "**A320** to nie jeden samolot, ale cała rodzina. Wszystkie mają ten sam kokpit, to samo skrzydło i te same \
+                 systemy – pilot z uprawnieniem na A320 może latać każdym z nich po krótkim szkoleniu.\n\n\
+                 Różnią się **długością kadłuba**: Airbus dokłada albo wycina kawałki przed skrzydłem i za nim. \
+                 Tak powstały krótsze **A318** i **A319** oraz dłuższy **A321**. Później doszła nowa wersja **neo** \
+                 z oszczędniejszymi silnikami. W pozostałych modułach pokazujemy zwykły A320ceo z silnikami CFM56.",
+            ),
+            variant_tab(
+                "A318 – najkrótszy",
+                1.0,
+                "**A318** jest o ok. 6 m krótszy od A320 (31,4 m). Mieści ok. 110 pasażerów i ma tylko jedną parę \
+                 wyjść nad skrzydłem.\n\n\
+                 Krótki kadłub ma mniejszą „dźwignię” do trzymania kierunku, dlatego statecznik pionowy jest **wyższy** \
+                 o ok. 0,8 m. A318 może lądować na krótkich lotniskach o stromym podejściu, np. London City.",
+            ),
+            variant_tab(
+                "A319 – krótszy",
+                2.0,
+                "**A319** jest krótszy od A320 o ok. 3,7 m (33,8 m) i zabiera ok. 140 pasażerów. Ma jedną parę \
+                 wyjść nad skrzydłem zamiast dwóch.\n\n\
+                 Lżejszy samolot z tymi samymi silnikami i skrzydłem doleci dalej i wystartuje z krótszego pasa. \
+                 Na jego bazie powstał też odrzutowiec dla firm – ACJ319.",
+            ),
+            variant_tab(
+                "A320 – podstawowy",
+                0.0,
+                "**A320ceo** ma 37,6 m długości i zabiera ok. 150–180 pasażerów. Ma dwie pary małych wyjść nad skrzydłem \
+                 i drzwi z przodu i z tyłu po obu stronach.\n\n\
+                 „ceo” znaczy *current engine option* – wersja z pierwszymi silnikami. Właśnie ten samolot pokazujemy \
+                 w całym programie.",
+            ),
+            variant_tab(
+                "A321 – najdłuższy",
+                3.0,
+                "**A321** jest o prawie 7 m dłuższy od A320 (44,5 m) i mieści do ok. 220 pasażerów. Zamiast małych \
+                 wyjść nad skrzydłem ma **dodatkowe pełne drzwi** przed skrzydłem i za nim – przy tylu ludziach \
+                 ewakuacja musi być szybsza.\n\n\
+                 Cięższy samolot potrzebuje mocniejszych silników i większych klap, ale skrzydło i kokpit zostały te same.",
+            ),
+            engine_tab(
+                "Silnik V2500",
+                4.0,
+                "Linie lotnicze mogą wybrać silniki. Obok **CFM56** w A320ceo montowano **IAE V2500**. Jego gondola jest \
+                 **dłuższa i smuklejsza** – powietrze z wentylatora płynie w niej aż do końca silnika.\n\n\
+                 Oba silniki dają podobny ciąg, a pilot obsługuje je tak samo. W modelu V2500 to wydłużona gondola CFM56 – \
+                 pokazuje różnicę kształtu, nie szczegóły silnika.",
+            ),
+            engine_tab(
+                "A320neo LEAP-1A",
+                5.0,
+                "**A320neo** (*new engine option*) od 2016 r. ma nowe silniki z dużo **większym wentylatorem**. \
+                 Więcej powietrza przepływa obok rdzenia silnika, więc samolot spala ok. 15–20% mniej paliwa i jest cichszy.\n\n\
+                 Na końcach skrzydeł neo ma **sharklety** – wysokie, wygięte w górę końcówki. Zmniejszają wir za skrzydłem, \
+                 który zabiera energię. Tu silnik **CFM LEAP-1A**, w modelu jako powiększona gondola CFM56.",
+            ),
+            engine_tab(
+                "A320neo PW1100G",
+                6.0,
+                "Drugi silnik neo to **Pratt & Whitney PW1100G** – ma największy wentylator w rodzinie. Wentylator kręci się \
+                 wolniej od reszty silnika dzięki **przekładni**, więc może być duży i cichy.\n\n\
+                 Z zewnątrz gondola jest najszersza ze wszystkich wariantów. W modelu to powiększona gondola CFM56.",
+            ),
+            variant_tab(
+                "A321neo",
+                7.0,
+                "**A321neo** łączy długi kadłub A321 z nowymi silnikami i sharkletami. Oszczędność paliwa pozwoliła \
+                 zrobić wersje dalekiego zasięgu (**LR** i **XLR**), które przelatują nad Atlantykiem – to, co kiedyś \
+                 robiły tylko duże samoloty z dwoma korytarzami.\n\n\
+                 Dziś A321neo to najczęściej zamawiany samolot z całej rodziny.",
             ),
         ],
     }

@@ -46,6 +46,39 @@ pub struct Scene3d {
     pub nodes: Vec<glam::Mat4>,
     pub aspect: f32,
     pub rect: egui::Rect,
+    /// Wariant pokazany w module „Warianty” (0 – zestaw domyślny, siatka modelu `plane`).
+    pub variant: usize,
+    pub var: Option<crate::model::a320_variant::Built>,
+}
+
+impl Scene3d {
+    pub fn lamps(&self) -> &[(glam::Vec3, [u8; 3], u32)] {
+        self.var.as_ref().map_or(&self.plane.lamps, |v| &v.lamps)
+    }
+    pub fn lights(&self) -> &[crate::model::a320::Light] {
+        self.var.as_ref().map_or(&self.plane.lights, |v| &v.lights)
+    }
+
+    /// Podmienia siatkę na wariant `want` (tylko gdy się zmienił).
+    fn set_variant(&mut self, rs: &eframe::egui_wgpu::RenderState, want: usize) {
+        use crate::model::a320_variant::{build, SPECS};
+        let want = want.min(SPECS.len() - 1);
+        if want == self.variant {
+            return;
+        }
+        let Some(r) = self.renderer.as_mut() else { return };
+        self.variant = want;
+        if want == 0 {
+            r.set_mesh(rs, 0, &self.plane.mesh.verts, &self.plane.mesh.idx);
+            self.picker = Picker::new(&self.plane.mesh);
+            self.var = None;
+        } else {
+            let b = build(&self.plane, &SPECS[want]);
+            r.set_mesh(rs, 0, &b.mesh.verts, &b.mesh.idx);
+            self.picker = Picker::new(&b.mesh);
+            self.var = Some(b);
+        }
+    }
 }
 
 pub struct App {
@@ -104,7 +137,7 @@ impl App {
             topics,
             screen: Screen::Home,
             loc,
-            scene: Scene3d { renderer, plane, picker, cam, nodes: vec![glam::Mat4::IDENTITY; node::COUNT], aspect: 1.6, rect: egui::Rect::NOTHING },
+            scene: Scene3d { renderer, plane, picker, cam, nodes: vec![glam::Mat4::IDENTITY; node::COUNT], aspect: 1.6, rect: egui::Rect::NOTHING, variant: 0, var: None },
             target: state,
             live: state,
             night: 0.0,
@@ -254,6 +287,9 @@ impl App {
         let nt = if goal.night { 1.0 } else { 0.0 };
         self.night += (nt - self.night) * (dt * 2.5).min(1.0);
         self.scene.nodes = self.scene.plane.pose(&self.live.plane, self.time as f32).to_vec();
+        if let Some(v) = &self.scene.var {
+            v.conjugate(&mut self.scene.nodes);
+        }
         if self.scene.cam.anchored() {
             self.scene.cam.track(self.scene.nodes[node::WORLD as usize]);
         }
@@ -268,6 +304,8 @@ impl App {
     /// Rysuje scenę 3D w prostokącie `rect`.
     pub fn draw_scene(&mut self, ui: &mut egui::Ui, frame: &eframe::Frame, rect: egui::Rect) {
         let Some(rs) = frame.wgpu_render_state() else { return };
+        let want = if self.screen == Screen::Lesson { self.live.e(crate::lesson::EP::Variant).round().max(0.0) as usize } else { 0 };
+        self.scene.set_variant(rs, want);
         let ppp = ui.ctx().pixels_per_point();
         let size = [(rect.width() * ppp).round() as u32, (rect.height() * ppp).round() as u32];
         if size[0] < 2 || size[1] < 2 {
@@ -317,8 +355,7 @@ impl App {
         let nodes = &self.scene.nodes;
         let lights = self
             .scene
-            .plane
-            .lights
+            .lights()
             .iter()
             .filter_map(|l| {
                 let m = nodes[l.node as usize];

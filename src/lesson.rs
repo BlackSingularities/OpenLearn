@@ -47,10 +47,12 @@ pub enum EP {
     Run,
     /// Strona dolnego ekranu ECAM (SD): 0 – koła, 1 – hydraulika, 2 – prąd, 3 – paliwo, 4 – powietrze.
     SdPage,
+    /// Wariant samolotu w module „Warianty” (numer w `a320_variant::SPECS`, 0 – zestaw domyślny).
+    Variant,
 }
 
 impl EP {
-    pub const N: usize = EP::SdPage as usize + 1;
+    pub const N: usize = EP::Variant as usize + 1;
 }
 
 /// Wartości domyślne parametrów.

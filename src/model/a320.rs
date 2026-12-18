@@ -107,6 +107,9 @@ pub mod node {
     pub const THS: u32 = 12;
     /// Spojlery 1–5: lewe 20–24, prawe 25–29.
     pub const SPOILER: u32 = 20;
+    /// Końcówki skrzydeł: wingtip fence (A320ceo, domyślnie) i sharklet (tylko w module wariantów).
+    pub const FENCE: u32 = 120;
+    pub const SHARKLET: u32 = 122;
     /// Ostatni węzeł pierwszej setki: położenie całego samolotu (macierz świata).
     pub const WORLD: u32 = 255;
     /// Węzły od 256 w górę: numer ma dziewiąty bit, zapisywany w bicie 28 numeru części (zob. `bits`).
@@ -376,6 +379,11 @@ fn fuselage(mesh: &mut MeshBuilder) {
         };
     }
     xs.push(37.3);
+    // pierścienie na granicach odcinków wstawianych i wycinanych w module wariantów
+    let forced = super::a320_variant::stations();
+    xs.retain(|x| forced.iter().all(|f| (x - f).abs() > 0.1));
+    xs.extend(forced);
+    xs.sort_by(f32::total_cmp);
     let seg = 72;
     let ring = |x: f32| -> Vec<Vec3> {
         (0..seg)
@@ -554,7 +562,7 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
     for (z, d) in [(4.9, node::FLAP_IN), (8.3, node::FLAP_OUT), (11.9, node::FLAP_OUT)] {
         out.push((vec![flap_track(z)], WING_MAT, d));
     }
-    out.push((vec![wingtip_fence()], WING_MAT, node::STATIC));
+    out.push((vec![wingtip_fence()], WING_MAT, node::FENCE));
     out
 }
 
@@ -593,6 +601,48 @@ fn wingtip_fence() -> Piece {
     let outline = [(le - 0.30, y0), (te - 0.35, y0 + 0.80), (te + 0.10, y0 + 0.86), (te + 0.16, y0 + 0.70), (te + 0.12, y0 - 0.45), (te - 0.05, y0 - 0.52), (le + 0.25, y0 - 0.06)];
     let rows: Vec<Vec<Vec3>> = [z - 0.005, z + 0.055].iter().map(|&zz| outline.iter().map(|&(x, y)| pt(x, y, zz)).collect()).collect();
     Piece::loft(&rows, true)
+}
+
+/// Sharklet (A320neo, a od 2012 także nowe ceo): końcówka skrzydła wygięta łukiem w górę, 2,43 m wysokości,
+/// wydłuża rozpiętość do 35,8 m. Lewa strona; profil skrzydła przechodzi w cieńszy, cięciwa maleje do 0,3 m.
+pub(crate) fn sharklet() -> Vec<Piece> {
+    let z0 = WING_TIP;
+    let (le0, te0) = (wing_le(z0), wing_te(z0));
+    let c0 = te0 - le0;
+    let (r, end, h) = (0.5f32, 80f32.to_radians(), 2.43f32);
+    let arc = r * end;
+    let straight = (h - r * (1.0 - end.cos())) / end.sin();
+    let total = arc + straight;
+    // przesunięcie (z, y) od końca skrzydła i kąt pochylenia płetwy dla ułamka długości `u`
+    let path = |u: f32| -> (f32, f32, f32) {
+        let l = u * total;
+        if l < arc {
+            let a = l / r;
+            (r * a.sin(), r * (1.0 - a.cos()), a)
+        } else {
+            let d = l - arc;
+            (r * end.sin() + d * end.cos(), r * (1.0 - end.cos()) + d * end.sin(), end)
+        }
+    };
+    let chord = move |u: f32| 0.30 + (c0 - 0.30) * (1.0 - u).powf(1.6);
+    let surf = move |u: f32, s: f32, upper: bool| -> Vec3 {
+        let (dz, dy, a) = path(u);
+        let base = wing_chord(z0, s);
+        let c = chord(u);
+        let x = le0 + 1.40 * u.powf(0.9) + c * s;
+        let n = Vec3::new(0.0, a.cos(), -a.sin());
+        let tc = 0.115 + (0.08 - 0.115) * u;
+        let t = if upper { lerp_table(&FOIL_UP, s) } else { lerp_table(&FOIL_LO, s) } * tc / FOIL_TC * c;
+        Vec3::new(x + DX, base.y + dy, z0 + dz) + n * t
+    };
+    let us: Vec<f32> = (0..=28).map(|i| (i as f32 / 28.0).powf(1.15)).collect();
+    let ss = chord_steps(0.0, 1.0, 24);
+    let v = [0.0, 1.0];
+    vec![
+        Piece::grid(&us, &ss, |u, s| surf(u, s, true), None),
+        Piece::grid(&us, &ss, |u, s| surf(u, s, false), None),
+        Piece::grid(&ss, &v, |s, v| surf(1.0, s, false).lerp(surf(1.0, s, true), v), None),
+    ]
 }
 
 /* ------------------------------------------------------------------ usterzenie */
@@ -741,7 +791,7 @@ impl Plane {
         fuselage(&mut mesh);
         let part = Part::Wing.id();
         for (ps, mat, n) in wing_pieces() {
-            let r = if n == node::STATIC { n } else if n >= node::SPOILER { n + 5 } else { n + 1 };
+            let r = if n == node::STATIC { n } else if (node::SPOILER..node::SPOILER + 5).contains(&n) { n + 5 } else { n + 1 };
             for p in &ps {
                 mesh.add(p, mat, part | node::bits(n));
                 mesh.add(&p.mirrored_z(), mat, part | node::bits(r));

@@ -23,6 +23,10 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
 - **Skrzydło, usterzenie i systemy A320** – położenia klap, zakresy wychyleń sterów i parametry systemów
   (hydraulika 3000 psi, sieć 115 V/400 Hz i 28 V, zbiorniki paliwa, upust powietrza) według ogólnodostępnych opisów
   Airbusa A320; strony dolnego ekranu ECAM (HYD, ELEC, FUEL, BLEED) rysowane w kodzie od zera, uproszczone.
+- **Warianty rodziny A320** – długości kadłubów A318, A319 i A321, liczba wyjść, wysokość statecznika A318
+  i rodzaje silników z dokumentacji lotniskowej Airbusa. Kadłub wydłużany albo skracany o całe ramy (0,538 m),
+  więc A318 ma w modelu ok. 31,7 m zamiast 31,4 m. Silniki V2500, LEAP-1A i PW1100G to przeskalowana gondola
+  CFM56 (pokazują różnicę proporcji, nie szczegóły); sharklety zbudowane w kodzie według zdjęć i opisów Airbusa.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

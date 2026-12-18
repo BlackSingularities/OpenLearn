@@ -217,6 +217,23 @@ pub fn add(mesh: &mut MeshBuilder) {
     }
 }
 
+/// Dodatkowe drzwi A321 (pary 2 i 3, przed i za skrzydłem) – tylko w module wariantów; `xs` w układzie pomiarów.
+pub fn extra_doors(mesh: &mut MeshBuilder, xs: &[f32]) {
+    let doors = Part::Doors.id();
+    for &x in xs {
+        let d = (x, DOOR_FWD.1, DOOR_FWD.2, DOOR_FWD.3, DOOR_FWD.4);
+        let pieces = [(patch(&grow(d, 0.015), &by_height, 0.003), GAP), (patch(&rrect(d.0, d.1, d.2, d.3, d.4), &by_height, 0.0045), PAINT), (patch(&rrect(d.0, d.1 + 0.42, WINDOW_W * 0.9, WINDOW_H * 0.75, 0.08), &by_height, 0.008), GLASS)];
+        for (p, m) in pieces {
+            mesh.add(&p, m, doors);
+            mesh.add(&p.mirrored_z(), m, doors);
+        }
+    }
+}
+
+/// Wyjścia nad skrzydłem: środki (x, układ pomiarów).
+pub const EXIT_X: [f32; 2] = [EXITS[0].0, EXITS[1].0];
+pub const WINDOW_Y_PUB: f32 = WINDOW_Y;
+
 /// Drzwi pasażerskie: wysuwają się na zewnątrz i lekko w górę, potem obracają do przodu wzdłuż kadłuba.
 fn door_pose(d: (f32, f32, f32, f32, f32), open: f32) -> Mat4 {
     let (c, n) = at_height(d.0, d.1);

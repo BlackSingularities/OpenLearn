@@ -89,7 +89,7 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     let p = ui.painter().clone();
     // poświata świateł (silniejsza nocą)
     let night = app.night;
-    for (pos, rgb, nd) in app.scene.plane.lamps.clone() {
+    for (pos, rgb, nd) in app.scene.lamps().to_vec() {
         let m = app.scene.nodes[nd as usize];
         if m.determinant().abs() <= 1e-9 {
             continue;
