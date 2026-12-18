@@ -2,6 +2,12 @@
 
 Open Learn 2.x nie zawiera siatek, tekstur ani kodu z cudzych modeli. Model Airbusa A320 jest budowany w kodzie
 programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisywane tutaj razem z kolejnymi podzespołami.
+
+- **Płatowiec (kadłub, owiewka skrzydła, skrzydło, usterzenie, położenie gondoli i podwozia)** – wymiary zmierzone
+  przekrojami we własnych modelach SketchUp autora programu (narzędzie `tools/skp/skp.py` czyta pliki `.skp`
+  i zapisuje trójkąty do pomiarów; do programu trafiają wyłącznie tabele liczb) oraz ogólnodostępne wymiary
+  z dokumentacji lotniskowej Airbusa (*A320 Aircraft Characteristics – Airport and Maintenance Planning*):
+  długość, rozpiętość, wysokość, rozstaw i baza kół.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

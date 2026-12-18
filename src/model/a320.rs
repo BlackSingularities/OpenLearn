@@ -1,23 +1,34 @@
 //! Airbus A320ceo (CFM56-5B, wingtip fence) – model budowany z równań. Jeden zestaw domyślny we wszystkich
 //! modułach; pozostałe warianty rodziny (A318, A319, A321, V2500, neo) pokaże osobny moduł wariantów.
 //!
-//! Etap 1 przejścia z A350: tylko szkic kadłuba ze zgrubnych wymiarów (długość 37,57 m, przekrój 3,95 × 4,14 m),
-//! żeby fundament programu miał co pokazać. Prawdziwa geometria – kadłub, skrzydło, usterzenie, gondole,
-//! podwozie – powstaje w następnych etapach według dokumentacji lotniskowej Airbusa (Aircraft Characteristics).
+//! Wymiary pochodzą z pomiarów własnych modeli SketchUp autora (przekroje płaszczyznami, narzędzie
+//! `tools/skp/skp.py`) i z danych lotniskowych Airbusa: długość 37,57 m, rozpiętość 34,10 m, wysokość 11,76 m,
+//! rozstaw kół 7,59 m, baza kół 12,64 m. Z modeli brane są tylko liczby – siatka powstaje tutaj z tabel.
 //!
-//! Układ: x – od nosa do ogona, y – w górę, z – w lewo (lewe skrzydło +z), metry.
+//! Etap 2 przejścia z A350: płatowiec (kadłub z owiewką skrzydła, skrzydło z ruchomymi powierzchniami,
+//! usterzenie, tymczasowe gondole i proste podwozie). Silnik, podwozie, drzwi i światła – w kolejnych etapach.
+//!
+//! Układ: x – od nosa do ogona, y – w górę, z – w lewo (lewe skrzydło +z), metry. Tabele są w układzie
+//! pomiarów (nos w x = 0, oś kadłuba na wysokości 3,955 m) i przesuwane o `DX`, `DY`.
+
+use std::f32::consts::{PI, TAU};
 
 use glam::{Mat4, Vec3};
 
-use crate::geom::{Mat, MeshBuilder, Piece, F_SKIN};
+use crate::geom::{lerp_table, Finish, Mat, MeshBuilder, Piece, F_SKIN};
 
-/// Płyta postojowa (szkic: spód kadłuba ok. 1,7 m nad ziemią).
-pub const GROUND: f32 = -3.8;
-pub const NOSE_X: f32 = -18.0;
-pub const TAIL_X: f32 = NOSE_X + 37.57;
-/// Połowa szerokości i połowa wysokości przekroju walcowej części kadłuba.
-const HALF_W: f32 = 3.95 / 2.0;
-const HALF_H: f32 = 4.14 / 2.0;
+/// Przesunięcie z układu pomiarów do układu programu.
+const DX: f32 = -18.0;
+const DY: f32 = -3.955;
+
+/// Płyta postojowa (koła na ziemi, amortyzatory ugięte pod ciężarem).
+pub const GROUND: f32 = 0.20 + DY;
+pub const NOSE_X: f32 = DX;
+pub const TAIL_X: f32 = 37.30 + DX;
+
+fn pt(x: f32, y: f32, z: f32) -> Vec3 {
+    Vec3::new(x + DX, y + DY, z)
+}
 
 /* ------------------------------------------------------------------ części */
 
@@ -77,9 +88,19 @@ impl Part {
 
 /* ------------------------------------------------------------------ węzły */
 
-/// Węzły (osobne macierze w shaderze). 0 – część nieruchoma.
+/// Węzły (osobne macierze w shaderze). 0 – część nieruchoma. Pary: lewa strona, prawa = lewa + 1.
 pub mod node {
     pub const STATIC: u32 = 0;
+    pub const SLAT: u32 = 1;
+    pub const FLAP_IN: u32 = 3;
+    pub const FLAP_OUT: u32 = 5;
+    pub const AILERON: u32 = 7;
+    pub const ELEVATOR: u32 = 9;
+    pub const RUDDER: u32 = 11;
+    /// Statecznik poziomy (przestawiany trymerem) – obie połówki razem.
+    pub const THS: u32 = 12;
+    /// Spojlery 1–5: lewe 20–24, prawe 25–29.
+    pub const SPOILER: u32 = 20;
     /// Ostatni węzeł pierwszej setki: położenie całego samolotu (macierz świata).
     pub const WORLD: u32 = 255;
     /// Węzły od 256 w górę: numer ma dziewiąty bit, zapisywany w bicie 28 numeru części (zob. `bits`).
@@ -183,7 +204,465 @@ impl PlaneState {
     }
 }
 
+/* ------------------------------------------------------------------ kadłub */
+
+/// Przekroje kadłuba (układ pomiarów): x, góra, spód, półszerokość, wysokość największej szerokości,
+/// wykładnik superelipsy górnej i dolnej połowy. Środek walcowy – stały między 6,75 a 25,5 m.
+const FUS: [[f32; 7]; 33] = [
+    [0.00, 3.262, 3.262, 0.000, 3.262, 2.10, 2.20],
+    [0.05, 3.317, 3.193, 0.060, 3.262, 2.10, 2.20],
+    [0.25, 3.716, 2.802, 0.447, 3.311, 2.10, 2.20],
+    [0.55, 3.960, 2.573, 0.675, 3.343, 2.10, 2.20],
+    [0.75, 4.079, 2.466, 0.801, 3.363, 2.10, 2.20],
+    [1.25, 4.305, 2.281, 1.062, 3.403, 2.20, 2.10],
+    [1.75, 4.750, 2.159, 1.278, 3.489, 1.80, 2.05],
+    [2.25, 5.175, 2.064, 1.474, 3.555, 1.70, 1.95],
+    [2.75, 5.424, 1.991, 1.633, 3.694, 1.70, 2.05],
+    [3.25, 5.619, 1.990, 1.734, 3.728, 1.65, 2.10],
+    [3.75, 5.745, 1.967, 1.796, 3.797, 1.65, 2.10],
+    [4.25, 5.853, 1.940, 1.850, 3.850, 1.80, 2.10],
+    [4.75, 5.927, 1.926, 1.890, 3.880, 1.90, 2.10],
+    [5.25, 5.975, 1.912, 1.920, 3.905, 1.90, 2.10],
+    [5.75, 6.010, 1.878, 1.946, 3.925, 2.00, 2.05],
+    [6.25, 6.020, 1.870, 1.954, 3.945, 1.95, 2.05],
+    [6.75, 6.030, 1.870, 1.962, 3.955, 2.00, 2.00],
+    [25.5, 6.034, 1.883, 1.958, 3.960, 2.00, 2.05],
+    [26.5, 6.035, 1.935, 1.947, 3.990, 2.00, 2.10],
+    [27.5, 6.035, 2.033, 1.923, 4.050, 2.05, 2.10],
+    [28.5, 6.020, 2.193, 1.876, 4.100, 2.15, 2.05],
+    [29.5, 5.985, 2.394, 1.794, 4.150, 2.15, 2.00],
+    [30.5, 5.946, 2.628, 1.657, 4.220, 2.20, 2.10],
+    [31.5, 5.907, 2.881, 1.482, 4.290, 2.35, 2.20],
+    [32.5, 5.868, 3.154, 1.274, 4.270, 2.80, 2.00],
+    [33.5, 5.829, 3.440, 1.054, 4.300, 3.20, 1.95],
+    [34.5, 5.791, 3.708, 0.915, 4.420, 3.00, 1.90],
+    [35.5, 5.752, 4.042, 0.775, 4.750, 2.60, 2.40],
+    [36.0, 5.725, 4.186, 0.702, 4.920, 2.45, 2.35],
+    [36.5, 5.669, 4.331, 0.593, 5.030, 2.35, 2.40],
+    [37.05, 5.581, 4.499, 0.470, 5.040, 2.30, 2.25],
+    [37.20, 5.500, 4.600, 0.400, 5.050, 2.20, 2.20],
+    [37.30, 5.420, 4.680, 0.340, 5.050, 2.20, 2.20],
+];
+
+/// Owiewka skrzydła pod kadłubem (belly fairing): półszerokość i spód w funkcji x (układ pomiarów).
+const BELLY_W: [(f32, f32); 12] = [(11.4, 0.0), (12.0, 1.85), (12.5, 2.12), (13.0, 2.20), (14.0, 2.14), (15.0, 2.08), (16.0, 2.02), (16.6, 1.98), (17.2, 1.92), (19.6, 1.90), (20.6, 1.60), (21.5, 0.0)];
+const BELLY_BOT: [(f32, f32); 8] = [(11.5, 1.95), (12.0, 1.82), (12.6, 1.765), (13.1, 1.747), (19.4, 1.747), (20.0, 1.78), (20.6, 1.84), (21.2, 1.90)];
+const BELLY_Y: f32 = 3.25;
+const BELLY_UP: f32 = 0.85;
+const BELLY_N: f32 = 3.6;
+
+fn fus_row(x: f32) -> [f32; 6] {
+    let i = FUS.iter().position(|r| r[0] >= x).unwrap_or(FUS.len() - 1).max(1);
+    let (a, b) = (FUS[i - 1], FUS[i]);
+    let k = ((x - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0);
+    std::array::from_fn(|j| a[j + 1] + (b[j + 1] - a[j + 1]) * k)
+}
+
+/// Potęga ze znakiem (kształt superelipsy).
+fn sp(v: f32, e: f32) -> f32 {
+    v.signum() * v.abs().powf(e)
+}
+
+/// Punkt obrysu kadłuba w miejscu `x` (układ pomiarów) dla kąta `t` (0 – góra, π/2 – lewy bok).
+fn fus_point(x: f32, t: f32) -> (f32, f32) {
+    let [top, bot, hw, yw, nu, nl] = fus_row(x);
+    let (s, c) = t.sin_cos();
+    let (mut y, mut z) = if c >= 0.0 { (yw + (top - yw) * sp(c, 2.0 / nu), hw * sp(s, 2.0 / nu)) } else { (yw - (yw - bot) * sp(-c, 2.0 / nl), hw * sp(s, 2.0 / nl)) };
+    // owiewka: gdy punkt leży w jej obrysie, przesuwa się po promieniu ze środka aż na jej brzeg
+    let bw = lerp_table(&BELLY_W, x);
+    if bw > 0.05 {
+        let bb = lerp_table(&BELLY_BOT, x);
+        let g = |y: f32, z: f32| {
+            let h = if y > BELLY_Y { BELLY_UP } else { BELLY_Y - bb };
+            (z.abs() / bw).powf(BELLY_N) + ((y - BELLY_Y).abs() / h).powf(BELLY_N) - 1.0
+        };
+        if g(y, z) < 0.0 {
+            let (dy, dz) = (y - yw, z);
+            let (mut lo, mut hi) = (1.0f32, 3.0f32);
+            for _ in 0..24 {
+                let m = 0.5 * (lo + hi);
+                if g(yw + dy * m, dz * m) < 0.0 {
+                    lo = m
+                } else {
+                    hi = m
+                }
+            }
+            y = yw + dy * hi;
+            z = dz * hi;
+        }
+    }
+    (y, z)
+}
+
+fn fuselage(mesh: &mut MeshBuilder) {
+    let mut xs: Vec<f32> = Vec::new();
+    let mut x = 0.0f32;
+    while x < 37.3 {
+        xs.push(x);
+        x += if x < 2.0 {
+            0.1
+        } else if (11.2..21.8).contains(&x) {
+            0.2
+        } else if (7.0..25.0).contains(&x) {
+            0.5
+        } else {
+            0.25
+        };
+    }
+    xs.push(37.3);
+    let seg = 72;
+    let rows: Vec<Vec<Vec3>> = xs
+        .iter()
+        .map(|&x| {
+            (0..seg)
+                .map(|k| {
+                    let (y, z) = fus_point(x, k as f32 / seg as f32 * TAU);
+                    pt(x, y, z)
+                })
+                .collect()
+        })
+        .collect();
+    mesh.add(&Piece::loft(&rows, true), PAINT, Part::Fuselage.id() | F_SKIN);
+}
+
+/* ------------------------------------------------------------------ skrzydło */
+
+/// Profil skrzydła (pomiar na 7,5 i 10,5 m rozpiętości): grzbiet i spód względem cięciwy, w cięciwach.
+const FOIL_UP: [(f32, f32); 20] = [
+    (0.0, 0.0), (0.0025, 0.0072), (0.0125, 0.0150), (0.025, 0.0204), (0.05, 0.0275), (0.075, 0.0335), (0.1, 0.0375),
+    (0.15, 0.0450), (0.2, 0.0500), (0.25, 0.0545), (0.3, 0.0570), (0.35, 0.0580), (0.4, 0.0590), (0.5, 0.0570),
+    (0.6, 0.0535), (0.7, 0.0455), (0.8, 0.0340), (0.9, 0.0190), (0.95, 0.0095), (1.0, 0.0010),
+];
+const FOIL_LO: [(f32, f32); 20] = [
+    (0.0, 0.0), (0.0025, -0.0072), (0.0125, -0.0138), (0.025, -0.0175), (0.05, -0.0232), (0.075, -0.0272), (0.1, -0.0305),
+    (0.15, -0.0365), (0.2, -0.0415), (0.25, -0.0452), (0.3, -0.0485), (0.35, -0.0510), (0.4, -0.0518), (0.5, -0.0505),
+    (0.6, -0.0425), (0.7, -0.0285), (0.8, -0.0115), (0.9, -0.0018), (0.95, -0.0006), (1.0, -0.0010),
+];
+const FOIL_TC: f32 = 0.1108;
+/// Grubość względna wzdłuż rozpiętości (pomiar).
+const WING_TC: [(f32, f32); 6] = [(1.9, 0.150), (2.6, 0.142), (3.6, 0.130), (5.0, 0.122), (6.5, 0.112), (17.0, 0.115)];
+/// Wysokość krawędzi natarcia i spływu (cięciwa – razem wznios i skręcenie).
+const WING_LE_Y: [(f32, f32); 10] = [(1.9, 3.060), (2.6, 3.117), (3.6, 3.201), (4.0, 3.233), (6.0, 3.392), (7.5, 3.498), (10.0, 3.669), (13.0, 3.875), (16.0, 4.057), (17.0, 4.139)];
+const WING_TE_Y: [(f32, f32); 10] = [(1.9, 2.583), (2.6, 2.700), (3.6, 2.867), (4.0, 2.934), (6.0, 3.267), (7.5, 3.408), (10.0, 3.589), (13.0, 3.807), (16.0, 4.006), (17.0, 4.085)];
+const WING_ROOT: f32 = 1.9;
+const WING_TIP: f32 = 17.0;
+/// Załamanie krawędzi spływu (do niego krawędź spływu jest prostopadła do kadłuba).
+const WING_KINK: f32 = 6.335;
+
+fn wing_le(z: f32) -> f32 {
+    13.299 + (z - 3.0) * 0.5297
+}
+fn wing_te(z: f32) -> f32 {
+    19.179 + (z - WING_KINK).max(0.0) * 0.2873
+}
+
+/// Punkt na cięciwie skrzydła (układ programu): `s` – ułamek cięciwy od krawędzi natarcia.
+fn wing_chord(z: f32, s: f32) -> Vec3 {
+    let (le, te) = (wing_le(z), wing_te(z));
+    let (yl, yt) = (lerp_table(&WING_LE_Y, z), lerp_table(&WING_TE_Y, z));
+    pt(le + (te - le) * s, yl + (yt - yl) * s, z)
+}
+
+/// Punkt powierzchni skrzydła: grzbiet (`upper`) albo spód.
+fn wing_pt(z: f32, s: f32, upper: bool) -> Vec3 {
+    let c = wing_te(z) - wing_le(z);
+    let k = lerp_table(&WING_TC, z) / FOIL_TC;
+    let t = if upper { lerp_table(&FOIL_UP, s) } else { lerp_table(&FOIL_LO, s) };
+    wing_chord(z, s) + Vec3::Y * (t * k * c)
+}
+
+/// Podziały cięciwy zagęszczone przy krawędziach, przycięte do pasa [s0, s1].
+fn chord_steps(s0: f32, s1: f32, n: usize) -> Vec<f32> {
+    let mut v = vec![s0];
+    v.extend((1..n).map(|i| 0.5 - 0.5 * (PI * i as f32 / n as f32).cos()).filter(|&s| s > s0 + 1e-3 && s < s1 - 1e-3));
+    v.push(s1);
+    v
+}
+
+fn span_steps(a: f32, b: f32, step: f32) -> Vec<f32> {
+    let n = ((b - a) / step).ceil().max(1.0) as usize;
+    (0..=n).map(|i| a + (b - a) * i as f32 / n as f32).collect()
+}
+
+/// Bryła powierzchni nośnej między przekrojami `span` i ułamkami cięciwy [s0, s1]: grzbiet, spód,
+/// ścianki na cięciwie (gdy pas nie sięga krawędzi) i zaślepki na końcach – osobne kawałki dla ostrych krawędzi.
+fn surf_box(span: &[f32], ss: &[f32], top: &dyn Fn(f32, f32) -> Vec3, bot: &dyn Fn(f32, f32) -> Vec3) -> Vec<Piece> {
+    let (s0, s1) = (ss[0], ss[ss.len() - 1]);
+    let mut out = vec![Piece::grid(span, ss, top, None), Piece::grid(span, ss, bot, None)];
+    let v = [0.0, 1.0];
+    for s in [s0, s1] {
+        if s > 1e-3 && s < 0.999 {
+            out.push(Piece::grid(span, &v, |q, v| bot(q, s).lerp(top(q, s), v), None));
+        }
+    }
+    for q in [span[0], span[span.len() - 1]] {
+        out.push(Piece::grid(ss, &v, |s, v| bot(q, s).lerp(top(q, s), v), None));
+    }
+    out
+}
+
+/// Sloty (krawędź natarcia), klapy, lotki i spojlery A320: zakresy rozpiętości (układ pomiarów).
+const SLATS: [(f32, f32); 2] = [(2.6, 5.55), (6.0, 16.8)];
+const FLAP_IN: (f32, f32) = (2.05, WING_KINK);
+const FLAP_OUT: (f32, f32) = (WING_KINK, 12.7);
+const AILERON: (f32, f32) = (12.7, 16.3);
+const SPOILERS: [(f32, f32); 5] = [(2.9, 4.6), (6.5, 8.0), (8.0, 9.6), (9.6, 11.1), (11.1, 12.6)];
+const SLAT_S: f32 = 0.13;
+const FLAP_S: f32 = 0.74;
+const AILERON_S: f32 = 0.78;
+const SPOILER_S: f32 = 0.60;
+
+fn inside(r: (f32, f32), z: f32) -> bool {
+    z > r.0 && z < r.1
+}
+
+/// Kawałki lewego skrzydła z węzłami (prawe skrzydło to ich odbicie).
+fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
+    let mut bps = vec![WING_ROOT, WING_TIP, FLAP_IN.0, FLAP_IN.1, FLAP_OUT.1, AILERON.0, AILERON.1];
+    for r in SLATS.iter().chain(SPOILERS.iter()) {
+        bps.extend([r.0, r.1]);
+    }
+    bps.sort_by(f32::total_cmp);
+    bps.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    let up = |z: f32, s: f32| wing_pt(z, s, true);
+    let lo = |z: f32, s: f32| wing_pt(z, s, false);
+    let well = |z: f32, s: f32| wing_pt(z, s, true) - Vec3::Y * 0.03;
+    let sp_bot = |z: f32, s: f32| wing_pt(z, s, true) - Vec3::Y * 0.025;
+    let n = 44;
+    let mut out = Vec::new();
+    for w in bps.windows(2) {
+        let (za, zb) = (w[0], w[1]);
+        let zm = 0.5 * (za + zb);
+        let span = span_steps(za, zb, 0.5);
+        let slat = SLATS.iter().any(|&r| inside(r, zm));
+        let s_front = if slat { SLAT_S } else { 0.0 };
+        let (s_back, dev) = if inside(FLAP_IN, zm) {
+            (FLAP_S, Some(node::FLAP_IN))
+        } else if inside(FLAP_OUT, zm) {
+            (FLAP_S, Some(node::FLAP_OUT))
+        } else if inside(AILERON, zm) {
+            (AILERON_S, Some(node::AILERON))
+        } else {
+            (1.0, None)
+        };
+        if slat {
+            out.push((surf_box(&span, &chord_steps(0.0, SLAT_S, n), &up, &lo), SLAT_MAT, node::SLAT));
+        }
+        let spoiler = SPOILERS.iter().position(|&r| inside(r, zm)).filter(|_| dev.is_some());
+        match spoiler {
+            Some(k) => {
+                out.push((surf_box(&span, &chord_steps(s_front, SPOILER_S, n), &up, &lo), WING_MAT, node::STATIC));
+                let ss = chord_steps(SPOILER_S, s_back, n);
+                out.push((surf_box(&span, &ss, &well, &lo), WING_MAT, node::STATIC));
+                out.push((surf_box(&span, &ss, &up, &sp_bot), WING_MAT, node::SPOILER + k as u32));
+            }
+            None => out.push((surf_box(&span, &chord_steps(s_front, s_back, n), &up, &lo), WING_MAT, node::STATIC)),
+        }
+        if let Some(d) = dev {
+            out.push((surf_box(&span, &chord_steps(s_back, 1.0, n), &up, &lo), WING_MAT, d));
+        }
+    }
+    // owiewki prowadnic klap pod skrzydłem (sięgają za krawędź spływu) – ruszają się z klapami
+    for (z, d) in [(4.9, node::FLAP_IN), (8.3, node::FLAP_OUT), (11.9, node::FLAP_OUT)] {
+        out.push((vec![flap_track(z)], WING_MAT, d));
+    }
+    out.push((vec![wingtip_fence()], WING_MAT, node::STATIC));
+    out
+}
+
+/// Owiewka prowadnicy klapy: wrzecionowata bryła pod skrzydłem, od 55% cięciwy do 0,7 m za krawędź spływu.
+fn flap_track(z: f32) -> Piece {
+    let x0 = wing_le(z) + 0.55 * (wing_te(z) - wing_le(z));
+    let x1 = wing_te(z) + 0.72;
+    let len = x1 - x0;
+    let seg = 16;
+    let rows: Vec<Vec<Vec3>> = (0..=14)
+        .map(|i| {
+            let u = i as f32 / 14.0;
+            let x = x0 + len * u;
+            let s = ((x - wing_le(z)) / (wing_te(z) - wing_le(z))).min(1.0);
+            let top = wing_pt(z, s, false).y - DY + 0.02;
+            let depth = 0.28 * (PI * u.powf(0.7)).sin().max(0.0) + 0.01;
+            let half = 0.11 * (PI * u.powf(0.8)).sin().max(0.0) + 0.005;
+            (0..seg)
+                .map(|k| {
+                    let a = k as f32 / seg as f32 * TAU;
+                    let (sa, ca) = a.sin_cos();
+                    let y = if ca > 0.0 { top } else { top - depth * (-ca) };
+                    pt(x, y.min(top), z + half * sa)
+                })
+                .collect()
+        })
+        .collect();
+    Piece::loft(&rows, true)
+}
+
+/// Wingtip fence A320ceo: płaski grot na końcu skrzydła, wystający nad i pod skrzydło.
+fn wingtip_fence() -> Piece {
+    let z = WING_TIP;
+    let (le, te) = (wing_le(z), wing_te(z));
+    let y0 = 0.5 * (lerp_table(&WING_LE_Y, z) + lerp_table(&WING_TE_Y, z));
+    let outline = [(le - 0.30, y0), (te - 0.35, y0 + 0.80), (te + 0.10, y0 + 0.86), (te + 0.16, y0 + 0.70), (te + 0.12, y0 - 0.45), (te - 0.05, y0 - 0.52), (le + 0.25, y0 - 0.06)];
+    let rows: Vec<Vec<Vec3>> = [z - 0.005, z + 0.055].iter().map(|&zz| outline.iter().map(|&(x, y)| pt(x, y, zz)).collect()).collect();
+    Piece::loft(&rows, true)
+}
+
+/* ------------------------------------------------------------------ usterzenie */
+
+/// Grubość symetrycznego profilu NACA 00xx (połowa, w cięciwach) dla grubości względnej `t`.
+fn naca(s: f32, t: f32) -> f32 {
+    5.0 * t * (0.2969 * s.max(0.0).sqrt() - 0.1260 * s - 0.3516 * s * s + 0.2843 * s.powi(3) - 0.1036 * s.powi(4))
+}
+
+const FIN_ROOT: f32 = 5.6;
+const FIN_TOP: f32 = 11.944;
+const FIN_LE: [(f32, f32); 5] = [(5.6, 28.40), (6.0, 29.11), (6.3, 29.95), (7.0, 31.09), (11.944, 35.20)];
+const FIN_TC: [(f32, f32); 5] = [(5.6, 0.080), (6.0, 0.087), (7.0, 0.096), (11.0, 0.116), (11.944, 0.113)];
+const RUDDER: (f32, f32) = (6.2, 11.7);
+const RUDDER_S: f32 = 0.68;
+
+fn fin_te(y: f32) -> f32 {
+    35.703 + (y - 6.0) * 0.2444
+}
+fn fin_pt(y: f32, s: f32, side: f32) -> Vec3 {
+    let le = lerp_table(&FIN_LE, y);
+    let c = fin_te(y) - le;
+    pt(le + s * c, y, side * naca(s, lerp_table(&FIN_TC, y)) * c)
+}
+
+const HTP_ROOT: f32 = 0.3;
+const HTP_TIP: f32 = 6.21;
+const ELEVATOR: (f32, f32) = (0.75, 6.0);
+const ELEVATOR_S: f32 = 0.70;
+/// Oś przestawiania statecznika poziomego (układ pomiarów).
+const THS_PIVOT: (f32, f32) = (35.3, 4.85);
+
+fn htp_pt(z: f32, s: f32, side: f32) -> Vec3 {
+    let le = 33.021 + (z - 2.0) * 0.6305;
+    let c = 36.028 + (z - 2.0) * 0.2229 - le;
+    let y = 4.90 + (z - 2.0) * 0.089;
+    pt(le + s * c, y + side * naca(s, 0.10) * c, z)
+}
+
+fn tail_pieces(mesh: &mut MeshBuilder) {
+    let n = 36;
+    let part = Part::Tail.id();
+    // statecznik pionowy i ster kierunku (symetryczne – boki to dwie strony profilu)
+    let fl = |y: f32, s: f32| fin_pt(y, s, 1.0);
+    let fr = |y: f32, s: f32| fin_pt(y, s, -1.0);
+    for (ya, yb) in [(FIN_ROOT, RUDDER.0), (RUDDER.0, RUDDER.1), (RUDDER.1, FIN_TOP)] {
+        let span = span_steps(ya, yb, 0.5);
+        if ya == RUDDER.0 {
+            mesh.add_all(&surf_box(&span, &chord_steps(0.0, RUDDER_S, n), &fl, &fr), PAINT, part);
+            mesh.add_all(&surf_box(&span, &chord_steps(RUDDER_S, 1.0, n), &fl, &fr), PAINT, part | node::bits(node::RUDDER));
+        } else {
+            mesh.add_all(&surf_box(&span, &chord_steps(0.0, 1.0, n), &fl, &fr), PAINT, part);
+        }
+    }
+    // statecznik poziomy i stery wysokości
+    let hu = |z: f32, s: f32| htp_pt(z, s, 1.0);
+    let hd = |z: f32, s: f32| htp_pt(z, s, -1.0);
+    for (za, zb) in [(HTP_ROOT, ELEVATOR.0), (ELEVATOR.0, ELEVATOR.1), (ELEVATOR.1, HTP_TIP)] {
+        let span = span_steps(za, zb, 0.5);
+        let mut add = |ps: Vec<Piece>, l: u32, r: u32| {
+            for p in &ps {
+                mesh.add(p, PAINT, part | node::bits(l));
+                mesh.add(&p.mirrored_z(), PAINT, part | node::bits(r));
+            }
+        };
+        if za == ELEVATOR.0 {
+            add(surf_box(&span, &chord_steps(0.0, ELEVATOR_S, n), &hu, &hd), node::THS, node::THS);
+            add(surf_box(&span, &chord_steps(ELEVATOR_S, 1.0, n), &hu, &hd), node::ELEVATOR, node::ELEVATOR + 1);
+        } else {
+            add(surf_box(&span, &chord_steps(0.0, 1.0, n), &hu, &hd), node::THS, node::THS);
+        }
+    }
+}
+
+/* ------------------------------------------------------------------ gondole i podwozie */
+
+/// Oś silnika (układ pomiarów): wlot gondoli, wysokość i odległość od osi samolotu.
+const ENG_X: f32 = 11.45;
+const ENG_Y: f32 = 1.92;
+const ENG_Z: f32 = 5.77;
+
+/// Tymczasowa gondola CFM56-5B (długa, z mieszaniem strumieni) i pylon – pełny silnik w etapie 3.
+fn engine(mesh: &mut MeshBuilder) {
+    let part = Part::Engine.id();
+    let c = pt(ENG_X, ENG_Y, ENG_Z);
+    let outer = [(0.00, 0.90), (0.04, 0.97), (0.12, 1.04), (0.30, 1.10), (0.60, 1.145), (1.0, 1.165), (1.6, 1.16), (2.2, 1.12), (2.8, 1.02), (3.3, 0.88), (3.75, 0.72)];
+    let inlet = [(0.00, 0.90), (0.04, 0.86), (0.15, 0.84), (0.60, 0.83), (0.75, 0.83)];
+    let fan = [(0.75, 0.83), (0.75, 0.0)];
+    let spinner = [(0.45, 0.0), (0.52, 0.09), (0.62, 0.17), (0.75, 0.24)];
+    let nozzle = [(3.75, 0.72), (3.55, 0.70), (3.30, 0.69), (3.30, 0.42)];
+    let plug = [(3.30, 0.42), (3.75, 0.40), (4.10, 0.25), (4.35, 0.05), (4.38, 0.0)];
+    let seg = 48;
+    let pieces = [
+        (Piece::revolve(&outer, seg, c), PAINT),
+        (Piece::revolve(&inlet, seg, c), Mat::new(0xb7bbc0, 0.35)),
+        (Piece::revolve(&fan, seg, c), Mat::metal(0x3a3e44, 0.45)),
+        (Piece::revolve(&spinner, seg, c), Mat::metal(0x2c2f33, 0.7)),
+        (Piece::revolve(&nozzle, seg, c), Mat::new(0x34373b, 0.3)),
+        (Piece::revolve(&plug, seg, c), Mat::metal(0x8c8f93, 0.4)),
+    ];
+    for (p, m) in &pieces {
+        mesh.add_sym(p, *m, part);
+    }
+    // pylon: od grzbietu gondoli do spodu skrzydła, z tylną owiewką nad dyszą
+    let rows_def = [(12.0, 2.75, 3.10, 0.12), (12.8, 2.75, 3.20, 0.16), (13.8, 2.75, 3.28, 0.18), (14.8, 2.70, 3.34, 0.18), (15.4, 2.55, 3.28, 0.17), (16.2, 2.65, 3.18, 0.15), (17.2, 2.85, 3.14, 0.11), (18.0, 3.02, 3.14, 0.05), (18.35, 3.10, 3.13, 0.02)];
+    let rows: Vec<Vec<Vec3>> = rows_def
+        .iter()
+        .map(|&(x, yb, yt, w)| {
+            (0..20)
+                .map(|k| {
+                    let a = k as f32 / 20.0 * TAU;
+                    let (s, co) = a.sin_cos();
+                    let (cy, h) = (0.5 * (yb + yt), 0.5 * (yt - yb));
+                    pt(x, cy + h * sp(co, 0.5), ENG_Z + w * sp(s, 0.5))
+                })
+                .collect()
+        })
+        .collect();
+    mesh.add_sym(&Piece::loft(&rows, true), PAINT, part);
+}
+
+/// Podwozie (proste, nieruchome – pełne w etapie 4): przednie pod kokpitem, główne pod skrzydłami.
+fn gear(mesh: &mut MeshBuilder) {
+    let part = Part::Gear.id();
+    let g = 0.20;
+    let tyre = Mat::new(0x1c1c1e, 0.15).finish(Finish::Rubber);
+    let hub = Mat::metal(0xa9adb2, 0.5);
+    let strut = Mat::metal(0xc3c7cc, 0.6);
+    // przednie: dwa koła 30 × 8,8 in
+    let (nx, nr) = (5.2, 0.381);
+    let na = pt(nx, g + nr, 0.0);
+    for s in [-1.0f32, 1.0] {
+        mesh.add(&Piece::cylinder(na + Vec3::Z * 0.27 * s, Vec3::Z, nr, 0.22, 28), tyre, part);
+        mesh.add(&Piece::cylinder(na + Vec3::Z * 0.272 * s, Vec3::Z, 0.2, 0.225, 20), hub, part);
+    }
+    mesh.add(&Piece::tube(na - Vec3::Z * 0.3, na + Vec3::Z * 0.3, 0.05, 10), strut, part);
+    mesh.add(&Piece::tube(na, pt(nx - 0.05, 2.0, 0.0), 0.085, 14), strut, part);
+    // główne: po dwa koła 46 × 17 in, rozstaw 7,59 m
+    let (mx, mz, mr) = (17.84, 3.795, 0.5715);
+    let ma = pt(mx, g + mr, mz);
+    let mut ps = Vec::new();
+    for s in [-1.0f32, 1.0] {
+        ps.push((Piece::cylinder(ma + Vec3::Z * 0.465 * s, Vec3::Z, mr, 0.40, 32), tyre));
+        ps.push((Piece::cylinder(ma + Vec3::Z * 0.47 * s, Vec3::Z, 0.30, 0.405, 20), hub));
+    }
+    ps.push((Piece::tube(ma - Vec3::Z * 0.5, ma + Vec3::Z * 0.5, 0.07, 12), strut));
+    ps.push((Piece::tube(ma, pt(mx, 2.9, mz), 0.12, 16), strut));
+    ps.push((Piece::tube(pt(mx, 1.7, mz), pt(mx, 2.55, 1.85), 0.05, 10), strut));
+    for (p, m) in &ps {
+        mesh.add_sym(p, *m, part);
+    }
+}
+
 /* ------------------------------------------------------------------ model */
+
+const PAINT: Mat = Mat::new(0xf2f3f5, 0.55);
+const WING_MAT: Mat = Mat::new(0xd9dce0, 0.45);
+const SLAT_MAT: Mat = Mat::metal(0xbfc3c8, 0.55);
 
 /// Źródło światła sceny: reflektor (stożek o kącie `cone` w stopniach) albo lampa punktowa (`cone` = 0).
 /// Świeci, gdy jego węzeł jest widoczny (zgaszone światła mają węzeł o zerowej skali).
@@ -208,54 +687,135 @@ pub struct Plane {
     pub lights: Vec<Light>,
 }
 
-/// Przekrój kadłuba w miejscu `x`: środek (wysokość osi) i półosie (szerokość, wysokość). Szkic etapu 1.
-fn fus_sec(x: f32) -> (f32, f32, f32) {
-    let nose = 6.0;
-    let tail = 11.0;
-    let u = x - NOSE_X;
-    if u < nose {
-        // nos: owal zaokrąglony jak elipsoida, oś lekko poniżej osi kadłuba
-        let s = (u / nose).clamp(0.0, 1.0);
-        let k = (1.0 - (1.0 - s).powi(2)).sqrt();
-        (-0.35 * (1.0 - s), HALF_W * k, HALF_H * k)
-    } else if x > TAIL_X - tail {
-        // stożek ogonowy: spód unosi się, góra zostaje prawie prosta
-        let s = ((x - (TAIL_X - tail)) / tail).clamp(0.0, 1.0);
-        let k = 1.0 - 0.9 * s.powf(1.3);
-        (1.2 * s.powf(1.4), HALF_W * k, HALF_H * k)
-    } else {
-        (0.0, HALF_W, HALF_H)
-    }
+/// Obrót o kąt `angle` wokół osi przechodzącej przez punkty `a` i `b`.
+fn hinge(a: Vec3, b: Vec3, angle: f32) -> Mat4 {
+    Mat4::from_translation(a) * Mat4::from_axis_angle((b - a).normalize(), angle) * Mat4::from_translation(-a)
 }
 
 impl Plane {
     pub fn build() -> Self {
         let mut mesh = MeshBuilder::default();
-        let seg = 48;
-        let n = 120;
-        let rows: Vec<Vec<Vec3>> = (0..=n)
-            .map(|i| {
-                let x = NOSE_X + (TAIL_X - NOSE_X) * i as f32 / n as f32;
-                let (cy, a, b) = fus_sec(x);
-                (0..seg)
-                    .map(|k| {
-                        let t = k as f32 / seg as f32 * std::f32::consts::TAU;
-                        Vec3::new(x, cy + b.max(1e-3) * t.cos(), a.max(1e-3) * t.sin())
-                    })
-                    .collect()
-            })
-            .collect();
-        mesh.add(&Piece::loft(&rows, true), Mat::new(0xf2f3f5, 0.55), Part::Fuselage.id() | F_SKIN);
+        fuselage(&mut mesh);
+        let part = Part::Wing.id();
+        for (ps, mat, n) in wing_pieces() {
+            let r = if n == node::STATIC { n } else if n >= node::SPOILER { n + 5 } else { n + 1 };
+            for p in &ps {
+                mesh.add(p, mat, part | node::bits(n));
+                mesh.add(&p.mirrored_z(), mat, part | node::bits(r));
+            }
+        }
+        tail_pieces(&mut mesh);
+        engine(&mut mesh);
+        gear(&mut mesh);
         Self { mesh, lamps: Vec::new(), lights: Vec::new() }
     }
 
-    /// Położenie węzłów w bieżącym stanie (na razie tylko cały samolot).
+    /// Położenie węzłów w bieżącym stanie: cały samolot i ruchome powierzchnie sterowe.
     pub fn pose(&self, st: &PlaneState, _time: f32) -> [Mat4; node::COUNT] {
-        let mut out = [Mat4::IDENTITY; node::COUNT];
         let cg = st.pivot;
         let world = Mat4::from_translation(cg) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
-        out[node::STATIC as usize] = world;
-        out[node::WORLD as usize] = world;
+        let mut out = [world; node::COUNT];
+        let mirror = Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0));
+        // para węzłów: lewa strona z macierzą `l`, prawa – odbicie macierzy `r` liczonej dla lewej strony
+        let pair = |out: &mut [Mat4; node::COUNT], n: u32, l: Mat4, r: Mat4| {
+            out[n as usize] = world * l;
+            out[n as usize + 1] = world * mirror * r * mirror;
+        };
+        let deg = |d: f32| d.to_radians();
+        let flaps = st.flaps.clamp(0.0, 1.0);
+        // sloty: wysuwają się do przodu i w dół (27°) po łuku wokół osi za krawędzią natarcia
+        let slat_axis = |z: f32| wing_chord(z, 0.18) - Vec3::Y * 0.12 * (wing_te(z) - wing_le(z));
+        let m = hinge(slat_axis(SLATS[0].0), slat_axis(SLATS[1].1), deg(27.0) * flaps);
+        pair(&mut out, node::SLAT, m, m);
+        // klapy Fowlera (40°): jadą po prowadnicach do tyłu (wysuw ok. połowy cięciwy klapy) i obracają się w dół
+        let flap = |r: (f32, f32)| {
+            let (a, b) = (wing_pt(r.0, FLAP_S, false), wing_pt(r.1, FLAP_S, false));
+            let chord = 0.5 * ((wing_te(r.0) - wing_le(r.0)) + (wing_te(r.1) - wing_le(r.1))) * (1.0 - FLAP_S);
+            Mat4::from_translation(Vec3::new(0.55 * chord, -0.08 * chord, 0.0) * flaps) * hinge(a, b, -deg(40.0) * flaps)
+        };
+        let (fi, fo) = (flap(FLAP_IN), flap(FLAP_OUT));
+        pair(&mut out, node::FLAP_IN, fi, fi);
+        pair(&mut out, node::FLAP_OUT, fo, fo);
+        // lotki: przechylenie w prawo – lewa w dół, prawa w górę
+        let (a, b) = (wing_chord(AILERON.0, AILERON_S), wing_chord(AILERON.1, AILERON_S));
+        pair(&mut out, node::AILERON, hinge(a, b, -deg(25.0) * st.roll), hinge(a, b, deg(25.0) * st.roll));
+        // spojlery: hamulce aerodynamiczne (50°) i pomoc lotkom (spojlery 2–5 na skrzydle opuszczanym)
+        for (k, &(za, zb)) in SPOILERS.iter().enumerate() {
+            let (a, b) = (wing_pt(za, SPOILER_S, true), wing_pt(zb, SPOILER_S, true));
+            let assist = |side: f32| if k > 0 { (side * st.roll).max(0.0) * deg(35.0) } else { 0.0 };
+            let base = st.spoilers.clamp(0.0, 1.0) * deg(50.0);
+            let n = node::SPOILER + k as u32;
+            out[n as usize] = world * hinge(a, b, (base + assist(-1.0)).min(deg(50.0)));
+            out[n as usize + 5] = world * mirror * hinge(a, b, (base + assist(1.0)).min(deg(50.0))) * mirror;
+        }
+        // statecznik poziomy przestawiany trymerem, stery wysokości na nim
+        let p = pt(THS_PIVOT.0, THS_PIVOT.1, 0.0);
+        let ths = hinge(p, p + Vec3::Z, st.trim);
+        out[node::THS as usize] = world * ths;
+        let (a, b) = (htp_pt(ELEVATOR.0, ELEVATOR_S, 0.0), htp_pt(ELEVATOR.1, ELEVATOR_S, 0.0));
+        let e = ths * hinge(a, b, deg(25.0) * st.pitch);
+        pair(&mut out, node::ELEVATOR, e, e);
+        // ster kierunku
+        let (a, b) = (fin_pt(RUDDER.0, RUDDER_S, 0.0), fin_pt(RUDDER.1, RUDDER_S, 0.0));
+        out[node::RUDDER as usize] = world * hinge(a, b, -deg(25.0) * st.yaw);
         out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::f32::consts::FRAC_PI_2;
+
+    fn bounds(p: &Plane) -> (Vec3, Vec3) {
+        p.mesh.verts.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), v| {
+            let q = Vec3::from(v.pos);
+            (lo.min(q), hi.max(q))
+        })
+    }
+
+    #[test]
+    fn main_dimensions_match_airbus_data() {
+        let p = Plane::build();
+        let (lo, hi) = bounds(&p);
+        // długość całkowita 37,57 m (z końcówką statecznika poziomego), rozpiętość 34,10 m, wysokość 11,76 m
+        assert!(((hi.x - lo.x) - 37.57).abs() < 0.35, "długość {}", hi.x - lo.x);
+        assert!(((hi.z - lo.z) - 34.10).abs() < 0.15, "rozpiętość {}", hi.z - lo.z);
+        assert!(((hi.y - GROUND) - 11.76).abs() < 0.1, "wysokość {}", hi.y - GROUND);
+        assert!((lo.y - GROUND).abs() < 0.01, "koła na ziemi");
+    }
+
+    #[test]
+    fn fuselage_section_is_airbus_size() {
+        // przekrój walcowej części: 3,95 m szerokości, 4,14 m wysokości
+        let [top, bot, hw, ..] = fus_row(15.0);
+        assert!((2.0 * hw - 3.95).abs() < 0.05);
+        assert!((top - bot - 4.16).abs() < 0.05);
+    }
+
+    #[test]
+    fn surfaces_rest_at_neutral() {
+        let p = Plane::build();
+        let st = PlaneState::default();
+        let m = p.pose(&st, 0.0);
+        for n in [node::SLAT, node::FLAP_IN, node::FLAP_OUT, node::AILERON, node::ELEVATOR, node::RUDDER, node::THS, node::SPOILER] {
+            assert!(m[n as usize].abs_diff_eq(Mat4::IDENTITY, 1e-5), "węzeł {n}");
+        }
+        let full = PlaneState { flaps: 1.0, ..st };
+        let m = p.pose(&full, 0.0);
+        // klapa wysunięta jedzie do tyłu i w dół
+        let te = wing_pt(9.0, 1.0, true);
+        let moved = m[node::FLAP_OUT as usize].transform_point3(te);
+        assert!(moved.x > te.x + 0.3 && moved.y < te.y - 0.5, "{te} → {moved}");
+        // prawa klapa to lustrzane odbicie lewej
+        let r = m[node::FLAP_OUT as usize + 1].transform_point3(te * Vec3::new(1.0, 1.0, -1.0));
+        assert!((r - moved * Vec3::new(1.0, 1.0, -1.0)).length() < 1e-4);
+    }
+
+    #[test]
+    fn belly_fairing_widens_lower_fuselage() {
+        let (_, z_side) = fus_point(14.0, FRAC_PI_2 + 0.5);
+        let (_, z_plain) = fus_point(9.0, FRAC_PI_2 + 0.5);
+        assert!(z_side > z_plain + 0.1);
     }
 }

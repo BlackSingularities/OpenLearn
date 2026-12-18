@@ -119,8 +119,9 @@ mod tests {
         let p = a320::Plane::build();
         let pk = Picker::new(&p.mesh);
         let nodes = vec![Mat4::IDENTITY; a320::node::COUNT];
-        let hit = pk.pick(Vec3::new(0.0, 0.0, 30.0), Vec3::new(0.0, 0.0, -1.0), &nodes);
+        // nad skrzydłem: promień trafia w bok kadłuba metr nad jego osią (półszerokość tam ok. 1,72 m)
+        let hit = pk.pick(Vec3::new(0.0, 1.0, 30.0), Vec3::new(0.0, 0.0, -1.0), &nodes);
         assert_eq!(hit.map(|h| h.0), Some(a320::Part::Fuselage.id()));
-        assert!(hit.is_some_and(|h| (h.1 - (30.0 - 3.95 / 2.0)).abs() < 0.05));
+        assert!(hit.is_some_and(|h| (h.1 - (30.0 - 1.72)).abs() < 0.05), "{hit:?}");
     }
 }

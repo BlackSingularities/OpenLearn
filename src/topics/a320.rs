@@ -1,5 +1,5 @@
 //! Samolot pasażerski na przykładzie Airbusa A320ceo: spacer dookoła i moduły podzespołów.
-//! Etap 1 przejścia z A350: sam temat i jedna zakładka – moduły dochodzą razem z modelem.
+//! Etap 2 przejścia z A350: płatowiec gotowy, moduły dochodzą razem z kolejnymi podzespołami.
 
 use crate::lesson::{view, Tab, Topic};
 
@@ -27,7 +27,9 @@ fn tour() -> Vec<Tab> {
          silnikami: starsza wersja **ceo** lata na silnikach CFM56 albo V2500, nowsza **neo** – na LEAP-1A \
          albo PW1100G. Tutaj oglądamy podstawowy **A320ceo z silnikami CFM56-5B**; o pozostałych \
          odmianach opowie osobny moduł.\n\n\
-         Model jest budowany od nowa. Na razie widać tylko zarys kadłuba (37,6 m długości, \
-         przekrój około 4 m) – skrzydła, silniki, usterzenie i podwozie dojdą w kolejnych etapach.",
+         Model jest budowany od nowa, podzespół po podzespole. Jest już płatowiec: kadłub (37,6 m długości, \
+         przekrój około 4 m), skrzydło o rozpiętości 34,1 m z małymi płetwami na końcach (tzw. wingtip fence, \
+         znak rozpoznawczy wersji ceo), usterzenie i podwozie. Silniki są na razie tylko zarysem gondoli \
+         – ich wnętrze, podwozie w szczegółach, drzwi i światła dojdą w kolejnych etapach.",
     )]
 }
