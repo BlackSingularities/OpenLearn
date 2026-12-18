@@ -1,7 +1,7 @@
 //! Samolot pasażerski na przykładzie Airbusa A320ceo: spacer dookoła i moduły podzespołów.
 //! Etap 4 przejścia z A350: płatowiec, silnik, podwozie, drzwi, światła i APU z modułami.
 
-use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic};
+use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic, EP};
 use crate::model::a320::Part;
 use crate::ui::theme::icon;
 use glam::Vec3;
@@ -13,7 +13,7 @@ pub fn topic() -> Topic {
         summary: "Airbus A320 w 3D – najpopularniejszy samolot rodziny wąskokadłubowej Airbusa. Model powstaje od nowa, podzespół po podzespole.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![cockpit(), engine(), gear(), doors(), lights(), apu(), cabin()],
+        modules: vec![cockpit(), wing(), tail(), systems(), engine(), gear(), doors(), lights(), apu(), cabin()],
         labels: vec![
             (Part::Engine, Vec3::new(-5.6, -0.4, 7.2)),
             (Part::Gear, Vec3::new(-0.2, -3.0, 4.6)),
@@ -22,6 +22,8 @@ pub fn topic() -> Topic {
             (Part::Apu, Vec3::new(18.0, 1.4, 0.0)),
             (Part::Cabin, Vec3::new(-6.0, 2.3, 0.0)),
             (Part::Cockpit, Vec3::new(-16.0, 1.2, 0.9)),
+            (Part::Wing, Vec3::new(1.2, -0.2, 11.0)),
+            (Part::Tail, Vec3::new(15.2, 5.2, 0.0)),
         ],
     }
 }
@@ -42,7 +44,7 @@ fn tour() -> Vec<Tab> {
          przekrój około 4 m), skrzydło o rozpiętości 34,1 m z małymi płetwami na końcach (tzw. wingtip fence, \
          znak rozpoznawczy wersji ceo), usterzenie, chowane podwozie, drzwi i okna, światła, APU w ogonie, kabina z fotelami, \
          ładownie i silniki **CFM56-5B** z całym środkiem. Kliknij podpis części, żeby otworzyć jej moduł. Kabina pasażerska \
-         i ładownie są w środku – zobaczysz je w przekroju. Kokpit ma panele, dźwignie i działające ekrany.",
+         i ładownie są w środku – zobaczysz je w przekroju. Kokpit ma panele, dźwignie i działające ekrany, a moduł „Systemy” pokazuje na nich hydraulikę, prąd, paliwo i powietrze.",
     )]
 }
 
@@ -625,6 +627,225 @@ fn cockpit() -> Module {
             )
             .focus(Part::Cockpit)
             .inside(),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ skrzydło */
+
+const FLAP_STEPS: &[(&str, f32)] = &[("0", 0.0), ("1", 0.2), ("1+F", 0.4), ("2", 0.6), ("3", 0.8), ("FULL", 1.0)];
+
+fn wing() -> Module {
+    Module {
+        id: "skrzydlo",
+        title: "Skrzydło",
+        summary: "Sloty i klapy do startu i lądowania, lotki do przechylania, spoilery do hamowania w powietrzu i na ziemi",
+        icon: icon::AIRPLANE_TILT,
+        part: Some(Part::Wing),
+        elements: vec![
+            el("Sloty", "Wąskie listwy na przedniej krawędzi. Wysuwają się do przodu i w dół, żeby powietrze nie odrywało się od skrzydła przy małej prędkości.", [-1.45, -0.3, 9.0]),
+            el("Klapy", "Duże płyty na tylnej krawędzi. Jadą do tyłu i w dół – skrzydło robi się większe i bardziej wygięte, więc niesie przy mniejszej prędkości.", [1.5, -0.55, 8.0]),
+            el("Lotki", "Ruchome końcówki tylnej krawędzi. Jedna idzie w górę, druga w dół – samolot się przechyla.", [2.9, 0.06, 14.5]),
+            el("Spoilery", "Pięć płyt na górze każdego skrzydła. Podniesione psują opływ: hamują w powietrzu, pomagają lotkom, a po przyziemieniu dociskają samolot do pasa.", [0.9, -0.2, 9.5]),
+            el("Wingtip fence", "Mała płetwa na końcu skrzydła, w górę i w dół. Osłabia wir na końcówce, więc samolot spala trochę mniej paliwa.", [3.4, 0.7, 17.0]),
+            el("Zbiornik paliwa", "Wnętrze skrzydła to szczelny zbiornik – paliwo leży między dźwigarami, od kadłuba prawie do końcówki.", [-0.6, -0.45, 5.5]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Skrzydło A320",
+                view([12.0, 9.0, 24.0], [0.0, -0.4, 8.0]),
+                "Skrzydło A320 ma **34,1 m** rozpiętości i ponad **122 m²** powierzchni. Jest skośne – odchylone do tyłu \
+                 o 25° – bo takie skrzydło dobrze znosi lot z prędkością blisko 830 km/h.\n\n\
+                 Taki kształt jest świetny w przelocie, ale przy starcie i lądowaniu samolot leci dwa razy wolniej. \
+                 Wtedy skrzydło musi się **zmienić**: wysuwa sloty i klapy, a w środku i tak cały czas wozi paliwo.",
+            )
+            .focus(Part::Wing),
+            Tab::new(
+                "Klapy i sloty",
+                view([9.0, 1.4, 12.5], [1.2, -0.6, 8.0]),
+                "Pilot ustawia jedną dźwignię na pedestale, a komputery wysuwają **sloty** z przodu i **klapy** z tyłu \
+                 skrzydła. Klapy Fowlera najpierw jadą do tyłu – skrzydło robi się większe – a potem wychylają się \
+                 w dół i mocniej wyginają skrzydło.\n\n\
+                 Do startu wystarcza położenie **1+F** albo **2**, do lądowania **3** albo **FULL**. Więcej klap to \
+                 więcej siły nośnej, ale też większy opór – dlatego po starcie chowa się je krok po kroku.",
+            )
+            .focus(Part::Wing)
+            .ctl(Ctl::Steps { field: Field::Flaps, label: "Dźwignia klap", options: FLAP_STEPS })
+            .ctl(play("Klapy po kolei", Anim::FlapsSequence)),
+            Tab::new(
+                "Lotki",
+                view([13.0, 4.0, 21.0], [2.8, 0.0, 14.0]),
+                "Lotki są przy końcach skrzydeł, bo tam mają najdłuższą dźwignię. Gdy pilot wychyla **sidestick** w prawo, \
+                 prawa lotka idzie w górę, a lewa w dół: lewe skrzydło niesie mocniej, prawe słabiej i samolot się \
+                 przechyla.\n\n\
+                 Lotkom pomagają spoilery 2–5 na skrzydle opuszczanym – podnoszą się tylko po jednej stronie.",
+            )
+            .focus(Part::Wing)
+            .ctl(Ctl::Slider { field: Field::Roll, label: "Przechylenie", min: -1.0, max: 1.0, unit: "°", scale: 25.0 }),
+            Tab::new(
+                "Spoilery",
+                view([9.0, 7.5, 15.0], [0.8, -0.3, 8.0]),
+                "Na górze skrzydła leży **pięć spoilerów**. W powietrzu pilot podnosi je trochę dźwignią hamulców \
+                 aerodynamicznych, gdy chce szybko zejść niżej albo zwolnić.\n\n\
+                 Po przyziemieniu wszystkie stają naraz prawie pionowo (**ground spoilers**). Skrzydło przestaje nieść, \
+                 cały ciężar trafia na koła i hamulce mogą mocno hamować.",
+            )
+            .focus(Part::Wing)
+            .plane(|p| p.flaps = 1.0)
+            .ctl(Ctl::Slider { field: Field::Spoilers, label: "Spoilery", min: 0.0, max: 1.0, unit: "°", scale: 50.0 })
+            .ctl(play("Przyziemienie", Anim::GroundSpoilers)),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ usterzenie */
+
+fn tail() -> Module {
+    Module {
+        id: "usterzenie",
+        title: "Usterzenie",
+        summary: "Statecznik pionowy ze sterem kierunku, przestawiany statecznik poziomy ze sterami wysokości i komputery fly-by-wire",
+        icon: icon::AIRPLANE_IN_FLIGHT,
+        part: Some(Part::Tail),
+        elements: vec![
+            el("Statecznik pionowy", "Pionowa płetwa ogona, prawie 6 m wysokości. Trzyma samolot prosto jak lotki strzały.", [14.6, 4.4, 0.0]),
+            el("Ster kierunku", "Tylna część statecznika pionowego. Pilot porusza nim pedałami – nos idzie w lewo albo w prawo.", [17.8, 5.0, 0.0]),
+            el("Statecznik poziomy", "Małe skrzydełko z tyłu. Cały obraca się o kilka stopni (trym), żeby samolot leciał równo bez ciągłego trzymania sidesticka.", [16.0, 1.0, 3.0]),
+            el("Stery wysokości", "Tylne części statecznika poziomego. Podnoszą i opuszczają nos samolotu.", [17.8, 1.05, 3.6]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Usterzenie A320",
+                view([34.0, 6.0, 18.0], [15.0, 2.5, 0.0]),
+                "Na końcu kadłuba jest **usterzenie**: pionowy i poziomy statecznik, każdy z ruchomym sterem. \
+                 Stateczniki pilnują, żeby samolot leciał prosto i sam wracał do równego lotu, a stery go obracają.\n\n\
+                 Statecznik pionowy A320 jest z kompozytu z włókna węglowego – lżejszy od aluminium. W A321 jest taki sam, \
+                 a w krótszym A318 – wyższy, żeby wystarczył na krótkim kadłubie.",
+            )
+            .focus(Part::Tail),
+            Tab::new(
+                "Trym – statecznik poziomy",
+                view([25.0, 1.6, 14.0], [16.4, 1.0, 2.0]),
+                "Cały **statecznik poziomy** obraca się o kilka stopni wokół osi przy swoim przodzie. Śrubę obraca \
+                 silnik hydrauliczny, a w kokpicie widać to na kółkach trymera przy dźwigniach ciągu.\n\n\
+                 Gdy pasażerowie i paliwo przesuwają środek ciężkości, trym ustawia statecznik tak, żeby samolot \
+                 leciał równo bez trzymania sidesticka. W A320 komputery robią to same przez cały lot.",
+            )
+            .focus(Part::Tail)
+            .ctl(Ctl::Slider { field: Field::Trim, label: "Trym", min: -1.0, max: 1.0, unit: "°", scale: 5.0 }),
+            Tab::new(
+                "Ster wysokości",
+                view([28.0, 5.0, 11.0], [17.2, 1.0, 3.0]),
+                "Stery wysokości to tylne części statecznika poziomego. Pilot ciągnie **sidestick** do siebie – stery \
+                 idą w górę, ogon w dół, a nos w górę. Od siebie – na odwrót.\n\n\
+                 Oba stery wysokości poruszają się razem, każdy zasilany z dwóch układów hydraulicznych.",
+            )
+            .focus(Part::Tail)
+            .ctl(Ctl::Slider { field: Field::Pitch, label: "Ster wysokości", min: -1.0, max: 1.0, unit: "°", scale: 25.0 }),
+            Tab::new(
+                "Ster kierunku",
+                view([30.0, 7.0, -9.0], [16.5, 4.5, 0.0]),
+                "Ster kierunku porusza się **pedałami**. Przy normalnym zakręcie prawie nie pracuje – samolot skręca \
+                 przechylając się. Ster jest potrzebny przy bocznym wietrze na lądowaniu i gdy przestanie działać \
+                 jeden silnik: drugi ciągnie wtedy samolot w bok, a ster to równoważy.",
+            )
+            .focus(Part::Tail)
+            .ctl(Ctl::Slider { field: Field::Yaw, label: "Ster kierunku", min: -1.0, max: 1.0, unit: "°", scale: 25.0 }),
+            Tab::new(
+                "Fly-by-wire",
+                view([-30.0, 14.0, 30.0], [2.0, 0.0, 0.0]),
+                "A320 jako pierwszy samolot pasażerski nie ma linek ani drążków między pilotem a sterami. **Sidestick** \
+                 wysyła sygnał do **siedmiu komputerów** sterowania lotem, a one wychylają lotki, spoilery i stery.\n\n\
+                 Komputery pilnują granic: nie pozwolą przeciągnąć samolotu, przechylić go za mocno ani przekroczyć \
+                 prędkości. Gdy pilot puści sidestick, samolot trzyma zadany kierunek i pochylenie.",
+            )
+            .focus(Part::Tail)
+            .plane(|p| {
+                p.air = 1.0;
+                p.run = 1.0;
+                p.gear_up = 1.0;
+                p.thrust = 0.6;
+            })
+            .ctl(play("Wszystkie stery", Anim::ControlsCycle)),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ systemy */
+
+/// Ujęcie dolnego ekranu ECAM z fotela między pilotami.
+const SD_VIEW: ([f32; 3], [f32; 3]) = ([-15.71, 0.33, 0.0], [-15.93, 0.08, 0.0]);
+
+fn sys_tab(title: &'static str, page: f32, text: &'static str) -> Tab {
+    Tab::new(title, view(SD_VIEW.0, SD_VIEW.1), text)
+        .focus(Part::Cockpit)
+        .inside()
+        .plane(|p| p.run = 1.0)
+        .e(EP::SdPage, page)
+        .ctl(play("Uruchamianie samolotu", Anim::PowerUp))
+}
+
+fn systems() -> Module {
+    Module {
+        id: "systemy",
+        title: "Systemy",
+        summary: "Hydraulika, prąd, paliwo i powietrze – co je wytwarza i jak wyglądają na dolnym ekranie ECAM",
+        icon: icon::GEAR_SIX,
+        part: None,
+        elements: vec![
+            el("Generator i pompa silnika", "Na skrzynce napędów pod silnikiem: generator prądu i pompa hydrauliczna, obracane przez silnik.", [-4.8, -2.9, 5.8]),
+            el("APU", "Mały silnik w ogonie. Na ziemi daje prąd i sprężone powietrze, zanim ruszą główne silniki.", [18.0, 1.4, 0.0]),
+            el("Zbiorniki paliwa", "Dwa zbiorniki w skrzydłach i jeden w środku kadłuba – razem ok. 24 tys. litrów.", [-0.6, -0.45, 5.5]),
+            el("Pakiety klimatyzacji", "Dwie chłodziarki w owiewce pod kadłubem. Gorące powietrze z silników zmieniają w chłodne do kabiny.", [-2.5, -2.3, 1.2]),
+            el("RAT", "Mała turbinka wiatrowa schowana w kadłubie. Wysuwa się, gdy zgasną oba silniki, i daje prąd oraz ciśnienie w hydraulice.", [2.6, -2.2, -1.1]),
+            el("Akumulatory", "Dwa akumulatory w przedziale elektroniki pod kokpitem. Zasilają samolot, zanim ruszy APU.", [-14.5, -1.3, 0.0]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Systemy samolotu",
+                view([-28.0, 4.0, 26.0], [-2.0, -1.0, 0.0]),
+                "Żeby samolot mógł lecieć, potrzebuje czterech rzeczy poza samym ciągiem: **hydrauliki** do poruszania \
+                 sterami i podwoziem, **prądu** do komputerów i ekranów, **paliwa** podawanego do silników i **powietrza** \
+                 do klimatyzacji i ciśnienia w kabinie.\n\n\
+                 Wszystko to wytwarzają silniki, a na ziemi – APU. Piloci widzą każdy system na **dolnym ekranie ECAM**: \
+                 schemat rysowany na zielono, gdy działa, i na bursztynowo, gdy coś nie działa.",
+            ),
+            sys_tab(
+                "Hydraulika",
+                1.0,
+                "A320 ma **trzy niezależne układy hydrauliczne**: zielony, niebieski i żółty. Płyn pod ciśnieniem \
+                 **3000 psi** (ok. 200 atmosfer) porusza stery, klapy, podwozie i hamulce. Każdy ster dostaje płyn \
+                 z co najmniej dwóch układów.\n\n\
+                 Zielony i żółty napędzają pompy silników, niebieski – pompa elektryczna. **PTU** przekazuje \
+                 ciśnienie między zielonym a żółtym bez mieszania płynu, a gdy zgasną oba silniki, **RAT** daje \
+                 ciśnienie niebieskiemu.",
+            ),
+            sys_tab(
+                "Prąd",
+                2.0,
+                "Każdy silnik obraca **generator** prądu przemiennego 115 V o częstotliwości 400 Hz – wyższej niż \
+                 w gniazdku, dzięki temu generatory są małe i lekkie. Trzeci generator ma **APU**, a na lotnisku \
+                 można podłączyć zasilanie z zewnątrz.\n\n\
+                 Prąd stały **28 V** dla komputerów dają prostowniki i dwa **akumulatory**. Gdy jeden generator \
+                 padnie, drugi sam przejmuje całą sieć.",
+            ),
+            sys_tab(
+                "Paliwo",
+                3.0,
+                "Paliwo jest w **skrzydłach** i w **zbiorniku środkowym** w kadłubie – razem ok. 19 ton. Pompy \
+                 w zbiornikach podają je do silników; najpierw zużywa się paliwo ze środka, żeby skrzydła \
+                 jak najdłużej były ciężkie – to odciąża ich nasady.\n\n\
+                 Ekran pokazuje, ile kilogramów jest w każdym zbiorniku (**FOB** – całe paliwo na pokładzie) \
+                 i ile już spalono.",
+            ),
+            sys_tab(
+                "Powietrze",
+                4.0,
+                "Ze sprężarek silników upuszcza się trochę gorącego, sprężonego **powietrza** (bleed). Idzie do dwóch \
+                 **pakietów klimatyzacji** pod kadłubem, które je chłodzą i wpuszczają do kabiny. To samo powietrze \
+                 utrzymuje ciśnienie w kabinie na wysokości 11 km i ogrzewa przednie krawędzie skrzydeł przed lodem.\n\n\
+                 Na ziemi powietrze daje **APU** – ono też kręci rozrusznikami silników.",
+            ),
         ],
     }
 }

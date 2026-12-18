@@ -32,7 +32,7 @@ const DU_BEZEL: f32 = 0.20;
 pub const DUS: [(f32, f32); 6] = [(0.80, 4.16), (0.505, 4.16), (0.0, 4.25), (0.0, 4.035), (-0.505, 4.16), (-0.80, 4.16)];
 /// Pedestał: x od – do, półszerokość, wysokość blatu z przodu i z tyłu.
 const PED: (f32, f32, f32) = (2.10, 2.98, 0.26);
-const PED_TOP: (f32, f32) = (4.20, 4.04);
+const PED_TOP: (f32, f32) = (3.90, 4.02);
 /// Panel górny: przednia i tylna krawędź (x, y), półszerokość.
 const OVH: ((f32, f32), (f32, f32), f32) = ((2.25, 4.98), (2.93, 5.28), 0.285);
 /// Fotele: środek siedziska (x, |z|), sidestick (x, |z|).
@@ -40,7 +40,7 @@ const SEAT: (f32, f32) = (3.05, 0.57);
 const STICK: (f32, f32) = (2.66, 1.20);
 const CONSOLE_Y: f32 = 4.10;
 /// Dźwignie ciągu: oś obrotu w pedestale.
-const THR_PIVOT: (f32, f32) = (2.50, 4.02);
+const THR_PIVOT: (f32, f32) = (2.50, 3.96);
 
 const LINING: Mat = Mat::new(0x8c939b, 0.3);
 const PANEL: Mat = Mat::new(0x7b858f, 0.35);

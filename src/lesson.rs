@@ -45,10 +45,12 @@ pub enum Field {
 pub enum EP {
     /// Scenariusz zakładki uruchomiony (rusza sam po wejściu; po końcu – „Jeszcze raz”).
     Run,
+    /// Strona dolnego ekranu ECAM (SD): 0 – koła, 1 – hydraulika, 2 – prąd, 3 – paliwo, 4 – powietrze.
+    SdPage,
 }
 
 impl EP {
-    pub const N: usize = EP::Run as usize + 1;
+    pub const N: usize = EP::SdPage as usize + 1;
 }
 
 /// Wartości domyślne parametrów.
@@ -184,6 +186,12 @@ pub enum Anim {
     Sidestick,
     /// Dźwignie ciągu od biegu jałowego do startu.
     ThrustLevers,
+    /// Klapy i sloty po kolei: 1, 1+F, 2, 3, FULL i z powrotem.
+    FlapsSequence,
+    /// Spoilery po przyziemieniu.
+    GroundSpoilers,
+    /// Uruchamianie samolotu: akumulatory, APU, silniki (strony systemów).
+    PowerUp,
 }
 
 /// Ujęcie kamery zakładki.

@@ -14,7 +14,6 @@ const S: f32 = 768.0;
 const BG: Color32 = Color32::from_rgb(4, 6, 8);
 const GREEN: Color32 = Color32::from_rgb(60, 232, 96);
 const CYAN: Color32 = Color32::from_rgb(40, 220, 235);
-const MAGENTA: Color32 = Color32::from_rgb(232, 90, 232);
 const AMBER: Color32 = Color32::from_rgb(255, 168, 30);
 const YELLOW: Color32 = Color32::from_rgb(255, 232, 40);
 const WHITE: Color32 = Color32::from_rgb(236, 240, 244);
@@ -64,9 +63,12 @@ struct Data {
     run: bool,
     rev: f32,
     time: f32,
+    /// APU pracuje (0–1) i strona dolnego ekranu ECAM.
+    apu: f32,
+    page: u32,
 }
 
-fn data(st: &PlaneState, time: f32) -> Data {
+fn data(st: &PlaneState, time: f32, page: u32) -> Data {
     let air = st.air > 0.5;
     let thr = st.thrust.clamp(0.0, 1.0);
     let n1 = st.n1() * 100.0;
@@ -88,6 +90,8 @@ fn data(st: &PlaneState, time: f32) -> Data {
         run: st.run > 0.5,
         rev: st.reverser,
         time,
+        apu: st.apu,
+        page,
     }
 }
 
@@ -354,12 +358,31 @@ fn ewd(p: &Painter, r: Rect, d: &Data) {
     let _ = d.time;
 }
 
-/* ------------------------------------------------------------------ SD (WHEEL) */
+/* ------------------------------------------------------------------ SD (strony systemów) */
 
+/// Strony dolnego ekranu ECAM: 0 – podwozie, 1 – hydraulika, 2 – prąd, 3 – paliwo, 4 – powietrze.
 fn sd(p: &Painter, r: Rect, d: &Data) {
     let o = r.min;
-    text(p, o + vec2(384.0, 40.0), Align2::CENTER_CENTER, "WHEEL", 30.0, WHITE);
-    line(p, o + vec2(330.0, 60.0), o + vec2(438.0, 60.0), 2.0, WHITE);
+    let title = ["WHEEL", "HYD", "ELEC", "FUEL", "BLEED"][(d.page as usize).min(4)];
+    text(p, o + vec2(384.0, 40.0), Align2::CENTER_CENTER, title, 30.0, WHITE);
+    let w = title.len() as f32 * 9.5 + 20.0;
+    line(p, o + vec2(384.0 - w, 60.0), o + vec2(384.0 + w, 60.0), 2.0, WHITE);
+    match d.page {
+        1 => sd_hyd(p, o, d),
+        2 => sd_elec(p, o, d),
+        3 => sd_fuel(p, o, d),
+        4 => sd_bleed(p, o, d),
+        _ => sd_wheel(p, o, d),
+    }
+    // dolny pasek: temperatura, czas, masa
+    line(p, o + vec2(20.0, 640.0), o + vec2(748.0, 640.0), 2.0, WHITE);
+    let secs = d.time as i32;
+    text(p, o + vec2(40.0, 690.0), Align2::LEFT_CENTER, "TAT +15 °C", 24.0, GREEN);
+    text(p, o + vec2(384.0, 690.0), Align2::CENTER_CENTER, &format!("{:02} H {:02}", 12 + (secs / 3600) % 12, (secs / 60) % 60), 26.0, GREEN);
+    text(p, o + vec2(728.0, 690.0), Align2::RIGHT_CENTER, "GW 64200 KG", 24.0, GREEN);
+}
+
+fn sd_wheel(p: &Painter, o: Pos2, d: &Data) {
     // trzy golenie: zielone trójkąty – wypuszczone i zablokowane; czerwone – w ruchu; brak – schowane
     let col = if d.gear < 0.02 { Some(GREEN) } else if d.gear < 0.98 { Some(Color32::from_rgb(230, 40, 40)) } else { None };
     for (x, y) in [(384.0f32, 150.0f32), (190.0, 330.0), (578.0, 330.0)] {
@@ -382,13 +405,143 @@ fn sd(p: &Painter, r: Rect, d: &Data) {
     }
     text(p, o + vec2(384.0, 470.0), Align2::CENTER_CENTER, "°C", 22.0, CYAN);
     text(p, o + vec2(384.0, 560.0), Align2::CENTER_CENTER, "AUTO BRK", 24.0, GREEN);
-    // dolny pasek: temperatura, czas, masa
-    line(p, o + vec2(20.0, 640.0), o + vec2(748.0, 640.0), 2.0, WHITE);
-    let secs = d.time as i32;
-    text(p, o + vec2(40.0, 690.0), Align2::LEFT_CENTER, "TAT +15 °C", 24.0, GREEN);
-    text(p, o + vec2(384.0, 690.0), Align2::CENTER_CENTER, &format!("{:02} H {:02}", 12 + (secs / 3600) % 12, (secs / 60) % 60), 26.0, GREEN);
-    text(p, o + vec2(728.0, 690.0), Align2::RIGHT_CENTER, "GW 64200 KG", 24.0, GREEN);
-    let _ = MAGENTA;
+}
+
+/// Prostokąt z napisem: zielony – działa, bursztynowy – nie działa.
+fn tag(p: &Painter, c: Pos2, size: egui::Vec2, s: &str, ok: bool) {
+    let col = if ok { GREEN } else { AMBER };
+    p.rect_stroke(Rect::from_center_size(c, size), 3.0, Stroke::new(2.0_f32, col), egui::StrokeKind::Middle);
+    text(p, c, Align2::CENTER_CENTER, s, 22.0, col);
+}
+
+/// Linia przepływu: zielona, gdy płynie, bursztynowa (cienka), gdy nie.
+fn flow(p: &Painter, pts: &[Pos2], on: bool) {
+    let (w, c) = if on { (3.5_f32, GREEN) } else { (2.0_f32, AMBER) };
+    p.add(Shape::line(pts.to_vec(), Stroke::new(w, c)));
+}
+
+fn sd_hyd(p: &Painter, o: Pos2, d: &Data) {
+    let ac = d.run || d.apu > 0.5;
+    let eng = d.run;
+    // trzy niezależne układy: zielony (pompa silnika 1), niebieski (pompa elektryczna), żółty (pompa silnika 2)
+    let sys = [("GREEN", 150.0f32, eng, "ENG 1"), ("BLUE", 384.0, ac && eng, "ELEC"), ("YELLOW", 618.0, eng, "ENG 2")];
+    for (name, x, on, src) in sys {
+        let c = o + vec2(x, 0.0);
+        text(p, c + vec2(0.0, 100.0), Align2::CENTER_CENTER, name, 26.0, if on { WHITE } else { AMBER });
+        let psi = if on { 3000 } else { 0 };
+        text(p, c + vec2(0.0, 140.0), Align2::CENTER_CENTER, &format!("{psi}"), 30.0, if on { GREEN } else { AMBER });
+        flow(p, &[c + vec2(0.0, 165.0), c + vec2(0.0, 330.0)], on);
+        tag(p, c + vec2(0.0, 360.0), vec2(110.0, 50.0), src, on);
+        flow(p, &[c + vec2(0.0, 385.0), c + vec2(0.0, 470.0)], on);
+        // zbiornik płynu
+        let tr = Rect::from_center_size(c + vec2(0.0, 530.0), vec2(40.0, 110.0));
+        p.rect_stroke(tr, 0.0, Stroke::new(2.0_f32, WHITE), egui::StrokeKind::Middle);
+        let lv = Rect::from_min_max(pos2(tr.left() + 4.0, tr.top() + 30.0), pos2(tr.right() - 4.0, tr.bottom() - 4.0));
+        p.rect_filled(lv, 0.0, GREEN);
+    }
+    // PTU – pompa łącząca zielony i żółty bez wymiany płynu
+    let a = o + vec2(150.0, 250.0);
+    let b = o + vec2(618.0, 250.0);
+    flow(p, &[a, o + vec2(340.0, 250.0)], d.run);
+    flow(p, &[o + vec2(428.0, 250.0), b], d.run);
+    text(p, o + vec2(384.0, 250.0), Align2::CENTER_CENTER, "PTU", 22.0, if d.run { GREEN } else { AMBER });
+    // RAT – turbinka awaryjna dla niebieskiego
+    text(p, o + vec2(470.0, 300.0), Align2::LEFT_CENTER, "RAT", 22.0, WHITE);
+}
+
+fn sd_elec(p: &Painter, o: Pos2, d: &Data) {
+    let g = d.run;
+    let apu = d.apu > 0.5;
+    let ac = g || apu;
+    // akumulatory
+    for (k, x) in [200.0f32, 568.0].into_iter().enumerate() {
+        let c = o + vec2(x, 120.0);
+        p.rect_stroke(Rect::from_center_size(c, vec2(130.0, 80.0)), 3.0, Stroke::new(2.0_f32, WHITE), egui::StrokeKind::Middle);
+        text(p, c + vec2(0.0, -22.0), Align2::CENTER_CENTER, &format!("BAT {}", k + 1), 22.0, WHITE);
+        text(p, c + vec2(0.0, 10.0), Align2::CENTER_CENTER, if ac { "28 V" } else { "25 V" }, 24.0, GREEN);
+    }
+    text(p, o + vec2(384.0, 120.0), Align2::CENTER_CENTER, "DC BAT", 24.0, GREEN);
+    // szyny: DC (prąd stały) i AC (przemienny)
+    for (k, x) in [200.0f32, 568.0].into_iter().enumerate() {
+        tag(p, o + vec2(x, 240.0), vec2(150.0, 44.0), &format!("DC {}", k + 1), true);
+        tag(p, o + vec2(x, 340.0), vec2(150.0, 44.0), &format!("AC {}", k + 1), ac);
+        flow(p, &[o + vec2(x, 262.0), o + vec2(x, 318.0)], ac);
+    }
+    // źródła: generatory silników, generator APU, zasilanie z lotniska
+    let gen = |x: f32, name: &str, on: bool| {
+        let c = o + vec2(x, 500.0);
+        let col = if on { GREEN } else { AMBER };
+        p.rect_stroke(Rect::from_center_size(c, vec2(150.0, 130.0)), 3.0, Stroke::new(2.0_f32, WHITE), egui::StrokeKind::Middle);
+        text(p, c + vec2(0.0, -44.0), Align2::CENTER_CENTER, name, 22.0, if on { WHITE } else { AMBER });
+        if on {
+            text(p, c + vec2(0.0, -10.0), Align2::CENTER_CENTER, "28 %", 22.0, col);
+            text(p, c + vec2(0.0, 18.0), Align2::CENTER_CENTER, "115 V", 22.0, col);
+            text(p, c + vec2(0.0, 44.0), Align2::CENTER_CENTER, "400 HZ", 22.0, col);
+        }
+    };
+    gen(130.0, "GEN 1", g);
+    gen(384.0, "APU GEN", apu);
+    gen(638.0, "GEN 2", g);
+    flow(p, &[o + vec2(130.0, 435.0), o + vec2(130.0, 400.0), o + vec2(200.0, 400.0), o + vec2(200.0, 362.0)], g);
+    flow(p, &[o + vec2(638.0, 435.0), o + vec2(638.0, 400.0), o + vec2(568.0, 400.0), o + vec2(568.0, 362.0)], g);
+    flow(p, &[o + vec2(384.0, 435.0), o + vec2(384.0, 400.0)], apu && !g);
+    text(p, o + vec2(384.0, 600.0), Align2::CENTER_CENTER, if ac { "" } else { "STATIC INV" }, 22.0, AMBER);
+}
+
+fn sd_fuel(p: &Painter, o: Pos2, d: &Data) {
+    let eng = d.run;
+    // obrys skrzydeł ze zbiornikami: lewy, środkowy (w kadłubie), prawy
+    let wing = |s: f32| {
+        let c = o + vec2(384.0, 0.0);
+        vec![c + vec2(s * 90.0, 330.0), c + vec2(s * 340.0, 410.0), c + vec2(s * 340.0, 470.0), c + vec2(s * 90.0, 520.0)]
+    };
+    for s in [-1.0f32, 1.0] {
+        p.add(Shape::closed_line(wing(s), Stroke::new(2.0_f32, WHITE)));
+    }
+    p.rect_stroke(Rect::from_min_max(o + vec2(294.0, 330.0), o + vec2(474.0, 520.0)), 0.0, Stroke::new(2.0_f32, WHITE), egui::StrokeKind::Middle);
+    let used = if eng { (d.time * 0.4) % 200.0 } else { 0.0 };
+    let kg = [(150.0f32, 3650.0 - used * 0.5), (384.0, 2500.0), (618.0, 3650.0 - used * 0.5)];
+    for (x, v) in kg {
+        text(p, o + vec2(x, 455.0), Align2::CENTER_CENTER, &format!("{}", (v / 10.0).round() as i32 * 10), 30.0, GREEN);
+    }
+    text(p, o + vec2(384.0, 495.0), Align2::CENTER_CENTER, "CTR", 20.0, WHITE);
+    // pompy i przewody do silników
+    for (x, n) in [(240.0f32, 1), (528.0, 2)] {
+        let c = o + vec2(x, 0.0);
+        tag(p, c + vec2(0.0, 380.0), vec2(40.0, 40.0), "", eng);
+        flow(p, &[c + vec2(0.0, 360.0), c + vec2(0.0, 170.0)], eng);
+        text(p, c + vec2(0.0, 140.0), Align2::CENTER_CENTER, &format!("{n}"), 30.0, WHITE);
+        text(p, c + vec2(0.0, 100.0), Align2::CENTER_CENTER, if eng { "PUMP ON" } else { "LO" }, 20.0, if eng { GREEN } else { AMBER });
+    }
+    text(p, o + vec2(40.0, 590.0), Align2::LEFT_CENTER, "F.USED", 22.0, WHITE);
+    text(p, o + vec2(220.0, 590.0), Align2::LEFT_CENTER, &format!("{} KG", (used as i32 / 10) * 10), 22.0, GREEN);
+    text(p, o + vec2(728.0, 590.0), Align2::RIGHT_CENTER, &format!("FOB {} KG", ((9800.0 - used) / 10.0).round() as i32 * 10), 24.0, GREEN);
+}
+
+fn sd_bleed(p: &Painter, o: Pos2, d: &Data) {
+    let eng = d.run;
+    let apu = d.apu > 0.5;
+    let air = eng || apu;
+    // klimatyzacja: dwa pakiety (PACK) chłodzą gorące powietrze z silników albo APU
+    for (k, x) in [200.0f32, 568.0].into_iter().enumerate() {
+        let c = o + vec2(x, 0.0);
+        tag(p, c + vec2(0.0, 220.0), vec2(150.0, 50.0), &format!("PACK {}", k + 1), air);
+        text(p, c + vec2(0.0, 150.0), Align2::CENTER_CENTER, if air { "14 °C" } else { "" }, 24.0, GREEN);
+        flow(p, &[c + vec2(0.0, 245.0), c + vec2(0.0, 400.0)], air);
+        // zawór upustu z silnika
+        p.circle_stroke(c + vec2(0.0, 470.0), 22.0, Stroke::new(2.5_f32, if eng { GREEN } else { AMBER }));
+        line(p, c + vec2(0.0, if eng { 448.0 } else { 470.0 }) - vec2(if eng { 0.0 } else { 22.0 }, 0.0), c + vec2(0.0, if eng { 492.0 } else { 470.0 }) + vec2(if eng { 0.0 } else { 22.0 }, 0.0), 2.5, if eng { GREEN } else { AMBER });
+        text(p, c + vec2(0.0, 530.0), Align2::CENTER_CENTER, &format!("{}", k + 1), 28.0, WHITE);
+        text(p, c + vec2(0.0, 565.0), Align2::CENTER_CENTER, if eng { "45 PSI" } else { "" }, 22.0, GREEN);
+        flow(p, &[c + vec2(0.0, 448.0), c + vec2(0.0, 400.0)], eng);
+    }
+    // wspólny kolektor i zawór APU
+    flow(p, &[o + vec2(200.0, 400.0), o + vec2(568.0, 400.0)], air);
+    p.circle_stroke(o + vec2(384.0, 470.0), 22.0, Stroke::new(2.5_f32, if apu { GREEN } else { WHITE }));
+    flow(p, &[o + vec2(384.0, 448.0), o + vec2(384.0, 400.0)], apu && !eng);
+    text(p, o + vec2(384.0, 530.0), Align2::CENTER_CENTER, "APU", 24.0, WHITE);
+    text(p, o + vec2(384.0, 330.0), Align2::CENTER_CENTER, "X BLEED", 20.0, WHITE);
+    text(p, o + vec2(384.0, 110.0), Align2::CENTER_CENTER, if air { "CAB 22 °C" } else { "" }, 24.0, GREEN);
 }
 
 fn draw(p: &Painter, f: Fmt, d: &Data) {
@@ -416,7 +569,7 @@ pub fn screens(app: &App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedPrimi
         return None;
     }
     let st = app.live.plane;
-    let d = data(&st, app.time as f32);
+    let d = data(&st, app.time as f32, app.live.e(crate::lesson::EP::SdPage).round() as u32);
     let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("ekrany kokpitu A320"));
     let p = Painter::new(ctx.clone(), layer, Rect::from_min_size(Pos2::ZERO, vec2(ATLAS[0] as f32, ATLAS[1] as f32)));
     for f in [Fmt::Pfd, Fmt::Nd, Fmt::Ewd, Fmt::Sd] {

@@ -20,6 +20,9 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
 - **Kokpit A320** – wymiary paneli (panel środkowy, pedestał, panel górny, panele EFIS i ENG MASTER) z pomiarów
   własnych modeli kokpitu autora; rozkład ekranów, dźwigni i przełączników według ogólnodostępnych opisów kokpitu
   Airbusa. Bryły i obraz ekranów (PFD, ND, E/WD, SD) rysowane w kodzie od zera.
+- **Skrzydło, usterzenie i systemy A320** – położenia klap, zakresy wychyleń sterów i parametry systemów
+  (hydraulika 3000 psi, sieć 115 V/400 Hz i 28 V, zbiorniki paliwa, upust powietrza) według ogólnodostępnych opisów
+  Airbusa A320; strony dolnego ekranu ECAM (HYD, ELEC, FUEL, BLEED) rysowane w kodzie od zera, uproszczone.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

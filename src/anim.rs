@@ -25,6 +25,9 @@ impl Anim {
             Anim::Loading => 16.0,
             Anim::Sidestick => 12.0,
             Anim::ThrustLevers => 14.0,
+            Anim::FlapsSequence => 24.0,
+            Anim::GroundSpoilers => 12.0,
+            Anim::PowerUp => 22.0,
         }
     }
 
@@ -213,6 +216,55 @@ impl Anim {
                     Some("Po starcie dźwignie wracają na CL – dalej ciągiem steruje autopilot (A/THR)")
                 }
             }
+            Anim::FlapsSequence => {
+                let steps: [(f32, &str); 7] = [
+                    (0.0, "Klapy schowane – skrzydło cienkie i gładkie, do szybkiego lotu"),
+                    (0.2, "Położenie 1 – najpierw wysuwają się sloty na przedniej krawędzi"),
+                    (0.4, "1+F – do startu: sloty i trochę klap"),
+                    (0.6, "Położenie 2 – klapy jadą do tyłu, skrzydło robi się większe"),
+                    (0.8, "Położenie 3 – można już lądować"),
+                    (1.0, "FULL – do lądowania: najwięcej siły nośnej, samolot leci wolno"),
+                    (0.0, "Po starcie klapy chowa się stopniowo, gdy samolot nabiera prędkości"),
+                ];
+                let (v, c) = steps[((t / 3.5) as usize).min(6)];
+                p.flaps = v;
+                Some(c)
+            }
+            Anim::GroundSpoilers => {
+                p.flaps = 1.0;
+                p.run = 1.0;
+                if t < 3.0 {
+                    p.spoilers = 0.0;
+                    Some("Podejście: spoilery leżą płasko na skrzydle")
+                } else if t < 9.0 {
+                    p.spoilers = 1.0;
+                    p.reverser = if t > 4.0 { 1.0 } else { 0.0 };
+                    Some("Przyziemienie: wszystkie spoilery stają dęba – skrzydło przestaje nieść, koła mocno dociśnięte do pasa")
+                } else {
+                    p.spoilers = 0.0;
+                    Some("Po zwolnieniu spoilery się chowają")
+                }
+            }
+            Anim::PowerUp => {
+                p.thrust = 0.0;
+                if t < 4.0 {
+                    p.run = 0.0;
+                    p.apu = 0.0;
+                    Some("Samolot zimny i ciemny: działają tylko akumulatory")
+                } else if t < 11.0 {
+                    p.run = 0.0;
+                    p.apu = 1.0;
+                    Some("APU rusza: daje prąd i sprężone powietrze, jeszcze bez hydrauliki")
+                } else if t < 18.0 {
+                    p.run = 1.0;
+                    p.apu = 1.0;
+                    Some("Silniki pracują: ich generatory biorą prąd na siebie, pompy dają ciśnienie w hydraulice")
+                } else {
+                    p.run = 1.0;
+                    p.apu = 0.0;
+                    Some("APU wyłączone – wszystko zasilają silniki")
+                }
+            }
             Anim::Loading => {
                 p.cargo = 1.0;
                 p.load = ((t - 2.0) / 11.0).clamp(0.0, 1.0);
@@ -238,7 +290,7 @@ mod tests {
     #[test]
     fn sequences_end() {
         let base = SceneState { plane: PlaneState::default(), night: false, par: crate::lesson::par_defaults() };
-        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse, Anim::GearCycle, Anim::Steering, Anim::DoorOpen, Anim::CargoOpen, Anim::LightsSequence, Anim::ApuStart, Anim::Loading, Anim::Sidestick, Anim::ThrustLevers] {
+        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse, Anim::GearCycle, Anim::Steering, Anim::DoorOpen, Anim::CargoOpen, Anim::LightsSequence, Anim::ApuStart, Anim::Loading, Anim::Sidestick, Anim::ThrustLevers, Anim::FlapsSequence, Anim::GroundSpoilers, Anim::PowerUp] {
             assert!(a.at(a.duration() + 1.0, &base).done);
             assert!(!a.at(0.5, &base).done);
         }
