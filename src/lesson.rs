@@ -49,10 +49,14 @@ pub enum EP {
     SdPage,
     /// Wariant samolotu w module „Warianty” (numer w `a320_variant::SPECS`, 0 – zestaw domyślny).
     Variant,
+    /// Pogoda na ekranie nawigacyjnym (radar): 0 – brak, 1 – burze przed samolotem, 2 – obejście burzy.
+    Wx,
+    /// Pochylenie anteny radaru (stopnie, w dół ujemne).
+    Tilt,
 }
 
 impl EP {
-    pub const N: usize = EP::Variant as usize + 1;
+    pub const N: usize = EP::Tilt as usize + 1;
 }
 
 /// Wartości domyślne parametrów.

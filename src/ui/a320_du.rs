@@ -66,9 +66,12 @@ struct Data {
     /// APU pracuje (0–1) i strona dolnego ekranu ECAM.
     apu: f32,
     page: u32,
+    /// Radar pogodowy: obraz na ND (0 – wyłączony, 1 – burze, 2 – obejście) i pochylenie anteny (°).
+    wx: u32,
+    tilt: f32,
 }
 
-fn data(st: &PlaneState, time: f32, page: u32) -> Data {
+fn data(st: &PlaneState, time: f32, page: u32, wx: u32, tilt: f32) -> Data {
     let air = st.air > 0.5;
     let thr = st.thrust.clamp(0.0, 1.0);
     let n1 = st.n1() * 100.0;
@@ -92,6 +95,8 @@ fn data(st: &PlaneState, time: f32, page: u32) -> Data {
         time,
         apu: st.apu,
         page,
+        wx,
+        tilt,
     }
 }
 
@@ -236,6 +241,9 @@ fn nd(p: &Painter, r: Rect, d: &Data) {
     let o = r.min;
     let c = o + vec2(384.0, 600.0);
     let rad = 470.0;
+    if d.wx > 0 {
+        weather(p, c, rad, d);
+    }
     // łuk róży kursów (ARC): ±50° od kursu
     let pts: Vec<Pos2> = (0..=60).map(|i| {
         let a = (-50.0 + i as f32 * 100.0 / 60.0 - 90.0).to_radians();
@@ -266,6 +274,14 @@ fn nd(p: &Painter, r: Rect, d: &Data) {
     line(p, c + vec2(-12.0, 24.0), c + vec2(12.0, 24.0), 4.0, YELLOW);
     // trasa: zielona linia przez punkty (punkty drogi w kierunku 280°, 310°)
     let wp = [(280.0f32, 0.35f32, "LOMRA"), (300.0, 0.75, "OKECI"), (330.0, 1.1, "SOXER")];
+    if d.wx == 2 {
+        // obejście burzy: kurs wybrany o 40° w lewo (niebieska przerywana linia), potem powrót na trasę
+        let a = (-40.0f32 - 90.0).to_radians();
+        let q = c + vec2(a.cos(), a.sin()) * rad * 0.55;
+        let b = (280.0f32 - d.hdg - 90.0).to_radians();
+        let back = c + vec2(b.cos(), b.sin()) * rad * 0.95;
+        p.add(Shape::dashed_line(&[c, q, back], Stroke::new(3.0_f32, CYAN), 14.0, 10.0));
+    }
     let mut prev = c;
     for (b, dist, name) in wp {
         let a = (b - d.hdg - 90.0).to_radians();
@@ -282,9 +298,58 @@ fn nd(p: &Painter, r: Rect, d: &Data) {
     text(p, o + vec2(748.0, 30.0), Align2::RIGHT_CENTER, "LOMRA", 24.0, WHITE);
     text(p, o + vec2(748.0, 60.0), Align2::RIGHT_CENTER, "12.4 NM", 22.0, GREEN);
     text(p, o + vec2(20.0, 740.0), Align2::LEFT_CENTER, "ARC  40", 22.0, CYAN);
+    if d.wx > 0 {
+        text(p, o + vec2(748.0, 712.0), Align2::RIGHT_CENTER, "WXR", 22.0, CYAN);
+        text(p, o + vec2(748.0, 740.0), Align2::RIGHT_CENTER, &format!("{:+.1}", d.tilt), 22.0, CYAN);
+    }
     let hb = Rect::from_center_size(c + vec2(0.0, -rad - 42.0), vec2(80.0, 34.0));
     p.rect_stroke(hb, 0.0, Stroke::new(2.0_f32, WHITE), egui::StrokeKind::Middle);
     text(p, hb.center(), Align2::CENTER_CENTER, &format!("{:03}", d.hdg.round() as i32 % 360), 26.0, WHITE);
+}
+
+/// Kolory radaru pogodowego: zielony – umiarkowany deszcz, żółty – silny, czerwony – bardzo silny, fioletowy – turbulencja.
+const WX: [Color32; 4] = [Color32::from_rgb(30, 170, 60), Color32::from_rgb(230, 210, 30), Color32::from_rgb(215, 40, 30), Color32::from_rgb(200, 40, 210)];
+
+/// Liczba pseudolosowa 0–1 z dwóch liczb całkowitych (stała w czasie – obraz nie migocze).
+fn hash(a: i32, b: i32) -> f32 {
+    let mut h = (a as u32).wrapping_mul(374761393) ^ (b as u32).wrapping_mul(668265263);
+    h = (h ^ (h >> 13)).wrapping_mul(1274126177);
+    (h ^ (h >> 16)) as f32 / u32::MAX as f32
+}
+
+/// Obraz radaru pogodowego na ND: komórki burzowe jako kolorowe plamy w siatce biegunowej.
+/// Pochylenie anteny: za wysoko – wiązka mija mokry dół chmur i obraz blednie, za nisko – odbicia od ziemi.
+fn weather(p: &Painter, c: Pos2, rad: f32, d: &Data) {
+    // komórki: (kąt od kursu °, odległość w ułamku zasięgu, rozmiar, siła 0–1)
+    let cells: [(f32, f32, f32, f32); 4] = [(4.0, 0.62, 0.15, 1.0), (-22.0, 0.80, 0.10, 0.6), (30.0, 0.88, 0.09, 0.45), (14.0, 0.42, 0.05, 0.35)];
+    // za wysoko: echo słabnie; ideał ok. −1°
+    let fade = (1.0 - (d.tilt - 0.5).max(0.0) / 4.0).clamp(0.15, 1.0);
+    // za nisko: wiązka trafia w ziemię od odległości zależnej od pochylenia
+    let ground = if d.tilt < -2.0 { (0.95 + (d.tilt + 2.0) * 0.12).clamp(0.25, 0.95) } else { 2.0 };
+    let (nr, na) = (60, 80);
+    let cell_r = rad / nr as f32;
+    for i in 0..nr {
+        let fr = (i as f32 + 0.5) / nr as f32;
+        for j in 0..na {
+            let ang = -50.0 + (j as f32 + 0.5) * 100.0 / na as f32;
+            let mut v = 0.0f32;
+            for &(ca, cd, cs, cw) in &cells {
+                let dx = (ang - ca).to_radians() * cd;
+                let dy = fr - cd;
+                let k = (dx * dx + dy * dy).sqrt() / cs;
+                let n = 0.75 + 0.5 * hash(i / 2, j / 2);
+                v = v.max(cw * (1.0 - k * n).max(0.0) * 1.6);
+            }
+            v *= fade;
+            if fr > ground {
+                v = v.max(0.25 + 0.5 * hash(i * 7, j * 3) * (fr - ground) / (1.0 - ground + 0.01));
+            }
+            let lvl = if v > 0.9 { 3 } else if v > 0.65 { 2 } else if v > 0.4 { 1 } else if v > 0.18 { 0 } else { continue };
+            let a = (ang - 90.0).to_radians();
+            let q = c + vec2(a.cos(), a.sin()) * rad * fr;
+            p.circle_filled(q, cell_r * 0.95 + rad * fr * 0.022, WX[lvl]);
+        }
+    }
 }
 
 /* ------------------------------------------------------------------ E/WD */
@@ -569,7 +634,9 @@ pub fn screens(app: &App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedPrimi
         return None;
     }
     let st = app.live.plane;
-    let d = data(&st, app.time as f32, app.live.e(crate::lesson::EP::SdPage).round() as u32);
+    let e = |k| app.live.e(k);
+    use crate::lesson::EP;
+    let d = data(&st, app.time as f32, e(EP::SdPage).round() as u32, e(EP::Wx).round().max(0.0) as u32, e(EP::Tilt));
     let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("ekrany kokpitu A320"));
     let p = Painter::new(ctx.clone(), layer, Rect::from_min_size(Pos2::ZERO, vec2(ATLAS[0] as f32, ATLAS[1] as f32)));
     for f in [Fmt::Pfd, Fmt::Nd, Fmt::Ewd, Fmt::Sd] {

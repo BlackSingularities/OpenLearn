@@ -377,6 +377,7 @@ impl App {
             xray_x: None,
             fill: self.scene.cam.inside || cutaway || (lesson && self.tab().half != 0.0),
             inside: self.scene.cam.inside,
+            bare: lesson && self.live.plane.bare,
             half: if lesson { self.tab().half } else { 0.0 },
             cargo: crate::model::a320_cabin::cargo_limits(self.live.plane.load),
             slab: None,

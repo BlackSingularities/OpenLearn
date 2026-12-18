@@ -596,6 +596,10 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     if (g.p2.z != 0.0 && nb.blur.w < 0.5 && f.world.z * g.p2.z < -0.01) {
         discard;
     }
+    // sam szkielet: bez wyposażenia kabiny (11), ładowni (12) i kontenerów – tylko siatka samolotu
+    if (g.p2.x > 1.5 && nb.extra.y < 0.5 && ((f.part & 255u) == 11u || (f.part & 255u) == 12u || (flags & 64u) != 0u)) {
+        discard;
+    }
     // plaster skrzydła: widać tylko wąski wycinek między z0 a z1
     if (g.p3.w > g.p3.z && (f.world.z < g.p3.z || f.world.z > g.p3.w)) {
         discard;

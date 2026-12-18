@@ -47,10 +47,11 @@ pub enum Part {
     Doors,
     Cabin,
     Hold,
+    Recorders,
 }
 
 impl Part {
-    pub const ALL: [Part; 12] = [Part::Fuselage, Part::Wing, Part::Engine, Part::Tail, Part::Gear, Part::Apu, Part::Cockpit, Part::Radar, Part::Lights, Part::Doors, Part::Cabin, Part::Hold];
+    pub const ALL: [Part; 13] = [Part::Fuselage, Part::Wing, Part::Engine, Part::Tail, Part::Gear, Part::Apu, Part::Cockpit, Part::Radar, Part::Lights, Part::Doors, Part::Cabin, Part::Hold, Part::Recorders];
 
     pub fn from_id(id: u32) -> Option<Part> {
         Self::ALL.into_iter().find(|p| *p as u32 == id)
@@ -67,11 +68,12 @@ impl Part {
             Part::Gear => "podwozie",
             Part::Apu => "APU",
             Part::Cockpit => "kokpit",
-            Part::Radar => "owiewka radaru",
+            Part::Radar => "radar pogodowy",
             Part::Lights => "światła",
             Part::Doors => "drzwi",
             Part::Cabin => "kabina",
             Part::Hold => "ładownie",
+            Part::Recorders => "rejestratory",
         }
     }
     pub fn key(self) -> &'static str {
@@ -88,6 +90,7 @@ impl Part {
             Part::Doors => "doors",
             Part::Cabin => "cabin",
             Part::Hold => "hold",
+            Part::Recorders => "recorders",
         }
     }
 }
@@ -110,6 +113,9 @@ pub mod node {
     /// Końcówki skrzydeł: wingtip fence (A320ceo, domyślnie) i sharklet (tylko w module wariantów).
     pub const FENCE: u32 = 120;
     pub const SHARKLET: u32 = 122;
+    /// Owiewka radaru (podnoszona na zawiasie u góry) i antena radaru (przemiata na boki).
+    pub const RADOME: u32 = 130;
+    pub const ANTENNA: u32 = 131;
     /// Ostatni węzeł pierwszej setki: położenie całego samolotu (macierz świata).
     pub const WORLD: u32 = 255;
     /// Węzły od 256 w górę: numer ma dziewiąty bit, zapisywany w bicie 28 numeru części (zob. `bits`).
@@ -177,6 +183,10 @@ pub struct PlaneState {
     pub wing_light: bool,
     /// Ładownie: 0 – puste, 1 – załadowane (kontenery pojawiają się po jednym).
     pub load: f32,
+    /// Owiewka radaru: 0 – zamknięta, 1 – podniesiona (antena wtedy przemiata na pokaz).
+    pub radome: f32,
+    /// Sam szkielet kadłuba: wyposażenie kabiny i ładowni zdjęte.
+    pub bare: bool,
 }
 
 impl Default for PlaneState {
@@ -212,6 +222,8 @@ impl Default for PlaneState {
             logo: false,
             wing_light: false,
             load: 1.0,
+            radome: 0.0,
+            bare: false,
         }
     }
 }
@@ -262,6 +274,8 @@ impl PlaneState {
         self.logo = to.logo;
         self.wing_light = to.wing_light;
         self.load += (to.load - self.load) * (dt * 0.6).min(1.0);
+        self.radome += (to.radome - self.radome) * (dt * 0.8).min(1.0);
+        self.bare = to.bare;
         // silnik rozkręca się i zwalnia wolniej niż ruszają się stery
         self.run += (to.run - self.run) * (dt * 0.8).min(1.0);
         self.pivot = to.pivot;
@@ -332,11 +346,21 @@ fn sp(v: f32, e: f32) -> f32 {
     v.signum() * v.abs().powf(e)
 }
 
-/// Punkt obrysu kadłuba w miejscu `x` (układ pomiarów) dla kąta `t` (0 – góra, π/2 – lewy bok).
-pub(crate) fn fus_point(x: f32, t: f32) -> (f32, f32) {
+/// Punkt obrysu samej rury kadłuba (bez owiewki skrzydła) – po nim biegną wręgi i podłużnice.
+pub(crate) fn fus_shell(x: f32, t: f32) -> (f32, f32) {
     let [top, bot, hw, yw, nu, nl] = fus_row(x);
     let (s, c) = t.sin_cos();
-    let (mut y, mut z) = if c >= 0.0 { (yw + (top - yw) * sp(c, 2.0 / nu), hw * sp(s, 2.0 / nu)) } else { (yw - (yw - bot) * sp(-c, 2.0 / nl), hw * sp(s, 2.0 / nl)) };
+    if c >= 0.0 {
+        (yw + (top - yw) * sp(c, 2.0 / nu), hw * sp(s, 2.0 / nu))
+    } else {
+        (yw - (yw - bot) * sp(-c, 2.0 / nl), hw * sp(s, 2.0 / nl))
+    }
+}
+
+/// Punkt obrysu kadłuba w miejscu `x` (układ pomiarów) dla kąta `t` (0 – góra, π/2 – lewy bok).
+pub(crate) fn fus_point(x: f32, t: f32) -> (f32, f32) {
+    let yw = fus_row(x)[3];
+    let (mut y, mut z) = fus_shell(x, t);
     // owiewka: gdy punkt leży w jej obrysie, przesuwa się po promieniu ze środka aż na jej brzeg
     let bw = lerp_table(&BELLY_W, x);
     if bw > 0.05 {
@@ -381,6 +405,7 @@ fn fuselage(mesh: &mut MeshBuilder) {
     xs.push(37.3);
     // pierścienie na granicach odcinków wstawianych i wycinanych w module wariantów
     let forced = super::a320_variant::stations();
+    let forced: Vec<f32> = forced.into_iter().chain([RADOME_X]).collect();
     xs.retain(|x| forced.iter().all(|f| (x - f).abs() > 0.1));
     xs.extend(forced);
     xs.sort_by(f32::total_cmp);
@@ -396,13 +421,15 @@ fn fuselage(mesh: &mut MeshBuilder) {
     let part = Part::Fuselage.id() | F_SKIN;
     // nos przed i kadłub za odcinkiem kokpitu – zwykłe pierścienie
     let (a, b) = (NOSE_GLASS.0, NOSE_GLASS.1);
-    let front: Vec<Vec<Vec3>> = xs.iter().filter(|&&x| x < a).copied().chain([a]).map(|x| ring(x)).collect();
+    let radome: Vec<Vec<Vec3>> = xs.iter().filter(|&&x| x <= RADOME_X).map(|&x| ring(x)).collect();
+    let front: Vec<Vec<Vec3>> = xs.iter().filter(|&&x| x >= RADOME_X && x < a).copied().chain([a]).map(|x| ring(x)).collect();
     let mut rest: Vec<Vec<Vec3>> = [b].into_iter().chain(xs.iter().filter(|&&x| x > b).copied()).map(|x| ring(x)).collect();
     // koniec stożka ogonowego zamknięty pierścieniem ściągniętym do środka (bez zaślepki od strony kokpitu)
     let last = rest.last().unwrap().clone();
     let c = last.iter().copied().sum::<Vec3>() / last.len() as f32;
     rest.push(vec![c; last.len()]);
-    // pierwszy pierścień nosa jest punktem – bryła zamknięta z przodu bez zaślepki
+    // pierwszy pierścień nosa jest punktem – bryła zamknięta z przodu bez zaślepki; owiewka radaru na zawiasie
+    mesh.add(&Piece::loft(&radome, false), RADOME_PAINT, Part::Radar.id() | F_SKIN | node::bits(node::RADOME));
     mesh.add(&Piece::loft(&front, false), PAINT, part);
     mesh.add(&Piece::loft(&rest, false), PAINT, part);
     // odcinek kokpitu: gęsta siatka z otworami pod szybami (z kokpitu widać przez nie niebo)
@@ -417,6 +444,11 @@ fn fuselage(mesh: &mut MeshBuilder) {
     };
     mesh.add(&Piece::grid(&xg, &ts, |x, t| { let (y, z) = fus_point(x, t); pt(x, y, z) }, Some(&hole)), PAINT, part);
 }
+
+/// Złącze owiewki radaru z kadłubem (gródź przednia), układ pomiarów.
+pub(crate) const RADOME_X: f32 = 1.20;
+/// Owiewka radaru – lakier o odrobinę innym odcieniu (inny materiał: kompozyt przepuszczający fale).
+const RADOME_PAINT: Mat = Mat::new(0xe4e5e2, 0.4);
 
 /// Odcinek kadłuba z oknami kokpitu (x od – do, układ pomiarów).
 const NOSE_GLASS: (f32, f32) = (1.30, 3.40);
@@ -803,6 +835,7 @@ impl Plane {
         super::a320_skin::add(&mut mesh);
         super::a320_cabin::add(&mut mesh);
         super::a320_cockpit::add(&mut mesh);
+        super::a320_structure::add(&mut mesh);
         let (mut lamps, mut lights) = (Vec::new(), Vec::new());
         super::a320_lights::add(&mut mesh, &mut lamps, &mut lights);
         Self { mesh, lamps, lights }
@@ -860,6 +893,7 @@ impl Plane {
         super::a320_gear::pose(&mut out, world, st);
         super::a320_skin::pose(&mut out, world, st);
         super::a320_cockpit::pose(&mut out, world, st);
+        super::a320_structure::pose(&mut out, world, st, _time);
         super::a320_lights::pose(&mut out, world, st, _time);
         out
     }

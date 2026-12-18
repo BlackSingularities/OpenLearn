@@ -124,6 +124,8 @@ pub struct Frame {
     pub fill: bool,
     /// Kamera w środku samolotu (kokpit) – maska szyb widoczna tylko z zewnątrz znika.
     pub inside: bool,
+    /// Sam szkielet kadłuba: wyposażenie kabiny i ładowni (części 11 i 12, kontenery) nie jest rysowane.
+    pub bare: bool,
     /// Przekrój całego samolotu płaszczyzną symetrii: 1 – zdjęta prawa połowa (z < 0), −1 – lewa, 0 – brak.
     pub half: f32,
     /// Załadunek: kontenery widoczne w ładowni przedniej do x i w tylnej od x.
@@ -582,7 +584,7 @@ impl Renderer {
             p1: [f.shadows, if f.ground { 1.0 } else { 0.0 }, crate::model::a320::GROUND - f.airport.map(|a| a[3]).unwrap_or(0.0), if f.airport.is_some() { 3200.0 } else { 900.0 }],
             cut: f.cut.map(|(c, l)| [c.x, c.y, c.z, l]).unwrap_or([0.0; 4]),
             misc: [if f.xray_x.is_some() { 2.0 } else if f.xray { 1.0 } else { 0.0 }, f.glow as f32, if f.studio { 1.0 } else { 0.0 }, if f.cut_lower { -1.0 } else { 1.0 }],
-            p2: [if f.fill || f.studio { 1.0 } else { 0.0 }, if f.inside { 1.0 } else { 0.0 }, f.half, f.xray_x.unwrap_or(0.0)],
+            p2: [if f.bare { 2.0 } else if f.fill || f.studio { 1.0 } else { 0.0 }, if f.inside { 1.0 } else { 0.0 }, f.half, f.xray_x.unwrap_or(0.0)],
             p3: [f.cargo.0, f.cargo.1, f.slab.map(|s| s.0).unwrap_or(0.0), f.slab.map(|s| s.1).unwrap_or(-1.0)],
             apt: f.airport.map(|a| [a[0], a[1], a[2], 1.0]).unwrap_or([0.0; 4]),
             tex_mean: self.tex_mean,

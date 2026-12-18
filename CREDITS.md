@@ -27,6 +27,11 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   i rodzaje silników z dokumentacji lotniskowej Airbusa. Kadłub wydłużany albo skracany o całe ramy (0,538 m),
   więc A318 ma w modelu ok. 31,7 m zamiast 31,4 m. Silniki V2500, LEAP-1A i PW1100G to przeskalowana gondola
   CFM56 (pokazują różnicę proporcji, nie szczegóły); sharklety zbudowane w kodzie według zdjęć i opisów Airbusa.
+- **Kadłub, radar pogodowy i rejestratory A320** – rozstaw wręg, podłoga i gródź tylna z pomiarów własnego modelu
+  autora; skrzynia centropłatu z obrysu skrzydła (dźwigary na 15% i 60% cięciwy nasady – przybliżenie); radar
+  (antena ok. 0,66 m), regały awioniki i rejestratory FDR i CVR – położenia i wielkości przybliżone według
+  ogólnodostępnych opisów Airbusa i producentów; dane rejestratorów (25 h zapisu, próby 3400 g, 1100 °C, 6000 m,
+  lokalizator 37,5 kHz przez 90 dni) z wymagań EASA i ICAO. Obraz radaru na ND rysowany w kodzie, uproszczony.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

@@ -13,7 +13,7 @@ pub fn topic() -> Topic {
         summary: "Airbus A320 w 3D – najpopularniejszy samolot rodziny wąskokadłubowej Airbusa. Model powstaje od nowa, podzespół po podzespole.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![cockpit(), wing(), tail(), systems(), engine(), gear(), doors(), lights(), apu(), cabin(), variants()],
+        modules: vec![cockpit(), wing(), tail(), systems(), engine(), gear(), doors(), lights(), apu(), cabin(), fuselage(), radar(), recorders(), variants()],
         labels: vec![
             (Part::Engine, Vec3::new(-5.6, -0.4, 7.2)),
             (Part::Gear, Vec3::new(-0.2, -3.0, 4.6)),
@@ -24,6 +24,9 @@ pub fn topic() -> Topic {
             (Part::Cockpit, Vec3::new(-16.0, 1.2, 0.9)),
             (Part::Wing, Vec3::new(1.2, -0.2, 11.0)),
             (Part::Tail, Vec3::new(15.2, 5.2, 0.0)),
+            (Part::Fuselage, Vec3::new(4.0, 2.3, 0.0)),
+            (Part::Radar, Vec3::new(-18.4, -0.3, 0.0)),
+            (Part::Recorders, Vec3::new(14.4, 0.4, 0.0)),
         ],
     }
 }
@@ -911,7 +914,7 @@ fn variants() -> Module {
                 0.0,
                 "**A320ceo** ma 37,6 m długości i zabiera ok. 150–180 pasażerów. Ma dwie pary małych wyjść nad skrzydłem \
                  i drzwi z przodu i z tyłu po obu stronach.\n\n\
-                 „ceo” znaczy *current engine option* – wersja z pierwszymi silnikami. Właśnie ten samolot pokazujemy \
+                 „ceo” znaczy „current engine option” – wersja z pierwszymi silnikami. Właśnie ten samolot pokazujemy \
                  w całym programie.",
             ),
             variant_tab(
@@ -933,7 +936,7 @@ fn variants() -> Module {
             engine_tab(
                 "A320neo LEAP-1A",
                 5.0,
-                "**A320neo** (*new engine option*) od 2016 r. ma nowe silniki z dużo **większym wentylatorem**. \
+                "**A320neo** („new engine option”) od 2016 r. ma nowe silniki z dużo **większym wentylatorem**. \
                  Więcej powietrza przepływa obok rdzenia silnika, więc samolot spala ok. 15–20% mniej paliwa i jest cichszy.\n\n\
                  Na końcach skrzydeł neo ma **sharklety** – wysokie, wygięte w górę końcówki. Zmniejszają wir za skrzydłem, \
                  który zabiera energię. Tu silnik **CFM LEAP-1A**, w modelu jako powiększona gondola CFM56.",
@@ -953,6 +956,260 @@ fn variants() -> Module {
                  robiły tylko duże samoloty z dwoma korytarzami.\n\n\
                  Dziś A321neo to najczęściej zamawiany samolot z całej rodziny.",
             ),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ kadłub */
+
+/// Zakładka w przekroju (zdjęta prawa połowa samolotu).
+fn cut(t: Tab) -> Tab {
+    t.half().focus(Part::Fuselage)
+}
+
+/// Sam szkielet kadłuba (bez foteli, ścian kabiny i kontenerów).
+fn bare(t: Tab) -> Tab {
+    cut(t).plane(|p| p.bare = true)
+}
+
+fn fuselage() -> Module {
+    Module {
+        id: "kadlub",
+        title: "Kadłub",
+        summary: "Przekrój kadłuba: wręgi i podłużnice, podłoga, centropłat, grodzie ciśnieniowe i przedział awioniki",
+        icon: icon::CUBE_TRANSPARENT,
+        part: Some(Part::Fuselage),
+        elements: vec![
+            el("Gródź przednia", "Płaska ściana za radarem. Od niej zaczyna się szczelna część kadłuba, w której jest ciśnienie.", [-16.78, 0.1, 0.5]),
+            el("Przedział awioniki", "Regały z komputerami samolotu pod kokpitem, po bokach wnęki przedniego podwozia.", [-13.0, -1.1, 0.9]),
+            el("Kabina", "Górne piętro kadłuba: fotele pasażerów, kuchnie i toalety.", [-6.0, 0.8, 0.5]),
+            el("Ładownia przednia", "Dolne piętro przed skrzydłem – bagaż w kontenerach.", [-8.6, -1.2, 0.6]),
+            el("Centropłat", "Skrzynia między skrzydłami pod podłogą. Łączy oba skrzydła i jest zbiornikiem paliwa.", [-2.9, -1.0, 0.6]),
+            el("Wnęka podwozia", "Za centropłatem chowają się koła podwozia głównego.", [0.3, -1.6, 0.6]),
+            el("Ładownia tylna", "Druga ładownia za skrzydłem, z ładownią na bagaż luzem na końcu.", [5.0, -1.2, 0.6]),
+            el("Gródź tylna", "Kopuła zamykająca szczelną część kadłuba z tyłu. Za nią ogon nie ma ciśnienia.", [13.6, 0.35, 0.5]),
+        ],
+        tabs: vec![
+            cut(Tab::new(
+                "Kadłub od środka",
+                view([1.0, 5.0, -47.0], [0.5, -0.4, 0.0]),
+                "Samolot jest przecięty wzdłuż na pół – prawą połowę zdjęliśmy, żeby zajrzeć do środka. Kadłub A320 \
+                 to rura o długości **37,6 m** i szerokości prawie **4 m**. **Podłoga** dzieli go na dwa piętra: na górze \
+                 jest kabina pasażerska, na dole ładownie, instalacje i schowane podwozie.\n\n\
+                 W nosie, pod owiewką, jest **radar pogodowy**, a za nim **gródź przednia** – ściana, od której zaczyna \
+                 się szczelna część kadłuba. Pod kokpitem stoją komputery samolotu (**przedział awioniki**). Pod \
+                 podłogą są dwie **ładownie**, a między nimi **centropłat** – środek skrzydła – i wnęka podwozia.\n\n\
+                 Z tyłu kabinę zamyka **gródź tylna** w kształcie kopuły. Za nią, w zwężającym się ogonie, nie ma już \
+                 ciśnienia – są tam okucia usterzenia, **rejestratory lotu** i APU.",
+            ))
+            .spot([-6.0, 1.6, 0.6]),
+            bare(Tab::new(
+                "Konstrukcja kadłuba",
+                view([-5.0, 1.4, -8.5], [-9.0, -0.4, 1.2]),
+                "Zdjęliśmy fotele, ściany kabiny i podłogę – został sam **szkielet**. Kadłub A320 jest z **aluminium**: \
+                 cienka blacha poszycia (1–2 mm) jest usztywniona od środka siatką belek.\n\n\
+                 **Wręgi** (zielone) to poprzeczne pierścienie co ok. 54 cm – tyle, ile odstęp między oknami. \
+                 Trzymają okrągły kształt kadłuba. **Podłużnice** (złote) to długie listwy wzdłuż kadłuba – nie \
+                 pozwalają poszyciu się pofałdować, gdy kadłub ugina się w locie.\n\n\
+                 Każdy otwór osłabia kadłub, więc drzwi i wyjścia mają mocne **ramy** (pomarańczowe), a każde okno – \
+                 własną ramkę. Na wręgach leżą poprzeczne **belki podłogi** (fioletowe), a na nich **szyny foteli**: \
+                 fotele są do nich przykręcone, więc linia lotnicza może zmienić układ kabiny.",
+            ))
+            .spot([-9.0, 0.6, 1.6]),
+            bare(Tab::new(
+                "Centropłat i podwozie",
+                view([-2.6, -0.4, -8.8], [-1.3, -1.35, 0.5]),
+                "Pod podłogą, w połowie długości kadłuba, przechodzi **centropłat** (zielony) – skrzynia z dwoma \
+                 mocnymi ścianami (**dźwigarami**) z przodu i z tyłu. Do jej boków przykręcone są oba skrzydła, więc \
+                 przez nią przechodzi cały ciężar samolotu w locie. W środku skrzyni jest **zbiornik paliwa**.\n\n\
+                 Za centropłatem chowają się koła podwozia głównego. W spodzie kadłuba jest tam wielki otwór \
+                 bez wręg i podłużnic, więc obciążenia przejmuje mocna belka w osi kadłuba – **belka kilowa** \
+                 (różowa), jak kil łodzi. Nad kołami jest strop wnęki, a za nią ściana, która zamyka ją od tyłu.",
+            ))
+            .spot([-2.9, -0.7, 1.4]),
+            bare(Tab::new(
+                "Ciśnienie i gródź tylna",
+                view([9.6, 1.2, -5.6], [13.6, 0.2, 0.6]),
+                "Na wysokości 11 km powietrze ma ponad cztery razy mniejsze ciśnienie niż przy ziemi. Dlatego kabina \
+                 jest **szczelna**, a klimatyzacja wtłacza do niej powietrze przez cały lot. W przelocie w kabinie \
+                 jest ciśnienie jak na wysokości ok. **2400 m** – tyle wystarczy, żeby swobodnie oddychać.\n\n\
+                 Powietrze w środku naciska na ściany z siłą ok. **6 ton na każdy metr kwadratowy**. Kadłub w każdym \
+                 locie „nadmuchuje się” i opada jak balon, więc jego konstrukcja jest obliczona na dziesiątki \
+                 tysięcy takich cykli.\n\n\
+                 Szczelną część zamykają dwie **grodzie**. Przednia, za radarem, jest płaska. Tylna (różowa) jest \
+                 **wypukłą kopułą** jak dno puszki z napojem – taki kształt najlepiej znosi ciśnienie. Usztywniają \
+                 ją promieniowe żebra, a na obwodzie trzyma ją mocny pierścień.",
+            ))
+            .spot([13.75, 0.95, 0.5]),
+            bare(Tab::new(
+                "Przedział awioniki",
+                view([-10.2, -0.5, -4.6], [-13.0, -1.15, 0.7]),
+                "Pod kokpitem, po bokach wnęki przedniego podwozia, stoją **regały z komputerami** (awioniką). Są tu \
+                 komputery sterowania lotem, nawigacji, autopilota, silników, łączności i radaru pogodowego.\n\n\
+                 Każdy komputer to zamknięta skrzynka wsuwana na półkę i podłączana wtyczką z tyłu. Gdy się zepsuje, \
+                 mechanik wymienia ją w kilka minut i samolot leci dalej, a uszkodzona skrzynka jedzie do warsztatu. \
+                 Skrzynki są chłodzone powietrzem z wentylatorów, bo w zwartym przedziale robi się gorąco.",
+            ))
+            .spot([-13.0, -0.6, 0.9]),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ radar */
+
+/// Ekran nawigacyjny kapitana z bliska (kokpit, lot).
+fn nd_tab(title: &'static str, text: &'static str) -> Tab {
+    Tab::new(title, view([-15.56, 0.27, 0.505], [-15.93, 0.205, 0.505]), text)
+        .inside()
+        .focus(Part::Radar)
+        .plane(|p| {
+            p.air = 1.0;
+            p.run = 1.0;
+            p.thrust = 0.55;
+            p.gear_up = 1.0;
+        })
+}
+
+fn radar() -> Module {
+    Module {
+        id: "radar",
+        title: "Radar pogodowy",
+        summary: "Radar w nosie samolotu: jak widzi deszcz, co znaczą kolory na ekranie, pochylenie anteny i omijanie burzy",
+        icon: icon::CLOUD_LIGHTNING,
+        part: Some(Part::Radar),
+        elements: vec![
+            el("Owiewka (radom)", "Osłona nosa z kompozytu przepuszczającego fale radiowe. Na ziemi podnosi się ją do góry jak maskę samochodu.", [-17.7, 1.1, 0.0]),
+            el("Antena", "Płaska okrągła płyta ze szczelinami. Wysyła wąską wiązkę fal radiowych i odbiera echo od kropel deszczu.", [-17.2, -0.4, 0.4]),
+            el("Napęd anteny", "Silniki obracają antenę na boki i pochylają ją w górę i w dół.", [-16.88, -0.45, 0.25]),
+            el("Gródź przednia", "Ściana kadłuba, do której przymocowany jest radar. Za nią jest kokpit.", [-16.78, 0.15, 0.6]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Radar w nosie samolotu",
+                view([-18.9, -0.7, 3.1], [-17.05, -0.35, 0.0]),
+                "W samym nosie samolotu, pod opływową osłoną (**radomem**), pracuje **radar pogodowy**. Osłona jest \
+                 z kompozytu, który przepuszcza fale radiowe. Na ziemi można ją podnieść do góry jak maskę samochodu – \
+                 tak jest tutaj.\n\n\
+                 Na grodzi kadłuba wisi płaska, okrągła **antena**. Silniki obracają ją na boki – co kilka sekund \
+                 przemiata przestrzeń przed samolotem – i pochylają w górę i w dół. Komputer radaru stoi w przedziale \
+                 awioniki pod kokpitem, a fale płyną do anteny metalową rurą – **falowodem**.\n\n\
+                 Antena porusza się tu tylko na pokaz – na ziemi radar zwykle nie nadaje.",
+            )
+            .focus(Part::Radar)
+            .plane(|p| p.radome = 1.0)
+            .spot([-17.4, 0.25, 0.6]),
+            nd_tab(
+                "Kolory na ekranie",
+                "Radar wysyła przed samolot krótkie impulsy fal radiowych i odbiera ich echo od kropel deszczu. \
+                 Z **czasu powrotu** liczy, jak daleko jest chmura, a z **siły echa** – ile jest w niej wody. Obraz \
+                 rysuje na ekranie nawigacyjnym (ND) pod trasą.\n\n\
+                 **Zielony** – umiarkowany deszcz, **żółty** – silny, **czerwony** – bardzo silny. **Fioletowy** \
+                 oznacza turbulencję albo najsilniejsze opady, zwykle z gradem. Przez czerwone i fioletowe \
+                 obszary się nie przelatuje.\n\n\
+                 Radar widzi **wodę**, nie samą chmurę: krople odbijają fale dużo mocniej niż lód i śnieg. \
+                 Turbulencji w czystym, bezchmurnym powietrzu nie widzi wcale.",
+            )
+            .e(EP::Wx, 1.0)
+            .e(EP::Tilt, -1.0),
+            nd_tab(
+                "Pochylenie anteny",
+                "Wiązka radaru rozszerza się z odległością jak światło latarki. Pilot ustawia jej **pochylenie** \
+                 (tilt) – liczba w prawym dolnym rogu ekranu.\n\n\
+                 Za wysoko – wiązka przechodzi nad mokrą częścią burzy, przez lód, i burza wygląda **niegroźnie**. \
+                 Za nisko – trafia w ziemię i ekran zalewają plamy **odbić od terenu**. Przesuń suwak i zobacz oba \
+                 błędy.\n\n\
+                 Nowsze radary w A320 robią to same: przemiatają kilka kątów, pamiętają pogodę w trzech wymiarach \
+                 i usuwają odbicia od ziemi.",
+            )
+            .e(EP::Wx, 1.0)
+            .e(EP::Tilt, -1.0)
+            .ctl(Ctl::Slider { field: Field::E(EP::Tilt), label: "Pochylenie anteny", min: -8.0, max: 6.0, unit: "°", scale: 1.0 }),
+            nd_tab(
+                "Omijanie burzy",
+                "Na trasie stoi burza. Piloci widzą ją na radarze z daleka i proszą kontrolerów o zgodę na \
+                 **zboczenie z trasy**. Wybierają nowy kurs (niebieska przerywana linia) i mijają silne echo \
+                 z dużym zapasem – na wysokości przelotowej ok. **35–40 km**.\n\n\
+                 Burzę omija się zwykle **od strony, z której wieje wiatr**: z wiatrem leci grad i kowadło burzy. \
+                 Nigdy nie leci się nad burzą – rośnie szybciej, niż samolot się wznosi – ani pod nią.\n\n\
+                 Przy lądowaniu radar szuka też **uskoku wiatru** – gwałtownej zmiany wiatru pod burzą. Ostrzega \
+                 napisem i głosem, a pilot przerywa podejście i odlatuje na drugie okrążenie.",
+            )
+            .e(EP::Wx, 2.0)
+            .e(EP::Tilt, -1.0),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ rejestratory */
+
+fn rec_tab(title: &'static str, v: crate::lesson::View, text: &'static str) -> Tab {
+    Tab::new(title, v, text).half().focus(Part::Recorders).plane(|p| p.bare = true)
+}
+
+fn recorders() -> Module {
+    Module {
+        id: "rejestratory",
+        title: "Rejestratory lotu",
+        summary: "Czarne skrzynki: rejestrator parametrów lotu i rozmów w kokpicie, odporność na wypadek i lokalizator podwodny",
+        icon: icon::RECORD,
+        part: Some(Part::Recorders),
+        elements: vec![
+            el("Rejestrator parametrów (FDR)", "Zapisuje ostatnie 25 godzin lotu: prędkość, wysokość, położenie sterów, pracę silników i setki innych wartości.", [14.45, 0.32, 0.5]),
+            el("Rejestrator rozmów (CVR)", "Nagrywa dźwięk w kokpicie: rozmowy pilotów, łączność radiową i ostrzeżenia.", [14.45, 0.32, 0.22]),
+            el("Lokalizator podwodny", "Mały walec na przodzie skrzynki. Po zanurzeniu w wodzie przez 90 dni wysyła sygnał, po którym nurkowie znajdują skrzynkę.", [14.27, 0.12, 0.5]),
+            el("Gródź tylna", "Rejestratory stoją za nią, w tylnej części kadłuba – przy wypadku ta część najczęściej zostaje najmniej zniszczona.", [13.6, 0.35, 0.5]),
+        ],
+        tabs: vec![
+            rec_tab(
+                "Czarne skrzynki",
+                view([12.4, 0.8, -2.4], [14.4, 0.1, 0.35]),
+                "Każdy samolot pasażerski ma dwa **rejestratory lotu**, nazywane czarnymi skrzynkami. W A320 stoją \
+                 w tylnej części kadłuba, za tylną grodzią – po wypadku ta część samolotu zwykle zostaje najmniej \
+                 zniszczona.\n\n\
+                 Mimo nazwy skrzynki są **jaskrawopomarańczowe** z białymi odblaskowymi paskami – tak łatwiej je \
+                 znaleźć wśród szczątków. Jedna zapisuje **parametry lotu** (FDR), druga **dźwięk w kokpicie** (CVR).\n\n\
+                 Rejestratory pomagają nie tylko po wypadkach. Badacze odtwarzają z nich każdy incydent, a linie \
+                 lotnicze na co dzień analizują dane z lotów, żeby wychwycić błędy, zanim dojdzie do czegoś groźnego.",
+            )
+            .spot([14.45, 0.55, 0.2]),
+            rec_tab(
+                "Rejestrator parametrów (FDR)",
+                view([13.6, 0.55, -0.6], [14.45, 0.15, 0.5]),
+                "**FDR** („flight data recorder”) zapisuje co najmniej **25 ostatnich godzin** lotu – nowsze dane \
+                 nadpisują najstarsze. Komputer w przedziale awioniki zbiera wartości z całego samolotu i kilka \
+                 razy na sekundę wysyła je do rejestratora.\n\n\
+                 To kilkaset parametrów: prędkość, wysokość, kurs, przechylenie, położenie sidesticków, pedałów \
+                 i wszystkich sterów, ciąg i temperatury silników, klapy, podwozie, ostrzeżenia. Z takiego zapisu \
+                 da się odtworzyć lot sekunda po sekundzie.\n\n\
+                 Dane trafiają do **pamięci półprzewodnikowej** (jak w pendrivie) zamkniętej w osobnym, opancerzonym \
+                 module – reszta skrzynki może się zniszczyć, ten moduł musi przetrwać.",
+            )
+            .spot([14.45, 0.4, 0.5]),
+            rec_tab(
+                "Rejestrator rozmów (CVR)",
+                view([13.6, 0.5, -0.8], [14.45, 0.15, 0.22]),
+                "**CVR** („cockpit voice recorder”) nagrywa dźwięk w kokpicie na **czterech ścieżkach**: mikrofon \
+                 kapitana, pierwszego oficera, trzeciego fotela i **mikrofon kokpitu** na panelu górnym. Ten ostatni \
+                 łapie wszystko: rozmowy, kliknięcia przełączników, ostrzeżenia, a nawet szum silników.\n\n\
+                 Starsze rejestratory pamiętały ostatnie **2 godziny**, w samolotach zbudowanych od 2021 r. – \
+                 **25 godzin**. Nagranie rusza samo po uruchomieniu samolotu.\n\n\
+                 Nagrania z CVR są chronione: służą tylko do wyjaśniania wypadków i incydentów, nie do oceniania \
+                 pilotów na co dzień.",
+            )
+            .spot([14.45, 0.4, 0.22]),
+            rec_tab(
+                "Odporne na wypadek",
+                view([13.3, 0.7, -1.5], [14.4, 0.15, 0.15]),
+                "Moduł pamięci przechodzi przed dopuszczeniem twarde próby: uderzenie z przeciążeniem **3400 g**, \
+                 godzinę w ogniu o temperaturze **1100 °C**, zgniatanie i miesiąc pod wodą na głębokości **6000 m**. \
+                 Pamięć jest otoczona stalą lub tytanem i warstwą izolacji cieplnej.\n\n\
+                 Na przodzie każdej skrzynki jest **lokalizator podwodny** – mały walec z baterią. Gdy zanurzy się \
+                 w wodzie, przez **90 dni** wysyła co sekundę dźwięk o częstotliwości 37,5 kHz. Statki i nurkowie \
+                 odnajdują go hydrofonami.\n\n\
+                 Po wypadku skrzynki trafiają do laboratorium komisji badania wypadków. Tam moduł pamięci otwiera się \
+                 ostrożnie, kopiuje dane i odtwarza lot na komputerze.",
+            )
+            .spot([14.3, 0.3, 0.5]),
         ],
     }
 }
