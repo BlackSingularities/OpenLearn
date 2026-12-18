@@ -8,6 +8,9 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   i zapisuje trójkąty do pomiarów; do programu trafiają wyłącznie tabele liczb) oraz ogólnodostępne wymiary
   z dokumentacji lotniskowej Airbusa (*A320 Aircraft Characteristics – Airport and Maintenance Planning*):
   długość, rozpiętość, wysokość, rozstaw i baza kół.
+- **Silnik CFM56-5B** – obrys gondoli z pomiarów własnego modelu autora; dane silnika (średnica wentylatora 68,3 cala,
+  liczba łopat i stopni, obroty wałów, stosunek obejścia, odwracacz z czterema drzwiami) z ogólnodostępnych opisów
+  producenta CFM International i dokumentacji lotniskowej Airbusa. Wnętrze narysowane schematycznie z tych liczb.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

@@ -149,6 +149,13 @@ pub struct PlaneState {
     pub att_pitch: f32,
     pub att_yaw: f32,
     pub pivot: Vec3,
+    /// Silniki pracują: 0 – wyłączone, 1 – pracują (rozkręcanie i zatrzymanie trwa chwilę).
+    pub run: f32,
+    /// Odwracacz ciągu: 0 – schowany, 1 – otwarty.
+    pub reverser: f32,
+    /// Kąty obrotu wirników N1 i N2 (rad) – liczone w czasie z prędkości, nie ustawiane w zakładkach.
+    pub n1_turn: f32,
+    pub n2_turn: f32,
 }
 
 impl Default for PlaneState {
@@ -173,11 +180,34 @@ impl Default for PlaneState {
             att_pitch: 0.0,
             att_yaw: 0.0,
             pivot: Vec3::ZERO,
+            run: 0.0,
+            reverser: 0.0,
+            n1_turn: 0.0,
+            n2_turn: 0.0,
         }
     }
 }
 
 impl PlaneState {
+    /// Obroty wału N1 (wentylator) i N2 (rdzeń) jako ułamek obrotów maksymalnych.
+    pub fn n1(&self) -> f32 {
+        self.run * (0.21 + 0.79 * self.thrust.clamp(0.0, 1.0))
+    }
+    pub fn n2(&self) -> f32 {
+        self.run * (0.60 + 0.38 * self.thrust.clamp(0.0, 1.0))
+    }
+    /// Prędkości kątowe wirników (rad/s).
+    pub fn omega(&self) -> (f32, f32) {
+        let k = TAU / 60.0;
+        (self.n1() * super::cfm56::N1_RPM * k, self.n2() * super::cfm56::N2_RPM * k)
+    }
+    /// Obrót wirników o czas `dt`.
+    pub fn spin(&mut self, dt: f32) {
+        let (a, b) = self.omega();
+        self.n1_turn = (self.n1_turn + a * dt).rem_euclid(TAU);
+        self.n2_turn = (self.n2_turn + b * dt).rem_euclid(TAU);
+    }
+
     /// Płynne dojście do stanu `to` (wielkości ciągłe gonią cel, przełączniki od razu).
     pub fn approach(&mut self, to: &PlaneState, dt: f32) {
         let k = (dt * 3.0).min(1.0);
@@ -195,6 +225,9 @@ impl PlaneState {
         go(&mut self.bank, to.bank);
         go(&mut self.att_pitch, to.att_pitch);
         go(&mut self.att_yaw, to.att_yaw);
+        go(&mut self.reverser, to.reverser);
+        // silnik rozkręca się i zwalnia wolniej niż ruszają się stery
+        self.run += (to.run - self.run) * (dt * 0.8).min(1.0);
         self.pivot = to.pivot;
         self.nav = to.nav;
         self.beacon = to.beacon;
@@ -586,28 +619,15 @@ const ENG_X: f32 = 11.45;
 const ENG_Y: f32 = 1.92;
 const ENG_Z: f32 = 5.77;
 
-/// Tymczasowa gondola CFM56-5B (długa, z mieszaniem strumieni) i pylon – pełny silnik w etapie 3.
+/// Środek wlotu lewego silnika (na osi) w układzie samolotu.
+pub fn engine_inlet() -> Vec3 {
+    pt(ENG_X, ENG_Y, ENG_Z)
+}
+
+/// Silniki CFM56-5B (osobny plik) i pylony.
 fn engine(mesh: &mut MeshBuilder) {
     let part = Part::Engine.id();
-    let c = pt(ENG_X, ENG_Y, ENG_Z);
-    let outer = [(0.00, 0.90), (0.04, 0.97), (0.12, 1.04), (0.30, 1.10), (0.60, 1.145), (1.0, 1.165), (1.6, 1.16), (2.2, 1.12), (2.8, 1.02), (3.3, 0.88), (3.75, 0.72)];
-    let inlet = [(0.00, 0.90), (0.04, 0.86), (0.15, 0.84), (0.60, 0.83), (0.75, 0.83)];
-    let fan = [(0.75, 0.83), (0.75, 0.0)];
-    let spinner = [(0.45, 0.0), (0.52, 0.09), (0.62, 0.17), (0.75, 0.24)];
-    let nozzle = [(3.75, 0.72), (3.55, 0.70), (3.30, 0.69), (3.30, 0.42)];
-    let plug = [(3.30, 0.42), (3.75, 0.40), (4.10, 0.25), (4.35, 0.05), (4.38, 0.0)];
-    let seg = 48;
-    let pieces = [
-        (Piece::revolve(&outer, seg, c), PAINT),
-        (Piece::revolve(&inlet, seg, c), Mat::new(0xb7bbc0, 0.35)),
-        (Piece::revolve(&fan, seg, c), Mat::metal(0x3a3e44, 0.45)),
-        (Piece::revolve(&spinner, seg, c), Mat::metal(0x2c2f33, 0.7)),
-        (Piece::revolve(&nozzle, seg, c), Mat::new(0x34373b, 0.3)),
-        (Piece::revolve(&plug, seg, c), Mat::metal(0x8c8f93, 0.4)),
-    ];
-    for (p, m) in &pieces {
-        mesh.add_sym(p, *m, part);
-    }
+    super::cfm56::add(mesh, engine_inlet());
     // pylon: od grzbietu gondoli do spodu skrzydła, z tylną owiewką nad dyszą
     let rows_def = [(12.0, 2.75, 3.10, 0.12), (12.8, 2.75, 3.20, 0.16), (13.8, 2.75, 3.28, 0.18), (14.8, 2.70, 3.34, 0.18), (15.4, 2.55, 3.28, 0.17), (16.2, 2.65, 3.18, 0.15), (17.2, 2.85, 3.14, 0.11), (18.0, 3.02, 3.14, 0.05), (18.35, 3.10, 3.13, 0.02)];
     let rows: Vec<Vec<Vec3>> = rows_def
@@ -688,7 +708,7 @@ pub struct Plane {
 }
 
 /// Obrót o kąt `angle` wokół osi przechodzącej przez punkty `a` i `b`.
-fn hinge(a: Vec3, b: Vec3, angle: f32) -> Mat4 {
+pub(crate) fn hinge(a: Vec3, b: Vec3, angle: f32) -> Mat4 {
     Mat4::from_translation(a) * Mat4::from_axis_angle((b - a).normalize(), angle) * Mat4::from_translation(-a)
 }
 
@@ -758,6 +778,7 @@ impl Plane {
         // ster kierunku
         let (a, b) = (fin_pt(RUDDER.0, RUDDER_S, 0.0), fin_pt(RUDDER.1, RUDDER_S, 0.0));
         out[node::RUDDER as usize] = world * hinge(a, b, -deg(25.0) * st.yaw);
+        super::cfm56::pose(&mut out, world, st, engine_inlet());
         out
     }
 }

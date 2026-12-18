@@ -242,6 +242,7 @@ impl App {
             goal.plane.att_yaw = goal.plane.yaw * 10f32.to_radians();
         }
         self.live.plane.approach(&goal.plane, dt);
+        self.live.plane.spin(dt);
         self.live.par = goal.par;
         self.live.night = goal.night;
         let nt = if goal.night { 1.0 } else { 0.0 };
@@ -268,7 +269,42 @@ impl App {
         crate::ui::particles::set_camera(self.scene.cam.view_proj(self.scene.aspect), [rect.left(), rect.top(), rect.width(), rect.height()]);
         let lesson = self.screen == Screen::Lesson;
         let focus = if lesson { self.tab().focus.map(Part::id).unwrap_or(0) } else { 0 };
-        let draws = vec![crate::render::Draw { mesh: 0, nodes: self.scene.nodes.clone(), mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: 0.0, whole: false }];
+        // lewy silnik w przekroju (zakładki modułu silnika)
+        let cutaway = lesson && self.tab().cutaway && !self.scene.cam.inside;
+        let st = self.live.plane;
+        let flame = crate::geom::smooth(0.3, 0.6, st.run) * (0.35 + 0.65 * st.thrust.clamp(0.0, 1.0));
+        let draw = |nodes: Vec<glam::Mat4>, blur: (u32, u32)| crate::render::Draw { mesh: 0, nodes, mirror: false, part_base: 0, cut: cutaway, flame, blur, flex: 0.0, whole: false };
+        // kręcące się wirniki rozmyte jak w oku: kilka próbek w czasie naświetlania 1/120 s, każda na swoich pikselach
+        const BLUR_K: u32 = 8;
+        const SHUTTER: f32 = 1.0 / 120.0;
+        let (w1, w2) = st.omega();
+        let mut draws = Vec::new();
+        if w1.max(w2) * SHUTTER < 0.01 {
+            draws.push(draw(self.scene.nodes.clone(), (0, 1)));
+        } else {
+            let rotors = crate::model::cfm56::ROTORS;
+            let mut base = self.scene.nodes.clone();
+            for &n in &rotors {
+                base[n as usize] = glam::Mat4::ZERO;
+            }
+            draws.push(draw(base, (0, 1)));
+            for i in 0..BLUR_K {
+                let mut s = st;
+                let dt = SHUTTER * (i as f32 + 0.5) / BLUR_K as f32;
+                s.n1_turn -= w1 * dt;
+                s.n2_turn -= w2 * dt;
+                let all = self.scene.plane.pose(&s, self.time as f32);
+                let mut only = vec![glam::Mat4::ZERO; node::COUNT];
+                for &n in &rotors {
+                    only[n as usize] = all[n as usize];
+                }
+                draws.push(draw(only, (i, BLUR_K)));
+            }
+        }
+        let cut = cutaway.then(|| {
+            let c = crate::model::a320::engine_inlet() + glam::Vec3::X * crate::model::cfm56::CUT_X;
+            (self.scene.nodes[node::WORLD as usize].transform_point3(c), crate::model::cfm56::CUT_HALF)
+        });
         let nodes = &self.scene.nodes;
         let lights = self
             .scene
@@ -290,10 +326,10 @@ impl App {
             night: self.night,
             ground: self.live.plane.air < 0.5,
             shadows: if self.live.plane.air > 0.5 { 0.0 } else if self.scene.cam.inside { 0.4 } else { 1.0 },
-            cut: None,
+            cut,
             xray: false,
             xray_x: None,
-            fill: self.scene.cam.inside,
+            fill: self.scene.cam.inside || cutaway,
             inside: self.scene.cam.inside,
             half: if lesson { self.tab().half } else { 0.0 },
             cargo: (100.0, -100.0),

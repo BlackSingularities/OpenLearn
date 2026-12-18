@@ -25,6 +25,9 @@ pub enum Field {
     Door,
     /// Przestawienie statecznika poziomego: −1…1 (±5°).
     Trim,
+    /// Silniki pracują (0/1) i odwracacz ciągu (0–1).
+    Engines,
+    Reverser,
     E(EP),
 }
 
@@ -86,6 +89,8 @@ impl Field {
             Field::Night => b(s.night),
             Field::Door => p.door,
             Field::Trim => p.trim / TRIM_MAX,
+            Field::Engines => p.run,
+            Field::Reverser => p.reverser,
             Field::E(k) => s.par[k as usize],
         }
     }
@@ -108,6 +113,8 @@ impl Field {
             Field::Night => s.night = on,
             Field::Door => p.door = v,
             Field::Trim => p.trim = v * TRIM_MAX,
+            Field::Engines => p.run = v,
+            Field::Reverser => p.reverser = v,
             Field::E(k) => s.par[k as usize] = v,
         }
     }
@@ -134,6 +141,10 @@ pub enum Ctl {
 pub enum Anim {
     /// Wszystkie stery po kolei.
     ControlsCycle,
+    /// Rozruch silnika: rozrusznik, zapłon, bieg jałowy.
+    EngineStart,
+    /// Lądowanie z odwracaczem ciągu.
+    Reverse,
 }
 
 /// Ujęcie kamery zakładki.
@@ -172,11 +183,13 @@ pub struct Tab {
     pub spot: Option<Vec3>,
     /// Przekrój samolotu płaszczyzną symetrii (1 – zdjęta prawa połowa, −1 – lewa, 0 – brak).
     pub half: f32,
+    /// Lewy silnik w przekroju (wycięta ćwiartka osłon od strony zewnętrznej).
+    pub cutaway: bool,
 }
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, par: par_defaults() }, controls: Vec::new(), auto: None, spot: None, half: 0.0 }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, par: par_defaults() }, controls: Vec::new(), auto: None, spot: None, half: 0.0, cutaway: false }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);
@@ -210,6 +223,11 @@ impl Tab {
     /// Przekrój płaszczyzną symetrii: zdjęta prawa połowa.
     pub fn half(mut self) -> Self {
         self.half = 1.0;
+        self
+    }
+    /// Lewy silnik w przekroju.
+    pub fn cutaway(mut self) -> Self {
+        self.cutaway = true;
         self
     }
     pub fn inside(mut self) -> Self {
