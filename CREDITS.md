@@ -41,6 +41,11 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   (przybliżenie), profile porównawcze NACA z ogólnodostępnych wzorów. Wychylenia klap (do 40°), slotów (27°)
   i spoilerów, rozkład siły nośnej, wiry brzegowe i opór indukowany (e ≈ 0,8) – wartości przybliżone; kategoria
   turbulencji i odstępy z przepisów ICAO.
+- **Laboratoria usterzenia A320** – przeniesione z wersji webowej i modelu A350. SCA liczona z obrysu skrzydła
+  modelu (ok. 4,6 m; według Airbusa 4,29 m), punkt neutralny i równowaga momentów – model uproszczony. Masy
+  A320ceo (MTOW 78 t, MZFW 62,5 t), 180 miejsc, ładownie (ok. 3,4 t i 4,5 t) i zbiorniki (skrzydła 2 × ok. 6,2 t,
+  centralny ok. 6,5 t) według ogólnodostępnych danych Airbusa; obwiednia środka ciężkości, masa pustego samolotu
+  i trymer do startu – przybliżone. Fugoida ze wzorów Lanchestera.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

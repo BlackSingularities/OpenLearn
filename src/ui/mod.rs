@@ -7,6 +7,7 @@ pub mod lab;
 pub mod palette;
 pub mod particles;
 pub mod player;
+pub mod tail_ui;
 pub mod theme;
 pub mod wl_ui;
 

@@ -746,7 +746,7 @@ const RUDDER_S: f32 = 0.68;
 fn fin_te(y: f32) -> f32 {
     35.703 + (y - 6.0) * 0.2444
 }
-fn fin_pt(y: f32, s: f32, side: f32) -> Vec3 {
+pub(crate) fn fin_pt(y: f32, s: f32, side: f32) -> Vec3 {
     let le = lerp_table(&FIN_LE, y);
     let c = fin_te(y) - le;
     pt(le + s * c, y, side * naca(s, lerp_table(&FIN_TC, y)) * c)
