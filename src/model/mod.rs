@@ -1,6 +1,7 @@
 //! Modele 3D i wskazywanie ich części kursorem.
 
 pub mod a320;
+pub mod a320_cabin;
 pub mod a320_gear;
 pub mod a320_lights;
 pub mod a320_skin;

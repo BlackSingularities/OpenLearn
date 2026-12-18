@@ -15,6 +15,8 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   i golenia z pomiarów własnych modeli autora; wymiary drzwi i luków, rozstaw i baza kół, rozmieszczenie świateł
   zewnętrznych i położenie APU (Honeywell 131-9A) z dokumentacji lotniskowej Airbusa i ogólnodostępnych opisów
   producentów. Wszystko zbudowane w kodzie z tych liczb, bez gotowych siatek.
+- **Kabina i ładownie A320** – podłoga, rzędy foteli, schowki, kuchnie i toalety z pomiarów wnętrza we własnym
+  modelu autora; kontenery LD3-45 i ładownie z dokumentacji Airbusa. Zbudowane w kodzie, bez gotowych siatek.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

@@ -22,6 +22,7 @@ impl Anim {
             Anim::CargoOpen => 12.0,
             Anim::LightsSequence => 30.0,
             Anim::ApuStart => 16.0,
+            Anim::Loading => 16.0,
         }
     }
 
@@ -174,6 +175,18 @@ impl Anim {
                     Some("APU pracuje: daje prąd i sprężone powietrze do klimatyzacji i rozruchu silników")
                 }
             }
+            Anim::Loading => {
+                p.cargo = 1.0;
+                p.load = ((t - 2.0) / 11.0).clamp(0.0, 1.0);
+                if t < 2.0 {
+                    p.load = 0.0;
+                    Some("Ładownie są puste, luki otwarte – podjeżdża podnośnik z kontenerami")
+                } else if t < 13.0 {
+                    Some("Kontenery wjeżdżają przez luk i przesuwają się po rolkach w podłodze na swoje miejsce")
+                } else {
+                    Some("Załadowane: 3 kontenery z przodu, 4 z tyłu i bagaż luzem w ostatniej ładowni")
+                }
+            }
         };
         Beat { state: s, caption, done }
     }
@@ -187,7 +200,7 @@ mod tests {
     #[test]
     fn sequences_end() {
         let base = SceneState { plane: PlaneState::default(), night: false, par: crate::lesson::par_defaults() };
-        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse, Anim::GearCycle, Anim::Steering, Anim::DoorOpen, Anim::CargoOpen, Anim::LightsSequence, Anim::ApuStart] {
+        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse, Anim::GearCycle, Anim::Steering, Anim::DoorOpen, Anim::CargoOpen, Anim::LightsSequence, Anim::ApuStart, Anim::Loading] {
             assert!(a.at(a.duration() + 1.0, &base).done);
             assert!(!a.at(0.5, &base).done);
         }

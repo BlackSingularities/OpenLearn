@@ -13,13 +13,14 @@ pub fn topic() -> Topic {
         summary: "Airbus A320 w 3D – najpopularniejszy samolot rodziny wąskokadłubowej Airbusa. Model powstaje od nowa, podzespół po podzespole.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![engine(), gear(), doors(), lights(), apu()],
+        modules: vec![engine(), gear(), doors(), lights(), apu(), cabin()],
         labels: vec![
             (Part::Engine, Vec3::new(-5.6, -0.4, 7.2)),
             (Part::Gear, Vec3::new(-0.2, -3.0, 4.6)),
-            (Part::Doors, Vec3::new(-13.4, 0.6, 2.1)),
+            (Part::Doors, Vec3::new(-12.85, 0.6, 2.1)),
             (Part::Lights, Vec3::new(2.8, 0.4, 17.1)),
             (Part::Apu, Vec3::new(18.0, 1.4, 0.0)),
+            (Part::Cabin, Vec3::new(-6.0, 2.3, 0.0)),
         ],
     }
 }
@@ -38,9 +39,9 @@ fn tour() -> Vec<Tab> {
          odmianach opowie osobny moduł.\n\n\
          Model jest budowany od nowa, podzespół po podzespole. Jest już płatowiec: kadłub (37,6 m długości, \
          przekrój około 4 m), skrzydło o rozpiętości 34,1 m z małymi płetwami na końcach (tzw. wingtip fence, \
-         znak rozpoznawczy wersji ceo), usterzenie, chowane podwozie, drzwi i okna, światła, APU w ogonie i silniki **CFM56-5B** \
-         z całym środkiem. Kliknij podpis części, żeby otworzyć jej moduł. Kabina i kokpit dojdą \
-         w kolejnych etapach.",
+         znak rozpoznawczy wersji ceo), usterzenie, chowane podwozie, drzwi i okna, światła, APU w ogonie, kabina z fotelami, \
+         ładownie i silniki **CFM56-5B** z całym środkiem. Kliknij podpis części, żeby otworzyć jej moduł. Kabina pasażerska \
+         i ładownie są w środku – zobaczysz je w przekroju. Kokpit dojdzie w kolejnym etapie.",
     )]
 }
 
@@ -278,8 +279,8 @@ fn doors() -> Module {
         icon: icon::DOOR_OPEN,
         part: Some(Part::Doors),
         elements: vec![
-            el("Drzwi przednie", "Lewe przednie drzwi – tędy wchodzą pasażerowie. Po prawej stronie są takie same drzwi dla obsługi (catering).", [-13.4, 1.3, 2.0]),
-            el("Drzwi tylne", "Drugie drzwi pasażerskie, przy tylnej kuchni. Też po obu stronach.", [11.3, 1.3, 1.95]),
+            el("Drzwi przednie", "Lewe przednie drzwi – tędy wchodzą pasażerowie. Po prawej stronie są takie same drzwi dla obsługi (catering).", [-12.85, 1.3, 2.0]),
+            el("Drzwi tylne", "Drugie drzwi pasażerskie, przy tylnej kuchni. Też po obu stronach.", [11.75, 1.3, 1.9]),
             el("Wyjścia nad skrzydłem", "Dwie pary małych wyjść awaryjnych. Klapę wyjmuje się do środka albo odchyla na zewnątrz, a pasażerowie wychodzą na skrzydło.", [-3.5, 1.1, 2.0]),
             el("Okna", "43 okna po każdej stronie, co 53,5 cm. Mają trzy szyby z akrylu; w środkowej jest mały otworek wyrównujący ciśnienie.", [2.0, 0.85, 1.98]),
             el("Okna kokpitu", "Szyba przednia i dwa okna boczne z każdej strony. Pierwsze okno boczne można odsunąć – to też wyjście awaryjne pilotów.", [-15.9, 1.0, 0.9]),
@@ -296,7 +297,7 @@ fn doors() -> Module {
             .focus(Part::Doors),
             Tab::new(
                 "Jak otwierają się drzwi",
-                view([-20.0, 0.8, 7.5], [-13.4, 0.2, 1.9]),
+                view([-19.5, 0.8, 7.5], [-12.85, 0.2, 1.9]),
                 "W locie powietrze w kabinie ma większe ciśnienie niż na zewnątrz i z siłą kilku ton dociska \
                  drzwi do framugi – w locie nie da się ich otworzyć.\n\n\
                  Żeby otworzyć drzwi na ziemi, trzeba je najpierw **unieść i wysunąć** na zewnątrz z otworu. \
@@ -440,6 +441,85 @@ fn apu() -> Module {
             )
             .focus(Part::Apu)
             .ctl(play("Rozruch APU", Anim::ApuStart)),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ kabina i ładownie */
+
+fn cabin() -> Module {
+    Module {
+        id: "kabina",
+        title: "Kabina i ładownie",
+        summary: "180 foteli, schowki, kuchnie i toalety, a pod podłogą ładownie z kontenerami",
+        icon: icon::SEAT,
+        part: Some(Part::Cabin),
+        elements: vec![
+            el("Fotele", "30 rzędów po 6 foteli (3 + 3), razem 180 miejsc. Rzędy co ok. 74 cm, trochę szerzej przy wyjściach nad skrzydłem.", [-3.0, 0.3, -1.0]),
+            el("Schowki nad głową", "Półki na bagaż podręczny z klapami otwieranymi w górę. Pod nimi lampki do czytania, nawiew i przycisk wezwania załogi.", [-1.2, 1.5, -1.2]),
+            el("Okna", "Od środka okno ma plastikową ramkę z roletą – sama szyba jest kilkanaście centymetrów dalej, w poszyciu.", [3.0, 0.65, -1.75]),
+            el("Kuchnia przednia", "Wózki z jedzeniem i napojami, piekarniki, ekspres do kawy. Wszystko zablokowane na czas startu i lądowania.", [-13.8, 0.4, -1.1]),
+            el("Toalety", "Jedna z przodu, dwie z tyłu. Spłukiwanie zasysa podciśnienie – stąd głośny dźwięk.", [10.7, 0.5, -0.9]),
+            el("Kuchnia tylna", "Największa kuchnia, na samym końcu kabiny, za tylnymi drzwiami.", [12.75, 0.6, -0.6]),
+            el("Podłoga kabiny", "Panele na poprzecznych belkach. Pod nimi biegną kable, przewody klimatyzacji i ładownie.", [-7.0, -0.43, -0.3]),
+            el("Ładownia przednia", "Mieści 3 kontenery LD3-45. Ładowana przez luk na prawej burcie.", [-9.1, -1.2, -1.0]),
+            el("Ładownia tylna", "4 kontenery i za nimi mała ładownia na bagaż luzem.", [4.9, -1.15, -1.0]),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Kabina w przekroju",
+                view([-3.0, 2.0, 24.0], [-3.0, -0.6, 0.0]),
+                "Kadłub A320 to rura o średnicy ok. **4 m**, podzielona podłogą na dwa piętra. Na górze jest \
+                 **kabina pasażerska** – w podstawowym układzie 180 foteli. Na dole, pod podłogą, są \
+                 **ładownie** na bagaż i towar.\n\n\
+                 Cała kabina i ładownie są **hermetyczne**: w locie powietrze w środku ma ciśnienie jak na \
+                 wysokości ok. 2400 m, choć samolot leci trzy razy wyżej.",
+            )
+            .focus(Part::Cabin)
+            .half_left(),
+            Tab::new(
+                "Fotele i przejście",
+                view([-12.0, 1.25, 0.0], [4.0, 0.55, 0.0]),
+                "A320 ma **jedno przejście** między fotelami – to samolot wąskokadłubowy. Po każdej stronie są \
+                 trzy fotele: przy oknie, środkowy i przy przejściu.\n\n\
+                 Kabina A320 jest o kilka centymetrów szersza niż u głównego konkurenta – fotele mają po ok. \
+                 **46 cm** szerokości. Odstęp rzędów linia lotnicza wybiera sama: od ok. 71 cm w tanich liniach \
+                 do ponad 80 cm.",
+            )
+            .focus(Part::Cabin)
+            .inside(),
+            Tab::new(
+                "Nad głową",
+                view([-4.0, 1.3, 0.3], [-1.0, 1.05, -1.3]),
+                "Nad fotelami wiszą **schowki** na bagaż podręczny. Klapa otwiera się w górę, a jej wypukły \
+                 kształt zostawia więcej miejsca nad głową.\n\n\
+                 Pod schowkami jest panel nad każdym rzędem (PSU): **lampki do czytania**, nawiew, przycisk \
+                 wezwania załogi i schowane **maski tlenowe**, które wypadają same, gdy w kabinie spadnie \
+                 ciśnienie.",
+            )
+            .focus(Part::Cabin)
+            .inside(),
+            Tab::new(
+                "Kuchnie i toalety",
+                view([-10.2, 1.1, 5.5], [-13.6, 0.3, -0.9]),
+                "Przy przednich drzwiach są **kuchnia** (po prawej) i **toaleta** (po lewej), przy tylnych – \
+                 dwie toalety i największa kuchnia.\n\n\
+                 Kuchnia to szafki ze stali i aluminium: wózki z jedzeniem, piekarniki, czajniki. Wszystko ma \
+                 zamki, bo przy turbulencjach nawet kubek staje się pociskiem.",
+            )
+            .focus(Part::Cabin)
+            .half_left(),
+            Tab::new(
+                "Ładownie",
+                view([-1.5, -0.2, 22.0], [-1.5, -1.3, 0.0]),
+                "Pod podłogą kabiny są **ładownie**. A320 jako jeden z nielicznych samolotów tej wielkości \
+                 przewozi bagaż w **kontenerach LD3-45** – zapakowane wcześniej kontenery wjeżdżają do \
+                 ładowni na rolkach w podłodze, co skraca postój.\n\n\
+                 Kontener ma ścięte górne narożniki – tak, żeby zmieścił się w okrągłym kadłubie.",
+            )
+            .focus(Part::Hold)
+            .half_left()
+            .ctl(play("Załadunek", Anim::Loading)),
         ],
     }
 }

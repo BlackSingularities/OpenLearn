@@ -34,6 +34,7 @@ pub enum Field {
     Turnoff,
     Logo,
     WingLight,
+    Load,
     E(EP),
 }
 
@@ -103,6 +104,7 @@ impl Field {
             Field::Turnoff => b(p.turnoff),
             Field::Logo => b(p.logo),
             Field::WingLight => b(p.wing_light),
+            Field::Load => p.load,
             Field::E(k) => s.par[k as usize],
         }
     }
@@ -133,6 +135,7 @@ impl Field {
             Field::Turnoff => p.turnoff = on,
             Field::Logo => p.logo = on,
             Field::WingLight => p.wing_light = on,
+            Field::Load => p.load = v,
             Field::E(k) => s.par[k as usize] = v,
         }
     }
@@ -175,6 +178,8 @@ pub enum Anim {
     LightsSequence,
     /// Rozruch APU.
     ApuStart,
+    /// Załadunek ładowni.
+    Loading,
 }
 
 /// Ujęcie kamery zakładki.

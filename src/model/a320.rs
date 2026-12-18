@@ -45,10 +45,12 @@ pub enum Part {
     Radar,
     Lights,
     Doors,
+    Cabin,
+    Hold,
 }
 
 impl Part {
-    pub const ALL: [Part; 10] = [Part::Fuselage, Part::Wing, Part::Engine, Part::Tail, Part::Gear, Part::Apu, Part::Cockpit, Part::Radar, Part::Lights, Part::Doors];
+    pub const ALL: [Part; 12] = [Part::Fuselage, Part::Wing, Part::Engine, Part::Tail, Part::Gear, Part::Apu, Part::Cockpit, Part::Radar, Part::Lights, Part::Doors, Part::Cabin, Part::Hold];
 
     pub fn from_id(id: u32) -> Option<Part> {
         Self::ALL.into_iter().find(|p| *p as u32 == id)
@@ -68,6 +70,8 @@ impl Part {
             Part::Radar => "owiewka radaru",
             Part::Lights => "światła",
             Part::Doors => "drzwi",
+            Part::Cabin => "kabina",
+            Part::Hold => "ładownie",
         }
     }
     pub fn key(self) -> &'static str {
@@ -82,6 +86,8 @@ impl Part {
             Part::Radar => "radar",
             Part::Lights => "lights",
             Part::Doors => "doors",
+            Part::Cabin => "cabin",
+            Part::Hold => "hold",
         }
     }
 }
@@ -166,6 +172,8 @@ pub struct PlaneState {
     pub logo: bool,
     /// Reflektory krawędzi natarcia (oglądanie oblodzenia).
     pub wing_light: bool,
+    /// Ładownie: 0 – puste, 1 – załadowane (kontenery pojawiają się po jednym).
+    pub load: f32,
 }
 
 impl Default for PlaneState {
@@ -200,6 +208,7 @@ impl Default for PlaneState {
             turnoff: false,
             logo: false,
             wing_light: false,
+            load: 1.0,
         }
     }
 }
@@ -249,6 +258,7 @@ impl PlaneState {
         self.turnoff = to.turnoff;
         self.logo = to.logo;
         self.wing_light = to.wing_light;
+        self.load += (to.load - self.load) * (dt * 0.6).min(1.0);
         // silnik rozkręca się i zwalnia wolniej niż ruszają się stery
         self.run += (to.run - self.run) * (dt * 0.8).min(1.0);
         self.pivot = to.pivot;
@@ -719,6 +729,7 @@ impl Plane {
         engine(&mut mesh);
         super::a320_gear::add(&mut mesh);
         super::a320_skin::add(&mut mesh);
+        super::a320_cabin::add(&mut mesh);
         let (mut lamps, mut lights) = (Vec::new(), Vec::new());
         super::a320_lights::add(&mut mesh, &mut lamps, &mut lights);
         Self { mesh, lamps, lights }
