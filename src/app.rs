@@ -274,8 +274,8 @@ impl App {
         if self.screen == Screen::Home {
             goal = rest_state();
         }
-        // w locie samolot obraca się zgodnie ze sterami
-        if goal.plane.air > 0.5 {
+        // w locie samolot obraca się zgodnie ze sterami (w cyklu lotu położenie ustawia scenariusz)
+        if goal.plane.air > 0.5 && goal.par[crate::lesson::EP::Apt as usize] < 0.5 {
             goal.plane.bank = goal.plane.roll * 30f32.to_radians();
             goal.plane.att_pitch = goal.plane.pitch * 8f32.to_radians();
             goal.plane.att_yaw = goal.plane.yaw * 10f32.to_radians();
@@ -315,6 +315,12 @@ impl App {
         self.scene.rect = rect;
         crate::ui::particles::set_camera(self.scene.cam.view_proj(self.scene.aspect), [rect.left(), rect.top(), rect.width(), rect.height()]);
         let lesson = self.screen == Screen::Lesson;
+        // lotnisko pod samolotem (cykl lotu): położenie, kurs, wysokość
+        let airport = {
+            use crate::lesson::EP;
+            let e = |k| self.live.e(k);
+            (lesson && e(EP::Apt) > 0.5).then(|| [e(EP::AptU), e(EP::AptV), e(EP::AptH), e(EP::AptAlt)])
+        };
         let focus = if lesson { self.tab().focus.map(Part::id).unwrap_or(0) } else { 0 };
         // lewy silnik w przekroju (zakładki modułu silnika)
         let cutaway = lesson && self.tab().cutaway && !self.scene.cam.inside;
@@ -370,7 +376,7 @@ impl App {
             hover: self.hover.map(Part::id).unwrap_or(0),
             focus,
             night: self.night,
-            ground: self.live.plane.air < 0.5,
+            ground: self.live.plane.air < 0.5 || airport.is_some_and(|a| a[3] < 3000.0),
             shadows: if self.live.plane.air > 0.5 { 0.0 } else if self.scene.cam.inside { 0.4 } else { 1.0 },
             cut,
             xray: false,
@@ -385,7 +391,7 @@ impl App {
             glow: 0,
             studio: false,
             cut_lower: false,
-            airport: None,
+            airport,
             lights,
             // cząsteczki zebrane przez nakładki w poprzedniej klatce (nakładki rysują się po scenie)
             streaks: crate::ui::particles::ready(),

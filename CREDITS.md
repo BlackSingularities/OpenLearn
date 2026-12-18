@@ -32,6 +32,10 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   (antena ok. 0,66 m), regały awioniki i rejestratory FDR i CVR – położenia i wielkości przybliżone według
   ogólnodostępnych opisów Airbusa i producentów; dane rejestratorów (25 h zapisu, próby 3400 g, 1100 °C, 6000 m,
   lokalizator 37,5 kHz przez 90 dni) z wymagań EASA i ICAO. Obraz radaru na ND rysowany w kodzie, uproszczony.
+- **Cykl lotu A320** – lotnisko (pas 3 km, droga równoległa, płyta ze stanowiskiem) i holownik zbudowane w kodzie,
+  bez wzorca konkretnego lotniska. Ruch przybliżony: rozbieg ok. 2,3 m/s², rotacja przy ok. 145 węzłach (3°/s),
+  ścieżka podejścia 3°, hamowanie ok. 2 m/s²; czas kołowania i przelotu skrócony. Wartości ogólne (przelot ok.
+  830 km/h na 10–12 km, ok. 2,5 t paliwa na godzinę, postój 30–45 min) z ogólnodostępnych materiałów Airbusa.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

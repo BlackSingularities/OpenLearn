@@ -187,6 +187,8 @@ pub struct PlaneState {
     pub radome: f32,
     /// Sam szkielet kadłuba: wyposażenie kabiny i ładowni zdjęte.
     pub bare: bool,
+    /// Holownik: 0 – nie ma go, 1 – podpięty do koła przedniego, 1–2 – odjeżdża.
+    pub tug: f32,
 }
 
 impl Default for PlaneState {
@@ -224,6 +226,7 @@ impl Default for PlaneState {
             load: 1.0,
             radome: 0.0,
             bare: false,
+            tug: 0.0,
         }
     }
 }
@@ -276,6 +279,8 @@ impl PlaneState {
         self.load += (to.load - self.load) * (dt * 0.6).min(1.0);
         self.radome += (to.radome - self.radome) * (dt * 0.8).min(1.0);
         self.bare = to.bare;
+        // holownik pojawia się i znika od razu, odjeżdża płynnie
+        self.tug = if to.tug < 0.5 || self.tug < 0.5 { to.tug } else { self.tug + (to.tug - self.tug) * (dt * 1.5).min(1.0) };
         // silnik rozkręca się i zwalnia wolniej niż ruszają się stery
         self.run += (to.run - self.run) * (dt * 0.8).min(1.0);
         self.pivot = to.pivot;
@@ -905,7 +910,8 @@ mod tests {
     use std::f32::consts::FRAC_PI_2;
 
     fn bounds(p: &Plane) -> (Vec3, Vec3) {
-        p.mesh.verts.iter().fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), v| {
+        // bez holownika (stoi przed nosem tylko w cyklu lotu)
+        p.mesh.verts.iter().filter(|v| node::of(v.part) as u32 != super::super::a320_gear::N_TUG).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), v| {
             let q = Vec3::from(v.pos);
             (lo.min(q), hi.max(q))
         })

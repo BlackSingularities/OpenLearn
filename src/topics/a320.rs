@@ -13,7 +13,7 @@ pub fn topic() -> Topic {
         summary: "Airbus A320 w 3D – najpopularniejszy samolot rodziny wąskokadłubowej Airbusa. Model powstaje od nowa, podzespół po podzespole.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![cockpit(), wing(), tail(), systems(), engine(), gear(), doors(), lights(), apu(), cabin(), fuselage(), radar(), recorders(), variants()],
+        modules: vec![cockpit(), wing(), tail(), systems(), engine(), gear(), doors(), lights(), apu(), cabin(), fuselage(), radar(), recorders(), flight(), variants()],
         labels: vec![
             (Part::Engine, Vec3::new(-5.6, -0.4, 7.2)),
             (Part::Gear, Vec3::new(-0.2, -3.0, 4.6)),
@@ -1210,6 +1210,107 @@ fn recorders() -> Module {
                  ostrożnie, kopiuje dane i odtwarza lot na komputerze.",
             )
             .spot([14.3, 0.3, 0.5]),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ cykl lotu */
+
+/// Samolot na stanowisku lotniska (kurs na południe, nos przy linii stopu).
+fn at_stand(t: Tab) -> Tab {
+    let [u, v, h] = crate::flight::STAND;
+    t.e(EP::Apt, 1.0).e(EP::AptU, u).e(EP::AptV, v).e(EP::AptH, h)
+}
+
+fn phase(title: &'static str, v: crate::lesson::View, text: &'static str, label: &'static str, a: Anim) -> Tab {
+    at_stand(Tab::new(title, v, text)).ctl(play(label, a))
+}
+
+fn flight() -> Module {
+    let g = -3.7;
+    Module {
+        id: "cykl",
+        title: "Cykl lotu",
+        summary: "Od stanowiska do stanowiska: wypychanie, rozruch, kołowanie, start, przelot, lądowanie i wjazd na stanowisko",
+        icon: icon::AIRPLANE_TAKEOFF,
+        part: None,
+        elements: vec![
+            el("Stanowisko postojowe", "Miejsce przy terminalu. Samolot staje kołem przednim na linii stopu, a czerwone linie wyznaczają strefę, do której wjeżdżają pojazdy obsługi.", [-8.0, g, -9.0]),
+            el("Linia wjazdu", "Żółta linia, po której pilot wjeżdża na stanowisko i z niego wyjeżdża (tyłem, z holownikiem).", [60.0, g, 0.0]),
+            el("Droga kołowania", "Droga równoległa do pasa. Samoloty jadą nią między płytą a końcami pasa, ok. 30 km/h.", [123.0, g, -60.0]),
+            el("Pas startowy 09/27", "3 km asfaltu z białymi znakami. Numer to kierunek pasa w dziesiątkach stopni: 09 – na wschód, 27 – na zachód.", [303.0, g, 80.0]),
+        ],
+        tabs: vec![
+            at_stand(Tab::new(
+                "Od postoju do postoju",
+                view([-90.0, 110.0, 130.0], [110.0, -3.0, 0.0]),
+                "Samolot zarabia tylko wtedy, gdy lata. A320 robi zwykle **4–6 lotów dziennie**, a między nimi stoi na \
+                 ziemi tylko ok. **30–45 minut**: pasażerowie wysiadają i wsiadają, bagaż jest wyładowywany i ładowany, \
+                 kabina sprzątana, a samolot tankowany.\n\n\
+                 Ten moduł pokazuje jeden **cykl lotu** na lotnisku z jednym pasem: wypychanie i rozruch silników, \
+                 kołowanie i start, przelot, podejście i lądowanie, aż po wjazd na stanowisko. Każdy etap ma swoją \
+                 zakładkę i rusza sam. Czas kołowania i przelotu jest skrócony.",
+            ))
+            .plane(|p| {
+                p.door = 1.0;
+                p.apu = 1.0;
+            }),
+            phase(
+                "Wypychanie i rozruch",
+                view([-42.0, 16.0, 34.0], [-6.0, -2.0, 0.0]),
+                "Samolot stoi nosem do terminalu, a **nie ma biegu wstecznego** – odwracacze ciągu przy budynku byłyby \
+                 niebezpieczne. Dlatego z miejsca wypycha go **holownik** podpięty dyszlem do koła przedniego.\n\n\
+                 Przed ruszeniem zapala się czerwony **beacon** – znak dla ludzi na płycie, że samolot zaraz ruszy. \
+                 W czasie wypychania piloci uruchamiają **silniki** sprężonym powietrzem z APU. Gdy oba pracują, holownik \
+                 odczepia się i odjeżdża, a samolot rusza o własnych siłach.",
+                "Wypychanie",
+                Anim::Pushback,
+            ),
+            phase(
+                "Kołowanie i start",
+                view([34.0, 9.0, 34.0], [-6.0, -1.0, 0.0]),
+                "Samolot dojeżdża drogą kołowania do **końca pasa** i staje przy linii oczekiwania. Na pas może wjechać \
+                 dopiero po zgodzie wieży.\n\n\
+                 Na pasie piloci przestawiają dźwignie ciągu do oporu (**TOGA**). A320 przyspiesza o ok. 8 km/h co \
+                 sekundę. Po **V1** start trzeba dokończyć, nawet gdyby zawiódł silnik – A320 poleci na jednym. Przy \
+                 **VR** (ok. 270 km/h) pilot ciągnie sidestick, nos idzie w górę i po kilku sekundach koła odrywają się \
+                 od pasa. Rozbieg trwa ok. 35 sekund i ma ok. 1,5 km.",
+                "Start",
+                Anim::Takeoff,
+            ),
+            phase(
+                "Przelot",
+                view([-30.0, 7.0, 40.0], [0.0, 0.0, 0.0]),
+                "Po ok. 20 minutach wznoszenia A320 dolatuje na **wysokość przelotową** – zwykle 10–12 km. Leci tam \
+                 z prędkością ok. **830 km/h**, a prowadzi go **autopilot** według trasy wpisanej przed startem.\n\n\
+                 Piloci w tym czasie pilnują trasy, pogody (radaru) i zapasu **paliwa**, rozmawiają z kolejnymi \
+                 kontrolerami. W godzinę lotu A320 spala ok. 2,5 tony paliwa.",
+                "Przelot",
+                Anim::Cruise,
+            ),
+            phase(
+                "Podejście i lądowanie",
+                view([-40.0, 4.0, 28.0], [0.0, -1.0, 0.0]),
+                "Do pasa samolot schodzi po prostej, nachylonej o **3°** – prowadzą go sygnały radiowe systemu **ILS**. \
+                 Ma wysunięte klapy (FULL) i wypuszczone podwozie, leci ok. 250 km/h.\n\n\
+                 Kilka metrów nad pasem pilot przestawia ciąg na bieg jałowy i lekko podnosi nos (**wyrównanie**). Po \
+                 przyziemieniu stają **spoilery**, otwierają się **odwracacze ciągu**, a hamulce automatyczne zwalniają \
+                 samolot. Na końcu samolot zjeżdża z pasa, a piloci gaszą światła lądowania.",
+                "Lądowanie",
+                Anim::Landing,
+            ),
+            phase(
+                "Wjazd na stanowisko",
+                view([-46.0, 18.0, -26.0], [-4.0, -2.0, 0.0]),
+                "Z pasa samolot kołuje drogą równoległą do płyty i wjeżdża na stanowisko **po żółtej linii**. Przed \
+                 nosem świeci tablica systemu dokowania: pokazuje, czy samolot jedzie środkiem i ile metrów zostało do \
+                 linii stopu.\n\n\
+                 Po zatrzymaniu piloci wyłączają **silniki**. Gdy przestaną się kręcić, gaśnie beacon – to sygnał, że \
+                 obsługa może podejść do samolotu. Podjeżdża rękaw, drzwi się otwierają i zaczyna się przygotowanie \
+                 do kolejnego lotu.",
+                "Wjazd",
+                Anim::Arrival,
+            ),
         ],
     }
 }

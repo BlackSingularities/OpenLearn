@@ -28,6 +28,7 @@ impl Anim {
             Anim::FlapsSequence => 24.0,
             Anim::GroundSpoilers => 12.0,
             Anim::PowerUp => 22.0,
+            Anim::Pushback | Anim::Takeoff | Anim::Cruise | Anim::Landing | Anim::Arrival => crate::flight::duration(self),
         }
     }
 
@@ -38,6 +39,10 @@ impl Anim {
         let done = t >= self.duration();
         let t = t.min(self.duration());
         let caption = match self {
+            Anim::Pushback | Anim::Takeoff | Anim::Cruise | Anim::Landing | Anim::Arrival => {
+                let c = crate::flight::at(self, t, &mut s);
+                return Beat { state: s, caption: c, done };
+            }
             Anim::ControlsCycle => {
                 // statecznik poziomy przestawia się powoli przez cały cykl (trym, ok. ±2,5°)
                 p.trim = 0.045 * (t / self.duration() * std::f32::consts::TAU).sin();
@@ -290,7 +295,7 @@ mod tests {
     #[test]
     fn sequences_end() {
         let base = SceneState { plane: PlaneState::default(), night: false, par: crate::lesson::par_defaults() };
-        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse, Anim::GearCycle, Anim::Steering, Anim::DoorOpen, Anim::CargoOpen, Anim::LightsSequence, Anim::ApuStart, Anim::Loading, Anim::Sidestick, Anim::ThrustLevers, Anim::FlapsSequence, Anim::GroundSpoilers, Anim::PowerUp] {
+        for a in [Anim::ControlsCycle, Anim::EngineStart, Anim::Reverse, Anim::GearCycle, Anim::Steering, Anim::DoorOpen, Anim::CargoOpen, Anim::LightsSequence, Anim::ApuStart, Anim::Loading, Anim::Sidestick, Anim::ThrustLevers, Anim::FlapsSequence, Anim::GroundSpoilers, Anim::PowerUp, Anim::Pushback, Anim::Takeoff, Anim::Cruise, Anim::Landing, Anim::Arrival] {
             assert!(a.at(a.duration() + 1.0, &base).done);
             assert!(!a.at(0.5, &base).done);
         }

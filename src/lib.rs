@@ -4,6 +4,7 @@
 pub mod anim;
 pub mod app;
 pub mod camera;
+pub mod flight;
 pub mod geom;
 pub mod lesson;
 pub mod model;

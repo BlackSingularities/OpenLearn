@@ -30,6 +30,8 @@ pub const N_MAIN: u32 = 60;
 pub const N_NOSE: u32 = 62;
 pub const N_STEER: u32 = 63;
 pub const N_NOSE_DOOR: u32 = 64;
+/// Holownik z dyszlem (cykl lotu) – bez numeru części, niewidoczny, gdy go nie ma.
+pub const N_TUG: u32 = 66;
 
 const TYRE: Mat = Mat::new(0x1c1c1e, 0.15).finish(Finish::Rubber);
 const HUB: Mat = Mat::metal(0xb3b7bc, 0.55);
@@ -63,7 +65,35 @@ fn wheel(c: Vec3, r: f32, w: f32, inner: f32) -> Vec<(Piece, Mat)> {
     ]
 }
 
+/// Holownik przed nosem: niski ciągnik z kabiną z boku i dyszel do osi koła przedniego (układ pomiarów).
+fn tug(mesh: &mut MeshBuilder) {
+    let n = node::bits(N_TUG);
+    let yellow = Mat::new(0xe8b512, 0.4);
+    let glass = Mat::new(0x1b2128, 0.9);
+    let cube = |mesh: &mut MeshBuilder, c: (f32, f32, f32), h: (f32, f32, f32), m: Mat| mesh.add_all(&Piece::cuboid(p3(c), Vec3::new(h.0, h.1, h.2)), m, n);
+    cube(mesh, (-3.4, G + 0.85, 0.0), (2.6, 0.45, 1.25), yellow);
+    cube(mesh, (-5.0, G + 1.75, 0.75), (0.55, 0.45, 0.45), yellow);
+    cube(mesh, (-4.44, G + 1.8, 0.75), (0.02, 0.3, 0.38), glass);
+    cube(mesh, (-0.75, G + 0.6, 0.0), (0.12, 0.12, 0.3), DARK);
+    for x in [-1.6f32, -5.2] {
+        for z in [1.15f32, -1.15] {
+            let c = p3((x, G + 0.5, z));
+            for (pc, m) in wheel(c, 0.5, 0.35, 0.0) {
+                mesh.add(&pc, m, n);
+            }
+        }
+    }
+    // dyszel: od zaczepu holownika do osi koła przedniego
+    let a = p3((-0.7, G + 0.6, 0.0));
+    let b = p3((NOSE_AXLE.0 - 0.45, NOSE_AXLE.1, 0.0));
+    mesh.add(&Piece::tube(a, b, 0.06, 8), DARK, n);
+    for z in [0.25f32, -0.25] {
+        mesh.add(&Piece::tube(b, p3((NOSE_AXLE.0, NOSE_AXLE.1, z)), 0.04, 6), DARK, n);
+    }
+}
+
 pub fn add(mesh: &mut MeshBuilder) {
+    tug(mesh);
     let part = Part::Gear.id();
     let mut put = |p: &Piece, m: Mat, l: u32, r: u32| {
         mesh.add(p, m, part | node::bits(l));
@@ -155,6 +185,13 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState) {
     let h = pt(x0, fus_row(x0)[1], hw);
     let d = hinge(h, h + Vec3::X, -open * 85f32.to_radians());
     out[N_NOSE_DOOR as usize] = world * d;
+    // holownik: podpięty jedzie z samolotem, po odczepieniu odjeżdża do przodu i w bok
+    out[N_TUG as usize] = if st.tug < 0.5 {
+        Mat4::ZERO
+    } else {
+        let k = (st.tug - 1.0).max(0.0);
+        world * Mat4::from_translation(Vec3::new(-35.0 * k, 0.0, 12.0 * k * k))
+    };
     out[(N_NOSE_DOOR + 1) as usize] = world * mirror * d * mirror;
 }
 

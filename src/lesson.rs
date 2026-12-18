@@ -53,10 +53,16 @@ pub enum EP {
     Wx,
     /// Pochylenie anteny radaru (stopnie, w dół ujemne).
     Tilt,
+    /// Lotnisko pod samolotem (cykl lotu): włączone, położenie (u, v w układzie pasa, m), kurs (rad), wysokość (m).
+    Apt,
+    AptU,
+    AptV,
+    AptH,
+    AptAlt,
 }
 
 impl EP {
-    pub const N: usize = EP::Tilt as usize + 1;
+    pub const N: usize = EP::AptAlt as usize + 1;
 }
 
 /// Wartości domyślne parametrów.
@@ -198,6 +204,12 @@ pub enum Anim {
     GroundSpoilers,
     /// Uruchamianie samolotu: akumulatory, APU, silniki (strony systemów).
     PowerUp,
+    /// Cykl lotu: wypychanie i rozruch, kołowanie i start, przelot, podejście i lądowanie, wjazd na stanowisko.
+    Pushback,
+    Takeoff,
+    Cruise,
+    Landing,
+    Arrival,
 }
 
 /// Ujęcie kamery zakładki.
