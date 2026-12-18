@@ -58,9 +58,9 @@ Z przodu wielki **wentylator** zasysa ogromną ilość powietrza. Większość t
 
 Silnik wisi na **pylonie**, który przenosi jego ciężar i siłę ciągu na skrzydło. Naciśnij **„Rozłóż silnik”**: osłona uniesie się, a główne zespoły rozsuną się wzdłuż osi jak na rysunku technicznym. Każdy z nich też można kliknąć.
 
-Wirniki Trenta XWB są osadzone na **trzech wałach**, które kręcą się z różną prędkością. W kokpicie ich obroty nazywa się N1, N2 i N3. Wał N1 obraca wielki wentylator z przodu (napędza go sześciostopniowa turbina niskiego ciśnienia), N2 – ośmiostopniową sprężarkę pośrednią, a N3 – sześciostopniową sprężarkę wysokiego ciśnienia. Wały w środku kręcą się dużo szybciej niż wentylator.
+Wirniki Trenta XWB są osadzone na **trzech wałach**, które kręcą się z różną prędkością. W kokpicie ich obroty nazywa się N1, N2 i N3. Wał N1 obraca wielki wentylator z przodu (napędza go sześciostopniowa turbina niskiego ciśnienia), N2 łączy dwustopniową turbinę pośrednią z ośmiostopniową sprężarką pośrednią, a N3 łączy jednostopniową turbinę wysokiego ciśnienia z sześciostopniową sprężarką wysokiego ciśnienia. Wały w środku kręcą się dużo szybciej niż wentylator.
 
-Dla porównania: wentylator silnika Boeinga 737 ma ok. 1,5 m średnicy, a największego dziś silnika (z Boeinga 777X) – 3,4 m. Małe wentylatory mają wiele wąskich łopat z tytanu, duże – kilkanaście szerokich z kompozytu. Duży wentylator musi kręcić się wolniej, bo końce jego łopat nie mogą pędzić dużo szybciej niż dźwięk.
+Dla porównania: wentylator silnika Boeinga 737 ma ok. 1,5 m średnicy, a największego dziś silnika (z Boeinga 777X) – 3,4 m. Trent XWB ma szerokie łopaty z tytanu. Są puste w środku, dzięki czemu mniej ważą. Duży wentylator musi kręcić się wolniej, bo końce jego łopat nie mogą pędzić dużo szybciej niż dźwięk.
 
 W górnym pasku możesz wyłączyć **cząsteczki** przepływu albo włączyć **obracanie** widoku.",
             )
@@ -183,7 +183,7 @@ Zwiększ **przepływ paliwa**: płomienie rosną, rośnie temperatura gazów prz
             .ctl(toggle(EP::CExplode, "Rozłóż komorę"))
             .spot(espot(515.0, 0.55, 0.95)),
             Tab::new(
-                "Turbina i wały (N1, N2)",
+                "Turbina i wały (N1, N2, N3)",
                 view([0.5, 2.3, 9.6], [0.2, 0.0, 0.0]),
                 "Turbina działa odwrotnie niż sprężarka: gorące gazy rozprężają się na jej łopatkach i kręcą nią jak wiatr wiatrakiem. Turbina nie daje ciągu – całą swoją moc przekazuje **wałem** do przodu, do sprężarki i wentylatora.
 
@@ -219,17 +219,22 @@ Zobacz, jak zmienia się budowa. Bez wentylatora to silnik **turboodrzutowy**, j
             .spot(espot(320.0, 1.35, 0.6)),
             Tab::new(
                 "Odwracacz ciągu (rewers)",
-                view([-2.2, 3.8, 11.8], [0.6, 0.4, 0.0]),
+                view([-1.8, 3.8, 13.8], [0.6, 0.4, 0.0]),
                 "Po przyziemieniu **odwracacz ciągu** (potocznie „rewers”) kieruje część strumienia z silnika skośnie do przodu – silnik zaczyna hamować samolot. Odciąża to hamulce kół, co szczególnie pomaga na mokrym albo oblodzonym pasie.
 
-Przesuń suwak „Wysunięcie”. W silniku z dużym wentylatorem zawraca się głównie **chłodne powietrze z wentylatora**: tylna część osłony odsuwa się, odsłania kratki z zakrzywionymi łopatkami, a klapki w środku zamykają drogę powietrza do tyłu. Środek silnika dalej pcha do przodu, więc siła hamowania to tylko część pełnego ciągu. Typ odwracacza możesz zmienić w polu „Typ” – drzwiowy ma obrotowe drzwi w osłonie, a klapowy dwie czasze, które zamykają się za wylotem.
+W **A350-1000** przesuwna osłona odsłania kaskady kierownic. Klapy blokują kanał obejściowy, a kierownice zawracają chłodne powietrze. Gorące spaliny z rdzenia nadal płyną do tyłu.
 
-Odwracacz da się włączyć tylko na ziemi (czujniki w podwoziu muszą wyczuć ciężar samolotu) i tylko przy dźwigni ciągu ustawionej na minimum. Przy ok. 60–70 węzłach (110–130 km/h) pilot zmniejsza go do minimum, żeby silnik nie zassał z powrotem własnych spalin i brudu z pasa.",
+Zmień **Wysunięcie** i obserwuj turkusowe smugi zawracanego powietrza. Włącz przekrój, żeby zobaczyć drogę strugi wewnątrz silnika.
+
+Dwa pozostałe modele służą do porównania. **Drzwi** otwierają cztery okna w gondoli. **Czasze** za dyszą odchylają również gorący strumień, oznaczony ciepłymi kolorami.",
             )
             .engine(EMode::Reverser)
             .e(EP::Labels, 0.0)
+            .e(EP::Deploy, 1.0)
+            .e(EP::Cut, 0.0)
             .ctl(choice(EP::RType, "Typ", RTYPE))
             .ctl(slider(EP::Deploy, "Wysunięcie", 0.0, 1.0, "%", 100.0))
+            .ctl(toggle(EP::Cut, "Przekrój silnika"))
             .spot(espot(660.0, 1.55, 0.45)),
             Tab::new(
                 "Dopalacz",
@@ -268,7 +273,7 @@ Wypróbuj też nieudane rozruchy – po wyborze scenariusza rozruch zaczyna się
                 view([-0.5, -2.2, 6.5], [-1.7, -1.2, 0.0]),
                 "Pod osłoną, na dole obudowy wentylatora, jest **osprzęt** (dolna połowa osłony jest tu wycięta) – urządzenia, których silnik potrzebuje do pracy, i te, którymi zasila samolot. Napędza je sam silnik: koło zębate na wale w środku silnika kręci **wałek**, a ten – **skrzynkę napędów** z rzędem kół zębatych.
 
-Na skrzynce wiszą: **rozrusznik**, **generator** prądu dla samolotu, **pompa hydrauliczna** (dla sterów, podwozia i hamulców), mała prądnica zasilająca komputer silnika, pompa oleju i **pompa paliwa z regulatorem**. Obok są części bez własnego napędu: zbiornik i filtr oleju, filtr paliwa i **wymiennik ciepła**, w którym zimne paliwo chłodzi gorący olej. Na obudowie wentylatora siedzi **komputer silnika** (FADEC).
+Na skrzynce wiszą: **rozrusznik**, dwa **generatory** prądu dla samolotu, dwie **pompy hydrauliczne** (dla sterów, podwozia i hamulców), mała prądnica zasilająca komputer silnika, separator oleju, pompa oleju i **pompa paliwa z regulatorem**. Obok są części bez własnego napędu: zbiornik i filtr oleju, filtr paliwa i **wymiennik ciepła**, w którym zimne paliwo chłodzi gorący olej. Na obudowie wentylatora siedzi **komputer silnika** (FADEC).
 
 Gdy silnik pracuje, widać dwa obiegi. **Olej** (żółte kropki) płynie ze zbiornika przez pompę i filtr do łożysk, a wraca przez wymiennik, w którym oddaje ciepło. **Paliwo** (pomarańczowe) przychodzi ze zbiornika w skrzydle przez pylon, ogrzewa się w wymienniku, przechodzi przez filtr i regulator do wtryskiwaczy.
 

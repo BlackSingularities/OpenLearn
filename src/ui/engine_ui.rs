@@ -1,14 +1,14 @@
 //! Nakładki sceny silnika: cząstki powietrza, porcja śledzona przez silnik, płaszczyzna przekroju,
 //! strzałki sił, płomienie i iskry, podpisy części oraz ramki z wykresami i wskaźnikami.
 
-use std::f32::consts::{FRAC_PI_2, TAU};
+use std::f32::consts::TAU;
 
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Pos2, Rect, Shape, Stroke};
 use glam::Vec3;
 
 use super::theme;
 use crate::app::App;
-use crate::engine_scene::{failure_of, layout_of, scenario_of, stream_r, EngScene, HOT};
+use crate::engine_scene::{failure_of, layout_of, scenario_of, EngScene, HOT};
 use super::particles::{Dot, DotLook};
 use crate::lesson::{EMode, EP};
 use crate::model::engine::{EPart, Layout};
@@ -108,27 +108,11 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         let stream = t.e(EP::Stream).round() as i32;
         let q = t.e(EP::Q).round() as i32;
         let cyc = &app.eng.cycle;
-        let rev = mode == EMode::Reverser && t.e(EP::Deploy) > 0.4;
+        let route = app.eng.route();
         let eng = &app.eng;
         let x0 = eng.jet_x0();
         let blue = Color32::from_rgb(110, 190, 255);
-        // wspólny rój cząstek: przed wlotem całe powietrze jest jednym, niebieskim strumieniem zasysanym z szerokiego
-        // obszaru; w silniku dzieli się na rdzeń i obejście; za dyszą struga rozszerza się, zwalnia, stygnie i gaśnie
-        // cząstki wypełniają cały przekrój strumienia (pełny obwód); za dyszą struga burzy się, mieszając
-        // z otoczeniem – tory lekko falują
-        let pos = |d: &Dot, x: f32| {
-            let hot = d.kind == HOT;
-            let mix = sm01((x - x0) / 500.0);
-            let th = d.a * TAU + 0.22 * mix * (x * 0.006 + d.b * 37.0).sin();
-            let r = eng.flow_r(hot, x, d.b - 0.5) * (1.0 + 0.08 * mix * (x * 0.009 + d.a * 23.0).sin());
-            // strumień zawrócony wylatuje skośnie do przodu przez kratki
-            if rev && !hot && x > 380.0 {
-                let k = (x - 380.0) / 30.0;
-                f.p(380.0 - k * 60.0, r + k * 90.0, th)
-            } else {
-                f.p(x, r, th)
-            }
-        };
+        let pos = |d: &Dot, x: f32| route.point(d, x, &f, |s| eng.flow_r(d.kind == HOT, s, d.b - 0.5));
         let look = |d: &Dot| {
             let hot = d.kind == HOT;
             if (mode == EMode::AirPath && ((stream == 1 && !hot) || (stream == 2 && hot))) || (!cfg.has_fan() && !hot) {
@@ -142,36 +126,34 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
                 (EMode::Stations, 0) => heat((pp / cyc.st[3].p.max(1.0)).powf(0.6)),
                 (EMode::Stations, 2) => heat(v / cyc.v_core.max(300.0)),
                 (EMode::Stations, _) => heat((tt - 250.0) / 1500.0),
+                (EMode::Reverser, _) if hot => blue.lerp_to_gamma(Color32::from_rgb(255, 164, 64), sm01((x - 250.0) / 210.0)),
                 _ if hot => heat(((tt - 250.0) / 1400.0).max(0.45)),
                 _ => blue,
             };
             let col = if !hot && mode == EMode::Stations { heat(0.1) } else { col };
-            // w gondoli i osłonie rdzenia cząstki widać tylko w wyciętej ćwiartce (kąt 0–90°): reszta jest za
-            // obudową – przed wlotem i za dyszami strumień jest widoczny dookoła
-            let edge = 0.08;
-            let th = d.a * TAU;
-            let th = if th > TAU - edge { th - TAU } else { th };
-            let open = sm01((th + edge) / (2.0 * edge)) * sm01((FRAC_PI_2 + edge - th) / (2.0 * edge));
-            let inside = sm01((x - 50.0) / 30.0) * (1.0 - sm01((x - if hot { 765.0 } else { 600.0 }) / 30.0));
-            let shown = 1.0 - inside * (1.0 - open);
-            if shown < 0.02 {
-                return None;
-            }
+            let reversed = route.turns(d);
+            let col = if reversed && !hot {
+                col.lerp_to_gamma(Color32::from_rgb(44, 241, 209), sm01((x - 330.0) / 110.0))
+            } else { col };
             // przed wlotem i daleko za dyszą to już zwykłe powietrze – kolor przechodzi w niebieski
             let air = if mode == EMode::Stations { 0.0 } else { sm01((60.0 - x) / 120.0).max(if hot { sm01((x - x0 - 600.0) / 900.0) } else { 0.0 }) };
             let color = col.lerp_to_gamma(blue, air);
-            // ogon dłuższy, gdzie strumień szybszy
-            // smuga jak przy krótkim czasie naświetlania: tym dłuższa, im szybszy strumień
-            let tail = (v * 0.14).clamp(6.0, 75.0);
-            Some(DotLook { color: color.gamma_multiply(shown), width: 2.2, tail })
+            let tail = (v * 0.115).clamp(7.0, if reversed { 28.0 } else { 42.0 });
+            Some(DotLook { color, width: if hot && x > 150.0 { 3.2 } else if reversed { 2.8 } else { 2.2 }, tail })
         };
-        eng.particles.draw(app.eng_mount(), pos, look, |d| if rev && d.kind != HOT { 410.0 } else { f32::MAX });
+        // Prześwietlamy tylko odsłonięty wycinek rdzenia, zgodnie z scene.wgsl.
+        let exposed = |d: &Dot| t.on(EP::Cut) && d.kind == HOT && (64.0..765.0).contains(&d.s)
+            && (d.a * TAU < 2.3562 || d.a * TAU > TAU - 0.2618);
+        for overlay in [false, true] {
+            let _depth = if overlay { super::particles::xray() } else { super::particles::occlude() };
+            eng.particles.draw(app.eng_mount(), pos, |d| if exposed(d) == overlay { look(d) } else { None }, |d| route.end(d));
+        }
     }
 
     // ---- porcja powietrza śledzona przez silnik
     if mode == EMode::AirPath && t.on(EP::Follow) {
         let hot = t.e(EP::Stream).round() as i32 != 2;
-        let pos = |x: f32| f.p(x, stream_r(&cfg, hot, x), 0.8);
+        let pos = |x: f32| f.p(x, app.eng.flow_r(hot, x, 0.0), 0.8);
         let pts: Vec<Pos2> = app.eng.trail.iter().filter_map(|&x| app.project_e(pos(x))).collect();
         if pts.len() > 1 {
             p.add(Shape::line(pts, Stroke::new(3.0_f32, Color32::from_rgba_unmultiplied(255, 240, 160, 150))));
@@ -312,6 +294,10 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         // najpierw miejsca wszystkich podpisów, potem rozsunięcie tych, które na siebie nachodzą
         let mut items: Vec<(u32, Pos2, Rect, std::sync::Arc<egui::Galley>, [u8; 3])> = Vec::new();
         for (id, at) in labels {
+            // Dolne zatrzaski i drzwiczki znikają razem z pokrywą gondoli.
+            if mode == EMode::Accessories && matches!(id, 68 | 73) {
+                continue;
+            }
             let Some((name, _, col)) = crate::model::engine::info(id) else { continue };
             // podpis jedzie razem ze swoją częścią przy rozkładzie silnika
             let nd = crate::model::engine::label_node(id) as usize;
@@ -356,10 +342,23 @@ pub fn draw(app: &mut App, ui: &egui::Ui) {
         }
     }
     if mode == EMode::Shafts && t.on(EP::Bearings) {
-        for (x, kind) in [(165.0f32, "kulkowe"), (205.0, "wałeczkowe"), (280.0, "kulkowe"), (548.0, "wałeczkowe"), (705.0, "wałeczkowe")] {
-            if let Some(s) = app.project_e(f.p(x, 30.0, 1.45)) {
-                txt(&p, s + vec2(0.0, 14.0), Align2::CENTER_TOP, format!("łożysko {kind}"), 11.0, Color32::from_rgb(208, 138, 74));
-            }
+        let mut labels = Vec::new();
+        let three = app.eng.engine.cfg.layout == Layout::Tf3;
+        for (x, _, radius, ball) in crate::model::engine::supports(three) {
+            let Some(s) = app.project_e(f.p(x, radius + 3.0, 1.45)) else { continue };
+            if !app.scene.rect.contains(s) { continue; }
+            let kind = if ball { "kulkowe" } else { "wałeczkowe" };
+            let g = p.layout_no_wrap(kind.into(), FontId::proportional(11.0), Color32::from_rgb(255, 195, 120));
+            let r = Rect::from_center_size(s + vec2(0.0, 65.0), g.size() + vec2(12.0, 6.0));
+            labels.push((s, r, g));
+        }
+        spread_labels(&mut labels.iter_mut().map(|item| &mut item.1).collect::<Vec<_>>());
+        for (s, r, g) in labels {
+            let c = Color32::from_rgb(208, 138, 74);
+            p.line_segment([s, r.center_top()], Stroke::new(1.0_f32, c));
+            p.circle_filled(s, 2.0, c);
+            p.rect_filled(r, 6.0, Color32::from_black_alpha(205));
+            p.galley(r.center() - g.size() * 0.5, g, c);
         }
     }
 
@@ -422,7 +421,7 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
             let thrust = to * c.thrust / sim::cycle(1.0, 0.0, 0.0, 9.3).thrust.max(1.0);
             let (cp, r) = panel(app, p, 330.0, 190.0, "Rolls-Royce Trent XWB-97"); let p = &cp;
             line(p, r, 0, "średnica wentylatora", "3.00 m".to_string());
-            line(p, r, 1, "łopaty wentylatora", "22 (kompozyt / tytan)".to_string());
+            line(p, r, 1, "łopaty wentylatora", "22 (tytan)".to_string());
             line(p, r, 2, "masa silnika (ok.)", "7.6 t".to_string());
             line(p, r, 3, "ciąg startowy", format!("{to:.0} kN"));
             line(p, r, 4, "ciąg przy tej dźwigni", format!("{thrust:.0} kN"));
@@ -606,12 +605,17 @@ fn frames(app: &App, p: &egui::Painter, mode: EMode) {
         }
         EMode::Reverser => {
             let d = t.e(EP::Deploy);
-            let (cp, r) = panel(app, p, 330.0, 120.0, "Odwracacz ciągu"); let p = &cp;
-            let kind = ["kaskadowy", "drzwiowy", "klapowy / czaszowy"][(t.e(EP::RType).round() as usize).min(2)];
-            line(p, r, 0, "typ", kind.to_string());
+            use crate::model::engine::Reverser;
+            let (title, mechanism, flow) = match app.eng.engine.cfg.reverser {
+                Reverser::Cascade => ("Kaskadowy · A350-1000", "Osłona przesuwna i kierownice", "Obejście przez kaskady"),
+                Reverser::Door => ("Drzwiowy · porównanie", "Cztery obrotowe drzwi", "Obejście przez okna gondoli"),
+                Reverser::Bucket => ("Czaszowy · porównanie", "Dwie czasze za dyszą", "Oba strumienie na boki"),
+            };
+            let (cp, r) = panel(app, p, 365.0, 120.0, title); let p = &cp;
+            line(p, r, 0, "mechanizm", mechanism.to_string());
             line(p, r, 1, "wysunięcie", format!("{:.0}%", d * 100.0));
-            line(p, r, 2, "siła hamowania (ok.)", format!("{:.0}% ciągu startowego", d * 25.0));
-            line(p, r, 3, "warunki", "tylko na ziemi, dźwignia na minimum".to_string());
+            line(p, r, 2, "przepływ", if d == 0.0 { "Do tyłu" } else { flow }.to_string());
+            line(p, r, 3, "rdzeń", if d > 0.28 && app.eng.engine.cfg.reverser == Reverser::Bucket { "Odchylany przez czasze" } else { "Wylot do tyłu" }.to_string());
         }
         EMode::Afterburner => {
             let ab = t.on(EP::Ab);

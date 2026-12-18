@@ -72,6 +72,7 @@ pub enum Finish {
     Brushed = 4,
     CabinGlass = 5,
     OpticalGlass = 6,
+    AcousticLiner = 7,
 }
 
 impl Mat {

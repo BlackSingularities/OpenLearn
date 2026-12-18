@@ -8,6 +8,12 @@
 
 use glam::{Mat4, Vec3};
 
+mod interior;
+mod accessories;
+mod reverser;
+pub(crate) mod flow;
+pub(crate) use interior::supports;
+
 use crate::geom::{lerp_table, lin, smooth, Mat, MeshBuilder, Piece, F_FLAME, F_SKIN, F_SOLID};
 
 /* ------------------------------------------------------------------ części */
@@ -60,13 +66,13 @@ impl EPart {
     pub fn desc(self) -> &'static str {
         match self {
             EPart::Inlet => "Przednia część osłony silnika. Gładko prowadzi powietrze do wentylatora i spowalnia je. W locie powietrze samo „wbija się” we wlot z dużą prędkością, więc ściska się już tutaj, zanim dotrze do wentylatora. Grube, zaokrąglone brzegi pozwalają mu wpływać gładko nawet przy bocznym wietrze, a w chmurach podgrzewa je gorące powietrze z silnika, żeby nie osadzał się lód.",
-            EPart::Fan => "Wielkie łopaty z przodu silnika zasysają całe powietrze. Ok. 90% omija środek silnika i daje większość ciągu – reszta wpada do środka, do sprężarek. Łopaty są z kompozytu węglowego z tytanowym okuciem krawędzi, a ich końce pędzą niemal z prędkością dźwięku. Nieruchome kierownice tuż za wentylatorem prostują zakręcony strumień.",
+            EPart::Fan => "Wielkie łopaty z przodu silnika zasysają całe powietrze. Ok. 90% omija środek silnika i daje większość ciągu – reszta wpada do środka, do sprężarek. Trent XWB ma 22 puste w środku łopaty z tytanu, a ich końce pędzą niemal z prędkością dźwięku. Nieruchome kierownice tuż za wentylatorem prostują zakręcony strumień.",
             EPart::Bypass => "Kanał wokół środka silnika. Płynie nim chłodne powietrze z wentylatora, które nie bierze udziału w spalaniu, a na końcu wylatuje z dużą prędkością do tyłu i pcha samolot. Gondola od środka ma panele w kształcie plastra miodu, które pochłaniają hałas; jej tylna część przesuwa się, gdy działa odwracacz ciągu.",
-            EPart::Lpc => "Sprężarka pośredniego ciśnienia (IP): w Trencie XWB osiem stopni tuż za wentylatorem, na osobnym wale, napędzana przez jednostopniową turbinę pośrednią. Wstępnie ściska powietrze, zanim trafi ono do sprężarki wysokiego ciśnienia. Za nią są zawory upustowe, które przy małych obrotach wypuszczają nadmiar powietrza do kanału obejściowego.",
+            EPart::Lpc => "Sprężarka pośredniego ciśnienia (IP): w Trencie XWB osiem stopni tuż za wentylatorem, na osobnym wale, napędzana przez dwustopniową turbinę pośrednią. Wstępnie ściska powietrze, zanim trafi ono do sprężarki wysokiego ciśnienia. Za nią są zawory upustowe, które przy małych obrotach wypuszczają nadmiar powietrza do kanału obejściowego.",
             EPart::Hpc => "Sprężarka wysokiego ciśnienia: w Trencie XWB sześć stopni, które kręcą się najszybciej w całym silniku. Razem z wentylatorem i sprężarką pośrednią ściska powietrze ok. 50 razy mocniej niż na wlocie – przy tym rozgrzewa się ono do ok. 600 °C. Pierwsze rzędy kierownic są przestawne (VSV), a z pierścieniowych kolektorów silnik oddaje sprężone powietrze samolotowi.",
             EPart::Comb => "Tu paliwo spala się w ściśniętym powietrzu. Temperatura skacze do 1500–1700 °C – więcej, niż wytrzymałby metal łopatek turbiny bez chłodzenia. Pierścieniowa płomieniówka ma tysiące otworów: część powietrza wpada przez nie, studzi spaliny i tworzy chłodną warstwę przy ściankach. Dookoła siedzi kilkanaście wtryskiwaczy i dwie świece zapłonowe.",
             EPart::Hpt => "Turbina wysokiego ciśnienia (w Trencie XWB jednostopniowa): pierwsza za komorą spalania, w najgorętszym miejscu silnika. Gorące gazy kręcą nią, a ona napędza sprężarkę WP. Jej łopatki są chłodzone powietrzem od środka i pokryte ceramiczną warstwą, która chroni je przed żarem.",
-            EPart::Lpt => "Turbina pośrednia (jeden stopień, napędza sprężarkę IP) i turbina niskiego ciśnienia (w Trencie XWB sześć stopni). Odbiera gazom resztę energii i przez wał biegnący środkiem silnika napędza wentylator z przodu. Za nią tylna rama trzyma tylne łożysko i tylne mocowanie silnika.",
+            EPart::Lpt => "Turbina pośrednia (dwa stopnie, napędza sprężarkę IP) i turbina niskiego ciśnienia (w Trencie XWB sześć stopni). Odbiera gazom resztę energii i przez wał biegnący środkiem silnika napędza wentylator z przodu. Za nią tylna rama trzyma tylne łożysko i tylne mocowanie silnika.",
             EPart::Nozzle => "Wylot gorących spalin. Zwęża się, więc gazy przyspieszają i wylatują szybko do tyłu. Stożek w środku razem z osłoną tworzy zwężający się wylot i wygładza strumień.",
             EPart::Shafts => "Trent XWB ma trzy wały, jeden w drugim. Najcieńszy (N1) łączy sześciostopniową turbinę NP z wentylatorem, środkowy (N2) – turbinę pośrednią ze sprężarką pośrednią, a najkrótszy i najgrubszy (N3) – turbinę WP ze sprężarką WP. Kręcą się niezależnie, z różną prędkością, w łożyskach kulkowych i wałeczkowych smarowanych olejem.",
             EPart::Acc => "Urządzenia napędzane przez silnik przez wałek i skrzynkę kół zębatych: rozrusznik, generator prądu, pompy paliwa, oleju i hydrauliki oraz regulator paliwa. Obok – zbiornik i filtr oleju, filtr paliwa i wymiennik ciepła. Na obudowie wentylatora siedzi komputer silnika (FADEC).",
@@ -107,8 +113,8 @@ pub struct SubPart {
 pub const SUBS: &[SubPart] = &[
     SubPart { id: 40, name: "skrzynka napędów (AGB)", desc: "Łukowa obudowa z rzędem kół zębatych. Każde koło kręci się z inną prędkością, dopasowaną do urządzenia, które napędza: generatora, pomp czy rozrusznika." },
     SubPart { id: 41, name: "rozrusznik pneumatyczny (ATS)", desc: "Mała turbinka kręcona sprężonym powietrzem z APU, z drugiego silnika albo z wózka na lotnisku. Przy rozruchu obraca skrzynkę napędów, a przez nią środek silnika. Gdy silnik ruszy, sprzęgło odłącza rozrusznik." },
-    SubPart { id: 42, name: "generator (IDG)", desc: "Generator – główne źródło prądu w samolocie. Obroty silnika się zmieniają, a prąd musi mieć stałe parametry, więc generator ma własną przekładnię (albo elektronikę), która to wyrównuje. Chłodzi go olej." },
-    SubPart { id: 43, name: "pompa hydrauliczna (EDP)", desc: "Pompa napędzana przez silnik. Wytwarza wysokie ciśnienie w płynie hydraulicznym (ok. 350 barów), który porusza sterami, klapami, podwoziem i hamulcami." },
+    SubPart { id: 42, name: "generatory (VFG)", desc: "Każdy silnik A350 napędza dwa generatory prądu przemiennego. Częstotliwość prądu zmienia się wraz z prędkością obrotową napędu." },
+    SubPart { id: 43, name: "pompy hydrauliczne (EDP)", desc: "Pompa napędzana przez silnik. Wytwarza wysokie ciśnienie w płynie hydraulicznym (ok. 350 barów), który porusza sterami, klapami, podwoziem i hamulcami." },
     SubPart { id: 44, name: "prądnica sterownika (PMA)", desc: "Mała prądnica z magnesami. Gdy silnik pracuje, zasila jego komputer – niezależnie od instalacji elektrycznej samolotu, żeby silnik działał nawet przy awarii prądu." },
     SubPart { id: 45, name: "pompa olejowa", desc: "Pompa oleju. Jedna część tłoczy olej do łożysk i kół zębatych, a kilka innych odsysa go z powrotem do zbiornika. W korku spustowym jest magnes, który łapie metalowe opiłki – ich obecność zdradza zużywające się łożysko na długo przed awarią." },
     SubPart { id: 46, name: "zbiornik oleju", desc: "Zbiornik na ok. 20–30 litrów oleju. Przez okienko mechanik od razu widzi jego poziom – sprawdza go zaraz po wyłączeniu silnika, zanim olej spłynie z łożysk. Silnik zużywa zwykle tylko ok. 0,1–0,3 litra oleju na godzinę." },
@@ -127,7 +133,7 @@ pub const SUBS: &[SubPart] = &[
     SubPart { id: 59, name: "kierownice przestawne (VSV)", desc: "Pierwsze rzędy nieruchomych łopatek sprężarki można obracać. Robią to pierścienie wokół obudowy, połączone dźwigienkami z każdą łopatką, a pierścienie przesuwa siłownik sterowany przez komputer silnika. Przy małych obrotach łopatki się przymykają, żeby powietrze nie „zerwało się” z łopatek." },
     SubPart { id: 60, name: "zawory upustowe i przewód upustu", desc: "Zawory na kolektorach sprężarki. Przy rozruchu i małych obrotach wypuszczają nadmiar powietrza, żeby sprężarka pracowała spokojnie. Gruby przewód upustu zabiera sprężone, gorące powietrze do samolotu – do klimatyzacji, odladzania i rozruchu drugiego silnika." },
     SubPart { id: 61, name: "wylot chłodnicy upustu (prekooler)", desc: "W pylonie siedzi chłodnica: powietrze z upustu ma nawet 400–500 °C, więc studzi się je chłodnym powietrzem z wentylatora, zanim popłynie do skrzydła. Ogrzane powietrze chłodzące wylatuje kratką z boku pylonu." },
-    SubPart { id: 62, name: "kolektor paliwa", desc: "Pierścieniowa rura wokół komory spalania. Rozdziela paliwo z regulatora do wszystkich 18 wtryskiwaczy krótkimi przewodami – tak, by każdy dostał tyle samo i płomień palił się równo dookoła." },
+    SubPart { id: 62, name: "kolektor paliwa", desc: "Pierścieniowa rura wokół komory spalania. Rozdziela paliwo z regulatora do wszystkich 20 wtryskiwaczy krótkimi przewodami – tak, by każdy dostał tyle samo i płomień palił się równo dookoła." },
     SubPart { id: 63, name: "czujniki temperatury spalin (TGT)", desc: "Wieniec sond (termopar) wsuniętych w strumień spalin za turbiną WP. Mierzą temperaturę gazów – najważniejszą liczbę przy rozruchu. Za wysoka temperatura oznacza, że silnik się przegrzewa, więc komputer i piloci pilnują jej cały czas." },
     SubPart { id: 64, name: "czujniki obrotów i drgań", desc: "Czujnik obrotów wentylatora liczy przelatujące obok niego zęby koła na wale, a czujnik drgań na obudowie wyczuwa nawet małe niewyważenie. Komputer pokazuje drgania pilotom – ich wzrost bywa pierwszym znakiem uszkodzenia, np. łopaty trafionej przez ptaka." },
     SubPart { id: 65, name: "odladzanie wlotu", desc: "Rura z rzędem otworków (tzw. piccolo) biegnie dookoła wewnątrz przedniej krawędzi wlotu. W chmurach płynie nią gorące powietrze z silnika i grzeje krawędź od środka, żeby lód nie narastał. Zużyte powietrze uchodzi kratką na dole osłony." },
@@ -142,6 +148,7 @@ pub const SUBS: &[SubPart] = &[
     SubPart { id: 76, name: "przewody hydrauliczne", desc: "Dwie rury od pompy hydraulicznej do pylonu: cieńszą płynie do samolotu płyn pod wysokim ciśnieniem, grubszą wraca on do pompy. Na zewnątrz silnika przewody mają zawory odcinające – przy pożarze silnika pilot zamyka je jednym przełącznikiem." },
     SubPart { id: 77, name: "przewód paliwa z pylonu", desc: "Paliwo ze zbiorników w skrzydle spływa przez pylon tym przewodem do pompy i regulatora na skrzynce napędów. W skrzydle, przed pylonem, jest zawór odcinający – zamykany przy pożarze silnika." },
     SubPart { id: 78, name: "przewody odpływowe", desc: "Cienkie rurki od uszczelek wałków urządzeń (generatora, pomp, rozrusznika) do masztu odpływowego. Zbierają krople, które przeciekają przez uszczelki, i wyrzucają je za silnik." },
+    SubPart { id: 79, name: "separator oleju", desc: "Wirujący separator oddziela krople oleju od powietrza odprowadzanego z układu smarowania. Odzyskany olej wraca do obiegu." },
     SubPart { id: 71, name: "osłona cieplna pylonu", desc: "Tylna część pylonu wisi tuż nad strumieniem gorących spalin. Od spodu ma blachę z tytanu i stali żaroodpornej, która chroni pylon i skrzydło przed żarem." },
 ];
 
@@ -200,7 +207,12 @@ pub mod en {
     pub const AB_NOZ: u32 = 27;
     /// Drzwi blokujące kanał obejściowy (rewers kaskadowy) – osiem, każde z własną osią zawiasu.
     pub const BLOCKER: [u32; 8] = [28, 29, 30, 31, 32, 33, 34, 35];
-    pub const COUNT: usize = 36;
+    pub const SHAFT_IP: u32 = 36;
+    pub const CAGE_LP: u32 = 37;
+    pub const CAGE_IP: u32 = 38;
+    pub const CAGE_HP: u32 = 39;
+    pub const IPT_ST: u32 = 40;
+    pub const COUNT: usize = 41;
 }
 
 /// Układ silnika.
@@ -445,14 +457,22 @@ fn turbine_ring(f: &Frame, x: f32, r0: f32, r1: f32, c: f32, n: usize, rotor: bo
     (0..n).map(|b| place_blade(f, x, b as f32 / n as f32 * std::f32::consts::TAU + phase, &rows)).collect()
 }
 
-/// Łopaty wentylatora: (korpus z kompozytu, tytanowa okuwka krawędzi natarcia) dla każdej łopaty.
+/// Osobne powierzchnie korpusu łopaty i polerowanej krawędzi natarcia.
 fn fan_ring(f: &Frame, x: f32, r0: f32, r1: f32, c: f32, n: usize, twist: f32) -> Vec<(Piece, Piece)> {
     let body = blade_rows(r0, r1, c, c * 1.6, twist * 0.45, twist * 1.2, 0.0, 0.0, 0.0, 14, 14, Some(false));
     let sheath = blade_rows(r0, r1, c, c * 1.6, twist * 0.45, twist * 1.2, 0.0, 0.0, 0.0, 14, 4, Some(true));
     (0..n)
         .map(|b| {
             let a = b as f32 / n as f32 * std::f32::consts::TAU;
-            (place_blade(f, x, a, &body), place_blade(f, x, a, &sheath))
+            // Wygięcie wzdłuż obwodu zachowuje promień końcówek przy skręceniu profilu.
+            let surface = |rows: &[Vec<(f32, f32, f32)>]| {
+                let rings: Vec<Vec<Vec3>> = rows.iter().map(|row| row.iter().map(|&(dx, r, dz)| {
+                    let u = (r - r0) / (r1 - r0);
+                    f.p(x + dx, r, a + dz / r + 0.18 * u * u - 0.07 * u)
+                }).collect()).collect();
+                Piece::loft(&rings, true)
+            };
+            (surface(&body), surface(&sheath))
         })
         .collect()
 }
@@ -470,8 +490,9 @@ fn solid_ring(f: &Frame, outer: &[(f32, f32)], inner: &[(f32, f32)], seg: usize,
 }
 
 /// Tarcza wirnika pod wieńcem: obręcz, środnik i piasta.
-fn rotor_disk(f: &Frame, x: f32, r_rim: f32, w: f32) -> Piece {
-    rev(f, &[(x - w * 0.6, 12.0), (x - w * 0.6, 16.0), (x - w * 0.15, 18.0), (x - w * 0.15, r_rim - 4.0), (x - w * 0.6, r_rim - 2.0), (x - w * 0.6, r_rim), (x + w * 0.6, r_rim), (x + w * 0.6, r_rim - 2.0), (x + w * 0.15, r_rim - 4.0), (x + w * 0.15, 18.0), (x + w * 0.6, 16.0), (x + w * 0.6, 12.0)], 48)
+fn rotor_disk(f: &Frame, x: f32, r_rim: f32, w: f32, bore: f32) -> Piece {
+    let hub = bore + 3.0;
+    rev(f, &[(x - w * 0.6, bore), (x - w * 0.6, hub), (x - w * 0.15, hub + 1.5), (x - w * 0.15, r_rim - 4.0), (x - w * 0.6, r_rim - 2.0), (x - w * 0.6, r_rim), (x + w * 0.6, r_rim), (x + w * 0.6, r_rim - 2.0), (x + w * 0.15, r_rim - 4.0), (x + w * 0.15, hub + 1.5), (x + w * 0.6, hub), (x + w * 0.6, bore)], 48)
 }
 
 /// Płomień wzdłuż `dir` od nasady `base` (kształt łzy jak w dawnej wersji: wąska nasada, pękaty przód, ostry
@@ -554,56 +575,22 @@ impl Engine {
                 let rows: Vec<Vec<Vec3>> = prof.iter().map(|&(x, r, _)| (0..seg).map(|k| f.p(x, r, k as f32 / seg as f32 * std::f32::consts::TAU)).collect()).collect();
                 let mut p = Piece::loft(&rows, false);
                 let nlip = if lip { xs.len() } else { usize::MAX };
-                p.cols = Some(prof.iter().enumerate().flat_map(|(i, &(_, _, inn))| std::iter::repeat_n(if lip && i >= nlip && i < nlip + 11 { LIP } else if inn { LINER } else { PAINT }, seg)).collect());
+                p.cols = Some(prof.iter().enumerate().flat_map(|(i, &(_, _, inn))| std::iter::repeat_n(if lip && i >= nlip && i < nlip + 11 { LIP } else if inn && lip { interior::ACOUSTIC } else if inn { LINER } else { PAINT }, seg)).collect());
                 (p, Vec::new())
             };
             let (inlet, _) = ring(64.0, 175.0, true);
             m.add(&inlet, PAINT, node_part(EPart::Inlet, en::INLET, F_SKIN | F_SOLID));
             let (mid, _) = ring(175.0, 366.0, false);
             m.add(&mid, PAINT, node_part(EPart::Bypass, en::NACELLE, F_SKIN | F_SOLID));
-            let (sleeve, _) = ring(366.0, x_end, false);
-            m.add(&sleeve, PAINT, node_part(EPart::Bypass, en::SLEEVE, F_SKIN | F_SOLID));
-            // kaskady rewersu (pod osłoną – widać je po jej odsunięciu)
-            if cfg.reverser == Reverser::Cascade && !long {
-                let r = inner(407.0) + 6.0;
-                m.add(&rev(&f, &[(368.0, r), (446.0, r)], seg), DARK, node_part(EPart::Bypass, en::NACELLE, F_SKIN));
-                for k in 0..36 {
-                    let a = k as f32 / 36.0 * std::f32::consts::TAU;
-                    for i in 0..6 {
-                        let x = 372.0 + i as f32 * 12.0;
-                        let p0 = f.p(x, r - 1.0, a);
-                        let p1 = f.p(x - 6.0, r + 9.0, a);
-                        m.add(&Piece::tube(p0, p1, f.r(0.8), 4), STATOR, node_part(EPart::Bypass, en::NACELLE, F_SKIN));
-                    }
-                }
-            }
-            if cfg.reverser == Reverser::Door && !long {
-                // cztery drzwi w gondoli: obracają się wokół osi w połowie długości
-                for (i, &nd) in en::DOOR.iter().enumerate() {
-                    let ac = std::f32::consts::FRAC_PI_4 + i as f32 * std::f32::consts::FRAC_PI_2;
-                    let rows: Vec<Vec<Vec3>> = lin(390.0, 470.0, 6).iter().map(|&x| lin(ac - 0.55, ac + 0.55, 10).iter().map(|&a| f.p(x, outer(x) + 1.5, a)).collect()).collect();
-                    let inner_rows: Vec<Vec<Vec3>> = lin(390.0, 470.0, 6).iter().map(|&x| lin(ac - 0.55, ac + 0.55, 10).iter().map(|&a| f.p(x, inner(x) - 1.0, a)).collect()).collect();
-                    let mut grid_o = Vec::new();
-                    for (ro, ri) in rows.iter().zip(&inner_rows) {
-                        grid_o.push(ro.clone());
-                        let _ = ri;
-                    }
-                    let us: Vec<f32> = (0..rows.len()).map(|i| i as f32).collect();
-                    let vs: Vec<f32> = (0..rows[0].len()).map(|i| i as f32).collect();
-                    let po = Piece::grid(&us, &vs, |u, v| rows[u as usize][v as usize], None);
-                    let pi = Piece::grid(&us, &vs, |u, v| inner_rows[u as usize][v as usize], None);
-                    m.add(&po, PAINT, node_part(EPart::Bypass, nd, 0));
-                    m.add(&pi, LINER, node_part(EPart::Bypass, nd, 0));
-                }
-            }
-            if cfg.reverser == Reverser::Bucket && !long {
-                // dwie czasze za wylotem rdzenia (boki), składające się w „muszlę”
-                for (i, &nd) in en::BUCKET.iter().enumerate() {
-                    let ac = if i == 0 { std::f32::consts::FRAC_PI_2 } else { -std::f32::consts::FRAC_PI_2 };
-                    let us: Vec<f32> = lin(610.0, 700.0, 8);
-                    let vs: Vec<f32> = lin(ac - 1.25, ac + 1.25, 16);
-                    let pc = Piece::grid(&us, &vs, |x, a| f.p(x, outer(600.0) - (x - 600.0) * 0.1, a), None);
-                    m.add(&pc, CASE, node_part(EPart::Nozzle, nd, 0));
+            if !long && cfg.reverser == Reverser::Door {
+                reverser::doors(&mut m, &f);
+            } else {
+                let (sleeve, _) = ring(366.0, x_end, false);
+                m.add(&sleeve, PAINT, node_part(EPart::Bypass, en::SLEEVE, F_SKIN | F_SOLID));
+                if !long && cfg.reverser == Reverser::Cascade {
+                    reverser::cascade(&mut m, &f, fan_r / 166.0);
+                } else if !long && cfg.reverser == Reverser::Bucket {
+                    reverser::buckets(&mut m, &f);
                 }
             }
             labels.push((EPart::Inlet.id(), f.p(95.0, outer(95.0) + 22.0, th_l)));
@@ -612,22 +599,18 @@ impl Engine {
             let fan_node = en::FAN;
             m.add(&rev(&f, SPINNER, 48), SPIN, node_part(EPart::Fan, fan_node, 0));
             let n_blades = if cfg.fan_d < 2.0 { 36 } else if cfg.fan_d < 2.6 { 24 } else { 22 };
-            let fan_mat = if cfg.spool_colors { spool_mat(0) } else if cfg.fan_d < 2.0 { TITAN } else { COMPOSITE };
+            let fan_mat = if cfg.spool_colors {
+                spool_mat(0)
+            } else if cfg.layout == Layout::Tf3 {
+                Mat::metal(0x69717c, 0.53).finish(crate::geom::Finish::Brushed)
+            } else if cfg.fan_d < 2.0 { TITAN } else { COMPOSITE };
             let chord = if n_blades > 24 { 26.0 } else { 38.0 };
             for (i, (body, sheath)) in fan_ring(&f, 158.0, 36.0, fan_r - 2.0, chord, n_blades, 0.95).into_iter().enumerate() {
-                m.add(&body, if i == 0 { BRIGHT } else { fan_mat }, node_part(EPart::Fan, fan_node, 0));
+                m.add(&body, if i == 0 && cfg.layout != Layout::Tf3 { BRIGHT } else { fan_mat }, node_part(EPart::Fan, fan_node, 0));
                 m.add(&sheath, TITAN, node_part(EPart::Fan, fan_node, 0));
             }
-            // spirala na kołpaku (żeby obsługa widziała, że wentylator się obraca)
-            let spiral: Vec<Vec3> = lin(0.0, 1.0, 40).iter().map(|&u| {
-                let x = 80.0 + u * 80.0;
-                let r = lerp_table(SPINNER, x) + 0.25;
-                f.p(x, r, u * 4.2)
-            }).collect();
-            for w in spiral.windows(2) {
-                m.add(&Piece::tube(w[0], w[1], f.r(1.0), 4), BRIGHT, node_part(EPart::Fan, fan_node, 0));
-            }
-            m.add_all(&blade_ring(&f, 186.0, 84.0, fan_r - 3.0, 6.0, 36, -0.3, 0.0), Mat::metal(0xaab2bb, 0.5), node_part(EPart::Fan, en::FAN_ST, 0));
+            interior::intake(&mut m, &f, fan_r, n_blades);
+            accessories::vanes(&mut m, &f, 186.0, (84.0, fan_r - 3.0), 6.0, 36, -0.3, Mat::metal(0xaab2bb, 0.5), node_part(EPart::Fan, en::FAN_ST, 0));
             labels.push((EPart::Fan.id(), f.p(158.0, fan_r * 0.7, th_l)));
             // rozwidlenia kanału (góra i dół)
             for a in [0.0f32, std::f32::consts::PI] {
@@ -659,7 +642,7 @@ impl Engine {
         let core_o: Vec<(f32, f32)> = xs.iter().map(|&x| (x, (lerp_table(CORE_OUT, x) + 2.8).min(lerp_table(COWL, x) - 2.0))).collect();
         let core_i: Vec<(f32, f32)> = xs.iter().map(|&x| (x, lerp_table(CORE_OUT, x) + 1.0)).collect();
         m.add(&solid_ring(&f, &core_o, &core_i, seg, STEEL, DUCT), DUCT, node_part(EPart::Hpc, en::CASING, F_SKIN | F_SOLID));
-        m.add(&rev(&f, CORE_IN, 48), DARK, node_part(EPart::Shafts, en::SHAFT_HP, 0));
+        m.add(&rev(&f, CORE_IN, 72), DARK, node_part(EPart::Shafts, en::STATIC, F_SKIN));
 
         // sprężarka NP / pośrednia
         let lp_spool: u8 = if cfg.layout == Layout::Tf3 { 1 } else { 0 };
@@ -667,14 +650,17 @@ impl Engine {
         let lpc_n = if !has_fan { 0 } else if tf3 { 8 } else { 4 };
         let lpc_span = if tf3 { (203.0, 298.0) } else { SPAN_LPC };
         for i in 0..lpc_n {
-            let x = lpc_span.0 + i as f32 * (lpc_span.1 - lpc_span.0) / lpc_n as f32 + sp(EPart::Lpc) * (i as f32 - lpc_n as f32 / 2.0) * 12.0;
-            let (r0, r1) = (lerp_table(CORE_IN, x) + 1.0, lerp_table(CORE_OUT, x) - 1.0);
+            let xs = lpc_span.0 + i as f32 * (lpc_span.1 - lpc_span.0) / lpc_n as f32;
+            let x = xs + sp(EPart::Lpc) * (i as f32 - lpc_n as f32 / 2.0) * 12.0;
+            let (r0, r1) = (lerp_table(CORE_IN, xs) + 1.0, lerp_table(CORE_OUT, xs) - 1.0);
             let mat = if cfg.spool_colors { spool_mat(lp_spool) } else { TITAN };
             let ch = if tf3 { 5.5 } else { 7.0 };
+            m.add(&rotor_disk(&f, x, r0, ch, if tf3 { 11.8 } else { 9.0 }), DISK, node_part(EPart::Lpc, en::LPC, 0));
+            interior::stage(&mut m, &f, x, r0, ch, EPart::Lpc, en::LPC);
             for (j, b) in blade_ring(&f, x, r0, r1, ch, 48, 0.8, 0.0).into_iter().enumerate() {
                 m.add(&b, if j == 0 { BRIGHT } else { mat }, node_part(EPart::Lpc, en::LPC, 0));
             }
-            m.add_all(&blade_ring(&f, x + if tf3 { 6.0 } else { 8.0 }, r0, r1, if tf3 { 4.0 } else { 5.0 }, 56, -0.6, 0.0), STATOR, node_part(EPart::Lpc, en::LPC_ST, 0));
+            accessories::vanes(&mut m, &f, x + if tf3 { 6.0 } else { 8.0 }, (r0,r1), if tf3 { 4.0 } else { 5.0 }, 56, -0.6, STATOR, node_part(EPart::Lpc, en::LPC_ST, 0));
         }
         if lpc_n > 0 {
             labels.push((EPart::Lpc.id(), f.p(235.0, 60.0, th_l)));
@@ -694,16 +680,16 @@ impl Engine {
             for (j, b) in blade_ring(&f, x, r0, r1, pitch * 0.38, nb, 0.75, 0.0).into_iter().enumerate() {
                 m.add(&b, if j == 0 { BRIGHT } else { mat }, node_part(EPart::Hpc, en::HPC, 0));
             }
-            m.add_all(&blade_ring(&f, x + pitch * 0.5, r0, r1, pitch * 0.3, nb + 10, -0.55, 0.0), STATOR, node_part(EPart::Hpc, en::HPC_ST, 0));
-            m.add(&rotor_disk(&f, x, r0, pitch * 0.35), DARK, node_part(EPart::Hpc, en::HPC, 0));
+            accessories::vanes(&mut m, &f, x + pitch * 0.5, (r0,r1), pitch * 0.3, nb + 10, -0.55, STATOR, node_part(EPart::Hpc, en::HPC_ST, 0));
+            interior::stage(&mut m, &f, x, r0, pitch * 0.35, EPart::Hpc, en::HPC);
+            m.add(&rotor_disk(&f, x, r0, pitch * 0.35, 22.0), DARK, node_part(EPart::Hpc, en::HPC, 0));
         }
         labels.push((EPart::Hpc.id(), f.p(360.0, 66.0, th_l)));
-        // bęben wirnika sprężarki
 
         // kolektory upustu powietrza na obudowie
         for x in [330.0f32, 395.0] {
             let r = lerp_table(COWL, x) - 3.0;
-            m.add(&rev(&f, &[(x - 3.0, r - 2.5), (x - 3.0, r), (x + 3.0, r), (x + 3.0, r - 2.5)], 48), Mat::metal(0x9c6b43, 0.5), node_part(EPart::Hpc, en::CASING, F_SKIN));
+            m.add(&rev(&f, &[(x - 3.0, r - 2.5), (x - 3.0, r), (x + 3.0, r), (x + 3.0, r - 2.5)], 48), Mat::metal(0x9c6b43, 0.5), node_part(EPart::Hpc, en::CASING, 0));
         }
 
         // komora spalania (pierścieniowa, jak w Trencie XWB): dyfuzor za kierownicami wylotowymi sprężarki,
@@ -727,7 +713,7 @@ impl Engine {
                 Vec3::new(q.x + dx * cx * k, q.y * s, q.z * s)
             })
         };
-        m.add_all(&blade_ring(&f, 447.0, 40.0, 49.5, 5.0, 90, -0.4, 0.0), STATOR, cp);
+        accessories::vanes(&mut m, &f, 447.0, (40.0,49.5), 5.0, 90, -0.4, STATOR, cp);
         const X0: f32 = 460.0;
         const X1: f32 = 537.0;
         // ścianki płomieniówki: zewnętrzna 61,5 → 55,5 (zwęża się do kierownic), wewnętrzna 35,5 → 31,5
@@ -782,8 +768,12 @@ impl Engine {
         m.add(&solid_ring(&f, &[(442.0, 39.6), (448.0, 38.8), (452.0, 37.4)], &[(442.0, 38.7), (448.0, 37.9), (452.0, 36.5)], 96, STEEL, STEEL), STEEL, cs);
         let hole = Mat::new(0x1a1410, 0.2);
         let rim = Mat::metal(0xc9b99b, 0.5);
-        for k in 0..18 {
-            let a = k as f32 / 18.0 * std::f32::consts::TAU;
+        let injectors = if tf3 { 20 } else { 18 };
+        // Wąskie pasy nośne zostają w przekroju razem z dyszami.
+        m.add(&mv(solid_ring(&f, &[(447.,68.4),(455.,69.0)], &[(447.,66.4),(455.,66.9)], 96, STEEL, DUCT), -24.,40.), STEEL, cp);
+        m.add(&mv(solid_ring(&f, &[(456.,53.6),(458.,53.6)], &[(456.,51.9),(458.,51.9)], 96, STEEL, DUCT), -18.,0.), STEEL, cp);
+        for k in 0..injectors {
+            let a = k as f32 / injectors as f32 * std::f32::consts::TAU;
             let radial = Vec3::new(0.0, a.cos(), a.sin());
             let tang = Vec3::new(0.0, -a.sin(), a.cos());
             // zawirowywacz: łopatkowy pierścień w kopule i wylot dyszy paliwa pośrodku
@@ -791,15 +781,16 @@ impl Engine {
             for i in 0..10 {
                 let t0 = i as f32 / 10.0 * std::f32::consts::TAU;
                 let d = radial * t0.cos() + tang * t0.sin();
-                m.add(&mv(Piece::tube(c0 + d * f.r(2.0), c0 + d * f.r(4.4) + Vec3::X * f.r(0.8), f.r(0.45), 4), -18.0, 0.0), STEEL, cskin);
+                m.add(&mv(Piece::tube(c0 + d * f.r(2.0), c0 + d * f.r(4.4) + Vec3::X * f.r(0.8), f.r(0.45), 4), -18.0, 0.0), STEEL, cp);
             }
-            m.add(&mv(Piece::cylinder(c0, Vec3::X, f.r(4.8), f.r(1.2), 16), -18.0, 0.0), STEEL, cskin);
-            m.add(&mv(Piece::cylinder(c0 + Vec3::X * f.r(0.7), Vec3::X, f.r(1.6), f.r(0.6), 10), -18.0, 0.0), hole, cskin);
+            m.add(&mv(Piece::cylinder(c0, Vec3::X, f.r(4.8), f.r(1.2), 16), -18.0, 0.0), STEEL, cp);
+            m.add(&mv(Piece::cylinder(c0 + Vec3::X * f.r(0.7), Vec3::X, f.r(1.6), f.r(0.6), 10), -18.0, 0.0), hole, cp);
             // wtryskiwacz: kołnierz na obudowie, nóżka z kanałem paliwa i głowica w zawirowywaczu
-            m.add(&mv(Piece::cylinder(f.p(449.0, 95.0, a), radial, f.r(4.2), f.r(2.4), 12), -24.0, 40.0), STEEL, cp);
-            m.add(&mv(Piece::tube(f.p(449.0, 94.0, a), f.p(449.0, 56.0, a), f.r(1.9), 10), -24.0, 40.0), STEEL, cp);
+            m.add(&mv(Piece::cylinder(f.p(449.0, 69.0, a), radial, f.r(4.2), f.r(2.4), 12), -24.0, 40.0), STEEL, cp);
+            m.add(&mv(Piece::tube(f.p(449.0, 69.0, a), f.p(449.0, 56.0, a), f.r(1.9), 10), -24.0, 40.0), STEEL, cp);
             m.add(&mv(Piece::tube(f.p(449.0, 56.5, a), f.p(452.0, 50.5, a), f.r(1.8), 10), -24.0, 40.0), STEEL, cp);
             m.add(&mv(Piece::tube(f.p(452.0, 50.5, a), f.p(457.6, 48.0, a), f.r(1.5), 10), -24.0, 40.0), STEEL, cp);
+            accessories::injector(&mut m, &f, a, cx, cp);
             // płomień za zawirowywaczem w strefie pierwotnej (świeci przez wycięcie): powłoka i biały rdzeń
             for fp in flame(f.p(459.0, 48.0, a), Vec3::X, radial * 1.25, tang, f.r(40.0), f.r(4.2), k as f32 * 0.137) {
                 m.add(&fp, Mat::new(0, 0.0), node_part(EPart::Comb, en::COMB, F_FLAME));
@@ -807,7 +798,7 @@ impl Engine {
             // otwory: pierwotne (po dwa na wtryskiwacz) i rozcieńczające (większe, między nimi), z obrzeżem
             for (x, rr, n, off) in [(480.0f32, 1.5f32, 2usize, 0.25f32), (503.0, 2.3, 1, 0.5), (515.0, 1.2, 2, 0.0)] {
                 for j in 0..n {
-                    let aa = a + (off + j as f32 / n as f32) * std::f32::consts::TAU / 18.0;
+                    let aa = a + (off + j as f32 / n as f32) * std::f32::consts::TAU / injectors as f32;
                     let rad = Vec3::new(0.0, aa.cos(), aa.sin());
                     let tg = Vec3::new(0.0, -aa.sin(), aa.cos());
                     // strona płomienia obu ścianek (otwór widać od środka komory) i strona obudowy ścianki zewnętrznej
@@ -838,11 +829,12 @@ impl Engine {
         }
         // świece zapłonowe: przez obudowę i ściankę zewnętrzną do strefy pierwotnej
         for a in [0.5f32, 2.6] {
+            accessories::saddle(&mut m, &f, 474.0, a, 3.2, cp);
             m.add(&mv(Piece::tube(f.p(474.0, r_out(474.0) - 1.0, a), f.p(474.0, 96.0, a), f.r(1.4), 8), 0.0, 50.0), COPPER, cp);
             m.add(&mv(Piece::cylinder(f.p(474.0, 98.0, a), Vec3::new(0.0, a.cos(), a.sin()), f.r(3.2), f.r(5.0), 10), 0.0, 50.0), Mat::new(0xe8e2d4, 0.5), cp);
         }
         // kierownice turbiny WP na wylocie komory
-        m.add_all(&blade_ring(&f, 541.0, 31.0, 55.0, 6.0, 48, -0.6, 0.0), TBC, cp);
+        accessories::vanes(&mut m, &f, 541.0, (31.0,55.0), 6.0, 48, -0.6, TBC, cp);
         labels.push((EPart::Comb.id(), f.p(495.0, 58.0, th_l)));
 
         // turbiny: kierownice (dysze turbiny), wirniki z tarczami; turbina NP z bandażami na końcach łopatek
@@ -873,7 +865,7 @@ impl Engine {
                         m.add(&rev(&f, &[(xr + pitch * dx - 0.6, q1 + 2.4), (xr + pitch * dx, q1 + 3.6), (xr + pitch * dx + 0.6, q1 + 2.4)], 72), mat, node_part(part, rot, 0));
                     }
                 }
-                m.add(&rotor_disk(&f, xr, q0, pitch * 0.42), DISK, node_part(part, rot, 0));
+                m.add(&rotor_disk(&f, xr, q0, pitch * 0.42, match rot { en::IPT => 11.8, en::HPT => 22.0, _ => 9.0 }), DISK, node_part(part, rot, 0));
             }
         };
         let (hpt_n, lpt_n) = match cfg.layout {
@@ -885,7 +877,7 @@ impl Engine {
         rows(&mut m, if hpt_n == 1 { (550.0, 576.0) } else { SPAN_HPT }, hpt_n, EPart::Hpt, en::HPT, en::HPT_ST, hp_spool);
         labels.push((EPart::Hpt.id(), f.p(566.0, 60.0, th_l)));
         if cfg.layout == Layout::Tf3 {
-            rows(&mut m, (583.0, 600.0), 1, EPart::Lpt, en::IPT, en::LPT_ST, 1);
+            rows(&mut m, (578.0, 604.0), 2, EPart::Lpt, en::IPT, en::IPT_ST, 1);
         }
         if lpt_n > 0 {
             rows(&mut m, (if cfg.layout == Layout::Tf3 { 605.0 } else { SPAN_LPT.0 }, SPAN_LPT.1), lpt_n, EPart::Lpt, en::LPT, en::LPT_ST, 0);
@@ -945,10 +937,10 @@ impl Engine {
         let lp_mat = if cfg.spool_colors { spool_mat(0) } else { STEEL };
         m.add(&Piece::tube(f.p(150.0, 0.0, 0.0), f.p(770.0, 0.0, 0.0), f.r(9.0), 20), lp_mat, node_part(EPart::Shafts, en::SHAFT_LP, 0));
         let hp_mat = if cfg.spool_colors { spool_mat(2) } else { CASE };
-        m.add(&rev(&f, &[(275.0, 14.0), (275.0, 22.0), (590.0, 22.0), (590.0, 14.0)], 24), hp_mat, node_part(EPart::Shafts, en::SHAFT_HP, 0));
-        for x in [165.0f32, 205.0, 280.0, 548.0, 705.0] {
-            m.add(&rev(&f, &[(x - 4.0, 10.0), (x - 4.0, 26.0), (x + 4.0, 26.0), (x + 4.0, 10.0)], 24), COPPER, node_part(EPart::Shafts, en::STATIC, 0));
-        }
+        let (start, end) = if tf3 { (298.0, 576.0) } else { (275.0, 590.0) };
+        m.add(&solid_ring(&f, &[(start, 22.0), (end, 22.0)], &[(start, 14.0), (end, 14.0)], 48, hp_mat, DARK), hp_mat, node_part(EPart::Shafts, en::SHAFT_HP, F_SKIN | F_SOLID));
+        interior::bearings(&mut m, &f, tf3, cfg.spool_colors);
+        interior::exhaust(&mut m, &f);
         labels.push((EPart::Shafts.id(), f.p(470.0, 16.0, th_l + 0.3)));
 
         // osprzęt pod obudową wentylatora (między obudową wentylatora a osłoną): skrzynka napędów
@@ -972,26 +964,42 @@ impl Engine {
             let dev = |m: &mut MeshBuilder, id: u32, da: f32, r: f32, x0: f32, x1: f32, mat: Mat| {
                 let c = at((x0 + x1) / 2.0, rb + 9.0 + r, da);
                 m.add(&Piece::cylinder(c, Vec3::X, f.r(r), f.r(x1 - x0), 24), mat, sp(id));
+                let n = radial(bot + da);
+                for x in [x0 + 4.0, x1 - 4.0] {
+                    let foot = at(x, rb + 7.5, da);
+                    m.add(&Piece::cylinder(foot + n*f.r(1.0),n,f.r(r*0.68),f.r(4.5),10),CASE,sp(id));
+                    m.add(&Piece::cylinder(at(x, rb+9.0+r, da),Vec3::X,f.r(r+0.35),f.r(0.9),24),STEEL,sp(id));
+                }
                 // kołnierz mocowania do skrzynki
                 m.add(&Piece::cylinder(at(x0 + 2.0, rb + 9.0 + r, da), Vec3::X, f.r(r * 1.15), f.r(2.0), 24), Mat::metal(0x6d747d, 0.5), sp(id));
             };
             dev(&mut m, 41, -0.42, 7.0, 238.0, 268.0, Mat::metal(0xa7adb5, 0.6));
             m.add(&Piece::sphere(at(236.0, rb + 16.0, -0.42), f.r(7.5), 10), Mat::metal(0xa7adb5, 0.6), sp(41));
             sub_labels.push(lab_at(41, 250.0, rb + 18.0, -0.42));
-            dev(&mut m, 42, -0.14, 10.0, 272.0, 312.0, Mat::metal(0x7f8a96, 0.5));
+            dev(&mut m, 42, -0.14, 8.0, 272.0, 312.0, Mat::metal(0x7f8a96, 0.5));
             for k in 0..6 {
                 let x = 276.0 + k as f32 * 6.0;
-                m.add(&Piece::cylinder(at(x, rb + 19.0, -0.14), Vec3::X, f.r(11.0), f.r(1.2), 24), Mat::metal(0x6b7682, 0.5), sp(42));
+                m.add(&Piece::cylinder(at(x, rb + 17.0, -0.14), Vec3::X, f.r(8.7), f.r(1.2), 24), Mat::metal(0x6b7682, 0.5), sp(42));
+            }
+            if tf3 && cfg.bpr.is_none() {
+                dev(&mut m, 42, -0.22, 8.0, 230.0, 268.0, Mat::metal(0x7f8a96, 0.5));
+                dev(&mut m, 79, -0.05, 5.0, 242.0, 262.0, DARK);
+                m.add(&Piece::cylinder(at(240.,rb+14.,-0.05), Vec3::X, f.r(3.2), f.r(5.), 16), STEEL, sp(79));
+                sub_labels.push(lab_at(79, 250., rb+15., -0.05));
+                dev(&mut m, 43, 0.17, 5.5, 243.0, 265.0, Mat::metal(0x5b7aa6, 0.5));
+                for k in 0..6 {
+                    m.add(&Piece::cylinder(at(233.0 + k as f32 * 6.0, rb + 17.0, -0.22),Vec3::X,f.r(8.7),f.r(1.2),24),DARK,sp(42));
+                }
             }
             sub_labels.push(lab_at(42, 292.0, rb + 22.0, -0.14));
-            dev(&mut m, 50, 0.13, 6.5, 240.0, 266.0, Mat::metal(0xb0a27a, 0.5));
-            m.add_all(&Piece::cuboid(at(252.0, rb + 24.0, 0.13), Vec3::new(f.r(10.0), f.r(4.0), f.r(6.0))), Mat::metal(0xb0a27a, 0.5), sp(50));
-            sub_labels.push(lab_at(50, 252.0, rb + 18.0, 0.13));
-            dev(&mut m, 43, 0.32, 5.5, 276.0, 298.0, Mat::metal(0x5b7aa6, 0.5));
-            sub_labels.push(lab_at(43, 287.0, rb + 14.0, 0.32));
-            dev(&mut m, 45, 0.47, 4.5, 240.0, 258.0, Mat::metal(0x8a8f6a, 0.5));
-            sub_labels.push(lab_at(45, 249.0, rb + 12.0, 0.47));
-            m.add(&Piece::cylinder(at(234.0, rb + 5.0, 0.0), Vec3::X, f.r(5.5), f.r(4.0), 20), Mat::metal(0x4f5862, 0.5), sp(44));
+            dev(&mut m, 50, 0.13, 6.5, 272.0, 298.0, Mat::metal(0xb0a27a, 0.5));
+            m.add_all(&Piece::cuboid(at(285.0, rb + 22.0, 0.13), Vec3::new(f.r(10.0), f.r(4.0), f.r(6.0))), Mat::metal(0xb0a27a, 0.5), sp(50));
+            sub_labels.push(lab_at(50, 285.0, rb + 18.0, 0.13));
+            dev(&mut m, 43, 0.32, 5.5, 243.0, 265.0, Mat::metal(0x5b7aa6, 0.5));
+            sub_labels.push(lab_at(43, 254.0, rb + 14.0, 0.32));
+            dev(&mut m, 45, 0.47, 4.5, 274.0, 292.0, Mat::metal(0x8a8f6a, 0.5));
+            sub_labels.push(lab_at(45, 283.0, rb + 12.0, 0.47));
+            m.add(&Piece::cylinder(at(236.0, rb + 5.0, 0.0), Vec3::X, f.r(5.5), f.r(10.0), 20), Mat::metal(0x4f5862, 0.5), sp(44));
             sub_labels.push(lab_at(44, 234.0, rb + 4.0, 0.0));
             // zbiornik oleju z okienkiem poziomu, filtry, wymiennik ciepła, wzbudnica
             m.add(&Piece::cylinder(at(212.0, rb + 9.0, 0.72), Vec3::X, f.r(8.0), f.r(26.0), 24), Mat::metal(0x9aa5b0, 0.55), sp(46));
@@ -1040,6 +1048,10 @@ impl Engine {
 
             // ---- osprzęt rdzenia, gondoli i zawieszenia
             let fr = fan_r / 166.0;
+            if tf3 && cfg.bpr.is_none() {
+                accessories::equipment(&mut m, &f, rb, fr);
+                accessories::core_mounts(&mut m, &f);
+            }
             let n_out = |x: f32| if x <= 600.0 { lerp_table(NAC_OUT, x) * fr } else { lerp_table(NAC_OUT, 600.0) * fr - (x - 600.0) * 0.25 };
             let n_in = |x: f32| if x <= 600.0 { lerp_table(NAC_IN, x) * fr } else { lerp_table(NAC_IN, 600.0) * fr - (x - 600.0) * 0.27 };
             let case_r = |x: f32| lerp_table(CORE_OUT, x) + 2.8;
@@ -1074,6 +1086,10 @@ impl Engine {
             sub_labels.push((58, f.p(640.0, rm + 32.0, 0.3)));
             // kierownice przestawne: pierścienie wokół obudowy sprężarki WP, dźwigienki i siłownik
             let vsv_x = [292.0f32, 305.0, 318.0];
+            for x in vsv_x {
+                let r = case_r(x);
+                m.add(&rev(&f,&[(x-3.5,r-2.0),(x-3.5,r+0.3),(x-1.5,r+0.3),(x-1.5,r-2.0)],72),DARK,cid(59));
+            }
             for &x in &vsv_x {
                 let r = case_r(x) + 3.0;
                 tube_path(&mut m, &ring_at(x, r, 0.0, tau, 49), 1.2, Mat::metal(0xa7adb5, 0.6), cid(59));
@@ -1092,25 +1108,26 @@ impl Engine {
             sub_labels.push((59, f.p(305.0, vr + 6.0, va)));
             // zawory upustowe na kolektorach i przewód upustu w górnym rozwidleniu do pylonu
             for (x, a) in [(330.0f32, 0.9f32), (330.0, -0.9), (395.0, 2.2), (395.0, -2.2)] {
-                let r0 = case_r(x) + 1.0;
-                let r1 = cowl_r(x) - 5.5;
+                let r0 = case_r(x) + 0.2;
+                let r1 = cowl_r(x) - 4.0;
                 m.add(&Piece::tube(f.p(x, r0, a), f.p(x, r1, a), f.r(2.2), 10), Mat::metal(0x9c6b43, 0.5), cid(60));
                 m.add(&Piece::cylinder(f.p(x, (r0 + r1) / 2.0, a), radial(a), f.r(4.2), f.r(6.0), 14), Mat::metal(0x6d747d, 0.5), cid(60));
             }
             let bleed: Vec<Vec3> = [(395.0f32, cowl_r(395.0) - 3.0), (398.0, cowl_r(398.0) + 6.0), (404.0, n_in(404.0) - 6.0), (410.0, n_out(410.0) + 12.0)].iter().map(|&(x, r)| f.p(x, r, 0.0)).collect();
             tube_path(&mut m, &bleed, 3.4, Mat::metal(0xb3bac2, 0.6), cid(60));
             sub_labels.push((60, f.p(380.0, cowl_r(380.0) + 14.0, 0.9)));
-            // kolektor paliwa wokół komory spalania i krótkie przewody do 18 wtryskiwaczy, dopływ od regulatora
-            let fm_r = 99.5f32.min(cowl_r(446.0) - 3.0);
+            // kolektor paliwa wokół komory spalania i krótkie przewody do 20 wtryskiwaczy, dopływ od regulatora
+            let fm_r = 78.0 + 40.0 * cx;
+            let fm_x = 444.0 - 24.0 * cx;
             let fid = 62 | (en::COMB << 16);
-            tube_path(&mut m, &ring_at(444.0, fm_r, 0.0, tau, 73), 1.4, Mat::metal(0xc9a227, 0.55), fid);
-            for k in 0..18 {
-                let a = k as f32 / 18.0 * tau;
-                tube_path(&mut m, &[f.p(444.0, fm_r, a + 0.06), f.p(447.0, 98.0, a + 0.04), f.p(449.0, 96.5, a)], 0.7, Mat::metal(0xc9a227, 0.55), fid);
+            tube_path(&mut m, &ring_at(fm_x, fm_r, 0.0, tau, injectors * 4), 1.4, Mat::metal(0xc9a227, 0.55), fid);
+            for k in 0..injectors {
+                let a = k as f32 / injectors as f32 * tau;
+                tube_path(&mut m, &[f.p(fm_x, fm_r, a), f.p(fm_x + 5.0, fm_r, a), f.p(fm_x + 5.0, fm_r - 3.5, a)], 0.7, Mat::metal(0xc9a227, 0.55), fid);
             }
-            let feed: Vec<Vec3> = [(444.0f32, fm_r, bot), (410.0, cowl_r(410.0) + 1.0, bot), (360.0, cowl_r(360.0) + 4.0, bot + 0.02), (300.0, n_in(300.0) - 10.0, bot + 0.06), (262.0, rb + 18.0, bot + 0.13)].iter().map(|&(x, r, a)| f.p(x, r, a)).collect();
+            let feed: Vec<Vec3> = [(fm_x, fm_r, bot), (410.0, cowl_r(410.0) + 1.0, bot), (360.0, cowl_r(360.0) + 4.0, bot + 0.02), (300.0, n_in(300.0) - 10.0, bot + 0.06), (290.0, rb + 18.0, bot + 0.13)].iter().map(|&(x, r, a)| f.p(x, r, a)).collect();
             tube_path(&mut m, &feed, 1.6, Mat::metal(0xc9a227, 0.55), fid);
-            sub_labels.push((62, f.p(444.0, fm_r + 12.0, 0.6)));
+            sub_labels.push((62, f.p(fm_x, fm_r + 3.0, 0.6)));
             // czujniki temperatury spalin: wieniec sond za turbiną WP z wiązką
             let tg = 602.0f32;
             let tr = case_r(tg);
@@ -1144,15 +1161,15 @@ impl Engine {
             // pokrywy wentylatora: zawiasy u góry przy pylonie, zatrzaski z rączkami na dole, szew pokryw
             for x in [200.0f32, 255.0, 310.0, 355.0] {
                 for s in [-1.0f32, 1.0] {
-                    m.add(&Piece::cylinder(f.p(x, n_out(x) + 1.0, s * 0.2), Vec3::X, f.r(2.0), f.r(9.0), 10), Mat::metal(0x9aa2ac, 0.6), sp(68));
+                    m.add(&Piece::cylinder(f.p(x, n_out(x) + 1.0, s * 0.2), Vec3::X, f.r(2.0), f.r(9.0), 10), Mat::metal(0x9aa2ac, 0.6), sp(68) | F_SKIN);
                 }
             }
             for x in [220.0f32, 275.0, 330.0] {
-                m.add_all(&Piece::cuboid(f.p(x, n_out(x) + 0.6, bot), Vec3::new(f.r(9.0), f.r(0.8), f.r(3.2))), Mat::new(0x2a2e34, 0.4), sp(68));
-                m.add_all(&Piece::cuboid(f.p(x + 3.0, n_out(x) + 1.3, bot), Vec3::new(f.r(4.5), f.r(0.6), f.r(1.4))), Mat::new(0xd23c2c, 0.5), sp(68));
+                m.add_all(&Piece::cuboid(f.p(x, n_out(x) + 0.6, bot), Vec3::new(f.r(9.0), f.r(0.8), f.r(3.2))), Mat::new(0x2a2e34, 0.4), sp(68) | F_SKIN);
+                m.add_all(&Piece::cuboid(f.p(x + 3.0, n_out(x) + 1.3, bot), Vec3::new(f.r(4.5), f.r(0.6), f.r(1.4))), Mat::new(0xd23c2c, 0.5), sp(68) | F_SKIN);
             }
             let seam: Vec<Vec3> = lin(178.0, 364.0, 12).iter().map(|&x| f.p(x, n_out(x) + 0.25, bot + 0.035)).collect();
-            tube_path(&mut m, &seam, 0.35, Mat::new(0x3a3f46, 0.3), sp(68));
+            tube_path(&mut m, &seam, 0.35, Mat::new(0x3a3f46, 0.3), sp(68) | F_SKIN);
             sub_labels.push((68, f.p(275.0, n_out(275.0) + 14.0, bot + 0.3)));
             // wykrywanie pożaru: pętle czujników wokół obudowy wentylatora i wzdłuż przedziału rdzenia
             let fire = Mat::new(0xd9822b, 0.45);
@@ -1172,7 +1189,7 @@ impl Engine {
             // przewody odpływowe: od uszczelek wałków urządzeń do masztu (zbierają przecieki)
             let drain = Mat::new(0x6b7280, 0.4);
             let mast = f.p(347.0, dm - 1.5, bot);
-            for (x, da) in [(268.0f32, -0.42f32), (312.0, -0.14), (266.0, 0.13), (298.0, 0.32)] {
+            for (x, da) in [(268.0f32, -0.42f32), (312.0, -0.14), (298.0, 0.13), (265.0, 0.32)] {
                 let a = at(x, rb + 9.0, da);
                 let mid = at(336.0, rb + 3.0, da * 0.3);
                 tube_path(&mut m, &[a, a.lerp(mid, 0.5) + Vec3::new(0.0, -f.r(1.5), 0.0), mid, mast], 0.5, drain, sp(78));
@@ -1182,7 +1199,7 @@ impl Engine {
             let hyd = Mat::metal(0x9aa6b4, 0.65);
             for (k, (dx, dr)) in [(0.0f32, 0.0f32), (5.0, 2.5)].into_iter().enumerate() {
                 let r = rb + 5.0 + dr;
-                let mut path = vec![at(298.0 + dx, rb + 9.0 + 5.5, 0.32)];
+                let mut path = vec![at(260.0 + dx, rb + 14.5, 0.32)];
                 path.extend(lin(bot + 0.42, tau - 0.12, 14).iter().map(|&a| f.p(306.0 + dx + 22.0 * ((a - bot) / bot), r, a)));
                 path.push(f.p(330.0 + dx, n_out(330.0 + dx) + 8.0, 0.0));
                 tube_path(&mut m, &path, if k == 0 { 1.5 } else { 1.9 }, hyd, sp(76));
@@ -1192,12 +1209,13 @@ impl Engine {
             let fuel_m = Mat::metal(0xc9a227, 0.55);
             let mut fpath = vec![f.p(292.0, n_out(292.0) + 8.0, 0.0)];
             fpath.extend(lin(tau - 0.1, bot + 0.2, 14).iter().map(|&a| f.p(258.0 + 30.0 * ((a - bot) / bot), rb + 3.5, a)));
-            fpath.push(at(252.0, rb + 20.0, 0.13));
+            fpath.push(at(285.0, rb + 20.0, 0.13));
             tube_path(&mut m, &fpath, 2.0, fuel_m, sp(77));
             sub_labels.push((77, f.p(272.0, rb + 18.0, bot + 1.3)));
             // otwory endoskopowe: zakorkowane króćce na obudowie rdzenia (sprężarki i turbiny)
             for (x, a) in [(300.0f32, 1.9f32), (335.0, 2.0), (372.0, 1.9), (470.0, 2.05), (540.0, 1.95), (585.0, 2.0)] {
                 let r0 = case_r(x);
+                accessories::saddle(&mut m, &f, x, a, 2.6, cid(75));
                 m.add(&Piece::tube(f.p(x, r0 - 1.0, a), f.p(x, r0 + 3.5, a), f.r(1.6), 10), Mat::metal(0x8d949c, 0.55), cid(75));
                 m.add(&Piece::cylinder(f.p(x, r0 + 4.3, a), radial(a), f.r(2.3), f.r(1.6), 6), Mat::metal(0xb8bec6, 0.6), cid(75));
             }
@@ -1455,7 +1473,7 @@ impl Engine {
 /// Stan ruchu silnika (z symulacji i kontrolek).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct EnginePose {
-    /// Kąty obrotu wałów (rad): N1 (wentylator i NP), N2 (WP), N3/IP (pośredni, tylko trójwałowy).
+    /// Kąty obrotu w radianach. W Trencie a_n1 to N1, a_ip to N2, a_n2 to N3.
     pub a_n1: f32,
     pub a_n2: f32,
     pub a_ip: f32,
@@ -1477,6 +1495,8 @@ pub fn pose(e: &Engine, p: &EnginePose) -> Vec<Mat4> {
     let ex = smooth(0.0, 1.0, p.explode);
     let t = |dx: f32, dy: f32| Mat4::from_translation(Vec3::new(dx * ex * k / 0.9, dy * ex * k / 0.9, 0.0));
     let rx = |a: f32| Mat4::from_rotation_x(a);
+    // W Trencie zespół HP obraca się przeciwnie do LP i IP.
+    let hp = if e.cfg.layout == Layout::Tf3 { -p.a_n2 } else { p.a_n2 };
     let mut out = vec![Mat4::IDENTITY; en::COUNT];
     out[en::INLET as usize] = t(-2.5, 2.5);
     out[en::NACELLE as usize] = t(0.6, 3.1);
@@ -1486,18 +1506,24 @@ pub fn pose(e: &Engine, p: &EnginePose) -> Vec<Mat4> {
     let lpc_a = if e.cfg.layout == Layout::Tf3 { p.a_ip } else { p.a_n1 };
     out[en::LPC as usize] = t(-0.9, 0.0) * rx(lpc_a);
     out[en::LPC_ST as usize] = t(-0.9, 0.0);
-    out[en::HPC as usize] = t(-0.2, 0.0) * rx(p.a_n2);
+    out[en::HPC as usize] = t(-0.2, 0.0) * rx(hp);
     out[en::HPC_ST as usize] = t(-0.2, 0.0);
     out[en::COMB as usize] = t(0.5, 0.0);
-    out[en::HPT as usize] = t(1.1, 0.0) * rx(p.a_n2);
+    out[en::HPT as usize] = t(1.1, 0.0) * rx(hp);
     out[en::HPT_ST as usize] = t(1.1, 0.0);
+    out[en::IPT_ST as usize] = t(1.4, 0.0);
     out[en::IPT as usize] = t(1.4, 0.0) * rx(p.a_ip);
     out[en::LPT as usize] = t(1.7, 0.0) * rx(p.a_n1);
     out[en::LPT_ST as usize] = t(1.7, 0.0);
     out[en::NOZZLE as usize] = t(2.3, 0.0);
     out[en::CASING as usize] = t(0.3, -2.0);
     out[en::SHAFT_LP as usize] = rx(p.a_n1);
-    out[en::SHAFT_HP as usize] = rx(p.a_n2);
+    out[en::SHAFT_HP as usize] = rx(hp);
+    out[en::SHAFT_IP as usize] = rx(p.a_ip);
+    // Uproszczony ruch koszyków. Parzysta liczba rolek zachowuje ciągłość przy zawinięciu kąta.
+    out[en::CAGE_LP as usize] = rx(p.a_n1 * 0.5);
+    out[en::CAGE_IP as usize] = rx(p.a_ip * 0.5);
+    out[en::CAGE_HP as usize] = rx(hp * 0.5);
     out[en::AB as usize] = t(3.0, 0.0);
     let f = Frame { k: e.cfg.k() };
     for (i, &nd) in en::DOOR.iter().enumerate() {
@@ -1518,8 +1544,8 @@ pub fn pose(e: &Engine, p: &EnginePose) -> Vec<Mat4> {
     }
     for (i, &nd) in en::BUCKET.iter().enumerate() {
         let side = if i == 0 { 1.0 } else { -1.0 };
-        let pivot = Vec3::new(f.x(610.0), 0.0, side * f.r(130.0));
-        out[nd as usize] = t(0.6, 3.1) * Mat4::from_translation(pivot) * Mat4::from_rotation_y(side * p.rev * 1.15) * Mat4::from_translation(-pivot);
+        let pivot = reverser::bucket_pivot(&f, side);
+        out[nd as usize] = t(0.6, 3.1) * Mat4::from_translation(pivot) * Mat4::from_rotation_y(side * p.rev * reverser::BUCKET_ANGLE) * Mat4::from_translation(-pivot);
     }
     let sc = 0.72 + 0.55 * p.nozzle;
     let xn = f.x(1000.0);
@@ -1530,6 +1556,40 @@ pub fn pose(e: &Engine, p: &EnginePose) -> Vec<Mat4> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn xwb_rotors_and_shafts() {
+        let e = Engine::build(EngineCfg::default());
+        let k = e.cfg.k();
+        // Dwie krawędzie otworu w każdej tarczy. Liczymy faktyczne przekroje siatki.
+        for (node, bore, count) in [
+            (en::LPC, 11.8, 8), (en::HPC, 22.0, 6), (en::HPT, 22.0, 1),
+            (en::IPT, 11.8, 2), (en::LPT, 9.0, 6),
+        ] {
+            let mut edges = std::collections::BTreeSet::new();
+            for v in &e.mesh.verts {
+                let [x, y, z] = v.pos;
+                if (v.part >> 16) & 255 == node && (y.hypot(z) / k - bore).abs() < 0.001 {
+                    edges.insert((x * 10000.0).round() as i32);
+                }
+            }
+            assert_eq!(edges.len(), count * 2, "node {node}");
+        }
+        let p = EnginePose { a_n1: 0.31, a_ip: 0.54, a_n2: 0.88, a_fan: 0.31, ..Default::default() };
+        let m = pose(&e, &p);
+        for (angle, ids) in [
+            (p.a_n1, [en::FAN, en::SHAFT_LP, en::LPT]),
+            (p.a_ip, [en::LPC, en::SHAFT_IP, en::IPT]),
+            (-p.a_n2, [en::HPC, en::SHAFT_HP, en::HPT]),
+        ] {
+            for id in ids {
+                assert!(m[id as usize].abs_diff_eq(Mat4::from_rotation_x(angle), 1e-5));
+                assert!(e.mesh.verts.iter().any(|v| (v.part >> 16) & 255 == id));
+            }
+        }
+        let opened = pose(&e, &EnginePose { explode: 1.0, ..p });
+        assert_eq!(opened[en::IPT_ST as usize].w_axis, opened[en::IPT as usize].w_axis);
+    }
 
     #[test]
     fn builds_all_layouts() {

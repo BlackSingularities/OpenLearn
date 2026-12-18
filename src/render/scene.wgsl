@@ -464,6 +464,17 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u
     // chropowatość z połysku; metal ma drobną fakturę (szlif, przebarwienia), żeby nie wyglądał jak plastik
     var rough = clamp(1.0 - gloss, 0.06, 1.0);
     var base = base0;
+    // Perforacja w układzie gondoli. Przy oddaleniu zanika do średniego
+    // pokrycia, żeby siatka otworów nie migotała podczas ruchu kamery.
+    if (finish == 7u) {
+        let azimuth = atan2(obj.z, obj.y) / 6.2831853;
+        let uv = vec2<f32>(obj.x * 140.0, azimuth * 1280.0);
+        let cell = fract(uv + vec2<f32>(0.5 * floor(uv.y), 0.0)) - 0.5;
+        let holes = 1.0 - smoothstep(0.16, 0.30, length(cell));
+        let near = 1.0 - smoothstep(1.2, 4.0, length(g.eye.xyz - world));
+        let seam = abs(fract(azimuth * 16.0 + 0.5) - 0.5);
+        base *= (1.0 - 0.65 * mix(0.16, holes, near)) * (0.36 + 0.64 * smoothstep(0.002, 0.009, seam));
+    }
     if (metal) {
         let q = obj * 23.0;
         let nz = vnoise(q.xy + q.zz * 0.7) * 0.6 + vnoise(q.zy * 3.1) * 0.4;
@@ -593,7 +604,9 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
         discard;
     }
     // przekrój: wycinek poszycia lewego silnika od 11:30 do 4:30 (patrząc od przodu, strona zewnętrzna) znika
-    if (cut_on && (flags & 8u) != 0u) {
+    // Dolna rama pod osprzętem zostaje przy zdjętej dolnej pokrywie.
+    let accessory_frame = (f.part & 255u) == 40u && g.misc.w > 0.0;
+    if (cut_on && ((flags & 8u) != 0u || accessory_frame)) {
         let d = f.world - g.cut.xyz;
         // kąt od góry ku stronie kamery: 11:30 = −15°, 4:30 = 135°
         let ang = atan2(d.z, d.y);
@@ -696,7 +709,8 @@ fn shade_mesh(f: VOut, facing0: bool) -> vec4<f32> {
     // (tylko w wycinku 11:30–4:30 – poza nim ściana kanału świeciłaby jak jasna płyta za łopatkami)
     let dc = f.world - g.cut.xyz;
     let ac = atan2(dc.z, dc.y);
-    if (cut_on && length(dc.yz) < 1.9 && ac > -0.2618 && ac < 2.3562) {
+    let exposed = select(ac > -0.2618 && ac < 2.3562, dc.y < 0.0, g.misc.w < 0.0);
+    if (cut_on && length(dc.yz) < 1.9 && exposed) {
         c += base * 0.55;
     }
     // wyróżnienie części: chłodna poświata na krawędziach i lekkie rozjaśnienie

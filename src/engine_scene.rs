@@ -147,6 +147,7 @@ impl EngScene {
                 c.wing = false;
             }
             EMode::Reverser => {
+                c.pylon = false;
                 c.reverser = match s.e(EP::RType).round() as i32 {
                     1 => Reverser::Door,
                     2 => Reverser::Bucket,
@@ -171,7 +172,7 @@ impl EngScene {
     /// średnice i rozkład pokazujemy osobno.
     pub fn on_plane(&self) -> bool {
         let c = &self.engine.cfg;
-        c.layout == Layout::Tf3 && c.bpr.is_none() && (c.fan_d - 3.0).abs() < 0.01 && c.spread_part == 0 && self.pose.explode < 0.02
+        c.pylon && c.layout == Layout::Tf3 && c.bpr.is_none() && (c.fan_d - 3.0).abs() < 0.01 && c.spread_part == 0 && self.pose.explode < 0.02
     }
 
     /// Poza zakładkami silnika: silnik samolotu kręci się z ciągiem samolotu (`fan_angle` – kąt wentylatora).
@@ -359,14 +360,15 @@ impl EngScene {
         let vis = 0.9 * s.e(EP::Pace).max(0.25);
         let cyc = self.cycle.clone();
         let flowing = self.n1 > 0.03 || self.n2 > 0.1;
-        let rev_on = mode == EMode::Reverser && deploy > 0.4;
+        let route = self.route();
         let end = if self.engine.cfg.layout == Layout::Military { 1150.0 } else { 920.0 };
         let _ = cyc;
         self.particles.span.end = self.jet_end();
+        self.particles.span.fade_out = if mode == EMode::Reverser { 155.0 } else { 800.0 };
         if flowing {
             let mut sw = std::mem::take(&mut self.particles);
             let k = FLOW_K * vis * (0.35 + 0.65 * self.n1.max(0.3));
-            sw.step(dt, |d| self.flow_v(d.kind == HOT, d.s) * k, |d| if d.kind != HOT && rev_on { 410.0 } else { f32::MAX });
+            sw.step(dt, |d| self.flow_v(d.kind == HOT, d.s) * k, |d| route.end(d));
             self.particles = sw;
         }
         // śledzona porcja
@@ -421,6 +423,18 @@ impl EngScene {
     /// (w silniku kanał obejścia). Przed wlotem strumień zasysany jest szerszy od wlotu (na postoju – dużo,
     /// w przelocie – mniej), za dyszą struga rozszerza się, mieszając z otoczeniem.
     pub fn flow_band(&self, hot: bool, x: f32) -> (f32, f32) {
+        let cfg = &self.engine.cfg;
+        if cfg.layout == Layout::Tf3 && cfg.bpr.is_none() {
+            return engine::flow::band(hot, x, self.cycle.v0);
+        }
+        self.variant_band(hot, x)
+    }
+
+    pub(crate) fn route(&self) -> engine::flow::Route {
+        engine::flow::Route { kind: self.engine.cfg.reverser, deploy: self.pose.sleeve.max(self.pose.rev) }
+    }
+
+    fn variant_band(&self, hot: bool, x: f32) -> (f32, f32) {
         use crate::geom::lerp_table;
         let cfg = &self.engine.cfg;
         let x0 = self.jet_x0();
