@@ -59,15 +59,39 @@ pub enum EP {
     AptV,
     AptH,
     AptAlt,
+    /// Laboratorium skrzydła: prędkość (km/h), wysokość (m), CL, masa (% maks.), przechylenie (°), zastosowanie
+    /// spoilerów, wingtip fence, samolot w śladzie wirów, ujęcie wirów, kąt natarcia (°), linie czasu, pole
+    /// ciśnienia, opisy, widok 3D wycinka, konfiguracja klap, profil NACA do porównania, sidestick w bok.
+    Vel,
+    WHeight,
+    WCl,
+    WMass,
+    WBank,
+    WUse,
+    Fence,
+    WFollow,
+    WCam,
+    WAlpha,
+    WView,
+    WPress,
+    WLabels,
+    WDim,
+    WCfg,
+    WProfile,
+    WStick,
 }
 
 impl EP {
-    pub const N: usize = EP::AptAlt as usize + 1;
+    pub const N: usize = EP::WStick as usize + 1;
 }
 
 /// Wartości domyślne parametrów.
 pub fn par_defaults() -> [f32; EP::N] {
-    [0.0f32; EP::N]
+    let mut p = [0.0f32; EP::N];
+    for (k, v) in [(EP::Vel, 830.0), (EP::WHeight, 11000.0), (EP::WCl, 0.5), (EP::WMass, 75.0), (EP::WBank, 30.0), (EP::Fence, 1.0), (EP::WAlpha, 5.0), (EP::WPress, 1.0), (EP::WLabels, 1.0), (EP::WFollow, 1.0)] {
+        p[k as usize] = v;
+    }
+    p
 }
 
 /// Stan sceny zakładki: samolot, pora dnia, parametry.
@@ -250,11 +274,15 @@ pub struct Tab {
     pub half: f32,
     /// Lewy silnik w przekroju (wycięta ćwiartka osłon od strony zewnętrznej).
     pub cutaway: bool,
+    /// Laboratorium: mała symulacja zakładki (położenie samolotu, siły i ramka z obliczeniami).
+    pub tl: Option<crate::tl::TlMode>,
+    /// Strugi powietrza wokół skrzydła.
+    pub flow: bool,
 }
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, par: par_defaults() }, controls: Vec::new(), auto: None, spot: None, half: 0.0, cutaway: false }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, par: par_defaults() }, controls: Vec::new(), auto: None, spot: None, half: 0.0, cutaway: false, tl: None, flow: false }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);
@@ -302,6 +330,16 @@ impl Tab {
     }
     pub fn inside(mut self) -> Self {
         self.view.inside = true;
+        self
+    }
+    /// Laboratorium zakładki.
+    pub fn tl(mut self, m: crate::tl::TlMode) -> Self {
+        self.tl = Some(m);
+        self
+    }
+    /// Strugi powietrza wokół skrzydła.
+    pub fn flow(mut self) -> Self {
+        self.flow = true;
         self
     }
 }

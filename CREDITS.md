@@ -36,6 +36,11 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   bez wzorca konkretnego lotniska. Ruch przybliżony: rozbieg ok. 2,3 m/s², rotacja przy ok. 145 węzłach (3°/s),
   ścieżka podejścia 3°, hamowanie ok. 2 m/s²; czas kołowania i przelotu skrócony. Wartości ogólne (przelot ok.
   830 km/h na 10–12 km, ok. 2,5 t paliwa na godzinę, postój 30–45 min) z ogólnodostępnych materiałów Airbusa.
+- **Laboratoria skrzydła A320** – przeniesione z wersji webowej i modelu A350, przeliczone dla A320: powierzchnia
+  122,6 m², rozpiętość 34,1 m, MTOW 78 t, MLW 66 t (dane Airbusa). Opływ profilu z teorii przepływu potencjalnego
+  (przybliżenie), profile porównawcze NACA z ogólnodostępnych wzorów. Wychylenia klap (do 40°), slotów (27°)
+  i spoilerów, rozkład siły nośnej, wiry brzegowe i opór indukowany (e ≈ 0,8) – wartości przybliżone; kategoria
+  turbulencji i odstępy z przepisów ICAO.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

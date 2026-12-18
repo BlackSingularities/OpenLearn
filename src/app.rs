@@ -105,6 +105,8 @@ pub struct App {
     pub replay: Option<Replay>,
     /// Kliknięty element modułu (strona główna modułu).
     pub element: Option<usize>,
+    /// Laboratorium zakładki (mała symulacja: położenie samolotu, stery, opływ).
+    pub tl: crate::tl::Sim,
 }
 
 const STORE_KEY: &str = "miejsce";
@@ -152,6 +154,7 @@ impl App {
             update,
             replay: None,
             element: None,
+            tl: crate::tl::Sim::default(),
         }
     }
 
@@ -187,6 +190,7 @@ impl App {
         self.caption = None;
         self.replay = None;
         self.element = None;
+        self.tl = crate::tl::Sim::default();
         // scenariusze ruszają same (bez przycisku „Rozpocznij”); po końcu – „Jeszcze raz” w górnym pasku
         let play = self.tab().controls.iter().find_map(|c| if let crate::lesson::Ctl::Play { anim, .. } = c { Some(*anim) } else { None });
         if self.running.is_none() {
@@ -280,6 +284,36 @@ impl App {
             goal.plane.att_pitch = goal.plane.pitch * 8f32.to_radians();
             goal.plane.att_yaw = goal.plane.yaw * 10f32.to_radians();
         }
+        // laboratorium: położenie samolotu i stery z małej symulacji zakładki
+        if let Some(m) = if self.screen == Screen::Lesson { self.tab().tl } else { None } {
+            let pr = crate::tl::Params::of(&self.target);
+            let (first, prev) = (self.tl.mode != Some(m), self.tl.view_key);
+            self.tl.step(m, &pr, dt);
+            // ujęcie zależne od ustawień (ujęcia wirów, widok 3D wycinka skrzydła)
+            if !first && prev != self.tl.view_key {
+                if let Some((eye, target)) = crate::tl::view_of(m, self.tl.view_key) {
+                    self.fly(Shot { eye, target }, false);
+                }
+            }
+            let ps = self.tl.pose;
+            goal.plane.bank = ps.bank.to_radians();
+            goal.plane.att_pitch = ps.pitch.to_radians();
+            goal.plane.att_yaw = ps.yaw.to_radians();
+            goal.plane.lift = ps.lift;
+            goal.plane.roll = ps.roll_s;
+            goal.plane.pitch = ps.pitch_s;
+            goal.plane.yaw = ps.yaw_s;
+            goal.plane.snap = true;
+            goal.plane.pivot = ps.pivot.unwrap_or(crate::ui::lab::CG);
+            if let Some(th) = ps.thrust {
+                goal.plane.thrust = th;
+            }
+            goal.plane.run = 1.0;
+            goal.plane.spoilers = ps.spoil;
+            goal.plane.flaps = ps.flaps;
+            goal.plane.air = if ps.ground { 0.0 } else { 1.0 };
+            goal.plane.gear_up = if ps.ground || ps.flaps > 0.5 { 0.0 } else { 1.0 };
+        }
         self.live.plane.approach(&goal.plane, dt);
         self.live.plane.spin(dt);
         self.live.par = goal.par;
@@ -354,6 +388,13 @@ impl App {
                 draws.push(draw(only, (i, BLUR_K)));
             }
         }
+        // wiry brzegowe: samolot lecący w śladzie (ten sam model, pomniejszony), kołysany przez wir
+        if lesson && self.tab().tl == Some(crate::tl::TlMode::Vortex) && self.target.on(crate::lesson::EP::WFollow) {
+            let v = crate::wl::vortex(&crate::tl::Params::of(&self.target));
+            let to = v.follower(self.time as f32) * self.scene.nodes[node::WORLD as usize].inverse();
+            let nodes = self.scene.nodes.iter().map(|m| if m.determinant().abs() > 1e-12 { to * *m } else { *m }).collect();
+            draws.push(crate::render::Draw { mesh: 0, nodes, mirror: false, part_base: 0, cut: false, flame: 0.0, blur: (0, 1), flex: 0.0, whole: false });
+        }
         let cut = cutaway.then(|| {
             let c = crate::model::a320::engine_inlet() + glam::Vec3::X * crate::model::cfm56::CUT_X;
             (self.scene.nodes[node::WORLD as usize].transform_point3(c), crate::model::cfm56::CUT_HALF)
@@ -386,7 +427,12 @@ impl App {
             bare: lesson && self.live.plane.bare,
             half: if lesson { self.tab().half } else { 0.0 },
             cargo: crate::model::a320_cabin::cargo_limits(self.live.plane.load),
-            slab: None,
+            // plaster skrzydła; w widoku 3D – większy wycinek od kadłuba z silnikiem do tej samej ścianki
+            slab: if lesson && self.tab().tl.is_some_and(crate::tl::TlMode::slice) {
+                Some(if self.target.on(crate::lesson::EP::WDim) { (crate::wl::PIECE_Z0, crate::wl::SLAB.1) } else { crate::wl::SLAB })
+            } else {
+                None
+            },
             screens: Vec::new(),
             glow: 0,
             studio: false,

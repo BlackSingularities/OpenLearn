@@ -109,6 +109,7 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
         let taken = links(app, ui, &p, &taken);
         numbers(app, ui, &p, &taken);
     }
+    super::lab::draw(app, ui);
     caption(app, &p);
 }
 

@@ -3,10 +3,12 @@
 pub mod a320_du;
 pub mod card;
 pub mod home;
+pub mod lab;
 pub mod palette;
 pub mod particles;
 pub mod player;
 pub mod theme;
+pub mod wl_ui;
 
 use eframe::egui;
 

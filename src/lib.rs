@@ -9,9 +9,11 @@ pub mod geom;
 pub mod lesson;
 pub mod model;
 pub mod render;
+pub mod tl;
 pub mod topics;
 pub mod ui;
 pub mod updater;
+pub mod wl;
 
 pub fn run() -> eframe::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,wgpu_core=warn,wgpu_hal=warn,naga=warn")).init();

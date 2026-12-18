@@ -1,6 +1,7 @@
 //! Samolot pasażerski na przykładzie Airbusa A320ceo: spacer dookoła i moduły podzespołów.
 //! Etap 4 przejścia z A350: płatowiec, silnik, podwozie, drzwi, światła i APU z modułami.
 
+use crate::tl::TlMode;
 use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic, EP};
 use crate::model::a320::Part;
 use crate::ui::theme::icon;
@@ -638,11 +639,36 @@ fn cockpit() -> Module {
 
 const FLAP_STEPS: &[(&str, f32)] = &[("0", 0.0), ("1", 0.2), ("1+F", 0.4), ("2", 0.6), ("3", 0.8), ("FULL", 1.0)];
 
+const SPOILER_USE: &[(&str, f32)] = &[("hamulce w locie", 0.0), ("po przyziemieniu", 1.0), ("pomoc lotkom", 2.0)];
+const VORTEX_CAM: &[(&str, f32)] = &[("z tyłu", 0.0), ("z boku", 1.0), ("z góry", 2.0), ("końcówka skrzydła", 3.0)];
+const PROFILE_CMP: &[(&str, f32)] = &[("bez porównania", 0.0), ("NACA 0012 – symetryczny", 1.0), ("NACA 2412 – lekko wygięty", 2.0), ("NACA 4412 – mocno wygięty", 3.0), ("NACA 6409 – cienki, wygięty", 4.0)];
+const FLOW_VIEW: &[(&str, f32)] = &[("smugi (tory cząstek)", 0.0), ("linie czasu", 1.0)];
+const DIM: &[(&str, f32)] = &[("2D – przekrój", 0.0), ("3D – kawałek skrzydła", 1.0)];
+
+/// W powietrzu, podwozie schowane.
+fn flying(p: &mut crate::model::a320::PlaneState) {
+    p.air = 1.0;
+    p.gear_up = 1.0;
+    p.run = 1.0;
+    p.thrust = 0.5;
+}
+
+/// Zakładka na cienkim plastrze lewego skrzydła: kamera z boku, od końca skrzydła, lekko z góry.
+fn slice_tab(title: &'static str, text: &'static str, mode: TlMode, alpha: f32) -> Tab {
+    let (eye, target) = crate::tl::view_of(mode, 0).unwrap_or_default();
+    Tab::new(title, view(eye.to_array(), target.to_array()), text).focus(Part::Wing).plane(flying).tl(mode).e(EP::WAlpha, alpha)
+}
+
+/// Przełącznik widoku zakładek plastra: cienki przekrój albo większy kawałek skrzydła z silnikiem.
+fn dim() -> Ctl {
+    Ctl::Choice { field: Field::E(EP::WDim), label: "Widok", options: DIM }
+}
+
 fn wing() -> Module {
     Module {
         id: "skrzydlo",
         title: "Skrzydło",
-        summary: "Sloty i klapy do startu i lądowania, lotki do przechylania, spoilery do hamowania w powietrzu i na ziemi",
+        summary: "Profil i opływ skrzydła, ciśnienie, siła nośna i jej wzór, przeciągnięcie, klapy i sloty w przekroju, spoilery, lotki, zakręt i wiry brzegowe",
         icon: icon::AIRPLANE_TILT,
         part: Some(Part::Wing),
         elements: vec![
@@ -664,6 +690,115 @@ fn wing() -> Module {
             )
             .focus(Part::Wing),
             Tab::new(
+                "Skąd się bierze siła nośna",
+                {
+                    // z przodu i z boku (przed końcówką skrzydła), na strugi przy stacji 13 m
+                    let c = crate::model::a320::wing_chord(13.0, 0.5);
+                    view([c.x - 8.0, c.y + 1.2, c.z + 11.0], [c.x + 0.8, c.y - 0.3, c.z])
+                },
+                "Przekrój skrzydła – **profil** – jest zaokrąglony z przodu, ostry z tyłu i lekko wygięty. Skrzydło \
+                 ustawione jest pod niewielkim kątem do nadlatującego powietrza, więc kieruje strumień powietrza \
+                 **w dół**.\n\n\
+                 Skoro skrzydło pcha powietrze w dół, powietrze pcha skrzydło w górę – to właśnie **siła nośna**. Nad \
+                 skrzydłem powietrze płynie szybciej i ma niższe ciśnienie, pod nim – wolniej i wyższe. Ta różnica \
+                 ciśnień na całej powierzchni ok. **122 m²** utrzymuje w powietrzu nawet 78 ton.\n\n\
+                 Na modelu widać strugi powietrza przy końcu skrzydła: **niebieskie** nad skrzydłem płyną szybciej, \
+                 **pomarańczowe** pod nim – wolniej. Za skrzydłem cały strumień odchyla się w dół.\n\n\
+                 Siła nośna rośnie z kwadratem prędkości: dwa razy szybciej – cztery razy więcej siły. Dlatego przy \
+                 wolnym locie potrzebna jest pomoc klap i slotów.",
+            )
+            .focus(Part::Wing)
+            .plane(flying)
+            .flow(),
+            slice_tab(
+                "Budowa profilu",
+                "Samolot „wyciął się” do cienkiego plasterka lewego skrzydła – patrzymy na jego **profil**, czyli \
+                 przekrój. Przód profilu – **krawędź natarcia** – jest zaokrąglony, a tył – **krawędź spływu** – ostry. \
+                 Prosty odcinek od przodu do tyłu to **cięciwa**.\n\n\
+                 Profil jest lekko **wygięty**, jak łuk. Od wygięcia i grubości zależy, jak mocno skrzydło niesie \
+                 samolot i ile stawia oporu. Skrzydła odrzutowców pasażerskich mają profil dość płaski z wierzchu, \
+                 z wybrzuszeniem od spodu przy tylnej krawędzi – dobry do lotu z prędkością bliską prędkości dźwięku.\n\n\
+                 Najważniejszy kąt w lotnictwie to **kąt natarcia α** – kąt między cięciwą a kierunkiem, z którego \
+                 napływa powietrze. Przesuń suwak: samolot unosi nos, a powietrze dalej płynie poziomo – kąt natarcia \
+                 rośnie.\n\n\
+                 Wybierz profil do porównania: na przekrój A320 nałoży się kontur klasycznego profilu **NACA** o tej \
+                 samej cięciwie. Cyfry w nazwie kodują jego wymiary – np. w NACA 2412 wygięcie to 2% cięciwy, leży \
+                 w 40% jej długości, a grubość to 12%.",
+                TlMode::Profile,
+                5.0,
+            )
+            .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -5.0, max: 20.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Choice { field: Field::E(EP::WProfile), label: "Porównaj z profilem", options: PROFILE_CMP })
+            .ctl(Ctl::Toggle { field: Field::E(EP::WLabels), label: "Opisy" })
+            .ctl(dim()),
+            slice_tab(
+                "Opływ skrzydła",
+                "Wokół plasterka skrzydła płynie powietrze – jego ruch jest tu obliczony z modelu fizycznego. Nad \
+                 skrzydłem powietrze przyspiesza i jego ciśnienie spada (kolor niebieski), a pod skrzydłem lekko \
+                 zwalnia i ciśnienie rośnie (czerwony). Ta różnica ciśnień pcha skrzydło w górę.\n\n\
+                 Wybierz **linie czasu**: drobinki powietrza wypuszczone w tej samej chwili przelatują nad skrzydłem \
+                 **szybciej** niż pod nim i za skrzydłem już się nie spotykają. Popularne wyjaśnienie, że „górą i dołem \
+                 powietrze musi dolecieć w tym samym czasie”, jest więc mitem.\n\n\
+                 Za skrzydłem cały strumień powietrza jest skierowany **w dół**. Skrzydło spycha masę powietrza w dół, \
+                 więc powietrze pcha skrzydło w górę – jak przy odrzucie. Różnica ciśnień i spychanie powietrza w dół \
+                 to dwa opisy tego samego zjawiska.",
+                TlMode::Flow,
+                6.0,
+            )
+            .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -6.0, max: 14.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Choice { field: Field::E(EP::WView), label: "Wizualizacja", options: FLOW_VIEW })
+            .ctl(Ctl::Toggle { field: Field::E(EP::WPress), label: "Pole ciśnienia" })
+            .ctl(dim()),
+            slice_tab(
+                "Rozkład ciśnienia",
+                "Strzałki pokazują ciśnienie na każdym kawałku powierzchni skrzydła: **niebieskie** „ciągną” na \
+                 zewnątrz (podciśnienie), **czerwone** naciskają (nadciśnienie).\n\n\
+                 Najsilniejsze podciśnienie jest na górze skrzydła, tuż za przednią krawędzią – to ono daje większość \
+                 siły nośnej. Skrzydło jest więc bardziej „zasysane” w górę z wierzchu niż pchane od spodu. Na wykresie \
+                 w ramce pole między krzywą górną i dolną odpowiada sile nośnej.\n\n\
+                 Zwiększ kąt natarcia: podciśnienie z przodu rośnie. Za nim powietrze musi „wspinać się pod górkę” – \
+                 w stronę coraz wyższego ciśnienia przy tylnej krawędzi. Z tego bierze się przeciągnięcie (zobacz dalej).",
+                TlMode::Pressure,
+                6.0,
+            )
+            .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -6.0, max: 14.0, unit: "°", scale: 1.0 })
+            .ctl(dim()),
+            Tab::new(
+                "Wzór na siłę nośną",
+                view([-8.0, 3.5, 46.0], [-1.0, 0.0, 0.0]),
+                "**L = ½ · ρ · v² · S · CL**. Siła nośna (L) rośnie z gęstością powietrza (ρ), z **kwadratem** prędkości \
+                 (v – dwa razy szybciej to cztery razy więcej siły), z powierzchnią skrzydeł (S – w A320 to 122,6 m²) \
+                 i ze współczynnikiem CL. W nim kryje się kształt profilu i kąt natarcia.\n\n\
+                 W locie poziomym siła nośna równoważy ciężar samolotu (Q). Zmień wysokość: wyżej powietrze jest \
+                 rzadsze, więc żeby utrzymać się w powietrzu, trzeba lecieć szybciej albo zwiększyć kąt natarcia. Gdy \
+                 siła nośna jest większa od ciężaru, samolot się wznosi, a gdy mniejsza – opada.\n\n\
+                 Dlatego A320 na wysokości 11 km leci ok. 830 km/h, a przy lądowaniu tylko ok. 250 km/h: przy ziemi \
+                 powietrze jest gęstsze, samolot jest lżejszy o spalone paliwo, a wysunięte klapy powiększają skrzydło.",
+            )
+            .focus(Part::Wing)
+            .plane(flying)
+            .tl(TlMode::Lift)
+            .ctl(Ctl::Slider { field: Field::E(EP::Vel), label: "Prędkość", min: 200.0, max: 900.0, unit: "km/h", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::WHeight), label: "Wysokość", min: 0.0, max: 12000.0, unit: "m", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::WCl), label: "Współczynnik CL", min: 0.1, max: 1.6, unit: "", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::WMass), label: "Masa (% maks.)", min: 50.0, max: 100.0, unit: "%", scale: 1.0 }),
+            slice_tab(
+                "Kąt natarcia i przeciągnięcie",
+                "Im większy kąt natarcia, tym większa siła nośna – na początku rośnie równo, stopień po stopniu. Ale \
+                 powietrze nad skrzydłem musi płynąć „pod górkę”: od niskiego ciśnienia z przodu do wyższego przy \
+                 tylnej krawędzi.\n\n\
+                 Przy dużym kącie natarcia cienka warstwa powietrza tuż przy skrzydle traci rozpęd i **odrywa się** od \
+                 powierzchni – najpierw przy tylnej krawędzi, potem coraz bliżej przodu. Za skrzydłem powstają wiry.\n\n\
+                 Po przekroczeniu **kąta krytycznego** (ok. 15°) siła nośna gwałtownie spada, a opór rośnie – to \
+                 **przeciągnięcie**. Ważne: zależy ono od kąta natarcia, a nie od prędkości. Samolot może przeciągnąć \
+                 przy każdej prędkości, jeśli kąt będzie za duży – dlatego komputery A320 na to nie pozwalają \
+                 (ochrona kąta natarcia).",
+                TlMode::Stall,
+                5.0,
+            )
+            .ctl(Ctl::Slider { field: Field::E(EP::WAlpha), label: "Kąt natarcia α", min: -4.0, max: 22.0, unit: "°", scale: 1.0 })
+            .ctl(dim()),
+            Tab::new(
                 "Klapy i sloty",
                 view([9.0, 1.4, 12.5], [1.2, -0.6, 8.0]),
                 "Pilot ustawia jedną dźwignię na pedestale, a komputery wysuwają **sloty** z przodu i **klapy** z tyłu \
@@ -675,28 +810,106 @@ fn wing() -> Module {
             .focus(Part::Wing)
             .ctl(Ctl::Steps { field: Field::Flaps, label: "Dźwignia klap", options: FLAP_STEPS })
             .ctl(play("Klapy po kolei", Anim::FlapsSequence)),
-            Tab::new(
-                "Lotki",
-                view([13.0, 4.0, 21.0], [2.8, 0.0, 14.0]),
-                "Lotki są przy końcach skrzydeł, bo tam mają najdłuższą dźwignię. Gdy pilot wychyla **sidestick** w prawo, \
-                 prawa lotka idzie w górę, a lewa w dół: lewe skrzydło niesie mocniej, prawe słabiej i samolot się \
-                 przechyla.\n\n\
-                 Lotkom pomagają spoilery 2–5 na skrzydle opuszczanym – podnoszą się tylko po jednej stronie.",
+            slice_tab(
+                "Klapy i sloty w przekroju",
+                "Wracamy do plasterka skrzydła – tym razem z prawdziwą mechanizacją. Wybierz konfigurację: **slot** na \
+                 przedniej krawędzi wysuwa się do przodu i w dół, a **klapa** z tyłu wychodzi do tyłu i w dół. Skrzydło \
+                 robi się większe i mocniej wygięte.\n\n\
+                 Między slotem a skrzydłem otwiera się wąska **szczelina**. Płynie przez nią szybki strumień powietrza \
+                 spod skrzydła (żółte smugi) i „zdmuchuje” na górną powierzchnię zmęczoną, zwolnioną warstwę powietrza – \
+                 dzięki temu powietrze trzyma się skrzydła nawet przy dużym kącie natarcia. To samo dzieje się \
+                 w szczelinie przed klapą. W zagłębieniu za slotem kręci się mały wir (pomarańczowy).\n\n\
+                 Niebieskie smugi pokazują, jak cały strumień coraz mocniej skręca w dół – skrzydło spycha więcej \
+                 powietrza, więc niesie więcej. Na wykresie w ramce widać, że każda konfiguracja przesuwa krzywą siły \
+                 nośnej w górę, a **prędkość przeciągnięcia** przy lądowaniu spada o kilkadziesiąt km/h. Wartości są \
+                 przybliżone.\n\n\
+                 Przełącz widok na **3D**: strumień przez szczelinę płynie tylko tam, gdzie na danym kawałku skrzydła \
+                 jest slot albo klapa – za silnikiem, na pylonie, slotu nie ma.",
+                TlMode::Flaps,
+                3.0,
             )
-            .focus(Part::Wing)
-            .ctl(Ctl::Slider { field: Field::Roll, label: "Przechylenie", min: -1.0, max: 1.0, unit: "°", scale: 25.0 }),
+            .ctl(Ctl::Choice { field: Field::E(EP::WCfg), label: "Konfiguracja", options: crate::wl::CONFIG_OPTS })
+            .ctl(dim()),
             Tab::new(
                 "Spoilery",
-                view([9.0, 7.5, 15.0], [0.8, -0.3, 8.0]),
-                "Na górze skrzydła leży **pięć spoilerów**. W powietrzu pilot podnosi je trochę dźwignią hamulców \
-                 aerodynamicznych, gdy chce szybko zejść niżej albo zwolnić.\n\n\
-                 Po przyziemieniu wszystkie stają naraz prawie pionowo (**ground spoilers**). Skrzydło przestaje nieść, \
-                 cały ciężar trafia na koła i hamulce mogą mocno hamować.",
+                view([22.0, 17.0, 9.0], [1.0, -0.5, 8.0]),
+                "**Spoilery** to płyty na górze skrzydła, tuż przed klapami – A320 ma ich pięć na każdym skrzydle. \
+                 Schowane są gładką częścią skrzydła. Podniesione psują przepływ powietrza za sobą: **zmniejszają \
+                 siłę nośną** i **zwiększają opór** – odwrotnie niż klapy.\n\n\
+                 Mają trzy zadania. W locie działają jak **hamulce**. Po przyziemieniu **„gaszą” siłę nośną**, żeby \
+                 koła mocno docisnęły pas i hamulce działały skutecznie. A przy przechylaniu **pomagają lotkom** – \
+                 podnoszą się tylko na skrzydle, które ma opaść.\n\n\
+                 Przełączaj zastosowania i patrz, które płyty się podnoszą i jak wysoko. Wychylenia są przybliżone.",
             )
             .focus(Part::Wing)
-            .plane(|p| p.flaps = 1.0)
-            .ctl(Ctl::Slider { field: Field::Spoilers, label: "Spoilery", min: 0.0, max: 1.0, unit: "°", scale: 50.0 })
-            .ctl(play("Przyziemienie", Anim::GroundSpoilers)),
+            .plane(|p| p.run = 1.0)
+            .tl(TlMode::Spoiler)
+            .ctl(Ctl::Choice { field: Field::E(EP::WUse), label: "Zastosowanie", options: SPOILER_USE }),
+            Tab::new(
+                "Lotki i przechylanie",
+                view([40.0, 6.0, 13.0], [0.0, -0.5, 0.0]),
+                "**Lotki** to wąskie klapki przy końcach skrzydeł. Pracują na zmianę: gdy lewa idzie w dół, prawa \
+                 idzie w górę. Skrzydło z lotką opuszczoną dostaje więcej siły nośnej i unosi się, drugie opada – \
+                 samolot się **przechyla**. Zielone strzałki pokazują, jak siła nośna rozkłada się między skrzydła, \
+                 a smugi – jak powietrze za opuszczoną lotką schodzi mocniej w dół.\n\n\
+                 Przesuń sidestick w bok. W A320 sidestick nie ustawia lotek wprost – mówi komputerowi, **jak szybko** \
+                 samolot ma się przechylać (najwyżej ok. 15° na sekundę). Gdy przechylenie jest takie, jak chcesz, \
+                 puszczasz sidestick: lotki wracają prawie do zera, a samolot **trzyma przechylenie** i dalej skręca. \
+                 Wyprowadzenie z zakrętu to sidestick w drugą stronę.\n\n\
+                 Komputer pilnuje granic: puszczony sidestick przy przechyleniu większym niż **33°** – samolot sam \
+                 wraca do 33°; więcej niż **67°** nie da się przechylić. Lotkom pomagają spoilery 2–5 na skrzydle, \
+                 które ma opaść.",
+            )
+            .focus(Part::Wing)
+            .plane(flying)
+            .tl(TlMode::Roll)
+            .ctl(Ctl::Slider { field: Field::E(EP::WStick), label: "Sidestick w bok (w prawo +)", min: -1.0, max: 1.0, unit: "%", scale: 100.0 }),
+            Tab::new(
+                "Siły w zakręcie",
+                view([48.0, 2.5, 0.0], [0.0, -4.0, 0.0]),
+                "Samolot nie skręca sterem kierunku jak łódka – **przechyla się**, jak rowerzysta na zakręcie. Siła \
+                 nośna jest prostopadła do skrzydeł, więc przechyla się razem z samolotem. Jej **pionowa** część dalej \
+                 niesie samolot, a **pozioma** ciągnie go w bok i zakrzywia jego tor. Ster kierunku tylko pilnuje, żeby \
+                 samolot nie „ślizgał się” na bok.\n\n\
+                 Pionowa część musi dalej równoważyć ciężar, więc cała siła nośna musi wzrosnąć: **n = 1 / cos φ** \
+                 (φ – kąt przechylenia). Przy przechyleniu 30° skrzydła niosą 1,15 ciężaru samolotu, przy 60° – dwa razy \
+                 więcej. Pasażerowie prawie tego nie zauważają: w dobrze wykonanym zakręcie wszystko jest dociskane \
+                 prosto do podłogi, tylko mocniej.\n\n\
+                 W zakręcie rośnie też prędkość przeciągnięcia, a promień zakrętu to r = v² / (g · tg φ): im szybciej, \
+                 tym szerszy łuk. Samoloty pasażerskie przechylają się zwykle najwyżej o 25°. W A320 komputery same \
+                 cofają przechylenie do 33°, gdy pilot puści sidestick, i nie pozwalają przekroczyć 67°.",
+            )
+            .focus(Part::Wing)
+            .plane(flying)
+            .tl(TlMode::Turn)
+            .e(EP::Vel, 450.0)
+            .ctl(Ctl::Slider { field: Field::E(EP::WBank), label: "Przechylenie φ", min: 0.0, max: 70.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Slider { field: Field::E(EP::Vel), label: "Prędkość", min: 250.0, max: 900.0, unit: "km/h", scale: 1.0 }),
+            Tab::new(
+                "Wiry brzegowe i opór indukowany",
+                view([62.0, 17.0, 46.0], [18.0, -1.5, 0.0]),
+                "Pod skrzydłem ciśnienie jest wyższe niż nad nim. Dlatego pod skrzydłem powietrze ucieka lekko \
+                 **w stronę końca skrzydła** (różowe smugi), a nad nim – **w stronę kadłuba** (niebieskie). Na samym \
+                 końcu skrzydła powietrze przelewa się z dołu na górę (żółte) i zaczyna się kręcić.\n\n\
+                 Za samolotem ten ruch zwija się w dwa **wiry**, po jednym za każdym skrzydłem. Między nimi powietrze \
+                 opada w dół (niebieskie smugi), a po ich zewnętrznej stronie – unosi się.\n\n\
+                 Bo powietrze za skrzydłem opada, siła nośna jest lekko pochylona do tyłu – i część jej hamuje samolot. \
+                 To tzw. **opór indukowany** – cena za to, że skrzydło niesie samolot. Jest tym większy, im wolniej \
+                 samolot leci, więc przy podejściu do lądowania to nawet ponad połowa całego oporu. Inżynierowie liczą \
+                 go wzorem CDi = CL² / (π·e·λ): długie, smukłe skrzydła (duże λ) mają go mniej.\n\n\
+                 Wiry utrzymują się 2–3 minuty, opadają i znosi je wiatr. Mały samolot, który w nie wleci, może zostać \
+                 gwałtownie przechylony – dlatego kontrolerzy zachowują odstępy między samolotami. Mała płetwa na końcu \
+                 skrzydła A320 – **wingtip fence** – trochę osłabia wir; nowsze A320 mają zamiast niej duże \
+                 **sharklety**, które zmniejszają opór o ok. 4%.",
+            )
+            .focus(Part::Wing)
+            .plane(flying)
+            .tl(TlMode::Vortex)
+            .e(EP::WCl, 1.2)
+            .ctl(Ctl::Slider { field: Field::E(EP::WCl), label: "Współczynnik CL", min: 0.3, max: 1.6, unit: "", scale: 1.0 })
+            .ctl(Ctl::Toggle { field: Field::E(EP::Fence), label: "Wingtip fence" })
+            .ctl(Ctl::Toggle { field: Field::E(EP::WFollow), label: "Samolot w śladzie" })
+            .ctl(Ctl::Choice { field: Field::E(EP::WCam), label: "Ujęcie", options: VORTEX_CAM }),
         ],
     }
 }

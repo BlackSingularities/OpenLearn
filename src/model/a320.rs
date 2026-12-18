@@ -189,6 +189,10 @@ pub struct PlaneState {
     pub bare: bool,
     /// Holownik: 0 – nie ma go, 1 – podpięty do koła przedniego, 1–2 – odjeżdża.
     pub tug: f32,
+    /// Uniesienie całego samolotu (m) – laboratorium siły nośnej.
+    pub lift: f32,
+    /// Położenie i stery ustawia symulacja zakładki – bez dodatkowego wygładzania.
+    pub snap: bool,
 }
 
 impl Default for PlaneState {
@@ -227,6 +231,8 @@ impl Default for PlaneState {
             radome: 0.0,
             bare: false,
             tug: 0.0,
+            lift: 0.0,
+            snap: false,
         }
     }
 }
@@ -284,12 +290,53 @@ impl PlaneState {
         // silnik rozkręca się i zwalnia wolniej niż ruszają się stery
         self.run += (to.run - self.run) * (dt * 0.8).min(1.0);
         self.pivot = to.pivot;
+        self.lift += (to.lift - self.lift) * k;
+        self.snap = to.snap;
+        if to.snap {
+            self.bank = to.bank;
+            self.att_pitch = to.att_pitch;
+            self.att_yaw = to.att_yaw;
+            self.lift = to.lift;
+            self.roll = to.roll;
+            self.pitch = to.pitch;
+            self.yaw = to.yaw;
+        }
         self.nav = to.nav;
         self.beacon = to.beacon;
         self.strobe = to.strobe;
         self.landing = to.landing;
         self.taxi = to.taxi;
     }
+}
+
+/// Macierze mechanizacji lewego skrzydła dla położenia klap `f` (0–1): sloty, klapa wewnętrzna i zewnętrzna.
+fn mech(f: f32) -> (Mat4, Mat4, Mat4) {
+    let deg = |d: f32| d.to_radians();
+    let flaps = f.clamp(0.0, 1.0);
+    // sloty: wysuwają się do przodu i w dół (27°) po łuku wokół osi za krawędzią natarcia
+    let slat_axis = |z: f32| wing_chord(z, 0.18) - Vec3::Y * 0.12 * (wing_te(z) - wing_le(z));
+    let m = hinge(slat_axis(SLATS[0].0), slat_axis(SLATS[1].1), deg(27.0) * flaps);
+    // klapy Fowlera (40°): jadą po prowadnicach do tyłu (wysuw ok. połowy cięciwy klapy) i obracają się w dół
+    let flap = |r: (f32, f32)| {
+        let (a, b) = (wing_pt(r.0, FLAP_S, false), wing_pt(r.1, FLAP_S, false));
+        let chord = 0.5 * ((wing_te(r.0) - wing_le(r.0)) + (wing_te(r.1) - wing_le(r.1))) * (1.0 - FLAP_S);
+        Mat4::from_translation(Vec3::new(0.55 * chord, -0.08 * chord, 0.0) * flaps) * hinge(a, b, -deg(40.0) * flaps)
+    };
+    (m, flap(FLAP_IN), flap(FLAP_OUT))
+}
+
+/// Sloty i klapa zewnętrzna (w układzie samolotu) dla położenia klap `f` – przekroje w laboratorium skrzydła.
+pub(crate) fn mech_mats(f: f32) -> (Mat4, Mat4) {
+    let (s, _, fo) = mech(f);
+    (s, fo)
+}
+
+/// Zakresy rozpiętości slotów i klap (lewe skrzydło, m od osi).
+pub(crate) fn slat_at(z: f32) -> bool {
+    SLATS.iter().any(|r| inside(*r, z))
+}
+pub(crate) fn flap_at(z: f32) -> bool {
+    inside(FLAP_IN, z) || inside(FLAP_OUT, z)
 }
 
 /* ------------------------------------------------------------------ kadłub */
@@ -540,10 +587,10 @@ const FLAP_IN: (f32, f32) = (2.05, WING_KINK);
 const FLAP_OUT: (f32, f32) = (WING_KINK, 12.7);
 const AILERON: (f32, f32) = (12.7, 16.3);
 const SPOILERS: [(f32, f32); 5] = [(2.9, 4.6), (6.5, 8.0), (8.0, 9.6), (9.6, 11.1), (11.1, 12.6)];
-const SLAT_S: f32 = 0.13;
-const FLAP_S: f32 = 0.74;
+pub(crate) const SLAT_S: f32 = 0.13;
+pub(crate) const FLAP_S: f32 = 0.74;
 const AILERON_S: f32 = 0.78;
-const SPOILER_S: f32 = 0.60;
+pub(crate) const SPOILER_S: f32 = 0.60;
 
 fn inside(r: (f32, f32), z: f32) -> bool {
     z > r.0 && z < r.1
@@ -849,7 +896,7 @@ impl Plane {
     /// Położenie węzłów w bieżącym stanie: cały samolot i ruchome powierzchnie sterowe.
     pub fn pose(&self, st: &PlaneState, _time: f32) -> [Mat4; node::COUNT] {
         let cg = st.pivot;
-        let world = Mat4::from_translation(cg) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
+        let world = Mat4::from_translation(cg + Vec3::Y * st.lift) * Mat4::from_rotation_y(st.att_yaw) * Mat4::from_rotation_z(-st.att_pitch) * Mat4::from_rotation_x(-st.bank) * Mat4::from_translation(-cg);
         let mut out = [world; node::COUNT];
         let mirror = Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0));
         // para węzłów: lewa strona z macierzą `l`, prawa – odbicie macierzy `r` liczonej dla lewej strony
@@ -858,18 +905,8 @@ impl Plane {
             out[n as usize + 1] = world * mirror * r * mirror;
         };
         let deg = |d: f32| d.to_radians();
-        let flaps = st.flaps.clamp(0.0, 1.0);
-        // sloty: wysuwają się do przodu i w dół (27°) po łuku wokół osi za krawędzią natarcia
-        let slat_axis = |z: f32| wing_chord(z, 0.18) - Vec3::Y * 0.12 * (wing_te(z) - wing_le(z));
-        let m = hinge(slat_axis(SLATS[0].0), slat_axis(SLATS[1].1), deg(27.0) * flaps);
+        let (m, fi, fo) = mech(st.flaps);
         pair(&mut out, node::SLAT, m, m);
-        // klapy Fowlera (40°): jadą po prowadnicach do tyłu (wysuw ok. połowy cięciwy klapy) i obracają się w dół
-        let flap = |r: (f32, f32)| {
-            let (a, b) = (wing_pt(r.0, FLAP_S, false), wing_pt(r.1, FLAP_S, false));
-            let chord = 0.5 * ((wing_te(r.0) - wing_le(r.0)) + (wing_te(r.1) - wing_le(r.1))) * (1.0 - FLAP_S);
-            Mat4::from_translation(Vec3::new(0.55 * chord, -0.08 * chord, 0.0) * flaps) * hinge(a, b, -deg(40.0) * flaps)
-        };
-        let (fi, fo) = (flap(FLAP_IN), flap(FLAP_OUT));
         pair(&mut out, node::FLAP_IN, fi, fi);
         pair(&mut out, node::FLAP_OUT, fo, fo);
         // lotki: przechylenie w prawo – lewa w dół, prawa w górę
