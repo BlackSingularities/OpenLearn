@@ -64,6 +64,13 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   pożaru. Przebieg rozruchu (zapłon ok. 7%, odłączenie rozrusznika ok. 55%, AVAIL), chłodzenie po upuście, samoczynne
   wyłączenia i procedura APU FIRE według ogólnodostępnych opisów Airbusa i Honeywella. Wymiary części, ciśnienia
   i temperatury w stacjach, zużycie paliwa i krzywe obrotów i EGT – przybliżone, poglądowe.
+- **Klimatyzacja, ciśnienie i dekompresja A320** – układ według ogólnodostępnych opisów Airbusa: upust z 5. i 9.
+  stopnia sprężarki, chłodnica w pylonie, dwa pakiety w owiewce pod centropłatem, mieszalnik z recyrkulacją przez
+  filtry HEPA, trzy strefy temperatury z zaworami trim, jeden zawór wylotowy z dwiema klapkami na prawej burcie
+  za tylną ładownią, dwa zawory bezpieczeństwa (8,6 psi) w tylnej grodzi, strony ECAM BLEED, COND i CAB PRESS
+  (uproszczone), maski pasażerów wypadające przy kabinie na ok. 14 000 ft, cztery na trzy fotele. Wymiary
+  i położenia przewodów, temperatury, prawo sterowania ciśnieniem i przebieg zniżania awaryjnego – przybliżone,
+  poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

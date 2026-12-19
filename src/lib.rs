@@ -13,6 +13,7 @@ pub mod gl;
 pub mod ll;
 pub mod ap;
 pub mod dr;
+pub mod fu;
 pub mod story;
 pub mod tl;
 pub mod topics;

@@ -3,6 +3,7 @@
 pub mod a320_du;
 pub mod card;
 pub mod home;
+pub mod air_ui;
 pub mod apu_ui;
 pub mod doors_ui;
 pub mod gear_ui;

@@ -44,6 +44,8 @@ pub enum TlMode {
     LLogo,
     /// APU: rozruch, przepływ, prąd i powietrze dla samolotu, wyłączanie i zabezpieczenia.
     Apu(crate::ap::ApMode),
+    /// Kadłub: ciśnienie i klimatyzacja, dekompresja (przebiegi etapami).
+    Fus(crate::fu::FusMode),
     /// Drzwi (przebiegi etapami): otwieranie, uzbrajanie, zjeżdżalnia, wyjście nad skrzydłem, ewakuacja, ciśnienie.
     Door(crate::dr::DoorMode),
 }
@@ -164,6 +166,9 @@ pub struct Pose {
     /// APU: obrót wirnika, klapa wlotu, zawór upustowy; obroty (0–1, AVAIL – 1).
     pub apu: Option<[f32; 3]>,
     pub apu_n: f32,
+    /// Zawór wylotowy kabiny (0–1) i maski tlenowe (0–1).
+    pub ofv: Option<f32>,
+    pub masks: f32,
 }
 
 /// Stan małych symulacji (zerowany przy zmianie zakładki).
@@ -354,6 +359,7 @@ impl Sim {
         self.view_key = match mode {
             // drzwi: każdy etap ma własne ujęcie
             TlMode::Door(m) => crate::dr::stage_now(m, self.t),
+            TlMode::Fus(m) => crate::fu::stage_now(m, self.t),
             _ => view_key(mode, pr),
         };
         match mode {
@@ -411,6 +417,20 @@ impl Sim {
                     thrust: Some(0.0),
                     lights: Some([true, a.n > 5.0 || eng, false, false, false]),
                     ..Default::default()
+                };
+            }
+            TlMode::Fus(m) => {
+                use crate::fu::FusMode;
+                let t = crate::fu::clock(m, self.t);
+                self.pose = match m {
+                    FusMode::Press => {
+                        let p = crate::fu::press(t);
+                        Pose { pitch: p.pitch, ofv: Some(p.valve), run: Some(1.0), thrust: Some(if p.vs < -100.0 { 0.15 } else { 0.7 }), lights: Some([true, true, !p.ground, false, false]), ..Default::default() }
+                    }
+                    FusMode::Decomp => {
+                        let d = crate::fu::decomp(t);
+                        Pose { pitch: d.pitch, bank: d.bank, spoil: d.spoilers, ofv: Some(0.0), masks: d.masks, run: Some(1.0), thrust: Some(if d.idle { 0.05 } else { 0.7 }), lights: Some([true, true, true, false, false]), ..Default::default() }
+                    }
                 };
             }
             TlMode::Door(m) => {

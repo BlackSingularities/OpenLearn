@@ -1,5 +1,5 @@
 //! Nakładki laboratoriów: strzałki sił przyklejone do samolotu, podpisy w pigułkach i ramka z opisem, liczbami
-//! i wykresami w panelu bocznym. Zakładki skrzydła rysuje `wl_ui`, usterzenia – `tail_ui`, podwozia – `gear_ui`, świateł – `lights_ui`, drzwi – `doors_ui`, APU – `apu_ui`.
+//! i wykresami w panelu bocznym. Zakładki skrzydła rysuje `wl_ui`, usterzenia – `tail_ui`, podwozia – `gear_ui`, świateł – `lights_ui`, drzwi – `doors_ui`, APU – `apu_ui`, kadłuba – `air_ui`.
 
 use std::sync::Arc;
 
@@ -214,5 +214,21 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         TlMode::LLogo => super::lights_ui::logo(&c),
         TlMode::Door(m) => super::doors_ui::draw(&c, m),
         TlMode::Apu(m) => super::apu_ui::draw(&c, &pr, m),
+        TlMode::Fus(m) => super::air_ui::draw(&c, m),
     }
+}
+
+/// Lista etapów przebiegu w ramce: paski postępu, kropka w kolorze etapu, bieżący wyróżniony.
+pub(crate) fn stage_list(inf: &mut Info, s: &[crate::story::Stage], t: f32, cur: usize) {
+    let rows: Vec<(String, Color32, f32)> = s.iter().enumerate().map(|(k, x)| (x.title.to_string(), Color32::from_rgb(x.color[0], x.color[1], x.color[2]), crate::story::in_stage(s, t, k))).collect();
+    inf.draw(rows.len() as f32 * 19.0 + 4.0, move |p, r| {
+        for (k, (name, cc, prog)) in rows.iter().enumerate() {
+            let y = r.top() + k as f32 * 19.0;
+            let bar = Rect::from_min_size(pos2(r.left(), y + 3.0), vec2(r.width(), 15.0));
+            p.rect_filled(bar, 4.0, Color32::from_white_alpha(if k == cur { 18 } else { 7 }));
+            p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * prog, bar.height())), 4.0, cc.gamma_multiply(if k == cur { 0.45 } else { 0.22 }));
+            p.circle_filled(pos2(bar.left() + 9.0, bar.center().y), 3.5, *cc);
+            txt(p, pos2(bar.left() + 19.0, bar.center().y), Align2::LEFT_CENTER, format!("{}. {name}", k + 1), 11.5, if k == cur { theme::PAPER } else { theme::PAPER_3 });
+        }
+    });
 }

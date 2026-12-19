@@ -4,6 +4,7 @@
 use crate::tl::TlMode;
 use crate::ap::ApMode;
 use crate::dr::DoorMode;
+use crate::fu::FusMode;
 use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic, View, EP};
 use crate::model::a320::Part;
 use crate::ui::theme::icon;
@@ -1568,6 +1569,8 @@ fn fuselage() -> Module {
             el("Wnęka podwozia", "Za centropłatem chowają się koła podwozia głównego.", [0.3, -1.6, 0.6]),
             el("Ładownia tylna", "Druga ładownia za skrzydłem, z ładownią na bagaż luzem na końcu.", [5.0, -1.2, 0.6]),
             el("Gródź tylna", "Kopuła zamykająca szczelną część kadłuba z tyłu. Za nią ogon nie ma ciśnienia.", [13.6, 0.35, 0.5]),
+            el("Pakiety klimatyzacji", "Dwie chłodziarki w owiewce pod środkiem skrzydła. Robią z gorącego powietrza z silników zimne i suche.", [-3.8, -1.75, 0.85]),
+            el("Mieszalnik", "Walec pod podłogą przed centropłatem. Miesza świeże powietrze z pakietów z przefiltrowanym powietrzem z kabiny.", [-5.55, -0.75, 0.0]),
         ],
         tabs: vec![
             cut(Tab::new(
@@ -1612,7 +1615,7 @@ fn fuselage() -> Module {
                 view([9.6, 1.2, -5.6], [13.6, 0.2, 0.6]),
                 "Na wysokości 11 km powietrze ma ponad cztery razy mniejsze ciśnienie niż przy ziemi. Dlatego kabina \
                  jest **szczelna**, a klimatyzacja wtłacza do niej powietrze przez cały lot. W przelocie w kabinie \
-                 jest ciśnienie jak na wysokości ok. **2400 m** – tyle wystarczy, żeby swobodnie oddychać.\n\n\
+                 jest ciśnienie jak na wysokości ok. **2300 m** – tyle wystarczy, żeby swobodnie oddychać.\n\n\
                  Powietrze w środku naciska na ściany z siłą ok. **6 ton na każdy metr kwadratowy**. Kadłub w każdym \
                  locie „nadmuchuje się” i opada jak balon, więc jego konstrukcja jest obliczona na dziesiątki \
                  tysięcy takich cykli.\n\n\
@@ -1631,7 +1634,53 @@ fn fuselage() -> Module {
                  Skrzynki są chłodzone powietrzem z wentylatorów, bo w zwartym przedziale robi się gorąco.",
             ))
             .spot([-13.0, -0.6, 0.9]),
+            fus_lab(
+                "Ciśnienie i klimatyzacja",
+                FusMode::Press,
+                "Na wysokości 11 km powietrze jest bardzo rzadkie i mroźne – ok. −56 °C. Dlatego do szczelnej kabiny \
+                 przez cały lot trzeba wtłaczać świeże, ogrzane albo schłodzone powietrze. Tym razem zdjęliśmy lewą \
+                 połowę samolotu, żeby było widać instalację po prawej stronie.\n\n\
+                 Przebieg prowadzi krok po kroku przez całą drogę powietrza w skróconym locie – od startu do \
+                 lądowania. Zaczyna się w silniku: część sprężonego tam, gorącego powietrza zostaje odebrana (to tzw. \
+                 **upust**). Potem chłodzą je dwa **pakiety klimatyzacji** w owiewce pod skrzydłem, w **mieszalniku** \
+                 łączy się z przefiltrowanym powietrzem z kabiny i płynie rurami w ścianach do **kanałów nad \
+                 sufitem**.\n\n\
+                 Ciśnienie w kabinie nie bierze się z „pompowania do pełna”. Do kabiny wpływa stale mniej więcej \
+                 tyle samo powietrza, a **zawór wylotowy** decyduje, ile go wypuścić. Strona ECAM w ramce pokazuje to, \
+                 co widzą piloci: **BLEED** (upust i pakiety), **COND** (temperatury stref) i **CAB PRESS** (ciśnienie).",
+            ),
+            fus_lab(
+                "Dekompresja",
+                FusMode::Decomp,
+                "Stoisz w przejściu kabiny, tuż przed wyjściami nad skrzydłem. Samolot leci na wysokości 11,3 km, a w \
+                 kabinie ciśnienie jest jak na ok. 2300 m. Po kilku sekundach kabina nagle traci szczelność – to \
+                 **dekompresja**. Przyczyną może być np. pęknięta szyba albo uszkodzone uszczelnienie drzwi.\n\n\
+                 Powietrze ucieka w ułamku sekundy, gwałtownie się ochładza, a para wodna zamienia się w **mgłę**. \
+                 Gdy ciśnienie w kabinie spadnie do takiego, jak na ok. 4,3 km, klapki nad fotelami same się \
+                 otwierają i wypadają **maski tlenowe**.\n\n\
+                 Najważniejsza zasada: **najpierw maska dla siebie, potem dla dziecka**. Bez tlenu na tej wysokości \
+                 człowiek ma tylko kilkadziesiąt sekund, zanim straci zdolność rozsądnego działania. Piloci zakładają \
+                 własne maski i od razu sprowadzają samolot na ok. 3 km – to **zniżanie awaryjne**.",
+            ),
         ],
+    }
+}
+
+/// Zakładka z przebiegiem kadłuba: w locie; ciśnienie – w przekroju (bez lewej połowy, widać prawą instalację),
+/// dekompresja – z przejścia w zamkniętej kabinie.
+fn fus_lab(title: &'static str, m: FusMode, text: &'static str) -> Tab {
+    let (eye, target, inside) = crate::fu::view(m, 0);
+    let v = View { eye, target, inside, wide: 0.0 };
+    let t = Tab::new(title, v, text).focus(Part::Fuselage).tl(TlMode::Fus(m)).plane(|p| {
+        p.air = 1.0;
+        p.gear_up = 1.0;
+        p.run = 1.0;
+        p.thrust = 0.6;
+    });
+    if m == FusMode::Press {
+        t.half_left()
+    } else {
+        t
     }
 }
 

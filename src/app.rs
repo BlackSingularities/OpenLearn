@@ -293,10 +293,14 @@ impl App {
             let (first, prev) = (self.tl.mode != Some(m), self.tl.view_key);
             self.tl.step(m, &pr, dt);
             // ujęcie zależne od ustawień (ujęcia wirów, widok 3D wycinka skrzydła)
-            if let crate::tl::TlMode::Door(dm) = m {
-                // drzwi: ujęcie każdego etapu, także z wnętrza kabiny
+            let staged = match m {
+                crate::tl::TlMode::Door(dm) => Some(crate::dr::view(dm, self.tl.view_key.max(0) as usize)),
+                crate::tl::TlMode::Fus(fm) => Some(crate::fu::view(fm, self.tl.view_key.max(0) as usize)),
+                _ => None,
+            };
+            if let Some((eye, target, inside)) = staged {
+                // przebiegi etapami (drzwi, kadłub): ujęcie każdego etapu, także z wnętrza kabiny
                 if first || prev != self.tl.view_key {
-                    let (eye, target, inside) = crate::dr::view(dm, self.tl.view_key.max(0) as usize);
                     self.fly(Shot { eye, target }, inside);
                 }
             } else if !first && prev != self.tl.view_key {
@@ -324,6 +328,13 @@ impl App {
             goal.plane.apu_lab = ps.apu;
             if ps.apu.is_some() {
                 goal.plane.apu = ps.apu_n;
+            }
+            goal.plane.ofv = ps.ofv.unwrap_or(1.0);
+            goal.plane.masks = ps.masks;
+            if let crate::tl::TlMode::Fus(fm) = m {
+                if crate::fu::done(fm, self.tl.t) && self.replay.is_none() {
+                    self.replay = Some(Replay::Lab);
+                }
             }
             if let crate::tl::TlMode::Apu(am) = m {
                 if self.tl.apu.done(am) && self.replay.is_none() {

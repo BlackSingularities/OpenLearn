@@ -2,14 +2,14 @@
 //! (dźwignie, drążek zjeżdżalni, pojemnik), lampki w okienku (SLIDE ARMED, CABIN PRESSURE), pasażerowie na
 //! zjeżdżalniach z licznikiem ewakuacji i siły ciśnienia na drzwiach w locie.
 
-use eframe::egui::{pos2, vec2, Align2, Color32, Rect, Stroke};
+use eframe::egui::{Color32, Stroke};
 use glam::Vec3;
 
-use super::lab::{f, txt, Ctx, Info, ORANGE, SKY, YELLOW};
+use super::lab::{f, Ctx, Info, ORANGE, SKY, YELLOW};
 use super::theme;
 use crate::dr::{self, DoorMode};
 use crate::model::a320_doors as dd;
-use crate::story::{in_stage, stage_at, start};
+use crate::story::{stage_at, start};
 
 const RED: Color32 = Color32::from_rgb(248, 113, 113);
 const GREEN: Color32 = Color32::from_rgb(74, 222, 128);
@@ -121,18 +121,7 @@ pub(crate) fn draw(c: &Ctx, m: DoorMode) {
     if m == DoorMode::Press {
         inf.head(format!("Siła na drzwiach: {} kN ≈ {} t", f(dr::press_force() / 1000.0, 0), f(dr::press_force() / 9810.0, 1)), RED);
     }
-    let rows: Vec<(String, Color32, f32)> = s.iter().enumerate().map(|(k, x)| (x.title.to_string(), col(x.color), in_stage(s, t, k))).collect();
-    let cur = i;
-    inf.draw(rows.len() as f32 * 19.0 + 4.0, move |p, r| {
-        for (k, (name, cc, prog)) in rows.iter().enumerate() {
-            let y = r.top() + k as f32 * 19.0;
-            let bar = Rect::from_min_size(pos2(r.left(), y + 3.0), vec2(r.width(), 15.0));
-            p.rect_filled(bar, 4.0, Color32::from_white_alpha(if k == cur { 18 } else { 7 }));
-            p.rect_filled(Rect::from_min_size(bar.min, vec2(bar.width() * prog, bar.height())), 4.0, cc.gamma_multiply(if k == cur { 0.45 } else { 0.22 }));
-            p.circle_filled(pos2(bar.left() + 9.0, bar.center().y), 3.5, *cc);
-            txt(p, pos2(bar.left() + 19.0, bar.center().y), Align2::LEFT_CENTER, format!("{}. {name}", k + 1), 11.5, if k == cur { theme::PAPER } else { theme::PAPER_3 });
-        }
-    });
+    super::lab::stage_list(&mut inf, s, t, i);
     inf.note("Przebieg rusza sam i powtarza się w pętli; każdy etap ma własne ujęcie.");
     inf.show(c.app, title(m));
 }

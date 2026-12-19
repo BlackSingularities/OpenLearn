@@ -202,6 +202,9 @@ pub struct PlaneState {
     pub dr: super::a320_doors::Doors,
     /// Laboratoria APU: obrót wirnika (rad), otwarcie klapy wlotu i zaworu upustowego (0–1).
     pub apu_lab: Option<[f32; 3]>,
+    /// Zawór wylotowy kabiny (otwarcie 0–1) i maski tlenowe (0 – schowane, 1 – wypadły).
+    pub ofv: f32,
+    pub masks: f32,
 }
 
 impl Default for PlaneState {
@@ -247,6 +250,8 @@ impl Default for PlaneState {
             nav_vis: [true; 3],
             dr: Default::default(),
             apu_lab: None,
+            ofv: 1.0,
+            masks: 0.0,
         }
     }
 }
@@ -294,6 +299,8 @@ impl PlaneState {
         self.cargo += (to.cargo - self.cargo) * (dt * 1.0).min(1.0);
         self.dr = to.dr;
         self.apu_lab = to.apu_lab;
+        self.ofv = to.ofv;
+        self.masks = to.masks;
         self.apu += (to.apu - self.apu) * (dt * 0.5).min(1.0);
         self.turnoff = to.turnoff;
         self.logo = to.logo;
@@ -952,6 +959,7 @@ impl Plane {
         super::a320_doors::add(&mut mesh);
         super::a320_apu::add(&mut mesh);
         super::a320_apu::firewall(&mut mesh);
+        super::a320_air::add(&mut mesh);
         super::a320_cabin::add(&mut mesh);
         super::a320_cockpit::add(&mut mesh);
         super::a320_structure::add(&mut mesh);
@@ -1004,6 +1012,7 @@ impl Plane {
         super::a320_doors::pose(&mut out, world, st);
         let [rot, _, valve] = st.apu_lab.unwrap_or([0.0, 0.0, if st.apu > 0.5 { 1.0 } else { 0.0 }]);
         super::a320_apu::pose(&mut out, world, rot, valve);
+        super::a320_air::pose(&mut out, world, st);
         super::a320_cockpit::pose(&mut out, world, st);
         super::a320_structure::pose(&mut out, world, st, _time);
         super::a320_lights::pose(&mut out, world, st, _time);
