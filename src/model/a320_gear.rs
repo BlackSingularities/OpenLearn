@@ -1,29 +1,70 @@
-//! Podwozie A320: przednie (dwa koła 30 × 8,8 cala, chowane do przodu, sterowane) i główne (po dwa koła
-//! 46 × 17 cali, goleń z amortyzatorem chowana do środka, do wnęki w owiewce pod kadłubem). Koła głównego
-//! podwozia A320 zostają w locie odkryte – wnęki nie mają drzwi, jest tylko osłona na goleni.
+//! Podwozie A320 z modelu „A320 Cockpit 2” (davidmarton1987, CC-BY 4.0 – siatka w `a320_ckmesh.rs`): przednie
+//! (dwa koła, chowane do przodu, sterowane) i główne (po dwa koła, goleń z amortyzatorem chowana do środka,
+//! do wnęki w owiewce pod kadłubem). Koła głównego podwozia A320 zostają w locie odkryte – wnęki nie mają
+//! drzwi, jest tylko osłona na goleni.
 //!
-//! Wymiary: rozstaw kół 7,59 m, baza 12,64 m (dokumentacja lotniskowa Airbusa); położenie golenia i wnęk –
-//! pomiar własnego modelu autora. Układ pomiarów (jak tabele w `a320.rs`).
+//! Ruch: goleń obraca się wokół osi w skrzydle (przednia – w kadłubie); tłoczysko z kołami wsuwa się
+//! w cylinder amortyzatora (w modelu wysunięte do końca, jak w locie – na postoju ugięte o tyle, żeby opony
+//! stały na płycie); nożyce amortyzatora i zastrzał boczny goleni głównej składają się w kolanie (dwa ogniwa
+//! z końcami na swoich miejscach). Punkty obrotu odczytane z siatki modelu (sworznie, końce ogniw).
+//!
+//! Położenia w układzie programu (x od nosa ku ogonowi, y w górę, z dodatnie w lewo); lewa goleń główna –
+//! prawa jest jej odbiciem (z → −z).
 
 use std::f32::consts::PI;
 
-use glam::{Mat4, Vec3};
+use glam::{Mat4, Quat, Vec3};
 
 use super::a320::{fus_row, hinge, node, pt, Part, PlaneState};
 use crate::geom::{Finish, Mat, MeshBuilder, Piece};
 
-/// Ziemia (układ pomiarów): koła stoją na płycie, amortyzatory ugięte pod ciężarem.
+/// Ziemia (układ pomiarów `a320.rs`) – do holownika.
 pub const G: f32 = 0.20;
-/// Goleń główna: oś obrotu przy chowaniu (w skrzydle) i oś kół.
-const MAIN_PIVOT: (f32, f32, f32) = (17.84, 2.95, 3.35);
-const MAIN_AXLE: (f32, f32, f32) = (17.84, G + MAIN_R, 3.795);
-const MAIN_R: f32 = 0.584;
-/// Goleń przednia: oś obrotu w kadłubie i oś kół.
-const NOSE_PIVOT: (f32, f32) = (5.25, 2.55);
-const NOSE_AXLE: (f32, f32) = (5.20, G + NOSE_R);
-const NOSE_R: f32 = 0.381;
-/// Drzwi wnęki przedniego podwozia (x od – do, połowa szerokości wnęki).
+
+/// Przesunięcie goleni z modelu na miejsca z danych Airbusa (rozstaw osi 12,64 m, rozstaw kół 7,59 m) – kadłub
+/// programu jest mierzony osobno, a w modelu kokpitu goleń główna stoi 17 cm za blisko nosa i 8 cm za daleko
+/// na bok.
+const MAIN_DX: f32 = 0.167;
+const MAIN_DZ: f32 = -0.076;
+const NOSE_DX: f32 = -0.038;
+
+/// Goleń główna (lewa): oś obrotu przy chowaniu (w skrzydle, wzdłuż kadłuba) i kąt chowania.
+const MAIN_PIVOT: Vec3 = Vec3::new(-0.60, -0.88, 3.871);
+const MAIN_SWING: f32 = 80.0;
+/// Oś amortyzatora (w górę) i ugięcie na postoju (w pionie: opony z modelu stają na płycie).
+const MAIN_AXIS: Vec3 = Vec3::new(-0.067, 0.998, 0.0);
+const MAIN_SAG: f32 = 0.407;
+/// Nożyce amortyzatora głównego: sworzeń na cylindrze, kolano, sworzeń na tłoczysku.
+const MTL: [Vec3; 3] = [Vec3::new(-0.603, -2.945, 3.871), Vec3::new(-0.800, -3.300, 3.871), Vec3::new(-0.476, -3.585, 3.871)];
+/// Zastrzał boczny: koniec w kadłubie, kolano, koniec na goleni.
+const BRACE: [Vec3; 3] = [Vec3::new(-1.383, -1.138, 2.827), Vec3::new(-0.99, -1.72, 3.22), Vec3::new(-0.514, -2.379, 3.733)];
+
+/// Goleń przednia: oś obrotu w kadłubie, kąt chowania (do przodu), oś amortyzatora i skrętu, ugięcie na postoju.
+const NOSE_PIVOT: Vec3 = Vec3::new(-12.62, -1.98, 0.0);
+const NOSE_SWING: f32 = 105.0;
+const NOSE_AXIS: Vec3 = Vec3::new(0.01, 1.0, 0.0);
+const NOSE_SAG: f32 = 0.233;
+const NOSE_AXLE: Vec3 = Vec3::new(-12.764, -3.667, 0.0);
+/// Nożyce amortyzatora przedniego (za goleniom): sworzeń górny, kolano, sworzeń dolny.
+const NTL: [Vec3; 3] = [Vec3::new(-12.682, -3.11, 0.0), Vec3::new(-12.422, -3.42, 0.0), Vec3::new(-12.693, -3.716, 0.0)];
+/// Drzwi wnęki przedniego podwozia (układ pomiarów: x od – do, połowa szerokości wnęki).
 const NOSE_BAY: (f32, f32, f32) = (3.15, 5.05, 0.34);
+
+/// Obszary brył w siatce (lewa goleń; prawa – odbicie): nożyce górne i dolne, przednie górne i dolne.
+const BOX_MTL_UP: (Vec3, Vec3) = (Vec3::new(-0.85, -3.35, 3.74), Vec3::new(-0.56, -2.90, 4.0));
+const BOX_MTL_LO: (Vec3, Vec3) = (Vec3::new(-0.82, -3.62, 3.74), Vec3::new(-0.43, -3.28, 4.0));
+const BOX_NTL_UP: (Vec3, Vec3) = (Vec3::new(-12.72, -3.45, -0.12), Vec3::new(-12.38, -3.08, 0.12));
+const BOX_NTL_LO: (Vec3, Vec3) = (Vec3::new(-12.73, -3.73, -0.12), Vec3::new(-12.38, -3.39, 0.12));
+/// Dolna krawędź cylindra amortyzatora: bryły niżej należą do tłoczyska (główna, przednia).
+const MAIN_CUT: f32 = -3.05;
+const NOSE_CUT: f32 = -2.98;
+/// Obiekty modelu (kolejność w pliku): koła główne L/P, ogniwa zastrzału górne i dolne L/P, osłony goleni,
+/// koła przednie.
+const OBJ_WHEELS: [u8; 2] = [6, 1];
+const OBJ_BRACE_UP: [&[u8]; 2] = [&[11], &[12, 13]];
+const OBJ_BRACE_LO: [u8; 2] = [4, 3];
+const OBJ_DOORS: [u8; 2] = [14, 15];
+const OBJ_NOSE_WHEELS: u8 = 10;
 
 /// Węzły: goleń główna L/P, goleń przednia, koła przednie (skręt), drzwi wnęki przedniej L/P.
 pub const N_MAIN: u32 = 60;
@@ -32,22 +73,26 @@ pub const N_STEER: u32 = 63;
 pub const N_NOSE_DOOR: u32 = 64;
 /// Holownik z dyszlem (cykl lotu) – bez numeru części, niewidoczny, gdy go nie ma.
 pub const N_TUG: u32 = 66;
-/// Tłoczysko z kołami goleni głównej (lewa, prawa) – przesuwa się w goleni o ugięcie amortyzatora.
+/// Tłoczysko z kołami goleni głównej (lewa, prawa) – przesuwa się w cylindrze o ugięcie amortyzatora.
 pub const N_MAIN_LOW: u32 = 67;
+/// Nożyce amortyzatora głównego: górne ogniwo L/P, dolne L/P; zastrzał boczny: górne ogniwo L/P, dolne L/P;
+/// nożyce przednie: górne, dolne.
+pub const N_MTL: u32 = 200;
+pub const N_BRACE: u32 = 204;
+pub const N_NTL: u32 = 208;
 
 const TYRE: Mat = Mat::new(0x1c1c1e, 0.15).finish(Finish::Rubber);
 const HUB: Mat = Mat::metal(0xb3b7bc, 0.55);
 const BRAKE: Mat = Mat::metal(0x5d5650, 0.35);
-const STRUT: Mat = Mat::metal(0xc8ccd1, 0.7);
-const CHROME: Mat = Mat::metal(0xe4e7ea, 0.9);
 const DARK: Mat = Mat::new(0x2a2d31, 0.25);
+const WELL: Mat = Mat::new(0x121416, 0.03);
 const PAINT: Mat = Mat::new(0xe9ebee, 0.45);
 
 fn p3(a: (f32, f32, f32)) -> Vec3 {
     pt(a.0, a.1, a.2)
 }
 
-/// Koło z oponą (zaokrąglony bark), felgą i tarczą hamulca – oś wzdłuż z.
+/// Koło z oponą (zaokrąglony bark), felgą i tarczą hamulca – oś wzdłuż z (do holownika).
 fn wheel(c: Vec3, r: f32, w: f32, inner: f32) -> Vec<(Piece, Mat)> {
     let h = w * 0.5;
     let tyre: Vec<(f32, f32)> = (0..=12)
@@ -65,6 +110,11 @@ fn wheel(c: Vec3, r: f32, w: f32, inner: f32) -> Vec<(Piece, Mat)> {
         (axis_z(&Piece::revolve(&[(h * 0.95, 0.0), (h * 0.95, rim * 0.55), (h * 0.8, rim), (-h * 0.8, rim), (-h * 0.95, rim * 0.55), (-h * 0.95, 0.0)], 28, Vec3::ZERO)), HUB),
         (Piece::cylinder(c - Vec3::Z * inner * h * 0.2, Vec3::Z, rim * 0.85, w * 0.7, 20), BRAKE),
     ]
+}
+
+/// Oś kół przednich na postoju (amortyzator ugięty).
+fn nose_axle_parked() -> Vec3 {
+    NOSE_AXLE + NOSE_AXIS.normalize() * (NOSE_SAG / NOSE_AXIS.normalize().y) + Vec3::X * NOSE_DX
 }
 
 /// Holownik przed nosem: niski ciągnik z kabiną z boku i dyszel do osi koła przedniego (układ pomiarów).
@@ -87,75 +137,124 @@ fn tug(mesh: &mut MeshBuilder) {
     }
     // dyszel: od zaczepu holownika do osi koła przedniego
     let a = p3((-0.7, G + 0.6, 0.0));
-    let b = p3((NOSE_AXLE.0 - 0.45, NOSE_AXLE.1, 0.0));
+    let axle = nose_axle_parked();
+    let b = axle - Vec3::X * 0.45;
     mesh.add(&Piece::tube(a, b, 0.06, 8), DARK, n);
     for z in [0.25f32, -0.25] {
-        mesh.add(&Piece::tube(b, p3((NOSE_AXLE.0, NOSE_AXLE.1, z)), 0.04, 6), DARK, n);
+        mesh.add(&Piece::tube(b, axle + Vec3::Z * z, 0.04, 6), DARK, n);
     }
+}
+
+/// Dwa ogniwa połączone kolanem: `a` – stały koniec pierwszego, `k0`, `b0` – kolano i koniec drugiego w modelu,
+/// `b` – nowe położenie końca drugiego, `n` – oś zgięcia kolana. Zwraca ruch obu ogniw (kolano zgina się
+/// w tę samą stronę co w modelu).
+fn fold(a: Vec3, k0: Vec3, b0: Vec3, b: Vec3, n: Vec3) -> (Mat4, Mat4) {
+    let (l1, l2) = ((k0 - a).length(), (b0 - k0).length());
+    let side = (k0 - a).dot(n.cross((b0 - a).normalize())).signum();
+    let u = (b - a).normalize();
+    let d = (b - a).length().clamp((l1 - l2).abs() + 1e-4, l1 + l2 - 1e-4);
+    let w = n.cross(u).normalize_or_zero();
+    let x = (l1 * l1 - l2 * l2 + d * d) / (2.0 * d);
+    let k = a + u * x + w * side * (l1 * l1 - x * x).max(0.0).sqrt();
+    let r1 = Quat::from_rotation_arc((k0 - a).normalize(), (k - a).normalize());
+    let r2 = Quat::from_rotation_arc((b0 - k0).normalize(), (b - k).normalize());
+    (Mat4::from_translation(a) * Mat4::from_quat(r1) * Mat4::from_translation(-a), Mat4::from_translation(k) * Mat4::from_quat(r2) * Mat4::from_translation(-k0))
+}
+
+/// Ruch części podwozia lewej strony (bez macierzy świata) – na postoju i w każdym innym położeniu.
+struct Local {
+    main: Mat4,
+    low: Mat4,
+    mtl: [Mat4; 2],
+    brace: [Mat4; 2],
+    nose: Mat4,
+    steer: Mat4,
+    ntl: [Mat4; 2],
+}
+
+/// `up` – schowanie (0–1), `ext_m`, `ext_n` – ugięcie amortyzatorów w pionie (m), `steer` – skręt kół (rad).
+fn local(up: f32, ext_m: f32, ext_n: f32, steer: f32) -> Local {
+    // główne: obrót do środka wokół osi wzdłuż kadłuba, tłoczysko w górę wzdłuż osi amortyzatora
+    let main = hinge(MAIN_PIVOT, MAIN_PIVOT + Vec3::X, up * MAIN_SWING.to_radians());
+    let ax = MAIN_AXIS.normalize();
+    let t = ax * (ext_m / ax.y);
+    let low = main * Mat4::from_translation(t);
+    let (m1, m2) = fold(MTL[0], MTL[1], MTL[2], MTL[2] + t, Vec3::Z);
+    // zastrzał: koniec w kadłubie stoi, koniec na goleni idzie z nią
+    let [f, k, s] = BRACE;
+    let (b1, b2) = fold(f, k, s, main.transform_point3(s), (k - f).cross(s - f).normalize());
+    // przednie: obrót do przodu, tłoczysko w górę, koła skręcane wokół osi amortyzatora
+    let nose = hinge(NOSE_PIVOT, NOSE_PIVOT + Vec3::Z, -up * NOSE_SWING.to_radians());
+    let na = NOSE_AXIS.normalize();
+    let tn = na * (ext_n / na.y);
+    let axle = NOSE_AXLE + tn;
+    let turn = nose * hinge(axle, axle + na, steer);
+    let (n1, n2) = fold(NTL[0], NTL[1], NTL[2], NTL[2] + tn, Vec3::Z);
+    Local { main, low, mtl: [main * m1, main * m2], brace: [b1, b2], nose, steer: turn * Mat4::from_translation(tn), ntl: [turn * n1, turn * n2] }
+}
+
+/// Położenie na postoju: podwozie wypuszczone, amortyzatory ugięte pod ciężarem.
+fn parked() -> Local {
+    local(0.0, MAIN_SAG, NOSE_SAG, 0.0)
+}
+
+fn inside(b: (Vec3, Vec3), lo: Vec3, hi: Vec3) -> bool {
+    lo.cmpge(b.0).all() && hi.cmple(b.1).all()
+}
+
+/// Węzeł bryły podwozia (lewa strona – numer węzła; prawa – numer + 1) i ruch z modelu do postoju.
+fn body(lo: Vec3, hi: Vec3, obj: u8) -> (u32, Mat4) {
+    let p = parked();
+    let (sm, sn) = (Mat4::from_translation(Vec3::new(MAIN_DX, 0.0, MAIN_DZ)), Mat4::from_translation(Vec3::X * NOSE_DX));
+    if hi.x < -10.0 {
+        // przednie
+        let (n, m) = if obj == OBJ_NOSE_WHEELS {
+            (N_STEER, p.steer)
+        } else if inside(BOX_NTL_UP, lo, hi) {
+            (N_NTL, p.ntl[0])
+        } else if inside(BOX_NTL_LO, lo, hi) {
+            (N_NTL + 1, p.ntl[1])
+        } else if lo.y < NOSE_CUT {
+            (N_STEER, p.steer)
+        } else {
+            (N_NOSE, p.nose)
+        };
+        return (n, sn * m);
+    }
+    // główne: lewa (z > 0) wprost, prawa przez odbicie (obszary, obiekty i ruch)
+    let r = lo.z < 0.0;
+    let i = r as usize;
+    let mir = Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0));
+    let (lo, hi) = if r { (Vec3::new(lo.x, lo.y, -hi.z), Vec3::new(hi.x, hi.y, -lo.z)) } else { (lo, hi) };
+    let (n, m) = if obj == OBJ_DOORS[i] {
+        (N_MAIN, p.main)
+    } else if OBJ_BRACE_UP[i].contains(&obj) {
+        (N_BRACE, p.brace[0])
+    } else if obj == OBJ_BRACE_LO[i] {
+        (N_BRACE + 2, p.brace[1])
+    } else if inside(BOX_MTL_UP, lo, hi) {
+        (N_MTL, p.mtl[0])
+    } else if inside(BOX_MTL_LO, lo, hi) {
+        (N_MTL + 2, p.mtl[1])
+    } else if obj == OBJ_WHEELS[i] || lo.y < MAIN_CUT {
+        (N_MAIN_LOW, p.low)
+    } else {
+        (N_MAIN, p.main)
+    };
+    (n + i as u32, if r { mir * sm * m * mir } else { sm * m })
 }
 
 pub fn add(mesh: &mut MeshBuilder) {
     tug(mesh);
     let part = Part::Gear.id();
-    let mut put = |p: &Piece, m: Mat, l: u32, r: u32| {
-        mesh.add(p, m, part | node::bits(l));
-        mesh.add(&p.mirrored_z(), m, part | node::bits(r));
-    };
-    // --- główne: goleń skośna (oś obrotu w skrzydle, koła na zewnątrz), amortyzator, nożyce, zastrzał
-    let piv = p3(MAIN_PIVOT);
-    let axle = p3(MAIN_AXLE);
-    let along = (axle - piv).normalize();
-    let mid = piv + (axle - piv) * 0.55;
-    let mut main: Vec<(Piece, Mat)> = vec![
-        (Piece::tube(piv + Vec3::Y * 0.1, mid, 0.13, 20), STRUT),
-        // oś obrotu golenia (poprzeczka w skrzydle)
-        (Piece::tube(piv - Vec3::X * 0.5, piv + Vec3::X * 0.5, 0.09, 14), STRUT),
-        // zastrzał boczny do kadłuba i nożyce przed amortyzatorem
-        (Piece::tube(piv + (axle - piv) * 0.4, pt(17.84, 2.55, 1.95), 0.06, 12), STRUT),
-        (Piece::tube(mid + Vec3::new(-0.16, 0.05, 0.0), axle + Vec3::new(-0.16, 0.35, 0.0), 0.03, 8), STRUT),
-    ];
-    // tłoczysko (głęboko w cylindrze – przy wysuniętym amortyzatorze nie powstaje szpara), oś i koła
-    let mut low: Vec<(Piece, Mat)> = vec![
-        (Piece::tube(mid - along * 0.6, axle + along * 0.05, 0.085, 18), CHROME),
-        (Piece::tube(axle - Vec3::Z * 0.55, axle + Vec3::Z * 0.55, 0.075, 14), STRUT),
-    ];
-    for s in [-1.0f32, 1.0] {
-        low.extend(wheel(axle + Vec3::Z * 0.465 * s, MAIN_R, 0.42, s));
-    }
-    for (p, m) in &low {
-        put(p, *m, N_MAIN_LOW, N_MAIN_LOW + 1);
-    }
-    // osłona na goleni (zamyka wnękę od strony skrzydła po schowaniu)
-    let side = Vec3::new(0.0, along.z, -along.y).normalize() * 0.17;
-    main.push((Piece::grid(&[-0.45, 0.45], &[0.05, 0.62], |u, v| piv + (axle - piv) * v + Vec3::X * u + side, None), PAINT));
-    for (p, m) in &main {
-        put(p, *m, N_MAIN, N_MAIN + 1);
-    }
-    // wnęki kół głównych w owiewce: ciemne zagłębienia pod kadłubem
-    let well = Piece::grid(&[17.2, 18.5], &[0.6, 1.75], |x, z| pt(x, 1.746, z), None);
-    mesh.add(&well, DARK, part);
-    mesh.add(&well.mirrored_z(), DARK, part);
-
-    // --- przednie: goleń z amortyzatorem, dwa koła na skręcanej osi, światła kołowania na goleni
-    let np = pt(NOSE_PIVOT.0, NOSE_PIVOT.1, 0.0);
-    let na = pt(NOSE_AXLE.0, NOSE_AXLE.1, 0.0);
-    let nm = np + (na - np) * 0.5;
-    let leg = [
-        (Piece::tube(np, nm, 0.1, 18), STRUT),
-        (Piece::tube(np - Vec3::Z * 0.35, np + Vec3::Z * 0.35, 0.07, 12), STRUT),
-        // zastrzał do przodu
-        (Piece::tube(np + (na - np) * 0.35, pt(NOSE_PIVOT.0 - 1.1, NOSE_PIVOT.1 + 0.1, 0.0), 0.045, 10), STRUT),
-    ];
-    for (p, m) in &leg {
-        mesh.add(p, *m, part | node::bits(N_NOSE));
-    }
-    let mut steer: Vec<(Piece, Mat)> = vec![(Piece::tube(nm - (na - np).normalize() * 0.45, na, 0.07, 16), CHROME), (Piece::tube(na - Vec3::Z * 0.34, na + Vec3::Z * 0.34, 0.05, 12), STRUT)];
-    for s in [-1.0f32, 1.0] {
-        steer.extend(wheel(na + Vec3::Z * 0.27 * s, NOSE_R, 0.23, s));
-    }
-    for (p, m) in &steer {
-        mesh.add(p, *m, part | node::bits(N_STEER));
-    }
+    super::a320_ckmesh::add(mesh, super::a320_ckmesh::GEAR, part, |lo, hi, obj| {
+        let (n, m) = body(lo, hi, obj);
+        (node::bits(n), m)
+    });
+    // wnęki kół głównych w owiewce: ciemne zagłębienia pod kadłubem, nad schowanymi kołami
+    let well = Piece::grid(&[17.2, 18.4], &[0.55, 1.7], |x, z| pt(x, 1.746, z), None);
+    mesh.add(&well, WELL, part);
+    mesh.add(&well.mirrored_z(), WELL, part);
     // drzwi wnęki przedniej: dwie podłużne klapy pod kadłubem
     let (x0, x1, hw) = NOSE_BAY;
     let bottom = |x: f32| fus_row(x)[1];
@@ -165,42 +264,45 @@ pub fn add(mesh: &mut MeshBuilder) {
     mesh.add(&bay.mirrored_z(), PAINT, part | node::bits(N_NOSE_DOOR + 1));
 }
 
-/// Punkt na goleni przedniej (do świateł kołowania): `k` – ułamek od osi obrotu do osi kół.
+/// Punkt na goleni przedniej (do świateł kołowania): `k` – ułamek od osi obrotu do osi kół (na postoju).
 pub fn nose_leg_point(k: f32) -> Vec3 {
-    let np = pt(NOSE_PIVOT.0, NOSE_PIVOT.1, 0.0);
-    let na = pt(NOSE_AXLE.0, NOSE_AXLE.1, 0.0);
-    np + (na - np) * k
+    NOSE_PIVOT + Vec3::X * NOSE_DX + (nose_axle_parked() - NOSE_PIVOT - Vec3::X * NOSE_DX) * k
 }
 
 pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState) {
     let up = st.gear_up.clamp(0.0, 1.0);
     let mirror = Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0));
-    // główne: obrót do środka wokół osi wzdłuż kadłuba (100°)
-    let piv = p3(MAIN_PIVOT);
-    let m = hinge(piv, piv + Vec3::X, up * 100f32.to_radians());
-    out[N_MAIN as usize] = world * m;
-    out[(N_MAIN + 1) as usize] = world * mirror * m * mirror;
-    // ugięcie amortyzatora: tłoczysko z kołami wsuwa się w cylinder wzdłuż goleni (o `stroke` w pionie)
-    let along = (p3(MAIN_AXLE) - piv).normalize();
-    let push = |s: f32| Mat4::from_translation(-along * (s / along.y.abs().max(0.3)) * (1.0 - up));
-    let low = m * push(st.stroke);
-    out[N_MAIN_LOW as usize] = world * low;
-    out[(N_MAIN_LOW + 1) as usize] = world * mirror * low * mirror;
-    // przednie: obrót do przodu (95°), koła skręcane wokół osi goleni (na ziemi, do ±75°)
-    let np = pt(NOSE_PIVOT.0, NOSE_PIVOT.1, 0.0);
-    let leg = hinge(np, np + Vec3::Z, -up * 95f32.to_radians());
-    out[N_NOSE as usize] = world * leg;
-    let na = pt(NOSE_AXLE.0, NOSE_AXLE.1, 0.0);
-    let steer = hinge(na, np, st.steer.clamp(-1.0, 1.0) * 75f32.to_radians() * (1.0 - up));
-    let dir = (np - na).normalize();
-    let push = Mat4::from_translation(dir * (st.stroke_nose / dir.y.abs().max(0.3)) * (1.0 - up));
-    out[N_STEER as usize] = world * leg * push * steer;
+    // ugięcie amortyzatorów: na ziemi postój plus odchyłka z laboratorium; w powietrzu wysunięte do końca
+    let ground = 1.0 - st.air.clamp(0.0, 1.0);
+    let ext_m = ((MAIN_SAG + st.stroke) * ground).clamp(0.0, MAIN_SAG + 0.15);
+    let ext_n = ((NOSE_SAG + st.stroke_nose) * ground).clamp(0.0, NOSE_SAG + 0.08);
+    let cur = local(up, ext_m, ext_n, st.steer.clamp(-1.0, 1.0) * 75f32.to_radians() * (1.0 - up));
+    let p = parked();
+    // siatka leży w położeniu postoju (przesunięta na miejsce goleni): ruch = obecne położenie po cofnięciu postoju
+    let shifted = |d: Vec3, c: Mat4, p: Mat4| Mat4::from_translation(d) * c * p.inverse() * Mat4::from_translation(-d);
+    let rel = |c: Mat4, p: Mat4| shifted(Vec3::X * NOSE_DX, c, p);
+    let mut pair = |n: u32, c: Mat4, p: Mat4| {
+        let m = shifted(Vec3::new(MAIN_DX, 0.0, MAIN_DZ), c, p);
+        out[n as usize] = world * m;
+        out[(n + 1) as usize] = world * mirror * m * mirror;
+    };
+    pair(N_MAIN, cur.main, p.main);
+    pair(N_MAIN_LOW, cur.low, p.low);
+    pair(N_MTL, cur.mtl[0], p.mtl[0]);
+    pair(N_MTL + 2, cur.mtl[1], p.mtl[1]);
+    pair(N_BRACE, cur.brace[0], p.brace[0]);
+    pair(N_BRACE + 2, cur.brace[1], p.brace[1]);
+    out[N_NOSE as usize] = world * rel(cur.nose, p.nose);
+    out[N_STEER as usize] = world * rel(cur.steer, p.steer);
+    out[N_NTL as usize] = world * rel(cur.ntl[0], p.ntl[0]);
+    out[(N_NTL + 1) as usize] = world * rel(cur.ntl[1], p.ntl[1]);
     // drzwi wnęki przedniej: otwarte, gdy goleń przechodzi (w obu położeniach krańcowych zamknięte)
     let open = (up * PI).sin().max(0.0).powf(0.4);
     let (x0, _, hw) = NOSE_BAY;
     let h = pt(x0, fus_row(x0)[1], hw);
     let d = hinge(h, h + Vec3::X, -open * 85f32.to_radians());
     out[N_NOSE_DOOR as usize] = world * d;
+    out[(N_NOSE_DOOR + 1) as usize] = world * mirror * d * mirror;
     // holownik: podpięty jedzie z samolotem, po odczepieniu odjeżdża do przodu i w bok
     out[N_TUG as usize] = if st.tug < 0.5 {
         Mat4::ZERO
@@ -208,12 +310,14 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState) {
         let k = (st.tug - 1.0).max(0.0);
         world * Mat4::from_translation(Vec3::new(-35.0 * k, 0.0, 12.0 * k * k))
     };
-    out[(N_NOSE_DOOR + 1) as usize] = world * mirror * d * mirror;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Oś kół głównych (w modelu, amortyzator wysunięty).
+    const MAIN_AXLE: Vec3 = Vec3::new(-0.327, -3.607, 3.871);
 
     fn st(up: f32) -> PlaneState {
         PlaneState { gear_up: up, ..Default::default() }
@@ -222,15 +326,39 @@ mod tests {
     #[test]
     fn gear_on_ground_and_tucked_away() {
         let mut out = [Mat4::IDENTITY; node::COUNT];
-        pose(&mut out, Mat4::IDENTITY, &st(1.0));
-        // schowane koło główne leży w owiewce pod kadłubem (|z| < 1,8 m, nad spodem owiewki)
-        let a = out[N_MAIN as usize].transform_point3(p3(MAIN_AXLE));
-        assert!(a.z.abs() < 1.4 && a.y > pt(0.0, 2.3, 0.0).y, "{a}");
-        // schowane koło przednie w nosie przed wnęką
-        let n = out[N_NOSE as usize].transform_point3(pt(NOSE_AXLE.0, NOSE_AXLE.1, 0.0));
-        assert!(n.x < pt(4.0, 0.0, 0.0).x && n.y > pt(0.0, 2.4, 0.0).y, "{n}");
-        // wypuszczone – drzwi wnęki zamknięte
+        // na postoju siatka stoi tak, jak jest (ruch – macierz jednostkowa)
         pose(&mut out, Mat4::IDENTITY, &st(0.0));
+        for n in [N_MAIN, N_MAIN_LOW, N_MTL, N_MTL + 2, N_BRACE, N_BRACE + 2, N_NOSE, N_STEER, N_NTL, N_NTL + 1] {
+            assert!(out[n as usize].abs_diff_eq(Mat4::IDENTITY, 1e-4), "węzeł {n}");
+        }
         assert!(out[N_NOSE_DOOR as usize].abs_diff_eq(Mat4::IDENTITY, 1e-5));
+        // nożyce i zastrzał: końce ogniw na swoich sworzniach także przy ugiętym i schowanym podwoziu
+        for (up, ext) in [(0.0, 0.0), (0.0, MAIN_SAG + 0.1), (0.5, 0.0), (1.0, 0.0)] {
+            let l = local(up, ext, 0.0, 0.0);
+            let t = MAIN_AXIS.normalize() * (ext / MAIN_AXIS.normalize().y);
+            assert!(l.mtl[0].transform_point3(MTL[0]).distance(l.main.transform_point3(MTL[0])) < 1e-3);
+            assert!(l.mtl[1].transform_point3(MTL[2]).distance(l.main.transform_point3(MTL[2] + t)) < 1e-3);
+            assert!(l.mtl[0].transform_point3(MTL[1]).distance(l.mtl[1].transform_point3(MTL[1])) < 1e-3, "kolano nożyc {up} {ext}");
+            assert!(l.brace[0].transform_point3(BRACE[0]).distance(BRACE[0]) < 1e-3);
+            assert!(l.brace[1].transform_point3(BRACE[2]).distance(l.main.transform_point3(BRACE[2])) < 2e-3, "zastrzał {up}");
+            assert!(l.brace[0].transform_point3(BRACE[1]).distance(l.brace[1].transform_point3(BRACE[1])) < 1e-3, "kolano zastrzału {up}");
+        }
+        // w powietrzu amortyzatory wysunięte, koła niżej niż na postoju
+        let mut air = st(0.0);
+        air.air = 1.0;
+        pose(&mut out, Mat4::IDENTITY, &air);
+        let parked = MAIN_AXLE + MAIN_AXIS.normalize() * (MAIN_SAG / MAIN_AXIS.normalize().y) + Vec3::new(MAIN_DX, 0.0, MAIN_DZ);
+        assert!(out[N_MAIN_LOW as usize].transform_point3(parked).y < parked.y - 0.3);
+        // schowane koło główne (amortyzator wysunięty, jak w locie) leży w owiewce pod kadłubem (|z| < 1,4 m,
+        // nad spodem owiewki)
+        let mut gone = st(1.0);
+        gone.air = 1.0;
+        pose(&mut out, Mat4::IDENTITY, &gone);
+        let parked_axle = MAIN_AXLE + MAIN_AXIS.normalize() * (MAIN_SAG / MAIN_AXIS.normalize().y) + Vec3::new(MAIN_DX, 0.0, MAIN_DZ);
+        let a = out[N_MAIN_LOW as usize].transform_point3(parked_axle);
+        assert!(a.z.abs() < 1.4 && a.y > pt(0.0, 2.3, 0.0).y, "{a}");
+        // schowane koło przednie w nosie przed wnęką, nad spodem kadłuba
+        let n = out[N_STEER as usize].transform_point3(nose_axle_parked());
+        assert!(n.x < pt(4.0, 0.0, 0.0).x && n.y > pt(0.0, 2.4, 0.0).y, "{n}");
     }
 }

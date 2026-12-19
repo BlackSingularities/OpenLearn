@@ -75,7 +75,7 @@ fn inside(b: (Vec3, Vec3), lo: Vec3, hi: Vec3) -> bool {
 
 pub fn add(mesh: &mut MeshBuilder) {
     let mirror = |b: (Vec3, Vec3)| (Vec3::new(b.0.x, b.0.y, -b.1.z), Vec3::new(b.1.x, b.1.y, -b.0.z));
-    super::a320_ckmesh::add(mesh, Part::Cockpit.id(), |lo, hi| {
+    let bits = |lo: Vec3, hi: Vec3| {
         if inside(STICK_BOX, lo, hi) {
             node::bits(N_STICK)
         } else if inside(mirror(STICK_BOX), lo, hi) {
@@ -95,7 +95,8 @@ pub fn add(mesh: &mut MeshBuilder) {
         } else {
             0
         }
-    });
+    };
+    super::a320_ckmesh::add(mesh, super::a320_ckmesh::COCKPIT, Part::Cockpit.id(), |lo, hi, _| (bits(lo, hi), Mat4::IDENTITY));
 }
 
 /// Ruch elementów kokpitu z położenia sterów i dźwigni.

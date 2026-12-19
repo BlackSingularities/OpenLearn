@@ -1073,7 +1073,7 @@ mod tests {
         assert!(((hi.x - lo.x) - 37.57).abs() < 0.35, "długość {}", hi.x - lo.x);
         assert!(((hi.z - lo.z) - 34.10).abs() < 0.15, "rozpiętość {}", hi.z - lo.z);
         assert!(((hi.y - GROUND) - 11.76).abs() < 0.1, "wysokość {}", hi.y - GROUND);
-        assert!((lo.y - GROUND).abs() < 0.01, "koła na ziemi");
+        assert!((lo.y - GROUND).abs() < 0.01, "koła na ziemi {}", lo.y - GROUND);
     }
 
     #[test]

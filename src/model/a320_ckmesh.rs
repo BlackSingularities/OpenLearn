@@ -1,28 +1,32 @@
-//! Siatka kokpitu A320 z modelu „A320 Cockpit 2” (davidmarton1987, CC-BY 4.0 – patrz CREDITS.md):
-//! wnętrze kabiny załogi z teksturami paneli. Plik `kokpit.olck` to wycinek modelu (sam kokpit, bez kadłuba
-//! i malowania) przeliczony na układ programu: x od nosa ku ogonowi, y w górę, z dodatnie w lewo, skala 1:1
-//! (metry), skompresowany zlibem. Układ: „OLCK”, liczba wierzchołków, indeksów i obiektów (u32), wierzchołki
-//! (położenie 3×f32, normalna 3×i8, współrzędne tekstury 2×f32, materiał u8, obiekt u8), indeksy (u32).
+//! Siatki z modelu „A320 Cockpit 2” (davidmarton1987, CC-BY 4.0 – patrz CREDITS.md): kokpit z teksturami
+//! paneli i podwozie. Pliki `.olck` to wycinki modelu (bez kadłuba, silników LEAP i malowania) przeliczone
+//! na układ programu: x od nosa ku ogonowi, y w górę, z dodatnie w lewo, skala 1:1 (metry), skompresowane
+//! zlibem. Układ: „OLCK”, liczba wierzchołków, indeksów i obiektów (u32), wierzchołki (położenie 3×f32,
+//! normalna 3×i8, współrzędne tekstury 2×f32, materiał u8, obiekt u8), indeksy (u32).
 //!
-//! Tekstury (pięć plików JPEG) łączy w jeden atlas [`crate::render::tex`]; tu współrzędne tekstury każdego
+//! Tekstury (pliki JPEG) łączy w jeden atlas [`crate::render::tex`]; tu współrzędne tekstury każdego
 //! materiału przechodzą na jego prostokąt w atlasie i trafiają do koloru wierzchołka (16 bitów na oś).
 
-use glam::Vec3;
+use glam::{Mat4, Vec3};
 
 use crate::geom::{MeshBuilder, Vertex, T_CABIN};
 
-const DATA: &[u8] = include_bytes!("../../assets/a320_cockpit/kokpit.olck");
+/// Kokpit (panele, pedestał, panel górny, konsole, fotele, ściany, podłoga).
+pub const COCKPIT: &[u8] = include_bytes!("../../assets/a320_cockpit/kokpit.olck");
+/// Podwozie: goleń przednia i dwie główne z kołami, zastrzałami i osłonami goleni.
+pub const GEAR: &[u8] = include_bytes!("../../assets/a320_gear/podwozie.olck");
 
 /// Rozmiar atlasu kokpitu (piksele).
 pub const ATLAS: [u32; 2] = [4096, 3072];
 
 /// Tekstury w atlasie: plik, lewy górny róg i bok (kwadrat, piksele).
-pub const IMAGES: [(&[u8], u32, u32, u32); 5] = [
+pub const IMAGES: [(&[u8], u32, u32, u32); 6] = [
     (include_bytes!("../../assets/a320_cockpit/panele.jpg"), 0, 0, 2048),
     (include_bytes!("../../assets/a320_cockpit/czesci.jpg"), 2048, 0, 2048),
     (include_bytes!("../../assets/a320_cockpit/lampki.jpg"), 0, 2048, 1024),
     (include_bytes!("../../assets/a320_cockpit/sciany.jpg"), 1024, 2048, 1024),
     (include_bytes!("../../assets/a320_cockpit/podloga.jpg"), 2048, 2048, 512),
+    (include_bytes!("../../assets/a320_gear/podwozie.jpg"), 2560, 2048, 1024),
 ];
 
 /// Materiał modelu → numer tekstury w [`IMAGES`] albo kolor jednolity (sRGB).
@@ -33,8 +37,11 @@ fn material(m: u8) -> Result<usize, [u8; 3]> {
         3 => Ok(2),
         4 => Ok(3),
         7 => Ok(4),
+        9 => Ok(5),
         // tkanina foteli (drobny wzór granatowej tkaniny)
         2 => Err([0x24, 0x33, 0x5e]),
+        // osłony goleni głównych – malowane jak spód samolotu
+        10 => Err([0xdf, 0xe2, 0xe6]),
         _ => Err([0xc4, 0xc8, 0xcc]),
     }
 }
@@ -49,8 +56,8 @@ pub struct Raw {
 }
 
 /// Rozpakowana siatka: wierzchołki i trójkąty.
-pub fn load() -> (Vec<Raw>, Vec<u32>) {
-    let raw = miniz_oxide::inflate::decompress_to_vec_zlib(DATA).expect("kokpit.olck: uszkodzony plik");
+pub fn load(data: &[u8]) -> (Vec<Raw>, Vec<u32>) {
+    let raw = miniz_oxide::inflate::decompress_to_vec_zlib(data).expect("plik .olck: uszkodzony");
     assert_eq!(&raw[0..4], b"OLCK");
     let u32_at = |o: usize| u32::from_le_bytes(raw[o..o + 4].try_into().unwrap());
     let f32_at = |o: usize| f32::from_le_bytes(raw[o..o + 4].try_into().unwrap());
@@ -113,16 +120,17 @@ fn bodies(verts: &[Raw], idx: &[u32]) -> (Vec<u32>, Vec<(Vec3, Vec3)>) {
     (lab, bb)
 }
 
-/// Dokłada kokpit do siatki samolotu. `node` wybiera węzeł bryły z jej obrysu (ruchome części: sidesticki,
-/// dźwignie) – 0 to część nieruchoma.
-pub fn add(mesh: &mut MeshBuilder, part: u32, node: impl Fn(Vec3, Vec3) -> u32) {
-    let (verts, idx) = load();
+/// Dokłada siatkę `data` do siatki samolotu. `node` wybiera węzeł bryły z jej obrysu (najmniejszy, największy
+/// narożnik) i numeru obiektu modelu – 0 to część nieruchoma – oraz przesunięcie, z jakim bryła trafia do
+/// siatki (np. goleń ugięta na postoju; zwykle macierz jednostkowa).
+pub fn add(mesh: &mut MeshBuilder, data: &[u8], part: u32, node: impl Fn(Vec3, Vec3, u8) -> (u32, Mat4)) {
+    let (verts, idx) = load(data);
     let (lab, bb) = bodies(&verts, &idx);
     let enc = |v: f32| {
         let q = (v.clamp(0.0, 1.0) * 65535.0).round() as u32;
         [(q >> 8) as u8, (q & 255) as u8]
     };
-    let vertex = |r: &Raw, bits: u32| {
+    let vertex = |r: &Raw, bits: u32, m: &Mat4| {
         let (col, flags) = match material(r.mat) {
             Ok(t) => {
                 let (_, x0, y0, s) = IMAGES[t];
@@ -134,22 +142,28 @@ pub fn add(mesh: &mut MeshBuilder, part: u32, node: impl Fn(Vec3, Vec3) -> u32) 
             }
             Err(c) => ([c[0], c[1], c[2], 70], 0),
         };
-        Vertex { pos: r.pos.to_array(), nrm: r.nrm.to_array(), col, part: part | flags | bits }
+        Vertex { pos: m.transform_point3(r.pos).to_array(), nrm: m.transform_vector3(r.nrm).to_array(), col, part: part | flags | bits }
     };
     let mut body_node = std::collections::HashMap::new();
-    let mut node_of = |b: u32| *body_node.entry(b).or_insert_with(|| node(bb[b as usize].0, bb[b as usize].1));
+    let mut node_of = |b: u32, obj: u8| *body_node.entry(b).or_insert_with(|| node(bb[b as usize].0, bb[b as usize].1, obj));
     // wierzchołki części nieruchomych wspólne; trójkąty ruchomych brył dostają własne (z bitami węzła)
-    let base = mesh.verts.len() as u32;
-    mesh.verts.extend(verts.iter().map(|r| vertex(r, 0)));
+    // (wspólne wierzchołki trafiają do siatki dopiero przy pierwszym użyciu – bez osieroconych punktów)
+    let mut shared = vec![u32::MAX; verts.len()];
     for t in idx.chunks(3) {
-        let bits = node_of(lab[t[0] as usize]);
-        if bits == 0 {
-            mesh.idx.extend(t.iter().map(|&i| base + i));
+        let (bits, m) = node_of(lab[t[0] as usize], verts[t[0] as usize].obj);
+        if bits == 0 && m == Mat4::IDENTITY {
+            for &i in t {
+                if shared[i as usize] == u32::MAX {
+                    shared[i as usize] = mesh.verts.len() as u32;
+                    mesh.verts.push(vertex(&verts[i as usize], 0, &Mat4::IDENTITY));
+                }
+                mesh.idx.push(shared[i as usize]);
+            }
             continue;
         }
         let (a, b, c) = (&verts[t[0] as usize], &verts[t[1] as usize], &verts[t[2] as usize]);
         let k = mesh.verts.len() as u32;
-        mesh.verts.extend([vertex(a, bits), vertex(b, bits), vertex(c, bits)]);
+        mesh.verts.extend([vertex(a, bits, &m), vertex(b, bits, &m), vertex(c, bits, &m)]);
         mesh.idx.extend([k, k + 1, k + 2]);
     }
 }
@@ -160,13 +174,23 @@ mod tests {
 
     #[test]
     fn cockpit_mesh_in_the_nose() {
-        let (v, i) = load();
+        let (v, i) = load(COCKPIT);
         assert!(v.len() > 500_000 && i.len() % 3 == 0);
         assert!(i.iter().all(|&k| (k as usize) < v.len()));
         // cały kokpit między nosem a kabiną pasażerską
         let (mn, mx) = v.iter().fold((Vec3::splat(1e9), Vec3::splat(-1e9)), |(a, b), r| (a.min(r.pos), b.max(r.pos)));
         assert!(mn.x > -17.0 && mx.x < -13.9, "{mn} {mx}");
         assert!(mx.z < 1.8 && mn.z > -1.8);
+    }
+
+    #[test]
+    fn gear_mesh_under_the_plane() {
+        let (v, i) = load(GEAR);
+        assert!(v.len() > 50_000 && i.iter().all(|&k| (k as usize) < v.len()));
+        // koła główne przy z ≈ ±3,9 m, przednie pod nosem; wszystko pod kadłubem
+        let (mn, mx) = v.iter().fold((Vec3::splat(1e9), Vec3::splat(-1e9)), |(a, b), r| (a.min(r.pos), b.max(r.pos)));
+        assert!(mn.x > -14.2 && mx.x < 0.5 && mx.y < -0.7, "{mn} {mx}");
+        assert!((mx.z - 4.53).abs() < 0.05 && (mn.z + 4.53).abs() < 0.05, "{mn} {mx}");
     }
 }
 

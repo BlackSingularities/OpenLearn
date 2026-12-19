@@ -4,13 +4,14 @@ Model Airbusa A320 jest budowany w kodzie programu (`src/model/a320.rs`) z równ
 dopisywane tutaj razem z kolejnymi podzespołami. Gotowe siatki i tekstury z modeli innych autorów są wymienione
 niżej z autorem i licencją.
 
-- **Kokpit A320 (siatka i tekstury)** – model „A320 Cockpit 2”, autor davidmarton1987
+- **Kokpit i podwozie A320 (siatki i tekstury)** – model „A320 Cockpit 2”, autor davidmarton1987
   (https://sketchfab.com/davidmarton1987), źródło
   https://sketchfab.com/3d-models/a320-cockpit-2-5fb0c671a91042c1a9d8f2cf3e2df021, licencja Creative Commons
   Uznanie autorstwa 4.0 (CC BY 4.0, http://creativecommons.org/licenses/by/4.0/). Zmiany: z modelu wycięto
-  samo wnętrze kokpitu (bez kadłuba, silników i malowania), przeliczono je na układ i skalę programu, tekstury
-  połączono w jeden atlas, sidestick pierwszego oficera to lustrzane odbicie sidesticka kapitana
-  (`assets/a320_cockpit/`, `src/model/a320_ckmesh.rs`).
+  wnętrze kokpitu oraz goleń przednią i główne z kołami (bez kadłuba, kabiny, silników i malowania),
+  przeliczono je na układ i skalę programu, tekstury połączono w jeden atlas; sidestick, dźwignie i pedały
+  oraz części podwozia (goleń, tłoczysko, nożyce, zastrzał, koła) rozdzielono na ruchome bryły, a osłony
+  goleni pomalowano jednolicie (`assets/a320_cockpit/`, `assets/a320_gear/`, `src/model/a320_ckmesh.rs`).
 
 - **Płatowiec (kadłub, owiewka skrzydła, skrzydło, usterzenie, położenie gondoli i podwozia)** – wymiary zmierzone
   przekrojami we własnych modelach SketchUp autora programu (narzędzie `tools/skp/skp.py` czyta pliki `.skp`
