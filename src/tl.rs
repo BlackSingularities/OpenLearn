@@ -169,6 +169,9 @@ pub struct Pose {
     /// Zawór wylotowy kabiny (0–1) i maski tlenowe (0–1).
     pub ofv: Option<f32>,
     pub masks: f32,
+    /// Laboratorium załadunku: drzwi ładowni (0–1), kontenery i podnośniki.
+    pub cargo_door: Option<f32>,
+    pub loading: Option<crate::model::a320_hold::Loading>,
 }
 
 /// Stan małych symulacji (zerowany przy zmianie zakładki).
@@ -430,6 +433,20 @@ impl Sim {
                     FusMode::Decomp => {
                         let d = crate::fu::decomp(t);
                         Pose { pitch: d.pitch, bank: d.bank, spoil: d.spoilers, ofv: Some(0.0), masks: d.masks, run: Some(1.0), thrust: Some(if d.idle { 0.05 } else { 0.7 }), lights: Some([true, true, true, false, false]), ..Default::default() }
+                    }
+                    FusMode::Water => {
+                        let w = crate::fu::water(t);
+                        let air = !w.ground;
+                        Pose { ground: w.ground, pitch: if air && w.alt < crate::fu::CRZ - 10.0 { 2.5 } else { 0.0 }, ofv: Some(if air { 0.2 } else { 1.0 }), run: Some(if air { 1.0 } else { 0.0 }), thrust: Some(if air { 0.6 } else { 0.0 }), lights: Some([true, air, air, false, false]), ..Default::default() }
+                    }
+                    FusMode::Cargo => {
+                        let (door, l) = crate::fu::cargo(t);
+                        Pose { ground: true, run: Some(0.0), thrust: Some(0.0), cargo_door: Some(door), loading: Some(l), lights: Some([true, false, false, false, false]), ..Default::default() }
+                    }
+                    FusMode::Fire => {
+                        let f = crate::fu::fire(t);
+                        let air = !f.ground;
+                        Pose { ground: f.ground, pitch: 0.0, ofv: Some(if air { 0.2 } else { 1.0 }), run: Some(1.0), thrust: Some(if air { if f.alt < crate::fu::CRZ - 10.0 { 0.1 } else { 0.6 } } else { 0.05 }), lights: Some([true, true, air, false, false]), ..Default::default() }
                     }
                 };
             }

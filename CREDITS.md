@@ -71,6 +71,12 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   (uproszczone), maski pasażerów wypadające przy kabinie na ok. 14 000 ft, cztery na trzy fotele. Wymiary
   i położenia przewodów, temperatury, prawo sterowania ciśnieniem i przebieg zniżania awaryjnego – przybliżone,
   poglądowe.
+- **Woda, załadunek i pożar ładowni A320** – według ogólnodostępnych opisów Airbusa: zbiornik wody pitnej ok. 200 l
+  za przednią ładownią, ciśnienie w zbiorniku z upustu silników albo ze sprężarki, zbiornik ścieków ok. 170 l
+  z tyłu, toalety próżniowe z generatorem podciśnienia poniżej 16 000 ft, dwa podgrzewane maszty odpływowe,
+  kontenery LD3-45 (przednia ładownia 3, tylna 4) i ładownia luzem, jedna butla z halonem na obie ładownie
+  (jedna dysza z przodu, dwie z tyłu), czujniki dymu w parach. Położenia rur, zbiorników, paneli i butli,
+  podnośniki i wózki, środek ciężkości i stężenia gazu – przybliżone, poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

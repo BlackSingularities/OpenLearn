@@ -331,6 +331,14 @@ impl App {
             }
             goal.plane.ofv = ps.ofv.unwrap_or(1.0);
             goal.plane.masks = ps.masks;
+            goal.plane.loading = ps.loading;
+            if let Some(d) = ps.cargo_door {
+                goal.plane.cargo = d;
+            }
+            if ps.loading.is_some() {
+                // kontenery laboratorium zamiast stałych (te pojawiają się po jednym w zakładkach postoju)
+                goal.plane.load = 0.0;
+            }
             if let crate::tl::TlMode::Fus(fm) = m {
                 if crate::fu::done(fm, self.tl.t) && self.replay.is_none() {
                     self.replay = Some(Replay::Lab);

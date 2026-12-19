@@ -1570,6 +1570,8 @@ fn fuselage() -> Module {
             el("Ładownia tylna", "Druga ładownia za skrzydłem, z ładownią na bagaż luzem na końcu.", [5.0, -1.2, 0.6]),
             el("Gródź tylna", "Kopuła zamykająca szczelną część kadłuba z tyłu. Za nią ogon nie ma ciśnienia.", [13.6, 0.35, 0.5]),
             el("Pakiety klimatyzacji", "Dwie chłodziarki w owiewce pod środkiem skrzydła. Robią z gorącego powietrza z silników zimne i suche.", [-3.8, -1.75, 0.85]),
+            el("Zbiornik wody", "Walec na ok. 200 l wody pitnej pod podłogą, za przednią ładownią.", [-5.75, -1.55, 0.0]),
+            el("Zbiornik ścieków", "Zbiornik ścieków z toalet (ok. 170 l), za ładownią na bagaż luzem.", [10.55, -1.2, 0.0]),
             el("Mieszalnik", "Walec pod podłogą przed centropłatem. Miesza świeże powietrze z pakietów z przefiltrowanym powietrzem z kabiny.", [-5.55, -0.75, 0.0]),
         ],
         tabs: vec![
@@ -1662,12 +1664,47 @@ fn fuselage() -> Module {
                  człowiek ma tylko kilkadziesiąt sekund, zanim straci zdolność rozsądnego działania. Piloci zakładają \
                  własne maski i od razu sprowadzają samolot na ok. 3 km – to **zniżanie awaryjne**.",
             ),
+            fus_lab(
+                "Woda i toalety",
+                FusMode::Water,
+                "Samolot ma własną „instalację wodno-kanalizacyjną”, tylko że musi działać na wysokości 11 km, przy mrozie \
+                 za burtą i bez żadnej pompy. Lewa połowa samolotu jest zdjęta – widać rury pod podłogą po prawej \
+                 stronie.\n\n\
+                 Z przodu, pod podłogą za przednią ładownią, stoi **zbiornik wody pitnej** (ok. 200 l). Z tyłu, za \
+                 ładownią na bagaż luzem, jest **zbiornik ścieków** (ok. 170 l). Wodę z umywalek i kuchni – tzw. \
+                 **szarą wodę** – samolot wylewa za burtę przez podgrzewane **maszty odpływowe**, a ścieki zostają \
+                 w zbiorniku do lądowania.\n\n\
+                 Przebieg idzie od napełniania przed lotem, przez spłukanie toalety w locie, aż do opróżniania \
+                 zbiorników po lądowaniu. Woda pitna jest **niebieska**, szara woda – **szara**, a ścieki – **brązowe**.",
+            ),
+            fus_lab(
+                "Załadunek ładowni",
+                FusMode::Cargo,
+                "Bagaż pasażerów jedzie pod podłogą, w dwóch ładowniach: przedniej i tylnej. Lewa połowa samolotu jest \
+                 zdjęta, więc widać ładownie od środka i duże **drzwi ładowni** w prawej burcie.\n\n\
+                 A320 jest jedynym samolotem tej wielkości, do którego bagaż można ładować w **kontenerach** – \
+                 niskich LD3-45. Wiele linii ładuje jednak walizki luzem, po jednej – samolot pozwala na jedno i \
+                 drugie. Tu kontenery przywożą wózki, a **podnośniki** unoszą je do progu drzwi.\n\n\
+                 Na końcu liczy się nie tylko to, ile ładunku jest na pokładzie, ale też **gdzie** – od tego zależy \
+                 środek ciężkości samolotu.",
+            ),
+            fus_lab(
+                "Pożar ładowni",
+                FusMode::Fire,
+                "Pożar w zamkniętej ładowni to jedna z najgroźniejszych sytuacji w locie – nikt tam nie zajrzy i nie \
+                 da się go zgasić gaśnicą z ręki. Dlatego ładownie A320 mają własną ochronę: **czujniki dymu** \
+                 w stropie, ognioodporne ściany i **instalację gaśniczą** z butlą gazu.\n\n\
+                 Przebieg pokazuje, co się dzieje od pierwszego dymu w kontenerze w przedniej ładowni do lądowania: \
+                 jak czujniki wykrywają dym, co widzą piloci na ekranie, jak gaz trafia do ładowni i dlaczego \
+                 samolot i tak musi jak najszybciej wylądować. Lewa połowa samolotu jest zdjęta – widać ładownię od \
+                 środka.",
+            ),
         ],
     }
 }
 
-/// Zakładka z przebiegiem kadłuba: w locie; ciśnienie – w przekroju (bez lewej połowy, widać prawą instalację),
-/// dekompresja – z przejścia w zamkniętej kabinie.
+/// Zakładka z przebiegiem kadłuba: w przekroju (bez lewej połowy, widać instalację prawej burty), dekompresja –
+/// z przejścia w zamkniętej kabinie. Na ziemi albo w locie – według przebiegu.
 fn fus_lab(title: &'static str, m: FusMode, text: &'static str) -> Tab {
     let (eye, target, inside) = crate::fu::view(m, 0);
     let v = View { eye, target, inside, wide: 0.0 };
@@ -1677,10 +1714,10 @@ fn fus_lab(title: &'static str, m: FusMode, text: &'static str) -> Tab {
         p.run = 1.0;
         p.thrust = 0.6;
     });
-    if m == FusMode::Press {
-        t.half_left()
-    } else {
+    if m == FusMode::Decomp {
         t
+    } else {
+        t.half_left()
     }
 }
 

@@ -33,9 +33,9 @@ pub const HOLD_FLOOR: f32 = 2.18;
 const HOLD_TOP: f32 = 3.38;
 pub const HOLDS: [(f32, f32); 3] = [(7.0, 11.8), (19.85, 26.15), (26.15, 27.95)];
 /// Kontenery: początki (x), długość.
-const FWD_CANS: [f32; 3] = [7.10, 8.66, 10.22];
-const AFT_CANS: [f32; 4] = [19.95, 21.51, 23.07, 24.63];
-const CAN_L: f32 = 1.53;
+pub(crate) const FWD_CANS: [f32; 3] = [7.10, 8.66, 10.22];
+pub(crate) const AFT_CANS: [f32; 4] = [19.95, 21.51, 23.07, 24.63];
+pub(crate) const CAN_L: f32 = 1.53;
 
 const CARPET: Mat = Mat::new(0x39404d, 0.1);
 const LINING: Mat = Mat::new(0xe9e7e1, 0.35);
@@ -158,7 +158,7 @@ fn triple() -> Vec<(Piece, Mat)> {
 }
 
 /// Kontener LD3-45 (z obciętymi górnymi narożnikami pod obrys kadłuba): od x do x + CAN_L.
-fn container(x: f32) -> Vec<(Piece, Mat)> {
+pub(crate) fn container(x: f32) -> Vec<(Piece, Mat)> {
     let y0 = HOLD_FLOOR + 0.03;
     let sec = [(0.78f32, y0), (0.78, y0), (1.16, y0 + 0.45), (1.16, y0 + 0.45), (1.16, y0 + 1.13), (1.16, y0 + 1.13)];
     let ring = |x: f32| -> Vec<Vec3> {

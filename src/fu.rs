@@ -13,6 +13,9 @@ use crate::story::{sm, st, stage_at, total, Stage};
 pub enum FusMode {
     Press,
     Decomp,
+    Water,
+    Cargo,
+    Fire,
 }
 
 const PRESS: &[Stage] = &[
@@ -34,10 +37,43 @@ const DECOMP: &[Stage] = &[
     st("Bezpieczna wysokość", [56, 189, 248], 8.0, "Samolot leci na ok. 3 km. Można oddychać bez masek, a załoga kieruje się na najbliższe lotnisko."),
 ];
 
+const WATER: &[Stage] = &[
+    st("Napełnianie na ziemi", [96, 165, 250], 9.0, "Przed lotem pod samolot podjeżdża wóz z wodą pitną. Mechanik otwiera klapkę panelu w spodzie kadłuba za skrzydłem i podłącza wąż. Woda płynie rurą aż do zbiornika z przodu – walca na ok. 200 litrów pod podłogą, tuż za przednią ładownią. Wcześniej personel wybiera na panelu przy drzwiach, ile wody zatankować: na krótki lot mniej, bo każdy litr to dodatkowy ciężar i więcej spalonego paliwa. Gdy zbiornik ma tyle, ile trzeba, zawór sam się zamyka."),
+    st("Sprężone powietrze zamiast pompy", [165, 180, 252], 8.0, "W instalacji nie ma pompy wody. Do górnej części zbiornika wpływa sprężone powietrze – w locie z upustu silników, a na ziemi z małej sprężarki obok zbiornika. Powietrze naciska na wodę i wypycha ją do rur – jak w syfonie do wody gazowanej. W zbiorniku jest wtedy ok. 1,7 bara. Czujnik na górze mierzy, ile zostało wody."),
+    st("Rury pod podłogą", [56, 189, 248], 8.0, "Samolot startuje. Pod podłogą kabiny, przy prawej burcie, biegną obok siebie trzy rury: niebieska z wodą pitną, szara z wodą z umywalek i brązowa – ścieki. Woda pitna płynie od zbiornika do przodu, do kuchni i toalety przy kokpicie, i do tyłu – do toalet i kuchni na końcu kabiny. Rura jest owinięta otuliną, a w zimnych miejscach także taśmą grzewczą – w locie za burtą jest ok. −56 °C, a w rurze nie może zamarznąć woda."),
+    st("Kuchnie i umywalki", [34, 211, 238], 8.0, "Przy każdej kuchni i toalecie od rury odchodzi odgałęzienie w górę, przez podłogę. Na każdym jest żółta dźwignia zaworu: gdy coś cieknie, personel zamyka wodę tylko w tym jednym miejscu. W kuchni woda trafia do ekspresów do kawy i warników, a w toalecie – do umywalki. Mały podgrzewacz pod umywalką grzeje wodę do ok. 50 °C, więc nie da się poparzyć, a kran sam się zamyka po kilku sekundach."),
+    st("Szara woda i maszty", [148, 163, 184], 8.0, "Woda z umywalek i zlewów w kuchniach – tzw. szara woda – nie wraca do zbiornika. Spływa rurą do jednego z dwóch masztów odpływowych – małych płetw pod kadłubem: przedni zbiera ją z przodu kabiny, tylny – z tyłu. W locie wypycha ją różnica ciśnień, na ziemi spływa sama. Maszty są podgrzewane prądem, więc woda nie zamarza w nich mimo mrozu – wylatuje i rozpyla się w powietrzu w drobną mgiełkę."),
+    st("Spłukanie toalety", [161, 98, 7], 9.0, "Pasażer naciska przycisk. Najpierw zawór pryska na misę odrobinę wody – ok. 0,2 litra (w domu 6–9 litrów). Potem na kilka sekund otwiera się zawór pod muszlą. Rura ścieków ma w środku dużo niższe ciśnienie niż kabina, więc zawartość zostaje gwałtownie zassana – stąd głośny syk. Z toalety przy kokpicie ścieki pędzą rurą pod podłogą przez cały samolot do zbiornika ścieków (ok. 170 litrów) z tyłu, za ładownią na bagaż luzem."),
+    st("Skąd podciśnienie", [120, 113, 108], 9.0, "Zbiornik ścieków jest połączony rurą z powietrzem za burtą. Wysoko ciśnienie na zewnątrz jest kilka razy niższe niż w kabinie i to ono zasysa ścieki – bez żadnej pompy. Separator na górze zbiornika oddziela powietrze od ścieków i wypuszcza za burtę samo powietrze. Przy zniżaniu różnica ciśnień maleje, więc poniżej ok. 16 000 stóp (ok. 5 km) i na ziemi włącza się generator podciśnienia – dmuchawa, która sama wysysa powietrze ze zbiornika."),
+    st("Opróżnianie po locie", [87, 83, 78], 9.0, "Ścieki nigdy nie są wyrzucane w powietrzu. Po lądowaniu pod tył samolotu podjeżdża wóz do toalet. Mechanik podłącza gruby wąż do panelu w spodzie kadłuba i otwiera zawór spustowy – zbiornik opróżnia się do wozu. Potem przez drugie złącze wpuszcza wodę, która płucze zbiornik od środka, a na koniec dolewa trochę płynu dezynfekującego. Gdy zbiornik się zapełni, toalety przestają działać – dlatego załoga widzi, ile miejsca zostało."),
+    st("Mróz na postoju", [203, 213, 225], 7.0, "Gdy samolot ma stać na mrozie bez ogrzewania, np. przez noc, wodę trzeba spuścić – zamarznięta rozsadziłaby rury i zbiornik. Mechanik otwiera zawór spustu w panelu obsługi wody i woda wypływa z rur i zbiornika. Rano samolot napełnia się od nowa."),
+];
+
+const CARGO: &[Stage] = &[
+    st("Drzwi ładowni", [56, 189, 248], 5.0, "Przednia i tylna ładownia mają w prawym boku kadłuba duże drzwi, otwierane do góry przez siłownik hydrauliczny. Obsługuje je pracownik z panelu przy drzwiach – samolot nie potrzebuje do tego pracujących silników. Do drzwi podjeżdżają podnośniki, a za nimi wózki z kontenerami."),
+    st("Kontenery LD3-45", [167, 139, 250], 5.0, "A320 to jedyny samolot tej wielkości, do którego bagaż można wkładać w kontenerach. Są to niskie kontenery LD3-45 – mają tylko ok. 1,1 m wysokości, a górne narożniki są ścięte pod zaokrąglony kadłub. Kontener zsuwa się z wózka na pomost podnośnika, a nożyce unoszą pomost do progu drzwi."),
+    st("Ładownia przednia", [245, 158, 11], 12.5, "Kontener przejeżdża przez drzwi, a potem jedzie po rolkach w podłodze ładowni na swoje miejsce, gdzie blokują go zaczepy. Ładownię zapełnia się od miejsc najdalszych od drzwi – na końcu to przy samych drzwiach. W przedniej ładowni mieszczą się trzy kontenery."),
+    st("Ładownia tylna i bagaż luzem", [34, 197, 94], 16.0, "Tylna ładownia, za wnęką podwozia, mieści cztery kontenery – tu ładowanie jest przyspieszone. Za nią jest jeszcze mała ładownia na bagaż luzem, z osobnymi drzwiami. Tu walizki układa się ręcznie, np. wózki dziecięce i bagaż spóźnionych pasażerów. Każdy kontener ma swoje miejsce w planie załadunku – obsługa sprawdza jego numer, zanim go zablokuje."),
+    st("Środek ciężkości", [239, 68, 68], 7.0, "Drzwi się zamykają i ryglują, a pomosty zjeżdżają w dół. Od tego, jak ciężar rozłożył się między przodem a tyłem, zależy środek ciężkości samolotu – gdyby był za daleko z przodu albo z tyłu, samolotem trudno byłoby sterować. Dlatego przed odlotem piloci dostają dokument z rozkładem ładunku i na jego podstawie ustawiają trymer."),
+];
+
+const FIRE: &[Stage] = &[
+    st("Zarzewie", [249, 115, 22], 8.0, "Samolot jest w przelocie. W jednym z kontenerów w przedniej ładowni zaczyna się tlić bagaż – np. uszkodzona bateria litowa w walizce. Ładownia jest zamknięta i nikt do niej nie zajrzy, a samolotem nie da się zjechać na pobocze. Dlatego ładownia ma własną ochronę: czujniki dymu, ognioodporne ściany i instalację gaśniczą."),
+    st("Wykrycie dymu", [239, 68, 68], 8.0, "W stropie ładowni wiszą czujniki dymu – zawsze dwa obok siebie, na dwóch osobnych obwodach. W środku każdego świeci światełko: dym je rozprasza i czujnik to wyczuwa. Alarm zapala się dopiero wtedy, gdy dym wyczują oba czujniki z pary – jeden mógłby się pomylić, np. przez kurz albo mgłę."),
+    st("Alarm w kokpicie", [220, 38, 38], 8.0, "W kokpicie rozlega się dzwonek, migają czerwone lampki, a ekran ECAM pokazuje komunikat SMOKE FWD CARGO SMOKE z listą czynności. Gdy ładownia ma wentylację, jej zawory same się zamykają, a piloci wyłączają wentylatory kabiny, żeby dym nie trafił do pasażerów. W kabinie nikt niczego nie widzi ani nie czuje – o pożarze wiedzą tylko piloci."),
+    st("Wyrzut gazu", [226, 232, 240], 9.0, "Pilot podnosi osłonę i wciska przycisk DISCH. Ładunek pirotechniczny w głowicy butli przebija membranę i w kilkadziesiąt sekund gaz gaśniczy – halon – wylatuje przez dyszę w stropie przedniej ładowni. W ładowni robi się ok. 5–6% gazu: tyle wystarczy, żeby przerwać spalanie, a dla ludzi to stężenie nie jest groźne. A320 ma jedną butlę na obie ładownie – druga głowica kieruje ją do tylnej, gdzie są dwie dysze."),
+    st("Gaz trzyma pożar", [165, 180, 252], 8.0, "Gaz powoli ucieka przez nieszczelności, a tlący się bagaż mógłby znów się zapalić. Ładownia jest jednak szczelna i ognioodporna, a gazu wystarcza na mniej więcej godzinę – przez ten czas jego stężenie nie spada poniżej ok. 3%. Butla jest już pusta, więc drugiego pożaru nie byłoby czym gasić."),
+    st("Do najbliższego lotniska", [34, 197, 94], 8.0, "Gaz dusi pożar, ale go całkiem nie gasi. Na ekranie świeci LAND ASAP – wylądować jak najszybciej. Piloci od razu zmieniają kurs na najbliższe odpowiednie lotnisko i zaczynają zniżanie. A320 lata zwykle nad lądem, więc lotnisko jest najczęściej w zasięgu kilkunastu–kilkudziesięciu minut."),
+    st("Lądowanie i straż", [250, 204, 21], 8.0, "Po lądowaniu samolot zatrzymuje się na drodze kołowania, a przy nim czeka straż pożarna. Strażacy najpierw sprawdzają kamerą termowizyjną, jak gorąca jest burta przy ładowni. Drzwi ładowni otwierają dopiero gotowi do gaszenia – świeże powietrze mogłoby na nowo rozpalić żar."),
+];
+
 pub fn stages(m: FusMode) -> &'static [Stage] {
     match m {
         FusMode::Press => PRESS,
         FusMode::Decomp => DECOMP,
+        FusMode::Water => WATER,
+        FusMode::Cargo => CARGO,
+        FusMode::Fire => FIRE,
     }
 }
 
@@ -70,6 +106,44 @@ pub fn right_path(p: Vec<Vec3>) -> Vec<Vec3> {
 pub fn view(m: FusMode, i: usize) -> (Vec3, Vec3, bool) {
     let v = |e: Vec3, t: Vec3, inside: bool| (e, t, inside);
     match m {
+        FusMode::Water => {
+            use crate::model::a320_hold as h;
+            let tk = h::water_tank();
+            let ws = h::waste_tank();
+            match i {
+                0 => v(h::water_panel() + Vec3::new(2.2, -0.6, -4.2), h::water_panel() + Vec3::new(-0.4, 0.5, 0.0), false),
+                1 => v(tk + Vec3::new(0.9, 0.55, 2.6), tk + Vec3::new(0.15, 0.0, -0.4), false),
+                2 => v(pt(17.0, 4.6, 6.5), pt(17.0, 3.3, -1.3), false),
+                3 => v(h::lav() + Vec3::new(-1.9, 0.2, 3.4), h::lav() + Vec3::new(0.2, -0.6, -0.3), false),
+                4 => v(pt(27.0, 1.6, -5.2), pt(28.8, 2.7, -0.5), false),
+                5 => v(pt(26.6, 3.5, 3.6), ws + Vec3::new(0.2, 0.4, -0.6), false),
+                6 => v(ws + Vec3::new(1.8, 0.4, 2.6), ws + Vec3::new(0.3, 0.1, -0.4), false),
+                7 => v(h::waste_panel() + Vec3::new(1.6, -0.7, -3.6), h::waste_panel() + Vec3::new(-0.4, 0.5, 0.0), false),
+                _ => v(pt(21.0, 1.2, -7.5), pt(25.0, 2.4, -0.5), false),
+            }
+        }
+        FusMode::Cargo => {
+            use crate::model::a320_skin::CARGO as C;
+            let (f, a) = (C[0].0, C[1].0);
+            match i {
+                0 => v(pt(f + 6.5, 2.4, -10.0), pt(f, 2.0, -2.8), false),
+                1 => v(pt(f + 4.2, 2.1, -9.6), pt(f, 1.3, -4.4), false),
+                2 => v(pt(9.6, 3.95, 4.3), pt(9.2, 2.35, -1.3), false),
+                3 => v(pt(a - 0.9, 3.95, 4.5), pt(a - 1.2, 2.35, -1.3), false),
+                _ => v(pt(17.0, 3.5, -26.0), pt(17.0, 2.6, 0.0), false),
+            }
+        }
+        FusMode::Fire => {
+            use crate::model::a320_hold as h;
+            match i {
+                0 | 6 => v(pt(10.9, 3.0, 3.2), pt(9.3, 2.65, -0.3), false),
+                1 => v(pt(11.2, 2.85, 2.9), pt(9.3, 3.3, -0.2), false),
+                2 => v(pt(4.0, 6.0, 12.0), pt(9.0, 3.2, 0.0), false),
+                3 => v(h::bottle() + Vec3::new(1.5, 0.5, 3.6), h::bottle() + Vec3::new(-1.1, 0.35, -0.2), false),
+                4 => v(pt(9.4, 3.15, 4.3), pt(9.4, 2.7, -0.6), false),
+                _ => v(pt(2.0, 14.0, -34.0), pt(16.0, 3.5, 0.0), false),
+            }
+        }
         FusMode::Decomp => {
             // na stojąco w przejściu przed wyjściami nad skrzydłem, twarzą do tyłu: fotele i panele nad nimi
             v(pt(11.4, 5.15, 0.05), pt(15.6, 4.55, -0.95), true)
@@ -357,6 +431,135 @@ pub fn tuc(cab: f32) -> Option<f32> {
     Some(12.0)
 }
 
+/* ------------------------------------------------------------------ woda i ścieki */
+
+fn smooth(x: f32) -> f32 {
+    let u = x.clamp(0.0, 1.0);
+    u * u * (3.0 - 2.0 * u)
+}
+
+/// Stan instalacji wody i ścieków: wysokość lotu i różnica ciśnień, ilość wody i ścieków (0–1), źródło
+/// powietrza w zbiorniku wody, generator podciśnienia, grzałki masztów, temperatura za burtą, spłukanie.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Water {
+    pub alt: f32,
+    pub dp: f32,
+    pub ground: bool,
+    pub water: f32,
+    pub waste: f32,
+    pub air_bar: f32,
+    /// Powietrze w zbiorniku: ze sprężarki (na ziemi) albo z upustu silników.
+    pub compressor: bool,
+    pub vac_gen: bool,
+    pub mast_hot: bool,
+    pub oat: f32,
+    /// Spłukanie: 0 – brak, 1 – płukanie misy, 2 – zawór otwarty (ssanie), z postępem 0–1.
+    pub flush: (u8, f32),
+    pub flushes: u32,
+}
+
+pub const VAC_GEN_FT: f32 = 16000.0;
+pub const WATER_L: f32 = 200.0;
+pub const WASTE_L: f32 = 170.0;
+
+pub fn water(t: f32) -> Water {
+    let s = WATER;
+    let st = |i: usize| crate::story::start(s, i);
+    let stage = stage_at(s, t).max(0) as usize;
+    let (c0, c1) = (st(2), st(3));
+    let (d0, d1) = (st(6), st(7));
+    let alt = if t < c0 || t >= d1 { 0.0 } else if t < c1 { CRZ * smooth((t - c0) / (c1 - c0)) } else if t < d0 { CRZ } else { CRZ * (1.0 - smooth((t - d0) / (d1 - d0))) };
+    let ground = alt < 1.0;
+    let dp = if ground { 0.0 } else { cabin_dp(alt) };
+    let water = if t < st(1) { 0.3 + 0.7 * smooth((t - 1.0) / (s[0].dur - 2.0)) } else if t < st(8) { 1.0 - 0.55 * ((t - st(2)) / (st(7) - st(2))).clamp(0.0, 1.0) } else { 0.45 * (1.0 - smooth((t - st(8) - 1.0) / 4.5)) };
+    let fl = st(5) + 2.0;
+    let waste = if t < st(7) { 0.04 + 0.6 * ((t - st(2)) / (st(7) - st(2))).clamp(0.0, 1.0) + if t > fl + 2.0 { 0.01 } else { 0.0 } } else { 0.65 * (1.0 - smooth((t - st(7) - 1.5) / 4.5)) + 0.03 * smooth((t - st(7) - 6.5) / 1.5) };
+    let flush = if t >= fl && t < fl + 1.0 { (1, t - fl) } else if t >= fl + 1.0 && t < fl + 4.0 { (2, (t - fl - 1.0) / 3.0) } else { (0, 0.0) };
+    let flushes = (((t - st(2)) / (st(7) - st(2))).clamp(0.0, 1.0) * 186.0) as u32 + u32::from(t > fl);
+    let oat = 15.0 - 1.98 * alt.min(36089.0) / 1000.0;
+    Water {
+        alt,
+        dp,
+        ground,
+        water,
+        waste,
+        air_bar: if stage == 8 { 1.7 * (1.0 - smooth((t - st(8)) / 2.0)) } else { 1.7 },
+        compressor: ground && stage != 8,
+        vac_gen: alt < VAC_GEN_FT && stage != 8,
+        mast_hot: stage != 8,
+        oat: if ground { if stage == 8 { -12.0 } else { 15.0 } } else { oat },
+        flush,
+        flushes,
+    }
+}
+
+/* ------------------------------------------------------------------ załadunek */
+
+/// Stan załadunku w chwili: otwarcie drzwi ładowni i ułożenie kontenerów, przednia ładownia od etapu 1,
+/// tylna od etapu 3 (przyspieszona), bagaż luzem pod koniec etapu 3.
+pub fn cargo(t: f32) -> (f32, crate::model::a320_hold::Loading) {
+    use crate::model::a320_hold as h;
+    let s = CARGO;
+    let st = |i: usize| crate::story::start(s, i);
+    let door = smooth((t - 0.5) / 3.5) * (1.0 - smooth((t - st(4) - 0.5) / 3.0));
+    let tf = t - st(1);
+    let k = h::hold_time(1) / (s[3].dur - 1.6);
+    let ta = (t - st(3)) * k;
+    (door, h::loading(tf, ta, t > st(4) - 1.2))
+}
+
+/* ------------------------------------------------------------------ pożar ładowni */
+
+/// Stan ochrony ładowni: żar (0–1) i dym (0–1), czujniki z pary, które wyczuły dym (0–2), alarm, gaz w butli
+/// (0–1), stężenie gazu w ładowni (%), wysokość lotu, minuty do lądowania i zapasu gazu.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Fire {
+    pub glow: f32,
+    pub smoke: f32,
+    pub det: u8,
+    pub alarm: bool,
+    pub bottle: f32,
+    pub agent: f32,
+    pub alt: f32,
+    pub to_land: f32,
+    pub reserve: f32,
+    pub ground: bool,
+    pub cab_fans: bool,
+}
+
+pub const FIRE_RESERVE_MIN: f32 = 60.0;
+pub const FIRE_DIVERT_MIN: f32 = 25.0;
+
+pub fn fire(t: f32) -> Fire {
+    let s = FIRE;
+    let st = |i: usize| crate::story::start(s, i);
+    let dis = st(3) + 1.5;
+    let glow = if t < dis { smooth(t / 2.0) } else { (1.0 - smooth((t - dis) / 3.0)).max(if t > st(6) { 0.3 } else { 0.08 }) };
+    let smoke = if t < st(3) { smooth(t / 6.0) } else { (1.0 - smooth((t - dis) / 6.0)) * 0.9 + 0.1 * (1.0 - smooth((t - st(5)) / 6.0)) };
+    let det = if t < st(1) + 1.5 { 0 } else if t < st(1) + 4.0 { 1 } else { 2 };
+    let bottle = 1.0 - smooth((t - dis) / 2.5);
+    let end = st(6) + 4.0;
+    // stężenie gazu: szybki wyrzut, potem powoli spada, w skróconym czasie do ok. 3,4%
+    let agent = if t < dis { 0.0 } else if t < dis + 1.5 { 5.8 * smooth((t - dis) / 1.5) } else { 5.8 - 2.4 * ((t - dis - 1.5) / (end - dis - 1.5)).clamp(0.0, 1.0).sqrt() };
+    let d0 = st(5);
+    let alt = if t < d0 { CRZ } else if t < end { CRZ * (1.0 - smooth((t - d0) / (end - d0))) } else { 0.0 };
+    let to_land = if t < st(2) { FIRE_DIVERT_MIN } else { FIRE_DIVERT_MIN * (1.0 - ((t - st(2)) / (end - st(2))).clamp(0.0, 1.0)) };
+    let used = if t < dis { 0.0 } else { (FIRE_DIVERT_MIN - to_land) + 2.0 };
+    Fire {
+        glow,
+        smoke: smoke.clamp(0.0, 1.0),
+        det,
+        alarm: det >= 2,
+        bottle: bottle.clamp(0.0, 1.0),
+        agent,
+        alt,
+        to_land,
+        reserve: if t < dis { FIRE_RESERVE_MIN } else { FIRE_RESERVE_MIN - used },
+        ground: alt < 1.0,
+        cab_fans: t < st(2) + 2.0,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -369,6 +572,38 @@ mod tests {
         assert!(p.cab < 8000.0);
         // na ziemi zawór otwarty
         assert!(press(press_total()).valve > 0.95);
+    }
+
+    #[test]
+    fn water_and_waste_cycle() {
+        let st = |i: usize| crate::story::start(WATER, i);
+        assert!(water(st(1)).water > 0.95, "napełniony po etapie 1");
+        let w = water(st(5) + 3.0);
+        assert!(!w.ground && w.flush.0 == 2 && !w.vac_gen, "w przelocie ssie różnica ciśnień");
+        assert!(water(st(6) + 7.0).vac_gen, "przy zniżaniu generator");
+        assert!(water(st(8) - 0.5).waste < 0.1 && water(st(8) + 7.0).water < 0.02);
+    }
+
+    #[test]
+    fn cargo_loaded_and_doors_closed() {
+        let (d, l) = cargo(total(CARGO) + 0.4);
+        assert!(d < 0.02 && l.bulk);
+        assert!(l.cans.iter().all(|c| c.is_some_and(|v| v.length() < 1e-3)), "{:?}", l.cans);
+        assert!(l.deck.iter().all(|&y| (y - crate::model::a320_hold::DECK_LOW).abs() < 0.01));
+        let (d, _) = cargo(crate::story::start(CARGO, 1));
+        assert!(d > 0.95, "drzwi otwarte przed pierwszym kontenerem");
+    }
+
+    #[test]
+    fn fire_agent_holds_above_three_percent() {
+        let st = |i: usize| crate::story::start(FIRE, i);
+        assert!(!fire(st(1)).alarm && fire(st(2)).alarm);
+        for k in 0..40 {
+            let t = st(4) + k as f32 * (total(FIRE) - st(4)) / 40.0;
+            let f = fire(t);
+            assert!(f.agent > 3.0 && f.agent < 6.0, "{t}: {}", f.agent);
+            assert!(f.reserve > f.to_land, "gazu musi starczyć do lądowania");
+        }
     }
 
     #[test]

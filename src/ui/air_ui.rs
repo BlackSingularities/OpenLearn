@@ -40,6 +40,7 @@ pub(crate) fn draw(c: &Ctx, m: FusMode) {
     match m {
         FusMode::Press => press(c, t, i),
         FusMode::Decomp => decomp(c, t, i),
+        _ => super::hold_ui::draw(c, m),
     }
 }
 
@@ -66,18 +67,18 @@ fn flows() -> Vec<(usize, Vec<Vec3>, Color32)> {
 }
 
 /// Wykres: serie (punkty, kolor), zakresy osi, poziome linie odniesienia, znacznik chwili.
-struct Chart {
-    xr: (f32, f32),
-    yr: (f32, f32),
-    series: Vec<(Vec<(f32, f32)>, Color32)>,
-    hlines: Vec<(f32, Color32, &'static str)>,
-    marker: f32,
-    label: &'static str,
-    xlabel: &'static str,
+pub(super) struct Chart {
+    pub(super) xr: (f32, f32),
+    pub(super) yr: (f32, f32),
+    pub(super) series: Vec<(Vec<(f32, f32)>, Color32)>,
+    pub(super) hlines: Vec<(f32, Color32, &'static str)>,
+    pub(super) marker: f32,
+    pub(super) label: &'static str,
+    pub(super) xlabel: &'static str,
 }
 
 impl Chart {
-    fn paint(&self, p: &Painter, r: Rect) {
+    pub(super) fn paint(&self, p: &Painter, r: Rect) {
         p.rect_filled(r, 6.0, Color32::from_white_alpha(8));
         let map = |x: f32, y: f32| pos2(r.left() + (x - self.xr.0) / (self.xr.1 - self.xr.0) * r.width(), r.bottom() - 4.0 - (y - self.yr.0) / (self.yr.1 - self.yr.0) * (r.height() - 22.0));
         for (y, cl, s) in &self.hlines {
@@ -102,7 +103,7 @@ impl Chart {
     }
 }
 
-fn bar(i: &mut Info, frac: f32, cl: Color32, label: String) {
+pub(super) fn bar(i: &mut Info, frac: f32, cl: Color32, label: String) {
     i.draw(26.0, move |p, r| {
         let t = Rect::from_min_size(r.min + vec2(0.0, 14.0), vec2(r.width(), 8.0));
         p.rect_filled(t, 4.0, Color32::from_white_alpha(16));
@@ -111,7 +112,7 @@ fn bar(i: &mut Info, frac: f32, cl: Color32, label: String) {
     });
 }
 
-fn mono(p: &Painter, at: Pos2, a: Align2, t: &str, col: Color32, size: f32) {
+pub(super) fn mono(p: &Painter, at: Pos2, a: Align2, t: &str, col: Color32, size: f32) {
     p.text(at, a, t, FontId::new(size, theme::bold()), col);
 }
 
