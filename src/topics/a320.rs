@@ -782,18 +782,18 @@ fn cockpit() -> Module {
         icon: icon::STEERING_WHEEL,
         part: Some(Part::Cockpit),
         elements: vec![
-            el("Panel główny", "Sześć jednakowych ekranów: przed każdym pilotem PFD i ND, pośrodku dwa ekrany ECAM o silnikach i systemach.", [-15.95, 0.38, 0.5]),
-            el("Osłona z FCU", "Daszek nad ekranami chroni je przed słońcem. Na nim panel autopilota (FCU): pokrętła prędkości, kursu, wysokości i wznoszenia.", [-15.86, 0.47, 0.0]),
-            el("Pedestał", "Konsola między fotelami: komputery nawigacyjne (MCDU), dźwignie, radia.", [-15.15, 0.14, 0.0]),
-            el("Dźwignie ciągu", "Dwie dźwignie z zatrzaskami CL, FLX/MCT i TOGA. Do tyłu – odwracacz ciągu.", [-15.5, 0.32, -0.05]),
+            el("Panel główny", "Sześć jednakowych ekranów: przed każdym pilotem PFD i ND, pośrodku dwa ekrany ECAM o silnikach i systemach.", [-16.3, 0.3, 0.5]),
+            el("Osłona z FCU", "Daszek nad ekranami chroni je przed słońcem. Na nim panel autopilota (FCU): pokrętła prędkości, kursu, wysokości i wznoszenia.", [-16.15, 0.62, 0.0]),
+            el("Pedestał", "Konsola między fotelami: komputery nawigacyjne (MCDU), dźwignie, radia.", [-15.35, -0.05, 0.0]),
+            el("Dźwignie ciągu", "Dwie dźwignie z zatrzaskami CL, FLX/MCT i TOGA. Do tyłu – odwracacz ciągu.", [-15.83, 0.06, -0.09]),
             el("Panel górny", "Przełączniki systemów: paliwo, prąd, hydraulika, klimatyzacja, światła. Zgaszony przycisk znaczy: wszystko w porządku.", [-15.4, 1.2, 0.0]),
-            el("Sidestick", "Mały drążek z boku fotela zamiast wolantu. Ruch sidesticka trafia do komputerów sterowania lotem.", [-15.34, 0.36, 1.2]),
-            el("Fotel kapitana", "Kapitan siedzi po lewej, pierwszy oficer po prawej. Fotele przesuwają się elektrycznie.", [-14.95, 0.55, 0.57]),
+            el("Sidestick", "Mały drążek z boku fotela zamiast wolantu. Ruch sidesticka trafia do komputerów sterowania lotem.", [-15.34, 0.47, 1.0]),
+            el("Fotel kapitana", "Kapitan siedzi po lewej, pierwszy oficer po prawej. Fotele przesuwają się elektrycznie.", [-14.95, 0.55, 0.77]),
         ],
         tabs: vec![
             Tab::new(
                 "Kokpit A320",
-                view([-14.45, 1.0, 0.0], [-15.95, 0.2, 0.0]),
+                view([-14.45, 1.0, 0.0], [-16.1, 0.2, 0.0]),
                 "Kokpit A320 jest dla **dwóch pilotów**. Kapitan siedzi po lewej, pierwszy oficer po prawej, \
                  a wszystko, czego potrzebują, jest w zasięgu ręki: ekrany przed nimi, dźwignie między nimi, \
                  przełączniki nad głową.\n\n\
@@ -805,7 +805,7 @@ fn cockpit() -> Module {
             .inside(),
             Tab::new(
                 "Sześć ekranów",
-                view([-14.75, 0.9, 0.0], [-15.94, 0.21, 0.0]),
+                view([-14.8, 0.66, 0.0], [-16.3, 0.24, 0.0]),
                 "Przed każdym pilotem są dwa ekrany: **PFD** (najważniejsze przyrządy lotu) i **ND** (mapa \
                  z trasą). Pośrodku dwa ekrany **ECAM**: górny (E/WD) pokazuje silniki, klapy i ostrzeżenia, \
                  dolny (SD) – wybrany system, tu podwozie i hamulce.\n\n\
@@ -815,7 +815,7 @@ fn cockpit() -> Module {
             .inside(),
             Tab::new(
                 "PFD – przyrządy lotu",
-                view([-15.42, 0.3, 0.8], [-15.93, 0.205, 0.8]),
+                view([-15.78, 0.43, 0.541], [-16.34, 0.264, 0.541]),
                 "Na środku **sztuczny horyzont**: niebieskie niebo, brązowa ziemia, żółty symbol samolotu. \
                  Gdy samolot się przechyla, horyzont obraca się na ekranie.\n\n\
                  Po lewej taśma **prędkości** (w węzłach), po prawej **wysokości** (w stopach) i prędkości \
@@ -832,7 +832,7 @@ fn cockpit() -> Module {
             .ctl(play("Ruchy sidesticka", Anim::Sidestick)),
             Tab::new(
                 "Sidestick i pedały",
-                view([-14.85, 0.68, 0.72], [-15.36, 0.2, 1.16]),
+                view([-14.98, 0.72, 0.62], [-15.34, 0.4, 1.0]),
                 "Pilot steruje **sidestickiem** – małym drążkiem z boku fotela. W lewo i w prawo przechyla \
                  samolot, do siebie i od siebie podnosi i opuszcza nos. Pedały pod nogami poruszają sterem \
                  kierunku.\n\n\
@@ -1361,7 +1361,7 @@ fn tail() -> Module {
 /* ------------------------------------------------------------------ systemy */
 
 /// Ujęcie dolnego ekranu ECAM z fotela między pilotami.
-const SD_VIEW: ([f32; 3], [f32; 3]) = ([-15.71, 0.33, 0.0], [-15.93, 0.08, 0.0]);
+const SD_VIEW: ([f32; 3], [f32; 3]) = ([-15.78, 0.21, -0.012], [-16.27, 0.057, -0.012]);
 
 fn sys_tab(title: &'static str, page: f32, text: &'static str) -> Tab {
     Tab::new(title, view(SD_VIEW.0, SD_VIEW.1), text)
@@ -1819,7 +1819,7 @@ fn fus_lab(title: &'static str, m: FusMode, text: &'static str) -> Tab {
 
 /// Ekran nawigacyjny kapitana z bliska (kokpit, lot).
 fn nd_tab(title: &'static str, text: &'static str) -> Tab {
-    Tab::new(title, view([-15.56, 0.27, 0.505], [-15.93, 0.205, 0.505]), text)
+    Tab::new(title, view([-15.8, 0.42, 0.345], [-16.34, 0.264, 0.345]), text)
         .inside()
         .focus(Part::Radar)
         .plane(|p| {
@@ -1933,7 +1933,7 @@ fn radar() -> Module {
             .ctl(Ctl::Toggle { field: Field::E(EP::Wxt), label: "Tryb WX+T (turbulencje)" }),
             Tab::new(
                 "Uskok wiatru przy podejściu",
-                view([-15.4, 0.32, 0.64], [-15.93, 0.215, 0.64]),
+                view([-15.78, 0.43, 0.541], [-16.34, 0.264, 0.541]),
                 "Pod burzą może powstać gwałtowny prąd powietrza w dół (**mikroburst**): powietrze uderza w ziemię \
                  i rozlewa się na boki. Samolot podchodzący do lądowania najpierw dostaje wiatr w nos i przybywa mu \
                  prędkości. Zaraz potem wpada w prąd w dół i wiatr w ogon – traci prędkość i wysokość tuż nad ziemią. \

@@ -1159,6 +1159,8 @@ dependencies = [
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1873,6 +1875,7 @@ dependencies = [
  "half",
  "image",
  "log",
+ "miniz_oxide 0.8.9",
  "naga",
  "open",
  "serde",

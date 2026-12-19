@@ -138,6 +138,62 @@ fn plain_fmt(device: &wgpu::Device, queue: &wgpu::Queue, px: [u8; 4], array: boo
     tex.create_view(&wgpu::TextureViewDescriptor { dimension: Some(if array { wgpu::TextureViewDimension::D2Array } else { wgpu::TextureViewDimension::D2 }), ..Default::default() })
 }
 
+/// Atlas tekstur kokpitu A320 (pięć plików JPEG modelu kokpitu) z mipmapami liczonymi tutaj (średnia 2×2).
+fn cockpit_atlas(device: &wgpu::Device, queue: &wgpu::Queue) -> wgpu::TextureView {
+    use crate::model::a320_ckmesh::{ATLAS, IMAGES};
+    let (w, h) = (ATLAS[0] as usize, ATLAS[1] as usize);
+    let mut px = vec![0u8; w * h * 4];
+    for &(bytes, x0, y0, s) in &IMAGES {
+        let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg).expect("tekstura kokpitu").to_rgba8();
+        let img = if img.width() != s { image::imageops::resize(&img, s, s, image::imageops::FilterType::Triangle) } else { img };
+        for y in 0..s as usize {
+            let src = &img.as_raw()[y * s as usize * 4..(y + 1) * s as usize * 4];
+            let o = ((y0 as usize + y) * w + x0 as usize) * 4;
+            px[o..o + s as usize * 4].copy_from_slice(src);
+        }
+    }
+    let levels = 7;
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("atlas kokpitu"),
+        size: wgpu::Extent3d { width: w as u32, height: h as u32, depth_or_array_layers: 1 },
+        mip_level_count: levels,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let (mut lw, mut lh) = (w, h);
+    for l in 0..levels {
+        queue.write_texture(
+            wgpu::TexelCopyTextureInfo { texture: &tex, mip_level: l, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            &px,
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(lw as u32 * 4), rows_per_image: Some(lh as u32) },
+            wgpu::Extent3d { width: lw as u32, height: lh as u32, depth_or_array_layers: 1 },
+        );
+        if l + 1 == levels {
+            break;
+        }
+        // następny poziom: średnia czterech pikseli w przestrzeni liniowej (przybliżenie potęgą 2)
+        let (nw, nh) = (lw / 2, lh / 2);
+        let mut next = vec![0u8; nw * nh * 4];
+        for y in 0..nh {
+            for x in 0..nw {
+                for c in 0..4 {
+                    let at = |xx: usize, yy: usize| px[(yy * lw + xx) * 4 + c] as f32 / 255.0;
+                    let q = [at(2 * x, 2 * y), at(2 * x + 1, 2 * y), at(2 * x, 2 * y + 1), at(2 * x + 1, 2 * y + 1)];
+                    let v = if c == 3 { q.iter().sum::<f32>() / 4.0 } else { (q.iter().map(|v| v * v).sum::<f32>() / 4.0).sqrt() };
+                    next[(y * nw + x) * 4 + c] = (v * 255.0 + 0.5) as u8;
+                }
+            }
+        }
+        px = next;
+        lw = nw;
+        lh = nh;
+    }
+    tex.create_view(&wgpu::TextureViewDescriptor::default())
+}
+
 pub fn load(device: &wgpu::Device, queue: &wgpu::Queue) -> Tex {
     let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("faktury"),
@@ -159,7 +215,7 @@ pub fn load(device: &wgpu::Device, queue: &wgpu::Queue) -> Tex {
         panels: plain(device, queue, [154, 168, 182, 255], false),
         nmats: plain_fmt(device, queue, flat, true, lin),
         npanels: plain_fmt(device, queue, flat, false, lin),
-        cabin: plain(device, queue, [214, 216, 218, 255], false),
+        cabin: cockpit_atlas(device, queue),
         nrm_layer: [0.0; MAX_LAYERS],
         sampler,
         means: [[1.0; 4]; MAX_LAYERS],

@@ -1,7 +1,16 @@
 # Źródła i licencje materiałów zewnętrznych
 
-Open Learn 2.x nie zawiera siatek, tekstur ani kodu z cudzych modeli. Model Airbusa A320 jest budowany w kodzie
-programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisywane tutaj razem z kolejnymi podzespołami.
+Model Airbusa A320 jest budowany w kodzie programu (`src/model/a320.rs`) z równań i liczb; źródła liczb są
+dopisywane tutaj razem z kolejnymi podzespołami. Gotowe siatki i tekstury z modeli innych autorów są wymienione
+niżej z autorem i licencją.
+
+- **Kokpit A320 (siatka i tekstury)** – model „A320 Cockpit 2”, autor davidmarton1987
+  (https://sketchfab.com/davidmarton1987), źródło
+  https://sketchfab.com/3d-models/a320-cockpit-2-5fb0c671a91042c1a9d8f2cf3e2df021, licencja Creative Commons
+  Uznanie autorstwa 4.0 (CC BY 4.0, http://creativecommons.org/licenses/by/4.0/). Zmiany: z modelu wycięto
+  samo wnętrze kokpitu (bez kadłuba, silników i malowania), przeliczono je na układ i skalę programu, tekstury
+  połączono w jeden atlas, sidestick pierwszego oficera to lustrzane odbicie sidesticka kapitana
+  (`assets/a320_cockpit/`, `src/model/a320_ckmesh.rs`).
 
 - **Płatowiec (kadłub, owiewka skrzydła, skrzydło, usterzenie, położenie gondoli i podwozia)** – wymiary zmierzone
   przekrojami we własnych modelach SketchUp autora programu (narzędzie `tools/skp/skp.py` czyta pliki `.skp`
@@ -17,9 +26,8 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   producentów. Wszystko zbudowane w kodzie z tych liczb, bez gotowych siatek.
 - **Kabina i ładownie A320** – podłoga, rzędy foteli, schowki, kuchnie i toalety z pomiarów wnętrza we własnym
   modelu autora; kontenery LD3-45 i ładownie z dokumentacji Airbusa. Zbudowane w kodzie, bez gotowych siatek.
-- **Kokpit A320** – wymiary paneli (panel środkowy, pedestał, panel górny, panele EFIS i ENG MASTER) z pomiarów
-  własnych modeli kokpitu autora; rozkład ekranów, dźwigni i przełączników według ogólnodostępnych opisów kokpitu
-  Airbusa. Bryły i obraz ekranów (PFD, ND, E/WD, SD) rysowane w kodzie od zera.
+- **Obraz ekranów kokpitu A320** – PFD, ND, E/WD i SD rysowane w kodzie od zera według ogólnodostępnych opisów
+  kokpitu Airbusa; kładzione na szybki ekranów modelu kokpitu (wyżej).
 - **Skrzydło, usterzenie i systemy A320** – położenia klap, zakresy wychyleń sterów i parametry systemów
   (hydraulika 3000 psi, sieć 115 V/400 Hz i 28 V, zbiorniki paliwa, upust powietrza) według ogólnodostępnych opisów
   Airbusa A320; strony dolnego ekranu ECAM (HYD, ELEC, FUEL, BLEED) rysowane w kodzie od zera, uproszczone.
