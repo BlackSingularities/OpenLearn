@@ -379,6 +379,15 @@ fn radar(mesh: &mut MeshBuilder) {
     mesh.add(&Piece::tube(p(RADOME_X - 0.03, py - 0.25, 0.08), p(RADOME_X - 0.03, py - 0.55, 0.08), 0.025, 8), BEACON, part);
 }
 
+/// Środek przedniej strony płyty anteny (układ programu, bez położenia samolotu) przy kącie przemiatania
+/// i pochyleniu (°) – stąd wychodzi wiązka w nakładce radaru.
+pub fn radar_face(az: f32, tilt: f32) -> Vec3 {
+    let (px, py) = RADAR_PIVOT;
+    let c = p(px, py, 0.0);
+    let m = hinge(c, c + Vec3::Y, -az.to_radians()) * hinge(c, c + Vec3::Z, -tilt.to_radians());
+    m.transform_point3(p(px - DISH_ARM - 0.02, py, 0.0))
+}
+
 /// Rejestratory: FDR i CVR – pomarańczowe skrzynki z odblaskowymi paskami i lokalizatorem podwodnym.
 fn recorders(mesh: &mut MeshBuilder) {
     let part = Part::Recorders.id();
@@ -411,8 +420,11 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState, time: f
     // antena przemiata ±60° co 4 s (tylko na pokaz, przy podniesionej owiewce)
     let (px, py) = RADAR_PIVOT;
     let c = p(px, py, 0.0);
-    let a = 60f32.to_radians() * (time * TAU / 4.0).sin() * open;
-    out[node::ANTENNA as usize] = world * hinge(c, c + Vec3::Y, a);
+    out[node::ANTENNA as usize] = world * match st.radar {
+        // laboratorium: kąt przemiatania (w prawo +, czyli ku −z) i pochylenie (w dół −)
+        Some([az, tilt]) => hinge(c, c + Vec3::Y, -az.to_radians()) * hinge(c, c + Vec3::Z, -tilt.to_radians()),
+        None => hinge(c, c + Vec3::Y, 60f32.to_radians() * (time * TAU / 4.0).sin() * open),
+    };
 }
 
 #[cfg(test)]

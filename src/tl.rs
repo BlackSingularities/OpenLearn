@@ -48,6 +48,8 @@ pub enum TlMode {
     Fus(crate::fu::FusMode),
     /// Drzwi (przebiegi etapami): otwieranie, uzbrajanie, zjeżdżalnia, wyjście nad skrzydłem, ewakuacja, ciśnienie.
     Door(crate::dr::DoorMode),
+    /// Radar pogodowy: przemiatanie anteny w locie, podejście przez uskok wiatru.
+    Wx(crate::wx::WxMode),
 }
 
 impl TlMode {
@@ -172,6 +174,8 @@ pub struct Pose {
     /// Laboratorium załadunku: drzwi ładowni (0–1), kontenery i podnośniki.
     pub cargo_door: Option<f32>,
     pub loading: Option<crate::model::a320_hold::Loading>,
+    /// Antena radaru: kąt przemiatania i pochylenie (°).
+    pub radar: Option<[f32; 2]>,
 }
 
 /// Stan małych symulacji (zerowany przy zmianie zakładki).
@@ -190,6 +194,8 @@ pub struct Sim {
     pub th: f32,
     /// Ujęcie kamery zależne od ustawień zakładki (np. ujęcie wirów, widok 3D wycinka).
     pub view_key: i32,
+    /// Radar: klucz ustawień podejścia (zmiana – przebieg od nowa).
+    pub wx_key: i32,
     /// Opływ plastra skrzydła: cząstki i linie czasu.
     pub flow: crate::wl::Flow,
     // odchylenie niekorzystne
@@ -277,6 +283,10 @@ pub struct Params {
     /// APU: pobór prądu (kVA), usterka przy wyłączaniu.
     pub ap_load: f32,
     pub ap_fault: usize,
+    /// Radar: pochylenie anteny (°), zasięg ND (NM), PWS włączony.
+    pub tilt: f32,
+    pub wrange: f32,
+    pub pws_on: bool,
 }
 
 impl Params {
@@ -320,6 +330,9 @@ impl Params {
             snow: s.on(EP::LSnow),
             ap_load: s.e(EP::ApLoad).clamp(0.0, crate::ap::GEN_KVA),
             ap_fault: (s.e(EP::ApFault).round() as usize).min(4),
+            tilt: s.e(EP::Tilt),
+            wrange: s.e(EP::WRange).clamp(10.0, 160.0),
+            pws_on: s.on(EP::PwsOn),
         }
     }
     /// Wznios efektywny: geometryczny + efekt położenia skrzydła.
@@ -447,6 +460,30 @@ impl Sim {
                         let f = crate::fu::fire(t);
                         let air = !f.ground;
                         Pose { ground: f.ground, pitch: 0.0, ofv: Some(if air { 0.2 } else { 1.0 }), run: Some(1.0), thrust: Some(if air { if f.alt < crate::fu::CRZ - 10.0 { 0.1 } else { 0.6 } } else { 0.05 }), lights: Some([true, true, air, false, false]), ..Default::default() }
+                    }
+                };
+            }
+            TlMode::Wx(m) => {
+                use crate::wx::WxMode;
+                // przełączenie PWS – podejście od nowa
+                let key = 1 + pr.pws_on as i32;
+                if m == WxMode::Pws && self.wx_key != key {
+                    self.wx_key = key;
+                    self.t = 0.0;
+                }
+                self.pose = match m {
+                    WxMode::Scan => Pose { radar: Some([crate::wx::sweep(self.t), pr.tilt]), run: Some(1.0), thrust: Some(0.6), lights: Some([true, true, true, false, false]), ..Default::default() },
+                    WxMode::Pws => {
+                        let a = crate::wx::approach(self.t, pr.pws_on);
+                        Pose {
+                            pitch: a.pitch,
+                            flaps: 1.0,
+                            radar: Some([crate::wx::sweep(self.t), -1.0]),
+                            run: Some(1.0),
+                            thrust: Some(if a.ga { 1.0 } else { 0.35 }),
+                            lights: Some([true, true, true, true, false]),
+                            ..Default::default()
+                        }
                     }
                 };
             }

@@ -205,6 +205,8 @@ pub struct PlaneState {
     /// Zawór wylotowy kabiny (otwarcie 0–1) i maski tlenowe (0 – schowane, 1 – wypadły).
     pub ofv: f32,
     pub masks: f32,
+    /// Antena radaru w laboratorium: kąt przemiatania i pochylenie (°); None – ruch na pokaz przy podniesionej owiewce.
+    pub radar: Option<[f32; 2]>,
     /// Laboratorium załadunku: kontenery, podnośniki i wózki (None – sprzętu nie ma).
     pub loading: Option<super::a320_hold::Loading>,
 }
@@ -254,6 +256,7 @@ impl Default for PlaneState {
             apu_lab: None,
             ofv: 1.0,
             masks: 0.0,
+            radar: None,
             loading: None,
         }
     }
@@ -304,6 +307,7 @@ impl PlaneState {
         self.apu_lab = to.apu_lab;
         self.ofv = to.ofv;
         self.masks = to.masks;
+        self.radar = to.radar;
         self.loading = to.loading;
         if to.loading.is_some() {
             self.cargo = to.cargo;

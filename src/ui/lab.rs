@@ -215,6 +215,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         TlMode::Door(m) => super::doors_ui::draw(&c, m),
         TlMode::Apu(m) => super::apu_ui::draw(&c, &pr, m),
         TlMode::Fus(m) => super::air_ui::draw(&c, m),
+        TlMode::Wx(m) => super::wx_ui::draw(&c, &pr, m),
     }
 }
 

@@ -5,6 +5,7 @@ pub mod card;
 pub mod home;
 pub mod air_ui;
 pub mod hold_ui;
+pub mod wx_ui;
 pub mod apu_ui;
 pub mod doors_ui;
 pub mod gear_ui;

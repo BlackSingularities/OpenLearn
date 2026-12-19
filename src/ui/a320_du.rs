@@ -2,6 +2,8 @@
 //! tryby autopilota), ND (róża kursów w trybie ARC, trasa), E/WD (obroty N1, temperatura spalin, klapy, memo)
 //! i SD (strona podwozia). Obraz idzie do atlasu, a atlas na szkła ekranów w scenie 3D.
 
+use std::sync::Arc;
+
 use eframe::egui::{self, pos2, vec2, Align2, Color32, FontId, Painter, Pos2, Rect, Shape, Stroke};
 use glam::Vec3;
 
@@ -69,6 +71,42 @@ struct Data {
     /// Radar pogodowy: obraz na ND (0 – wyłączony, 1 – burze, 2 – obejście) i pochylenie anteny (°).
     wx: u32,
     tilt: f32,
+    /// Zasięg ND (NM) i obraz radaru z modelu pogody (`wx`): siatka łuku ND, liczba pierścieni i promieni.
+    range: f32,
+    grid: Option<Arc<Vec<Option<[u8; 3]>>>>,
+    /// Laboratorium uskoku wiatru: stan podejścia (PFD, symbol uskoku na ND).
+    pws: Option<crate::wx::Approach>,
+    turb: bool,
+}
+
+/// Siatka obrazu radaru na ND: pierścienie i promienie łuku.
+const GRID: (usize, usize) = (64, 90);
+
+thread_local! {
+    /// Ostatnio policzony obraz radaru (klucz: tryb, WX+T, pochylenie, położenie) – liczony raz, nie co klatkę.
+    static WX_CACHE: std::cell::RefCell<Option<(i64, Arc<Vec<Option<[u8; 3]>>>)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Obraz radaru z modelu pogody: 3 – linia burz w przelocie (WX albo WX+T), 4 – podejście przez mikroburst.
+fn model_grid(wx: u32, wxt: bool, tilt: f32, range: f32, pws: Option<&crate::wx::Approach>) -> Option<Arc<Vec<Option<[u8; 3]>>>> {
+    use crate::wx::{self as w, Ac, Opts};
+    let (cells, ac, o) = match (wx, pws) {
+        (3, _) => (w::line_cells(), Ac { x: 0.0, y: 0.0, hdg: 0.0, alt: w::CRZ }, Opts { tilt, gcs: true, turb: wxt }),
+        (4, Some(a)) => (w::pws_cells(), a.ac, Opts { tilt: 0.0, gcs: true, turb: true }),
+        _ => return None,
+    };
+    let key = wx as i64 * 1_000_000_000 + wxt as i64 * 100_000_000 + ((tilt * 10.0).round() as i64 + 500) * 100_000 + (range as i64) * 1000 + (ac.y * 50.0).round() as i64;
+    WX_CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if let Some((k, g)) = c.as_ref() {
+            if *k == key {
+                return Some(g.clone());
+            }
+        }
+        let g = Arc::new(w::nd_grid(&cells, &o, &ac, range, GRID.0, GRID.1));
+        *c = Some((key, g.clone()));
+        Some(g)
+    })
 }
 
 fn data(st: &PlaneState, time: f32, page: u32, wx: u32, tilt: f32) -> Data {
@@ -97,6 +135,10 @@ fn data(st: &PlaneState, time: f32, page: u32, wx: u32, tilt: f32) -> Data {
         page,
         wx,
         tilt,
+        range: 40.0,
+        grid: None,
+        pws: None,
+        turb: false,
     }
 }
 
@@ -222,10 +264,21 @@ fn pfd(p: &Painter, r: Rect, d: &Data) {
     for x in [170.0f32, 320.0, 470.0, 600.0] {
         line(p, at(x, 25.0), at(x, 140.0), 2.0, GREY);
     }
-    let (thr, vert, lat) = if d.air { ("SPEED", "ALT", "NAV") } else if d.run && d.n1[0] > 70.0 { ("MAN", "SRS", "RWY") } else { ("", "", "") };
+    let (thr, vert, lat) = if let Some(a) = d.pws { if a.ga { ("MAN", "SRS", "GA TRK") } else { ("SPEED", "G/S", "LOC") } } else if d.air { ("SPEED", "ALT", "NAV") } else if d.run && d.n1[0] > 70.0 { ("MAN", "SRS", "RWY") } else { ("", "", "") };
     text(p, at(95.0, 50.0), Align2::CENTER_CENTER, thr, 26.0, GREEN);
-    if !d.air && d.run && d.n1[0] > 70.0 {
+    if (!d.air && d.run && d.n1[0] > 70.0) || d.pws.is_some_and(|a| a.ga) {
         text(p, at(95.0, 82.0), Align2::CENTER_CENTER, "TOGA", 26.0, WHITE);
+    }
+    // uskok wiatru: ostrzeżenie radaru (W/S AHEAD) albo alarm z czujników samolotu (WINDSHEAR) w polu horyzontu
+    if let Some(a) = d.pws {
+        let red = Color32::from_rgb(255, 50, 40);
+        let (s, col) = if a.react { ("WINDSHEAR", red) } else if a.ws == 2 || a.ga { ("W/S AHEAD", red) } else if a.ws == 1 { ("W/S AHEAD", AMBER) } else { ("", WHITE) };
+        if !s.is_empty() && (a.ws == 1 || (d.time * 2.5).fract() < 0.75) {
+            p.rect_filled(Rect::from_center_size(at(340.0, 482.0), vec2(220.0, 44.0)), 0.0, BG);
+            text(p, at(340.0, 482.0), Align2::CENTER_CENTER, s, 34.0, col);
+        }
+        // wysokość radiowa nad ziemią
+        text(p, at(340.0, 560.0), Align2::CENTER_CENTER, &format!("{}", a.ac.alt.round() as i32), 28.0, GREEN);
     }
     text(p, at(245.0, 50.0), Align2::CENTER_CENTER, vert, 26.0, GREEN);
     text(p, at(395.0, 50.0), Align2::CENTER_CENTER, lat, 26.0, GREEN);
@@ -241,7 +294,9 @@ fn nd(p: &Painter, r: Rect, d: &Data) {
     let o = r.min;
     let c = o + vec2(384.0, 600.0);
     let rad = 470.0;
-    if d.wx > 0 {
+    if let Some(g) = &d.grid {
+        model_weather(p, c, rad, g);
+    } else if d.wx > 0 {
         weather(p, c, rad, d);
     }
     // łuk róży kursów (ARC): ±50° od kursu
@@ -273,7 +328,15 @@ fn nd(p: &Painter, r: Rect, d: &Data) {
     line(p, c + vec2(0.0, -24.0), c + vec2(0.0, 30.0), 4.0, YELLOW);
     line(p, c + vec2(-12.0, 24.0), c + vec2(12.0, 24.0), 4.0, YELLOW);
     // trasa: zielona linia przez punkty (punkty drogi w kierunku 280°, 310°)
-    let wp = [(280.0f32, 0.35f32, "LOMRA"), (300.0, 0.75, "OKECI"), (330.0, 1.1, "SOXER")];
+    let wp: &[(f32, f32, &str)] = if let Some(a) = d.pws {
+        // podejście: prosto na pas (kurs 270), ok. 5,7 NM od początku ścieżki
+        &[(270.0, ((1800.0 / 318.0 - a.ac.y) / d.range).max(0.02), "RW27")]
+    } else {
+        &[(280.0, 0.35, "LOMRA"), (300.0, 0.75, "OKECI"), (330.0, 1.1, "SOXER")]
+    };
+    if let Some(a) = d.pws {
+        windshear(p, c, rad, a.ws, (crate::wx::MB_Y - a.ac.y) / d.range);
+    }
     if d.wx == 2 {
         // obejście burzy: kurs wybrany o 40° w lewo (niebieska przerywana linia), potem powrót na trasę
         let a = (-40.0f32 - 90.0).to_radians();
@@ -283,7 +346,7 @@ fn nd(p: &Painter, r: Rect, d: &Data) {
         p.add(Shape::dashed_line(&[c, q, back], Stroke::new(3.0_f32, CYAN), 14.0, 10.0));
     }
     let mut prev = c;
-    for (b, dist, name) in wp {
+    for &(b, dist, name) in wp {
         let a = (b - d.hdg - 90.0).to_radians();
         let q = c + vec2(a.cos(), a.sin()) * rad * dist;
         line(p, prev, q, 3.0, GREEN);
@@ -295,9 +358,16 @@ fn nd(p: &Painter, r: Rect, d: &Data) {
     // nagłówek: GS, TAS, wiatr; po prawej następny punkt
     text(p, o + vec2(20.0, 30.0), Align2::LEFT_CENTER, &format!("GS{:4}  TAS{:4}", (d.ias * 1.05) as i32, (d.ias * 1.08) as i32), 24.0, WHITE);
     text(p, o + vec2(20.0, 60.0), Align2::LEFT_CENTER, "250/15", 22.0, CYAN);
-    text(p, o + vec2(748.0, 30.0), Align2::RIGHT_CENTER, "LOMRA", 24.0, WHITE);
-    text(p, o + vec2(748.0, 60.0), Align2::RIGHT_CENTER, "12.4 NM", 22.0, GREEN);
-    text(p, o + vec2(20.0, 740.0), Align2::LEFT_CENTER, "ARC  40", 22.0, CYAN);
+    let (next, dist) = match d.pws {
+        Some(a) => ("RW27".to_string(), format!("{:.1} NM", (1800.0 / 318.0 - a.ac.y).max(0.0))),
+        None => ("LOMRA".to_string(), "12.4 NM".to_string()),
+    };
+    text(p, o + vec2(748.0, 30.0), Align2::RIGHT_CENTER, &next, 24.0, WHITE);
+    text(p, o + vec2(748.0, 60.0), Align2::RIGHT_CENTER, &dist, 22.0, GREEN);
+    text(p, o + vec2(20.0, 740.0), Align2::LEFT_CENTER, &format!("ARC  {}", d.range as i32), 22.0, CYAN);
+    if d.grid.is_some() && d.wx == 3 {
+        text(p, o + vec2(748.0, 684.0), Align2::RIGHT_CENTER, if d.pws.is_none() && d.turb { "WX+T" } else { "WX" }, 22.0, CYAN);
+    }
     if d.wx > 0 {
         text(p, o + vec2(748.0, 712.0), Align2::RIGHT_CENTER, "WXR", 22.0, CYAN);
         text(p, o + vec2(748.0, 740.0), Align2::RIGHT_CENTER, &format!("{:+.1}", d.tilt), 22.0, CYAN);
@@ -350,6 +420,38 @@ fn weather(p: &Painter, c: Pos2, rad: f32, d: &Data) {
             p.circle_filled(q, cell_r * 0.95 + rad * fr * 0.022, WX[lvl]);
         }
     }
+}
+
+/// Obraz radaru z modelu pogody (siatka łuku ND ±50°).
+fn model_weather(p: &Painter, c: Pos2, rad: f32, g: &[Option<[u8; 3]>]) {
+    let (nr, na) = GRID;
+    for i in 0..nr {
+        let fr = (i as f32 + 0.5) / nr as f32;
+        for j in 0..na {
+            let Some(col) = g[i * na + j] else { continue };
+            let ang = -50.0 + (j as f32 + 0.5) * 100.0 / na as f32;
+            let a = (ang - 90.0).to_radians();
+            let q = c + vec2(a.cos(), a.sin()) * rad * fr;
+            p.circle_filled(q, rad / nr as f32 * 0.9 + rad * fr * 0.018, Color32::from_rgb(col[0], col[1], col[2]));
+        }
+    }
+}
+
+/// Symbol uskoku wiatru na ND: wycinek w czerwono-czarne pasy na kursie, w ułamku zasięgu `fr`.
+fn windshear(p: &Painter, c: Pos2, rad: f32, ws: u8, fr: f32) {
+    if ws == 0 || !(0.0..=1.0).contains(&fr) {
+        return;
+    }
+    let col = if ws == 2 { Color32::from_rgb(255, 50, 40) } else { AMBER };
+    let (r0, r1) = ((fr - 0.07).max(0.02) * rad, (fr + 0.07) * rad);
+    let arc = |r: f32| -> Vec<Pos2> { (0..=12).map(|k| { let a = (-12.0 + k as f32 * 2.0 - 90.0f32).to_radians(); c + vec2(a.cos(), a.sin()) * r }).collect() };
+    for k in 0..6 {
+        let a = (-12.0 + k as f32 * 4.0 + 2.0 - 90.0f32).to_radians();
+        let d = vec2(a.cos(), a.sin());
+        line(p, c + d * r0, c + d * r1, 6.0, col);
+    }
+    p.add(Shape::line(arc(r0), Stroke::new(3.0_f32, col)));
+    p.add(Shape::line(arc(r1), Stroke::new(3.0_f32, col)));
 }
 
 /* ------------------------------------------------------------------ E/WD */
@@ -636,7 +738,24 @@ pub fn screens(app: &App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedPrimi
     let st = app.live.plane;
     let e = |k| app.live.e(k);
     use crate::lesson::EP;
-    let d = data(&st, app.time as f32, e(EP::SdPage).round() as u32, e(EP::Wx).round().max(0.0) as u32, e(EP::Tilt));
+    let mut d = data(&st, app.time as f32, e(EP::SdPage).round() as u32, e(EP::Wx).round().max(0.0) as u32, e(EP::Tilt));
+    // laboratoria radaru: obraz z modelu pogody; przy podejściu przez uskok wiatru – dane podejścia na PFD
+    if d.wx >= 3 {
+        use crate::tl::TlMode;
+        use crate::wx::WxMode;
+        if d.wx == 4 && app.tab().tl == Some(TlMode::Wx(WxMode::Pws)) {
+            let a = crate::wx::approach(app.tl.t, e(EP::PwsOn) > 0.5);
+            d.pws = Some(a);
+            d.ias = a.gs;
+            d.alt = a.ac.alt;
+            d.vs = a.vs;
+            d.pitch = a.pitch;
+            d.hdg = 270.0;
+        }
+        d.turb = e(EP::Wxt) > 0.5;
+        d.range = if d.wx == 4 { 10.0 } else { e(EP::WRange).clamp(10.0, 160.0) };
+        d.grid = model_grid(d.wx, d.turb, d.tilt, d.range, d.pws.as_ref());
+    }
     let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("ekrany kokpitu A320"));
     let p = Painter::new(ctx.clone(), layer, Rect::from_min_size(Pos2::ZERO, vec2(ATLAS[0] as f32, ATLAS[1] as f32)));
     for f in [Fmt::Pfd, Fmt::Nd, Fmt::Ewd, Fmt::Sd] {

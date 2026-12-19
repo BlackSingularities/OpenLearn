@@ -5,6 +5,7 @@ use crate::tl::TlMode;
 use crate::ap::ApMode;
 use crate::dr::DoorMode;
 use crate::fu::FusMode;
+use crate::wx::WxMode;
 use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic, View, EP};
 use crate::model::a320::Part;
 use crate::ui::theme::icon;
@@ -1736,11 +1737,22 @@ fn nd_tab(title: &'static str, text: &'static str) -> Tab {
         })
 }
 
+/// Zasięg ekranu nawigacyjnego w zakładce przemiatania.
+const WX_RANGE: &[(&str, f32)] = &[("40 NM (74 km)", 40.0), ("80 NM (148 km)", 80.0), ("160 NM (296 km)", 160.0)];
+
+/// Lot przelotowy w laboratoriach radaru: podwozie schowane, silniki pracują.
+fn wx_flight(p: &mut crate::model::a320::PlaneState) {
+    p.air = 1.0;
+    p.run = 1.0;
+    p.thrust = 0.55;
+    p.gear_up = 1.0;
+}
+
 fn radar() -> Module {
     Module {
         id: "radar",
         title: "Radar pogodowy",
-        summary: "Radar w nosie samolotu: jak widzi deszcz, co znaczą kolory na ekranie, pochylenie anteny i omijanie burzy",
+        summary: "Radar w nosie samolotu: wiązka i przemiatanie, kolory na ekranie, pochylenie anteny, turbulencje, uskok wiatru i omijanie burzy",
         icon: icon::CLOUD_LIGHTNING,
         part: Some(Part::Radar),
         elements: vec![
@@ -1764,6 +1776,26 @@ fn radar() -> Module {
             .focus(Part::Radar)
             .plane(|p| p.radome = 1.0)
             .spot([-17.4, 0.25, 0.6]),
+            Tab::new(
+                "Wiązka i przemiatanie",
+                view([16.0, 10.0, 30.0], [-48.0, -9.0, -6.0]),
+                "Lecimy na wysokości ok. 10,5 km, a przed nami jest kilka burz. Antena co kilka sekund **przemiata** \
+                 przestrzeń przed samolotem – 80° w lewo i 80° w prawo – a z jej płyty wychodzi wąska **wiązka** fal \
+                 radiowych, jak snop latarki (ok. 3,5° szerokości).\n\n\
+                 Radar wysyła krótki impuls i nasłuchuje, czy wróci echo. Fale lecą z prędkością światła, więc echo \
+                 z chmury oddalonej o 74 km wraca po mniej niż milisekundzie. Z **czasu powrotu** radar liczy, jak \
+                 daleko jest chmura, a z **siły echa** – ile jest w niej wody. Kolorowe punkty w scenie to miejsca, \
+                 z których właśnie wróciło echo.\n\n\
+                 Obraz na ekranie w kokpicie odświeża się tylko tam, gdzie właśnie przeszła wiązka. Zmień pochylenie \
+                 anteny albo zasięg i zobacz, jak wiązka sięga innych części burz. Burze w scenie są mocno pomniejszone.",
+            )
+            .tl(TlMode::Wx(WxMode::Scan))
+            .focus(Part::Radar)
+            .plane(wx_flight)
+            .e(EP::Tilt, -1.5)
+            .e(EP::WRange, 80.0)
+            .ctl(Ctl::Slider { field: Field::E(EP::Tilt), label: "Pochylenie anteny", min: -10.0, max: 10.0, unit: "°", scale: 1.0 })
+            .ctl(Ctl::Choice { field: Field::E(EP::WRange), label: "Zasięg", options: WX_RANGE }),
             nd_tab(
                 "Kolory na ekranie",
                 "Radar wysyła przed samolot krótkie impulsy fal radiowych i odbiera ich echo od kropel deszczu. \
@@ -1791,14 +1823,56 @@ fn radar() -> Module {
             .e(EP::Tilt, -1.0)
             .ctl(Ctl::Slider { field: Field::E(EP::Tilt), label: "Pochylenie anteny", min: -8.0, max: 6.0, unit: "°", scale: 1.0 }),
             nd_tab(
+                "Turbulencje (WX+T)",
+                "Radar mierzy nie tylko siłę echa, ale też to, jak szybko krople lecą w stronę anteny albo od niej – \
+                 tak jak policyjny radar mierzy prędkość auta (**efekt Dopplera**). W spokojnym deszczu wszystkie \
+                 krople dryfują razem. W burzy, gdzie powietrze gwałtownie wznosi się i opada, ich prędkości bardzo \
+                 się różnią.\n\n\
+                 Duże różnice prędkości to **turbulencja**. W trybie **WX+T** ekran maluje ją na **fioletowo**, ale \
+                 tylko do ok. 40 NM (74 km) – dalej echo jest za słabe do pomiaru. Wyłącz tryb i porównaj: te same \
+                 burze są wtedy czerwone i żółte.\n\n\
+                 Radar widzi turbulencję tylko tam, gdzie pada. W czystym, bezchmurnym powietrzu nie ma kropel, \
+                 więc nie ma czego mierzyć – takie trzęsienie zaskakuje pilotów bez ostrzeżenia.",
+            )
+            .e(EP::Wx, 3.0)
+            .e(EP::Tilt, -2.5)
+            .e(EP::WRange, 80.0)
+            .ctl(Ctl::Toggle { field: Field::E(EP::Wxt), label: "Tryb WX+T (turbulencje)" }),
+            Tab::new(
+                "Uskok wiatru przy podejściu",
+                view([-15.4, 0.32, 0.64], [-15.93, 0.215, 0.64]),
+                "Pod burzą może powstać gwałtowny prąd powietrza w dół (**mikroburst**): powietrze uderza w ziemię \
+                 i rozlewa się na boki. Samolot podchodzący do lądowania najpierw dostaje wiatr w nos i przybywa mu \
+                 prędkości. Zaraz potem wpada w prąd w dół i wiatr w ogon – traci prędkość i wysokość tuż nad ziemią. \
+                 To bardzo groźne.\n\n\
+                 Poniżej ok. 450 m radar sam szuka przed samolotem takiego układu wiatru (**PWS**). Napis **W/S AHEAD** \
+                 („uskok przed nami”) na ekranie lotu jest najpierw bursztynowy, a bliżej – czerwony, z komunikatem \
+                 głosowym „GO AROUND, WINDSHEAR AHEAD”. Pilot przerywa lądowanie: pełny ciąg, nos w górę i odlot na \
+                 drugie okrążenie. Na ekranie nawigacyjnym uskok jest wycinkiem w pasy.\n\n\
+                 Wyłącz PWS: samolot wleci w uskok i dopiero tam alarm **WINDSHEAR** z czujników samolotu każe \
+                 przerwać lądowanie – niżej i w trudniejszej sytuacji.",
+            )
+            .inside()
+            .focus(Part::Radar)
+            .tl(TlMode::Wx(WxMode::Pws))
+            .plane(|p| {
+                p.air = 1.0;
+                p.run = 1.0;
+                p.thrust = 0.35;
+                p.gear_up = 0.0;
+                p.flaps = 1.0;
+                p.landing = true;
+            })
+            .e(EP::Wx, 4.0)
+            .ctl(Ctl::Toggle { field: Field::E(EP::PwsOn), label: "PWS – wykrywanie uskoku wiatru" }),
+            nd_tab(
                 "Omijanie burzy",
                 "Na trasie stoi burza. Piloci widzą ją na radarze z daleka i proszą kontrolerów o zgodę na \
                  **zboczenie z trasy**. Wybierają nowy kurs (niebieska przerywana linia) i mijają silne echo \
                  z dużym zapasem – na wysokości przelotowej ok. **35–40 km**.\n\n\
                  Burzę omija się zwykle **od strony, z której wieje wiatr**: z wiatrem leci grad i kowadło burzy. \
-                 Nigdy nie leci się nad burzą – rośnie szybciej, niż samolot się wznosi – ani pod nią.\n\n\
-                 Przy lądowaniu radar szuka też **uskoku wiatru** – gwałtownej zmiany wiatru pod burzą. Ostrzega \
-                 napisem i głosem, a pilot przerywa podejście i odlatuje na drugie okrążenie.",
+                 Nigdy nie leci się nad burzą – rośnie szybciej, niż samolot się wznosi – ani pod nią. Pod burzą \
+                 też nie: tam czekają grad, ulewa i gwałtowne prądy w dół.",
             )
             .e(EP::Wx, 2.0)
             .e(EP::Tilt, -1.0),

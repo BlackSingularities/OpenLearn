@@ -331,6 +331,7 @@ impl App {
             }
             goal.plane.ofv = ps.ofv.unwrap_or(1.0);
             goal.plane.masks = ps.masks;
+            goal.plane.radar = ps.radar;
             goal.plane.loading = ps.loading;
             if let Some(d) = ps.cargo_door {
                 goal.plane.cargo = d;
@@ -343,6 +344,9 @@ impl App {
                 if crate::fu::done(fm, self.tl.t) && self.replay.is_none() {
                     self.replay = Some(Replay::Lab);
                 }
+            }
+            if m == crate::tl::TlMode::Wx(crate::wx::WxMode::Pws) && crate::wx::approach(self.tl.t, pr.pws_on).done && self.replay.is_none() {
+                self.replay = Some(Replay::Lab);
             }
             if let crate::tl::TlMode::Apu(am) = m {
                 if self.tl.apu.done(am) && self.replay.is_none() {

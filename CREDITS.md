@@ -77,6 +77,10 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   kontenery LD3-45 (przednia ładownia 3, tylna 4) i ładownia luzem, jedna butla z halonem na obie ładownie
   (jedna dysza z przodu, dwie z tyłu), czujniki dymu w parach. Położenia rur, zbiorników, paneli i butli,
   podnośniki i wózki, środek ciężkości i stężenia gazu – przybliżone, poglądowe.
+- **Laboratoria radaru pogodowego A320** – model pogody przeniesiony z modułu radaru A350 (komórki opadów
+  w dBZ, wiązka ok. 3,5°, krzywizna Ziemi, odbicia od ziemi, turbulencje w trybie WX+T do 40 NM); ostrzeganie
+  o uskoku wiatru (PWS) poniżej 1500 ft według ogólnodostępnych opisów Airbusa: W/S AHEAD bursztynowe i czerwone,
+  WINDSHEAR z czujników samolotu. Burze, mikroburst, przyspieszony czas podejścia i skala miniatury – poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

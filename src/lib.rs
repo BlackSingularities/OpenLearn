@@ -14,6 +14,7 @@ pub mod ll;
 pub mod ap;
 pub mod dr;
 pub mod fu;
+pub mod wx;
 pub mod story;
 pub mod tl;
 pub mod topics;

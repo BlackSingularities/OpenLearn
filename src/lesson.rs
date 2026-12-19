@@ -111,16 +111,20 @@ pub enum EP {
     /// APU: pobór prądu w samolocie (kVA), usterka przy wyłączaniu (0 – zwykłe wyłączenie, 1–4 – `ap::FAULT_OPTS`).
     ApLoad,
     ApFault,
+    /// Radar: zasięg ND (NM), tryb WX+T (turbulencje), ostrzeganie o uskoku wiatru (PWS).
+    WRange,
+    Wxt,
+    PwsOn,
 }
 
 impl EP {
-    pub const N: usize = EP::ApFault as usize + 1;
+    pub const N: usize = EP::PwsOn as usize + 1;
 }
 
 /// Wartości domyślne parametrów.
 pub fn par_defaults() -> [f32; EP::N] {
     let mut p = [0.0f32; EP::N];
-    for (k, v) in [(EP::Vel, 830.0), (EP::WHeight, 11000.0), (EP::WCl, 0.5), (EP::WMass, 75.0), (EP::WBank, 30.0), (EP::Fence, 1.0), (EP::WAlpha, 5.0), (EP::WPress, 1.0), (EP::WLabels, 1.0), (EP::WFollow, 1.0), (EP::Ail, 0.6), (EP::Cg, 25.0), (EP::Fbw, 1.0), (EP::Ld, 18.0), (EP::Dih, 5.1), (EP::Fin, 1.0), (EP::PaxF, 60.0), (EP::PaxR, 90.0), (EP::CargoF, 1500.0), (EP::CargoR, 2000.0), (EP::MFuel, 10000.0), (EP::GLand, 1.0), (EP::GLoad, 100.0), (EP::GAb, 1.0), (EP::GTiller, 70.0), (EP::GHint, 1.0), (EP::LAir, 1.0), (EP::LIce, 1.0), (EP::LSnow, 1.0), (EP::ApLoad, 40.0)] {
+    for (k, v) in [(EP::Vel, 830.0), (EP::WHeight, 11000.0), (EP::WCl, 0.5), (EP::WMass, 75.0), (EP::WBank, 30.0), (EP::Fence, 1.0), (EP::WAlpha, 5.0), (EP::WPress, 1.0), (EP::WLabels, 1.0), (EP::WFollow, 1.0), (EP::Ail, 0.6), (EP::Cg, 25.0), (EP::Fbw, 1.0), (EP::Ld, 18.0), (EP::Dih, 5.1), (EP::Fin, 1.0), (EP::PaxF, 60.0), (EP::PaxR, 90.0), (EP::CargoF, 1500.0), (EP::CargoR, 2000.0), (EP::MFuel, 10000.0), (EP::GLand, 1.0), (EP::GLoad, 100.0), (EP::GAb, 1.0), (EP::GTiller, 70.0), (EP::GHint, 1.0), (EP::LAir, 1.0), (EP::LIce, 1.0), (EP::LSnow, 1.0), (EP::ApLoad, 40.0), (EP::WRange, 80.0), (EP::Wxt, 1.0), (EP::PwsOn, 1.0)] {
         p[k as usize] = v;
     }
     p
