@@ -52,6 +52,8 @@ pub enum TlMode {
     Wx(crate::wx::WxMode),
     /// Rejestratory lotu (przebiegi etapami): budowa, próby wytrzymałości, poszukiwania.
     Rec(crate::rc::RecMode),
+    /// Elektryka (przebiegi etapami): zasilanie z płyty, APU, generatory silników, szyny, RAT.
+    Elec(crate::el::ElMode),
 }
 
 impl TlMode {
@@ -180,6 +182,8 @@ pub struct Pose {
     pub radar: Option<[f32; 2]>,
     /// Stół z rejestratorem (`rc::pose`).
     pub rec: Option<[f32; 6]>,
+    /// Wózek GPU, wtyczka i RAT (`el::pose`).
+    pub elec: Option<[f32; 4]>,
 }
 
 /// Stan małych symulacji (zerowany przy zmianie zakładki).
@@ -381,6 +385,7 @@ impl Sim {
             TlMode::Door(m) => crate::dr::stage_now(m, self.t),
             TlMode::Fus(m) => crate::fu::stage_now(m, self.t),
             TlMode::Rec(m) => crate::rc::stage_now(m, self.t),
+            TlMode::Elec(m) => crate::el::stage_now(m, self.t),
             _ => view_key(mode, pr),
         };
         match mode {
@@ -501,6 +506,20 @@ impl Sim {
                     run: Some(if air { 1.0 } else { 0.0 }),
                     thrust: Some(if air { 0.6 } else { 0.0 }),
                     lights: Some([true, air, air, false, false]),
+                    ..Default::default()
+                };
+            }
+            TlMode::Elec(m) => {
+                let s = crate::el::state(m, crate::el::clock(m, self.t));
+                let ok = s.gen1 || s.gen2;
+                self.pose = Pose {
+                    ground: !s.flight,
+                    elec: Some(crate::el::pose(&s)),
+                    run: Some(s.run),
+                    thrust: Some(if s.flight && ok { 0.55 } else { 0.0 }),
+                    apu: Some([s.apu_rot, (s.apu_n * 3.0).min(1.0), if s.apu_bleed { 1.0 } else { 0.0 }]),
+                    apu_n: s.apu_n,
+                    lights: Some([s.dc_bat, s.run > 0.1 || s.flight, s.flight, false, false]),
                     ..Default::default()
                 };
             }

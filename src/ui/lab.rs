@@ -1,5 +1,5 @@
 //! Nakładki laboratoriów: strzałki sił przyklejone do samolotu, podpisy w pigułkach i ramka z opisem, liczbami
-//! i wykresami w panelu bocznym. Zakładki skrzydła rysuje `wl_ui`, usterzenia – `tail_ui`, podwozia – `gear_ui`, świateł – `lights_ui`, drzwi – `doors_ui`, APU – `apu_ui`, kadłuba – `air_ui`.
+//! i wykresami w panelu bocznym. Zakładki skrzydła rysuje `wl_ui`, usterzenia – `tail_ui`, podwozia – `gear_ui`, świateł – `lights_ui`, drzwi – `doors_ui`, APU – `apu_ui`, kadłuba – `air_ui`, elektryki – `elec_ui`.
 
 use std::sync::Arc;
 
@@ -217,6 +217,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         TlMode::Fus(m) => super::air_ui::draw(&c, m),
         TlMode::Wx(m) => super::wx_ui::draw(&c, &pr, m),
         TlMode::Rec(m) => super::rec_ui::draw(&c, m),
+        TlMode::Elec(m) => super::elec_ui::draw(&c, m),
     }
 }
 

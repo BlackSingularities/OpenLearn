@@ -12,6 +12,7 @@ pub mod a320_lights;
 pub mod a320_skin;
 pub mod a320_structure;
 pub mod a320_rec;
+pub mod a320_elec;
 pub mod a320_variant;
 pub mod cfm56;
 

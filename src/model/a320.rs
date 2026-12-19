@@ -209,6 +209,8 @@ pub struct PlaneState {
     pub radar: Option<[f32; 2]>,
     /// Rejestrator na stole przy ogonie (laboratoria rejestratorów, `rc::pose`); None – stół ukryty.
     pub rec: Option<[f32; 6]>,
+    /// Laboratoria elektryki (`a320_elec::pose`): wózek GPU, wtyczka, wysunięcie RAT, obrót śmigła RAT.
+    pub elec: Option<[f32; 4]>,
     /// Laboratorium załadunku: kontenery, podnośniki i wózki (None – sprzętu nie ma).
     pub loading: Option<super::a320_hold::Loading>,
 }
@@ -260,6 +262,7 @@ impl Default for PlaneState {
             masks: 0.0,
             radar: None,
             rec: None,
+            elec: None,
             loading: None,
         }
     }
@@ -312,6 +315,7 @@ impl PlaneState {
         self.masks = to.masks;
         self.radar = to.radar;
         self.rec = to.rec;
+        self.elec = to.elec;
         self.loading = to.loading;
         if to.loading.is_some() {
             self.cargo = to.cargo;
@@ -978,6 +982,7 @@ impl Plane {
         super::a320_air::add(&mut mesh);
         super::a320_hold::add(&mut mesh);
         super::a320_rec::add(&mut mesh);
+        super::a320_elec::add(&mut mesh);
         super::a320_cabin::add(&mut mesh);
         super::a320_cockpit::add(&mut mesh);
         super::a320_structure::add(&mut mesh);
@@ -1033,6 +1038,7 @@ impl Plane {
         super::a320_air::pose(&mut out, world, st);
         super::a320_hold::pose(&mut out, world, st);
         super::a320_rec::pose(&mut out, world, st);
+        super::a320_elec::pose(&mut out, world, st);
         super::a320_cockpit::pose(&mut out, world, st);
         super::a320_structure::pose(&mut out, world, st, _time);
         super::a320_lights::pose(&mut out, world, st, _time);
@@ -1051,7 +1057,9 @@ mod tests {
         // i bez stołu z rejestratorem (laboratoria rejestratorów)
         let gse = super::super::a320_hold::N_CANS..super::super::a320_hold::N_ARM + 4;
         let bench = super::super::a320_rec::N_TABLE..=super::super::a320_rec::N_TEST;
-        p.mesh.verts.iter().filter(|v| node::of(v.part) as u32 != super::super::a320_gear::N_TUG && !gse.contains(&(node::of(v.part) as u32)) && !bench.contains(&(node::of(v.part) as u32))).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), v| {
+        // i bez wózka GPU, kabla i wysuniętej RAT (laboratoria elektryki)
+        let elec = super::super::a320_elec::N_GPU..=super::super::a320_elec::N_RAT_DOOR;
+        p.mesh.verts.iter().filter(|v| node::of(v.part) as u32 != super::super::a320_gear::N_TUG && !gse.contains(&(node::of(v.part) as u32)) && !bench.contains(&(node::of(v.part) as u32)) && !elec.contains(&(node::of(v.part) as u32))).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), v| {
             let q = Vec3::from(v.pos);
             (lo.min(q), hi.max(q))
         })

@@ -297,6 +297,7 @@ impl App {
                 crate::tl::TlMode::Door(dm) => Some(crate::dr::view(dm, self.tl.view_key.max(0) as usize)),
                 crate::tl::TlMode::Fus(fm) => Some(crate::fu::view(fm, self.tl.view_key.max(0) as usize)),
                 crate::tl::TlMode::Rec(rm) => Some(crate::rc::view(rm, self.tl.view_key.max(0) as usize)),
+                crate::tl::TlMode::Elec(em) => Some(crate::el::view(em, self.tl.view_key.max(0) as usize)),
                 _ => None,
             };
             if let Some((eye, target, inside)) = staged {
@@ -334,6 +335,7 @@ impl App {
             goal.plane.masks = ps.masks;
             goal.plane.radar = ps.radar;
             goal.plane.rec = ps.rec;
+            goal.plane.elec = ps.elec;
             goal.plane.loading = ps.loading;
             if let Some(d) = ps.cargo_door {
                 goal.plane.cargo = d;
@@ -349,6 +351,11 @@ impl App {
             }
             if let crate::tl::TlMode::Rec(rm) = m {
                 if crate::rc::done(rm, self.tl.t) && self.replay.is_none() {
+                    self.replay = Some(Replay::Lab);
+                }
+            }
+            if let crate::tl::TlMode::Elec(em) = m {
+                if crate::el::done(em, self.tl.t) && self.replay.is_none() {
                     self.replay = Some(Replay::Lab);
                 }
             }

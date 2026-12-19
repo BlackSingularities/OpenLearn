@@ -7,6 +7,7 @@ use crate::dr::DoorMode;
 use crate::fu::FusMode;
 use crate::wx::WxMode;
 use crate::rc::RecMode;
+use crate::el::ElMode;
 use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic, View, EP};
 use crate::model::a320::Part;
 use crate::ui::theme::icon;
@@ -19,7 +20,7 @@ pub fn topic() -> Topic {
         summary: "Airbus A320 w 3D – najpopularniejszy samolot rodziny wąskokadłubowej Airbusa. Model powstaje od nowa, podzespół po podzespole.",
         accent: [14, 165, 233],
         tour: tour(),
-        modules: vec![cockpit(), wing(), tail(), systems(), engine(), gear(), doors(), lights(), apu(), cabin(), fuselage(), radar(), recorders(), flight(), variants()],
+        modules: vec![cockpit(), wing(), tail(), systems(), electrics(), engine(), gear(), doors(), lights(), apu(), cabin(), fuselage(), radar(), recorders(), flight(), variants()],
         labels: vec![
             (Part::Engine, Vec3::new(-5.6, -0.4, 7.2)),
             (Part::Gear, Vec3::new(-0.2, -3.0, 4.6)),
@@ -1431,6 +1432,97 @@ fn systems() -> Module {
                  **pakietów klimatyzacji** pod kadłubem, które je chłodzą i wpuszczają do kabiny. To samo powietrze \
                  utrzymuje ciśnienie w kabinie na wysokości 11 km i ogrzewa przednie krawędzie skrzydeł przed lodem.\n\n\
                  Na ziemi powietrze daje **APU** – ono też kręci rozrusznikami silników.",
+            ),
+        ],
+    }
+}
+
+/* ------------------------------------------------------------------ elektryka */
+
+/// Przebieg elektryki etapami: na płycie (zasilanie z lotniska, APU, rozruch silników) albo w locie.
+fn el_lab(title: &'static str, m: ElMode, text: &'static str) -> Tab {
+    let (eye, target, inside) = crate::el::view(m, 0);
+    let v = View { eye, target, inside, wide: 0.0 };
+    let t = Tab::new(title, v, text).tl(TlMode::Elec(m)).e(EP::SdPage, 2.0);
+    if crate::el::flight(m) {
+        t.plane(|p| {
+            p.air = 1.0;
+            p.gear_up = 1.0;
+            p.run = 1.0;
+            p.thrust = 0.55;
+        })
+    } else {
+        t.plane(|p| p.air = 0.0)
+    }
+}
+
+fn electrics() -> Module {
+    use crate::model::a320_elec as m;
+    let at = |v: Vec3| v.to_array();
+    Module {
+        id: "elektryka",
+        title: "Elektryka",
+        summary: "Skąd samolot bierze prąd: zasilanie z lotniska, APU, generatory silników, akumulatory, szyny i awaryjna turbina wiatrowa RAT",
+        icon: icon::LIGHTNING,
+        part: None,
+        elements: vec![
+            el("Generatory silników (IDG)", "Na skrzynce napędów w dole każdej gondoli jest jeden generator IDG o mocy 90 kVA. Wbudowana przekładnia kręci nim zawsze tak samo szybko, więc prąd ma stałe 400 Hz, choć obroty silnika się zmieniają.", at(m::idg(1.0) + Vec3::new(0.0, -0.3, 0.0))),
+            el("Generator APU", "APU w ogonie napędza swój generator (też 90 kVA). Na ziemi zasila samolot, gdy nie ma wózka, a w locie zastępuje generator silnika, który się zepsuł.", at(crate::model::a320_apu::gen_center() + Vec3::new(0.0, 0.5, 0.0))),
+            el("Gniazdo zasilania z płyty", "W spodzie kadłuba, tuż za przednim podwoziem. Na postoju mechanik wkłada tu wtyczkę z wózka z agregatem (GPU) albo z instalacji przy rękawie.", at(m::socket() + Vec3::new(0.0, -0.2, 0.0))),
+            el("Wózek zasilania (GPU)", "Lotniskowy agregat prądotwórczy: silnik diesla z generatorem na wózku z dyszlem. Gruby kabel prowadzi prąd 115 V, 400 Hz do gniazda pod nosem samolotu.", at(m::gpu_park() + Vec3::new(0.0, 1.5, 0.0))),
+            el("Akumulatory", "Dwa akumulatory 28 V w przedziale elektroniki pod kokpitem. Budzą samolot rano, uruchamiają APU i przez krótki czas podtrzymują najważniejsze urządzenia, gdy zawiodą wszystkie generatory.", at(m::battery(-1.0))),
+            el("Przedział elektroniki", "Pod podłogą kokpitu stoją szafy z komputerami i rozdzielnice z szynami AC, DC i ESS. Tu komputery decydują, które źródło zasila którą szynę, i same przełączają zasilanie przy awarii.", at(m::ebay() + Vec3::new(-0.3, 0.3, 0.0))),
+            el("RAT – turbina awaryjna", "Mała turbina wiatrowa schowana w owiewce pod kadłubem. Wysuwa się sama, gdy samolot w locie straci prąd z obu generatorów silników. Napędza pompę niebieskiego układu hydraulicznego, a ten – generator awaryjny.", at(m::rat_hinge() + Vec3::new(0.3, -0.1, 0.0))),
+        ],
+        tabs: vec![
+            Tab::new(
+                "Prąd w samolocie",
+                view([-31.0, 2.0, -19.0], [-12.0, -2.2, -1.0]),
+                "Prawie wszystko w samolocie działa na prąd: ekrany i komputery w kokpicie, sterowanie, pompy paliwa, \
+                 światła, kuchnie, ogrzewanie szyb. Sieć A320 daje prąd przemienny **115 V o częstotliwości 400 Hz** – \
+                 wyższej niż w gniazdku, dzięki temu generatory i transformatory są małe i lekkie – oraz prąd stały \
+                 **28 V** dla elektroniki.\n\n\
+                 Skąd bierze się prąd? W locie dają go **generatory silników** – po jednym na każdym. Na ziemi – \
+                 **APU** w ogonie albo **zasilanie z lotniska** z wózka z agregatem (GPU). Do tego są dwa \
+                 **akumulatory** i awaryjna turbina wiatrowa **RAT**. Prąd płynie do przedziału elektroniki pod \
+                 kokpitem, a stamtąd przez **szyny** do wszystkich urządzeń.\n\n\
+                 Samolot stoi na płycie i jest zasilany z wózka. Pilot widzi całą sieć na stronie **ELEC** dolnego \
+                 ekranu ECAM.",
+            )
+            .e(EP::SdPage, 2.0)
+            .plane(|p| p.elec = Some([1.0, 1.0, 0.0, 0.0])),
+            el_lab(
+                "Zasilanie z płyty",
+                ElMode::Gpu,
+                "Jak „budzi się” samolot rano? Najpierw akumulatory – zasilają tylko kilka urządzeń. Potem pod nos \
+                 podjeżdża wózek z agregatem, gruby kabel trafia do gniazda pod kadłubem, a po wciśnięciu EXT PWR \
+                 cały samolot dostaje prąd.",
+            ),
+            el_lab(
+                "Generator APU",
+                ElMode::Apu,
+                "Przed odlotem samolot musi stać się niezależny od lotniska. APU w ogonie rusza na prądzie \
+                 z akumulatorów, jego generator przejmuje sieć, a wózek odjeżdża.",
+            ),
+            el_lab(
+                "Generatory silników",
+                ElMode::Eng,
+                "Silniki ruszają, a ich generatory włączają się do sieci i przejmują ją od APU. Zobaczysz, dlaczego \
+                 prąd z generatora ma zawsze 400 Hz, choć obroty silnika się zmieniają.",
+            ),
+            el_lab(
+                "Szyny i odbiorniki",
+                ElMode::Dist,
+                "Prąd z generatorów nie płynie prosto do urządzeń. Najpierw trafia na **szyny** – główne linie \
+                 zasilające, jak rozdzielnia w bloku. Zobaczysz, co zasila każda szyna i co się dzieje, gdy jeden \
+                 generator się zepsuje.",
+            ),
+            el_lab(
+                "RAT – turbina awaryjna",
+                ElMode::Rat,
+                "Co, jeśli zgasną oba silniki? To niezwykle rzadkie, ale samolot jest na to przygotowany. Przez chwilę \
+                 najważniejsze urządzenia zasilają akumulatory, a spod kadłuba wysuwa się **RAT** – mała turbina \
+                 wiatrowa, dzięki której piloci mają ekrany, sterowanie i radio aż do lądowania.",
             ),
         ],
     }

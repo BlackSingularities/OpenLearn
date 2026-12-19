@@ -77,6 +77,8 @@ struct Data {
     /// Laboratorium uskoku wiatru: stan podejścia (PFD, symbol uskoku na ND).
     pws: Option<crate::wx::Approach>,
     turb: bool,
+    /// Laboratoria elektryki: stan sieci na stronie ELEC.
+    elec: Option<crate::el::State>,
 }
 
 /// Siatka obrazu radaru na ND: pierścienie i promienie łuku.
@@ -139,6 +141,7 @@ fn data(st: &PlaneState, time: f32, page: u32, wx: u32, tilt: f32) -> Data {
         grid: None,
         pws: None,
         turb: false,
+        elec: None,
     }
 }
 
@@ -617,42 +620,105 @@ fn sd_hyd(p: &Painter, o: Pos2, d: &Data) {
 }
 
 fn sd_elec(p: &Painter, o: Pos2, d: &Data) {
-    let g = d.run;
-    let apu = d.apu > 0.5;
-    let ac = g || apu;
-    // akumulatory
-    for (k, x) in [200.0f32, 568.0].into_iter().enumerate() {
-        let c = o + vec2(x, 120.0);
-        p.rect_stroke(Rect::from_center_size(c, vec2(130.0, 80.0)), 3.0, Stroke::new(2.0_f32, WHITE), egui::StrokeKind::Middle);
-        text(p, c + vec2(0.0, -22.0), Align2::CENTER_CENTER, &format!("BAT {}", k + 1), 22.0, WHITE);
-        text(p, c + vec2(0.0, 10.0), Align2::CENTER_CENTER, if ac { "28 V" } else { "25 V" }, 24.0, GREEN);
-    }
-    text(p, o + vec2(384.0, 120.0), Align2::CENTER_CENTER, "DC BAT", 24.0, GREEN);
-    // szyny: DC (prąd stały) i AC (przemienny)
-    for (k, x) in [200.0f32, 568.0].into_iter().enumerate() {
-        tag(p, o + vec2(x, 240.0), vec2(150.0, 44.0), &format!("DC {}", k + 1), true);
-        tag(p, o + vec2(x, 340.0), vec2(150.0, 44.0), &format!("AC {}", k + 1), ac);
-        flow(p, &[o + vec2(x, 262.0), o + vec2(x, 318.0)], ac);
-    }
-    // źródła: generatory silników, generator APU, zasilanie z lotniska
-    let gen = |x: f32, name: &str, on: bool| {
-        let c = o + vec2(x, 500.0);
-        let col = if on { GREEN } else { AMBER };
-        p.rect_stroke(Rect::from_center_size(c, vec2(150.0, 130.0)), 3.0, Stroke::new(2.0_f32, WHITE), egui::StrokeKind::Middle);
-        text(p, c + vec2(0.0, -44.0), Align2::CENTER_CENTER, name, 22.0, if on { WHITE } else { AMBER });
+    let st = d.elec.unwrap_or_else(|| crate::el::steady(d.run, d.apu > 0.5, d.air));
+    elec_page(p, Rect::from_min_size(o + vec2(0.0, 66.0), vec2(S, 570.0)), &st, d.time);
+}
+
+/// Strona ELEC (schemat sieci): akumulatory, szyny DC i AC, prostowniki, źródła prądu. Rysowana w prostokącie
+/// `r` o proporcjach 768 × 570 (na dolnym ekranie ECAM i w ramce laboratorium).
+pub fn elec_page(p: &Painter, r: Rect, s: &crate::el::State, time: f32) {
+    use crate::el::Src;
+    let k = r.width() / S;
+    let at = |x: f32, y: f32| r.min + vec2(x, y) * k;
+    let tx = |x: f32, y: f32, s: &str, px: f32, c: Color32| p.text(at(x, y), Align2::CENTER_CENTER, s, mono(px * k), c);
+    let fl = |pts: &[(f32, f32)], on: bool| {
         if on {
-            text(p, c + vec2(0.0, -10.0), Align2::CENTER_CENTER, "28 %", 22.0, col);
-            text(p, c + vec2(0.0, 18.0), Align2::CENTER_CENTER, "115 V", 22.0, col);
-            text(p, c + vec2(0.0, 44.0), Align2::CENTER_CENTER, "400 HZ", 22.0, col);
+            p.add(Shape::line(pts.iter().map(|q| at(q.0, q.1)).collect(), Stroke::new(3.5 * k, GREEN)));
         }
     };
-    gen(130.0, "GEN 1", g);
-    gen(384.0, "APU GEN", apu);
-    gen(638.0, "GEN 2", g);
-    flow(p, &[o + vec2(130.0, 435.0), o + vec2(130.0, 400.0), o + vec2(200.0, 400.0), o + vec2(200.0, 362.0)], g);
-    flow(p, &[o + vec2(638.0, 435.0), o + vec2(638.0, 400.0), o + vec2(568.0, 400.0), o + vec2(568.0, 362.0)], g);
-    flow(p, &[o + vec2(384.0, 435.0), o + vec2(384.0, 400.0)], apu && !g);
-    text(p, o + vec2(384.0, 600.0), Align2::CENTER_CENTER, if ac { "" } else { "STATIC INV" }, 22.0, AMBER);
+    let bx = |x: f32, y: f32, w: f32, h: f32, name: &str, on: bool| {
+        let c = if on { GREEN } else { AMBER };
+        p.rect_stroke(Rect::from_center_size(at(x, y), vec2(w, h) * k), 3.0 * k, Stroke::new(2.0 * k, c), egui::StrokeKind::Middle);
+        tx(x, y, name, 22.0, c);
+    };
+    let any = s.ac1 || s.ac2;
+    // akumulatory i szyna DC BAT
+    for (n, x, sd) in [(1, 120.0f32, 1.0f32), (2, 648.0, -1.0)] {
+        let c = at(x, 40.0);
+        p.rect_stroke(Rect::from_center_size(c, vec2(130.0, 64.0) * k), 3.0 * k, Stroke::new(2.0 * k, WHITE), egui::StrokeKind::Middle);
+        tx(x, 24.0, &format!("BAT {n}"), 20.0, WHITE);
+        if s.bat {
+            let v = if s.charge { "28 V" } else { "25 V" };
+            let a = if s.charge { "+8 A" } else if s.dc_bat { "−12 A" } else { "0 A" };
+            tx(x - 28.0, 52.0, v, 18.0, GREEN);
+            tx(x + 32.0, 52.0, a, 18.0, if s.charge { GREEN } else { AMBER });
+        } else {
+            tx(x, 52.0, "OFF", 18.0, WHITE);
+        }
+        let xi = x + sd * 65.0;
+        fl(&[(xi, 40.0), (384.0 - sd * 64.0, 40.0)], s.bat);
+    }
+    bx(384.0, 40.0, 128.0, 40.0, "DC BAT", s.dc_bat);
+    // szyny DC, prostowniki, szyny AC
+    for (n, x, ac, dc) in [(1, 130.0f32, s.ac1, s.dc1), (2, 638.0, s.ac2, s.dc2)] {
+        bx(x, 140.0, 130.0, 40.0, &format!("DC {n}"), dc);
+        bx(x, 240.0, 110.0, 40.0, &format!("TR {n}"), dc);
+        bx(x, 340.0, 130.0, 40.0, &format!("AC {n}"), ac);
+        fl(&[(x, 320.0), (x, 260.0)], ac);
+        fl(&[(x, 220.0), (x, 160.0)], dc);
+    }
+    // DC 1 i DC 2 ładują DC BAT; DC BAT zasila DC ESS; AC 1 zasila AC ESS
+    fl(&[(130.0, 120.0), (130.0, 90.0), (330.0, 90.0), (330.0, 60.0)], s.dc1);
+    fl(&[(638.0, 120.0), (638.0, 90.0), (438.0, 90.0), (438.0, 60.0)], s.dc2);
+    bx(384.0, 140.0, 128.0, 40.0, "DC ESS", s.dc_ess);
+    fl(&[(384.0, 60.0), (384.0, 120.0)], s.dc_bat && !s.ess_tr);
+    bx(384.0, 240.0, 110.0, 40.0, "ESS TR", s.ess_tr);
+    fl(&[(384.0, 220.0), (384.0, 160.0)], s.ess_tr);
+    bx(384.0, 340.0, 128.0, 40.0, "AC ESS", s.ac_ess);
+    fl(&[(195.0, 340.0), (320.0, 340.0)], s.ac1);
+    fl(&[(384.0, 320.0), (384.0, 260.0)], s.ess_tr);
+    if s.inv {
+        tx(560.0, 290.0, "STAT INV", 20.0, GREEN);
+        fl(&[(500.0, 290.0), (448.0, 290.0), (448.0, 320.0)], true);
+    }
+    // łącznik szyn i źródła
+    let gen = |x: f32, name: &str, on: bool, avail: bool, fault: bool| {
+        let c = at(x, 490.0);
+        p.rect_stroke(Rect::from_center_size(c, vec2(128.0, 100.0) * k), 3.0 * k, Stroke::new(2.0 * k, if fault { AMBER } else { WHITE }), egui::StrokeKind::Middle);
+        tx(x, 455.0, name, 19.0, if fault { AMBER } else { WHITE });
+        if on {
+            let load = 22.0 + 6.0 * (time * 0.3 + x).sin();
+            tx(x, 480.0, &format!("{:.0} %", load), 18.0, GREEN);
+            tx(x, 503.0, "115 V", 18.0, GREEN);
+            tx(x, 526.0, "400 HZ", 18.0, GREEN);
+        } else if avail {
+            tx(x, 495.0, "AVAIL", 20.0, GREEN);
+        } else if fault {
+            tx(x, 495.0, "FAULT", 20.0, AMBER);
+        }
+    };
+    let used = |w: Src| s.src.contains(&w);
+    gen(80.0, "GEN 1", used(Src::Gen1), false, false);
+    gen(232.0, "APU GEN", used(Src::Apu), s.apu_av, false);
+    gen(384.0, "EMER GEN", s.emer, false, false);
+    gen(536.0, "EXT PWR", used(Src::Ext), s.ext_av, false);
+    gen(688.0, "GEN 2", used(Src::Gen2), false, s.gen2_fault);
+    fl(&[(80.0, 440.0), (80.0, 400.0), (130.0, 400.0), (130.0, 360.0)], s.src[0] == Src::Gen1);
+    fl(&[(688.0, 440.0), (688.0, 400.0), (638.0, 400.0), (638.0, 360.0)], s.src[1] == Src::Gen2);
+    // łącznik szyn: z boku źródła na szynę (APU, EXT) albo z jednego generatora na obie szyny
+    let tie_l = s.src[0] != Src::Gen1 && s.ac1;
+    let tie_r = s.src[1] != Src::Gen2 && s.ac2;
+    fl(&[(130.0, 360.0), (130.0, 412.0), (366.0, 412.0)], tie_l || (s.btc && s.src[1] == Src::Gen1));
+    fl(&[(402.0, 412.0), (638.0, 412.0), (638.0, 360.0)], tie_r || (s.btc && s.src[0] == Src::Gen2));
+    fl(&[(366.0, 412.0), (402.0, 412.0)], s.btc && (s.src[0] == Src::Gen2 || s.src[1] == Src::Gen1));
+    fl(&[(232.0, 440.0), (232.0, 412.0)], used(Src::Apu));
+    fl(&[(536.0, 440.0), (536.0, 412.0)], used(Src::Ext));
+    fl(&[(384.0, 440.0), (384.0, 360.0)], s.emer);
+    if s.shed {
+        tx(384.0, 562.0, "GALY SHED", 20.0, WHITE);
+    } else if !any && !s.emer && !s.inv && s.bat {
+        tx(384.0, 562.0, "BAT ONLY", 20.0, AMBER);
+    }
 }
 
 fn sd_fuel(p: &Painter, o: Pos2, d: &Data) {
@@ -756,6 +822,13 @@ pub fn screens(app: &App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedPrimi
         d.range = if d.wx == 4 { 10.0 } else { e(EP::WRange).clamp(10.0, 160.0) };
         d.grid = model_grid(d.wx, d.turb, d.tilt, d.range, d.pws.as_ref());
     }
+    // laboratoria elektryki: sieć z przebiegu; ekran bez prądu jest ciemny
+    let mut power = [true; 6];
+    if let Some(crate::tl::TlMode::Elec(m)) = app.tab().tl {
+        let s = crate::el::state(m, crate::el::clock(m, app.tl.t));
+        power = s.screens;
+        d.elec = Some(s);
+    }
     let layer = egui::LayerId::new(egui::Order::Background, egui::Id::new("ekrany kokpitu A320"));
     let p = Painter::new(ctx.clone(), layer, Rect::from_min_size(Pos2::ZERO, vec2(ATLAS[0] as f32, ATLAS[1] as f32)));
     for f in [Fmt::Pfd, Fmt::Nd, Fmt::Ewd, Fmt::Sd] {
@@ -774,7 +847,7 @@ pub fn screens(app: &App, ctx: &egui::Context) -> Option<(Vec<egui::ClippedPrimi
         .enumerate()
         .map(|(i, f)| {
             let r = f.rect();
-            Quad { corners: du_corners(i).map(|c: Vec3| world.transform_point3(c)), uv: [r.min.x, r.min.y, r.max.x, r.max.y], bright: 1.0 }
+            Quad { corners: du_corners(i).map(|c: Vec3| world.transform_point3(c)), uv: [r.min.x, r.min.y, r.max.x, r.max.y], bright: if power[i] { 1.0 } else { 0.0 } }
         })
         .collect();
     Some((prims, quads))

@@ -86,6 +86,13 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   próby wytrzymałości według ogólnodostępnych wymagań dla rejestratorów (3400 g, 227 kg z 3 m, 22 kN, 1100 °C
   przez 60 min, 6000 m), nadajnik ELT 406 MHz z systemem COSPAS-SARSAT. Położenie ELT, stół, wymiary części
   i przebieg poszukiwań – przybliżone, poglądowe.
+- **Laboratoria elektryki A320** – przebiegi przeniesione z modułu „Elektryka” A350 i przerobione na sieć A320
+  według ogólnodostępnych opisów samolotu: po jednym generatorze IDG 90 kVA na silnik (115/200 V, 400 Hz),
+  generator APU, zasilanie z płyty 90 kVA przez gniazdo za przednim podwoziem, dwa akumulatory 28 V, prostowniki
+  TR 1, TR 2 i ESS TR, szyny AC 1/2, AC ESS, DC 1/2, DC ESS i DC BAT, pierwszeństwo źródeł (generator silnika,
+  zasilanie z płyty, APU), odcinanie kuchni przy jednym generatorze, przetwornica statyczna oraz RAT napędzająca
+  niebieski układ hydrauliczny i generator awaryjny ok. 5 kVA. Strona ELEC, położenie RAT i generatora
+  awaryjnego, wymiary RAT i wózka GPU, obciążenia i czasy przełączeń – przybliżone, poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony
