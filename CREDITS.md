@@ -81,6 +81,11 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   w dBZ, wiązka ok. 3,5°, krzywizna Ziemi, odbicia od ziemi, turbulencje w trybie WX+T do 40 NM); ostrzeganie
   o uskoku wiatru (PWS) poniżej 1500 ft według ogólnodostępnych opisów Airbusa: W/S AHEAD bursztynowe i czerwone,
   WINDSHEAR z czujników samolotu. Burze, mikroburst, przyspieszony czas podejścia i skala miniatury – poglądowe.
+- **Laboratoria rejestratorów lotu A320** – przebiegi przeniesione z modułu „Czarne skrzynki” A350: budowa
+  rejestratora (moduł pamięci z pancerzem, izolacją i blokiem parafiny, nadajnik podwodny 37,5 kHz przez 90 dni),
+  próby wytrzymałości według ogólnodostępnych wymagań dla rejestratorów (3400 g, 227 kg z 3 m, 22 kN, 1100 °C
+  przez 60 min, 6000 m), nadajnik ELT 406 MHz z systemem COSPAS-SARSAT. Położenie ELT, stół, wymiary części
+  i przebieg poszukiwań – przybliżone, poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

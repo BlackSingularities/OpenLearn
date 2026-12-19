@@ -216,6 +216,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         TlMode::Apu(m) => super::apu_ui::draw(&c, &pr, m),
         TlMode::Fus(m) => super::air_ui::draw(&c, m),
         TlMode::Wx(m) => super::wx_ui::draw(&c, &pr, m),
+        TlMode::Rec(m) => super::rec_ui::draw(&c, m),
     }
 }
 

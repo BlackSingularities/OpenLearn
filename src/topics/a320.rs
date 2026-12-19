@@ -6,6 +6,7 @@ use crate::ap::ApMode;
 use crate::dr::DoorMode;
 use crate::fu::FusMode;
 use crate::wx::WxMode;
+use crate::rc::RecMode;
 use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic, View, EP};
 use crate::model::a320::Part;
 use crate::ui::theme::icon;
@@ -1886,17 +1887,35 @@ fn rec_tab(title: &'static str, v: crate::lesson::View, text: &'static str) -> T
     Tab::new(title, v, text).half().focus(Part::Recorders).plane(|p| p.bare = true)
 }
 
+/// Przebieg rejestratorów etapami: na stole przy ogonie (samolot stoi) albo poszukiwania (lot, przekrój tyłu).
+fn rec_lab(title: &'static str, m: RecMode, text: &'static str) -> Tab {
+    let (eye, target, inside) = crate::rc::view(m, 0);
+    let v = View { eye, target, inside, wide: 0.0 };
+    let t = Tab::new(title, v, text).focus(Part::Recorders).tl(TlMode::Rec(m));
+    if crate::rc::flight(m) {
+        t.half().plane(|p| {
+            p.air = 1.0;
+            p.gear_up = 1.0;
+            p.run = 1.0;
+            p.thrust = 0.6;
+        })
+    } else {
+        t.plane(|p| p.air = 0.0)
+    }
+}
+
 fn recorders() -> Module {
     Module {
         id: "rejestratory",
         title: "Rejestratory lotu",
-        summary: "Czarne skrzynki: rejestrator parametrów lotu i rozmów w kokpicie, odporność na wypadek i lokalizator podwodny",
+        summary: "Czarne skrzynki: rejestrator parametrów lotu i rozmów w kokpicie, co jest w środku, próby wytrzymałości i odnajdywanie po wypadku",
         icon: icon::RECORD,
         part: Some(Part::Recorders),
         elements: vec![
             el("Rejestrator parametrów (FDR)", "Zapisuje ostatnie 25 godzin lotu: prędkość, wysokość, położenie sterów, pracę silników i setki innych wartości.", [14.45, 0.32, 0.5]),
             el("Rejestrator rozmów (CVR)", "Nagrywa dźwięk w kokpicie: rozmowy pilotów, łączność radiową i ostrzeżenia.", [14.45, 0.32, 0.22]),
             el("Lokalizator podwodny", "Mały walec na przodzie skrzynki. Po zanurzeniu w wodzie przez 90 dni wysyła sygnał, po którym nurkowie znajdują skrzynkę.", [14.27, 0.12, 0.5]),
+            el("Nadajnik awaryjny (ELT)", "Skrzynka pod sufitem tylnej części kabiny z anteną na grzbiecie kadłuba. Przy silnym uderzeniu sama się włącza i wysyła przez satelity sygnał z położeniem samolotu do służb ratunkowych.", (crate::model::a320_rec::elt_ant() + Vec3::new(0.0, 0.35, 0.0)).to_array()),
             el("Gródź tylna", "Rejestratory stoją za nią, w tylnej części kadłuba – przy wypadku ta część najczęściej zostaje najmniej zniszczona.", [13.6, 0.35, 0.5]),
         ],
         tabs: vec![
@@ -1937,19 +1956,27 @@ fn recorders() -> Module {
                  pilotów na co dzień.",
             )
             .spot([14.45, 0.4, 0.22]),
-            rec_tab(
-                "Odporne na wypadek",
-                view([13.3, 0.7, -1.5], [14.4, 0.15, 0.15]),
-                "Moduł pamięci przechodzi przed dopuszczeniem twarde próby: uderzenie z przeciążeniem **3400 g**, \
-                 godzinę w ogniu o temperaturze **1100 °C**, zgniatanie i miesiąc pod wodą na głębokości **6000 m**. \
-                 Pamięć jest otoczona stalą lub tytanem i warstwą izolacji cieplnej.\n\n\
-                 Na przodzie każdej skrzynki jest **lokalizator podwodny** – mały walec z baterią. Gdy zanurzy się \
-                 w wodzie, przez **90 dni** wysyła co sekundę dźwięk o częstotliwości 37,5 kHz. Statki i nurkowie \
-                 odnajdują go hydrofonami.\n\n\
-                 Po wypadku skrzynki trafiają do laboratorium komisji badania wypadków. Tam moduł pamięci otwiera się \
-                 ostrożnie, kopiuje dane i odtwarza lot na komputerze.",
-            )
-            .spot([14.3, 0.3, 0.5]),
+            rec_lab(
+                "Co jest w środku",
+                RecMode::Build,
+                "Mechanik wyjmuje rejestrator parametrów z samolotu i kładzie go na stole obok ogona. Zdejmiemy \
+                 pokrywę, rozłożymy moduł pamięci warstwa po warstwie i pokażemy nadajnik, który pomaga znaleźć \
+                 rejestrator pod wodą.",
+            ),
+            rec_lab(
+                "Próby wytrzymałości",
+                RecMode::Tests,
+                "Zanim nowy typ rejestratora trafi do samolotów, jego moduł pamięci musi przejść ciężkie próby: \
+                 uderzenie, przebicie, zgniatanie, pożar i ciśnienie głębin oceanu. Zobacz je po kolei. Po każdej \
+                 z nich zapis musi dać się odczytać.",
+            ),
+            rec_lab(
+                "Odnajdywanie po wypadku",
+                RecMode::Search,
+                "Rejestrator na nic się nie przyda, jeśli nikt go nie znajdzie. Zobaczysz, jak samolot informuje \
+                 o swoim położeniu, jak nadajnik awaryjny w ogonie i nadajniki na rejestratorach pomagają odnaleźć \
+                 szczątki na lądzie i pod wodą i co dzieje się z rejestratorem w laboratorium.",
+            ),
         ],
     }
 }

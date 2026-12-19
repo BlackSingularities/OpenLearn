@@ -207,6 +207,8 @@ pub struct PlaneState {
     pub masks: f32,
     /// Antena radaru w laboratorium: kąt przemiatania i pochylenie (°); None – ruch na pokaz przy podniesionej owiewce.
     pub radar: Option<[f32; 2]>,
+    /// Rejestrator na stole przy ogonie (laboratoria rejestratorów, `rc::pose`); None – stół ukryty.
+    pub rec: Option<[f32; 6]>,
     /// Laboratorium załadunku: kontenery, podnośniki i wózki (None – sprzętu nie ma).
     pub loading: Option<super::a320_hold::Loading>,
 }
@@ -257,6 +259,7 @@ impl Default for PlaneState {
             ofv: 1.0,
             masks: 0.0,
             radar: None,
+            rec: None,
             loading: None,
         }
     }
@@ -308,6 +311,7 @@ impl PlaneState {
         self.ofv = to.ofv;
         self.masks = to.masks;
         self.radar = to.radar;
+        self.rec = to.rec;
         self.loading = to.loading;
         if to.loading.is_some() {
             self.cargo = to.cargo;
@@ -973,6 +977,7 @@ impl Plane {
         super::a320_apu::firewall(&mut mesh);
         super::a320_air::add(&mut mesh);
         super::a320_hold::add(&mut mesh);
+        super::a320_rec::add(&mut mesh);
         super::a320_cabin::add(&mut mesh);
         super::a320_cockpit::add(&mut mesh);
         super::a320_structure::add(&mut mesh);
@@ -1027,6 +1032,7 @@ impl Plane {
         super::a320_apu::pose(&mut out, world, rot, valve);
         super::a320_air::pose(&mut out, world, st);
         super::a320_hold::pose(&mut out, world, st);
+        super::a320_rec::pose(&mut out, world, st);
         super::a320_cockpit::pose(&mut out, world, st);
         super::a320_structure::pose(&mut out, world, st, _time);
         super::a320_lights::pose(&mut out, world, st, _time);
@@ -1042,8 +1048,10 @@ mod tests {
     fn bounds(p: &Plane) -> (Vec3, Vec3) {
         // bez holownika (stoi przed nosem tylko w cyklu lotu)
         // i bez sprzętu do załadunku (podnośniki i wózki stoją obok samolotu tylko w laboratorium)
+        // i bez stołu z rejestratorem (laboratoria rejestratorów)
         let gse = super::super::a320_hold::N_CANS..super::super::a320_hold::N_ARM + 4;
-        p.mesh.verts.iter().filter(|v| node::of(v.part) as u32 != super::super::a320_gear::N_TUG && !gse.contains(&(node::of(v.part) as u32))).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), v| {
+        let bench = super::super::a320_rec::N_TABLE..=super::super::a320_rec::N_TEST;
+        p.mesh.verts.iter().filter(|v| node::of(v.part) as u32 != super::super::a320_gear::N_TUG && !gse.contains(&(node::of(v.part) as u32)) && !bench.contains(&(node::of(v.part) as u32))).fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(lo, hi), v| {
             let q = Vec3::from(v.pos);
             (lo.min(q), hi.max(q))
         })

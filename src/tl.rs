@@ -50,6 +50,8 @@ pub enum TlMode {
     Door(crate::dr::DoorMode),
     /// Radar pogodowy: przemiatanie anteny w locie, podejście przez uskok wiatru.
     Wx(crate::wx::WxMode),
+    /// Rejestratory lotu (przebiegi etapami): budowa, próby wytrzymałości, poszukiwania.
+    Rec(crate::rc::RecMode),
 }
 
 impl TlMode {
@@ -176,6 +178,8 @@ pub struct Pose {
     pub loading: Option<crate::model::a320_hold::Loading>,
     /// Antena radaru: kąt przemiatania i pochylenie (°).
     pub radar: Option<[f32; 2]>,
+    /// Stół z rejestratorem (`rc::pose`).
+    pub rec: Option<[f32; 6]>,
 }
 
 /// Stan małych symulacji (zerowany przy zmianie zakładki).
@@ -376,6 +380,7 @@ impl Sim {
             // drzwi: każdy etap ma własne ujęcie
             TlMode::Door(m) => crate::dr::stage_now(m, self.t),
             TlMode::Fus(m) => crate::fu::stage_now(m, self.t),
+            TlMode::Rec(m) => crate::rc::stage_now(m, self.t),
             _ => view_key(mode, pr),
         };
         match mode {
@@ -485,6 +490,18 @@ impl Sim {
                             ..Default::default()
                         }
                     }
+                };
+            }
+            TlMode::Rec(m) => {
+                let s = crate::rc::state(m, crate::rc::clock(m, self.t));
+                let air = crate::rc::flight(m);
+                self.pose = Pose {
+                    ground: !air,
+                    rec: crate::rc::pose(m, &s),
+                    run: Some(if air { 1.0 } else { 0.0 }),
+                    thrust: Some(if air { 0.6 } else { 0.0 }),
+                    lights: Some([true, air, air, false, false]),
+                    ..Default::default()
                 };
             }
             TlMode::Door(m) => {
