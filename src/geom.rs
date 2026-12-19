@@ -174,6 +174,25 @@ impl Piece {
         Self { pos, idx, cols: None }
     }
 
+    /// Powierzchnia z zamkniętych przekrojów bez zaślepek, z pominiętymi czworokątami: `skip(j, i)` – czworokąt
+    /// między przekrojem `j` i `j + 1`, punktem `i` i następnym (otwory w poszyciu).
+    pub fn loft_skip(rows: &[Vec<Vec3>], skip: &dyn Fn(usize, usize) -> bool) -> Self {
+        let n = rows[0].len() as u32;
+        let pos: Vec<Vec3> = rows.iter().flatten().copied().collect();
+        let mut idx = Vec::new();
+        for j in 0..rows.len() as u32 - 1 {
+            for i in 0..n {
+                if skip(j as usize, i as usize) {
+                    continue;
+                }
+                let a = j * n + i;
+                let b = j * n + (i + 1) % n;
+                idx.extend_from_slice(&[a, a + n, b, b, a + n, b + n]);
+            }
+        }
+        Self { pos, idx, cols: None }
+    }
+
     /// Bryła obrotowa wokół osi x: profil (x, r), `seg` podziałów obwodu, środek osi `c`.
     pub fn revolve(profile: &[(f32, f32)], seg: usize, c: Vec3) -> Self {
         let rows: Vec<Vec<Vec3>> = profile

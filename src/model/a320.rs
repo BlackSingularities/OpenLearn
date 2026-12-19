@@ -198,6 +198,8 @@ pub struct PlaneState {
     pub stroke_nose: f32,
     /// Widoczne światła pozycyjne: czerwone, zielone, białe (obserwator widzi tylko swój sektor).
     pub nav_vis: [bool; 3],
+    /// Drzwi, zjeżdżalnie i wyjścia awaryjne w laboratoriach drzwi.
+    pub dr: super::a320_doors::Doors,
 }
 
 impl Default for PlaneState {
@@ -241,6 +243,7 @@ impl Default for PlaneState {
             stroke: 0.0,
             stroke_nose: 0.0,
             nav_vis: [true; 3],
+            dr: Default::default(),
         }
     }
 }
@@ -286,6 +289,7 @@ impl PlaneState {
         // drzwi i luki ruszają się wolniej (napęd ręczny albo elektryczny)
         self.door += (to.door - self.door) * (dt * 1.4).min(1.0);
         self.cargo += (to.cargo - self.cargo) * (dt * 1.0).min(1.0);
+        self.dr = to.dr;
         self.apu += (to.apu - self.apu) * (dt * 0.5).min(1.0);
         self.turnoff = to.turnoff;
         self.logo = to.logo;
@@ -474,6 +478,10 @@ fn fuselage(mesh: &mut MeshBuilder) {
     let forced: Vec<f32> = forced.into_iter().chain([RADOME_X]).collect();
     xs.retain(|x| forced.iter().all(|f| (x - f).abs() > 0.1));
     xs.extend(forced);
+    // otwory drzwi pasażerskich: pierścienie na krawędziach otworu
+    let holes = super::a320_doors::skin_holes();
+    xs.retain(|x| holes.iter().all(|h| (x - h.0).abs() > 0.06 && (x - h.1).abs() > 0.06));
+    xs.extend(holes.iter().flat_map(|h| [h.0, h.1]));
     xs.sort_by(f32::total_cmp);
     let seg = 72;
     let ring = |x: f32| -> Vec<Vec3> {
@@ -489,15 +497,53 @@ fn fuselage(mesh: &mut MeshBuilder) {
     let (a, b) = (NOSE_GLASS.0, NOSE_GLASS.1);
     let radome: Vec<Vec<Vec3>> = xs.iter().filter(|&&x| x <= RADOME_X).map(|&x| ring(x)).collect();
     let front: Vec<Vec<Vec3>> = xs.iter().filter(|&&x| x >= RADOME_X && x < a).copied().chain([a]).map(|x| ring(x)).collect();
-    let mut rest: Vec<Vec<Vec3>> = [b].into_iter().chain(xs.iter().filter(|&&x| x > b).copied()).map(|x| ring(x)).collect();
+    // za kokpitem obwód ma dodatkowe punkty na górnej i dolnej krawędzi otworów drzwi (obie burty)
+    let t_at = |x: f32, y: f32| {
+        let (mut lo, mut hi) = (0.0f32, PI);
+        for _ in 0..30 {
+            let m = 0.5 * (lo + hi);
+            if fus_point(x, m).0 > y {
+                lo = m
+            } else {
+                hi = m
+            }
+        }
+        0.5 * (lo + hi)
+    };
+    let cuts: Vec<(f32, f32, f32, f32)> = holes.iter().map(|h| (h.0, h.1, t_at(0.5 * (h.0 + h.1), h.3), t_at(0.5 * (h.0 + h.1), h.2))).collect();
+    let mut ts: Vec<f32> = (0..seg).map(|k| k as f32 / seg as f32 * TAU).collect();
+    let extra: Vec<f32> = cuts.iter().flat_map(|c| [c.2, c.3, TAU - c.2, TAU - c.3]).collect();
+    ts.retain(|t| extra.iter().all(|e| (t - e).abs() > 0.02));
+    ts.extend(&extra);
+    ts.sort_by(f32::total_cmp);
+    ts.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    let ring_t = |x: f32| -> Vec<Vec3> {
+        ts.iter()
+            .map(|&t| {
+                let (y, z) = fus_point(x, t);
+                pt(x, y, z)
+            })
+            .collect()
+    };
+    let rx: Vec<f32> = [b].into_iter().chain(xs.iter().filter(|&&x| x > b).copied()).collect();
+    let mut rest: Vec<Vec<Vec3>> = rx.iter().map(|&x| ring_t(x)).collect();
     // koniec stożka ogonowego zamknięty pierścieniem ściągniętym do środka (bez zaślepki od strony kokpitu)
     let last = rest.last().unwrap().clone();
     let c = last.iter().copied().sum::<Vec3>() / last.len() as f32;
     rest.push(vec![c; last.len()]);
+    let n = ts.len();
+    let skip = |j: usize, i: usize| {
+        if j + 1 >= rx.len() {
+            return false;
+        }
+        let xc = 0.5 * (rx[j] + rx[j + 1]);
+        let tc = 0.5 * (ts[i] + if i + 1 < n { ts[i + 1] } else { ts[0] + TAU });
+        cuts.iter().any(|&(x0, x1, top, bot)| xc > x0 && xc < x1 && ((tc > top && tc < bot) || (tc > TAU - bot && tc < TAU - top)))
+    };
     // pierwszy pierścień nosa jest punktem – bryła zamknięta z przodu bez zaślepki; owiewka radaru na zawiasie
     mesh.add(&Piece::loft(&radome, false), RADOME_PAINT, Part::Radar.id() | F_SKIN | node::bits(node::RADOME));
     mesh.add(&Piece::loft(&front, false), PAINT, part);
-    mesh.add(&Piece::loft(&rest, false), PAINT, part);
+    mesh.add(&Piece::loft_skip(&rest, &skip), PAINT, part);
     // odcinek kokpitu: gęsta siatka z otworami pod szybami (z kokpitu widać przez nie niebo)
     let n = 8 * seg;
     let ts: Vec<f32> = (0..=n).map(|k| k as f32 / n as f32 * TAU).collect();
@@ -899,6 +945,7 @@ impl Plane {
         engine(&mut mesh);
         super::a320_gear::add(&mut mesh);
         super::a320_skin::add(&mut mesh);
+        super::a320_doors::add(&mut mesh);
         super::a320_cabin::add(&mut mesh);
         super::a320_cockpit::add(&mut mesh);
         super::a320_structure::add(&mut mesh);
@@ -948,6 +995,7 @@ impl Plane {
         super::cfm56::pose(&mut out, world, st, engine_inlet());
         super::a320_gear::pose(&mut out, world, st);
         super::a320_skin::pose(&mut out, world, st);
+        super::a320_doors::pose(&mut out, world, st);
         super::a320_cockpit::pose(&mut out, world, st);
         super::a320_structure::pose(&mut out, world, st, _time);
         super::a320_lights::pose(&mut out, world, st, _time);

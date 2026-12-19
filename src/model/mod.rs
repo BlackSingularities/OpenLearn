@@ -3,6 +3,7 @@
 pub mod a320;
 pub mod a320_cabin;
 pub mod a320_cockpit;
+pub mod a320_doors;
 pub mod a320_gear;
 pub mod a320_lights;
 pub mod a320_skin;

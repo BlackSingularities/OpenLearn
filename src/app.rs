@@ -290,7 +290,13 @@ impl App {
             let (first, prev) = (self.tl.mode != Some(m), self.tl.view_key);
             self.tl.step(m, &pr, dt);
             // ujęcie zależne od ustawień (ujęcia wirów, widok 3D wycinka skrzydła)
-            if !first && prev != self.tl.view_key {
+            if let crate::tl::TlMode::Door(dm) = m {
+                // drzwi: ujęcie każdego etapu, także z wnętrza kabiny
+                if first || prev != self.tl.view_key {
+                    let (eye, target, inside) = crate::dr::view(dm, self.tl.view_key.max(0) as usize);
+                    self.fly(Shot { eye, target }, inside);
+                }
+            } else if !first && prev != self.tl.view_key {
                 if let Some((eye, target)) = crate::tl::view_of(m, self.tl.view_key) {
                     self.fly(Shot { eye, target }, false);
                 }
@@ -308,7 +314,10 @@ impl App {
             if let Some(th) = ps.thrust {
                 goal.plane.thrust = th;
             }
-            goal.plane.run = 1.0;
+            goal.plane.run = ps.run.unwrap_or(1.0);
+            if let Some(d) = ps.doors {
+                goal.plane.dr = d;
+            }
             goal.plane.spoilers = ps.spoil;
             goal.plane.flaps = ps.flaps;
             goal.plane.air = if ps.ground { 0.0 } else { 1.0 };
@@ -561,6 +570,12 @@ impl App {
                         }
                     }
                 }
+            }
+        }
+        // OPENLEARN_TL=s – przesunięcie zegara laboratorium (np. etap przebiegu drzwi) do zrzutów
+        if frame == 6 {
+            if let Some(s) = std::env::var("OPENLEARN_TL").ok().and_then(|v| v.parse::<f32>().ok()) {
+                self.tl.t += s;
             }
         }
         // OPENLEARN_NEXT=klatka:zakładka – przejście do innej zakładki tego samego modułu w trakcie (jak kliknięcie)

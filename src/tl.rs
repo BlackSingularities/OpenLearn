@@ -42,6 +42,8 @@ pub enum TlMode {
     LTaxi,
     LWing,
     LLogo,
+    /// Drzwi (przebiegi etapami): otwieranie, uzbrajanie, zjeżdżalnia, wyjście nad skrzydłem, ewakuacja, ciśnienie.
+    Door(crate::dr::DoorMode),
 }
 
 impl TlMode {
@@ -154,6 +156,9 @@ pub struct Pose {
     pub nav_vis: Option<[bool; 3]>,
     /// Lotnisko pod samolotem: położenie w układzie pasa (u, v w m), kurs (rad), wysokość nad ziemią (m).
     pub apt: Option<[f32; 4]>,
+    /// Drzwi, zjeżdżalnie i wyjścia; praca silników (0 – wyłączone).
+    pub doors: Option<crate::model::a320_doors::Doors>,
+    pub run: Option<f32>,
 }
 
 /// Stan małych symulacji (zerowany przy zmianie zakładki).
@@ -332,9 +337,13 @@ impl Sim {
         if self.mode != Some(mode) {
             *self = Sim { mode: Some(mode), seed: 7, next_gust: 1.2, last_gust: -10.0, lost: -1.0, kick_at: -1e9, next: 1.5, hold: -1.0, side: 1.0, exp: pr.exp, hdg: 66.0, view_key: view_key(mode, pr), ..Default::default() };
         }
-        self.view_key = view_key(mode, pr);
         let dt = dt.min(0.05);
         self.t += dt;
+        self.view_key = match mode {
+            // drzwi: każdy etap ma własne ujęcie
+            TlMode::Door(m) => crate::dr::stage_now(m, self.t),
+            _ => view_key(mode, pr),
+        };
         match mode {
             TlMode::Adverse => {
                 let a = pr.ail;
@@ -371,6 +380,20 @@ impl Sim {
             TlMode::LAnti => {
                 // STROBE w położeniu AUTO: błyska dopiero w powietrzu
                 self.pose = Pose { ground: !pr.lair, lights: Some([true, true, pr.lair, false, !pr.lair]), extra: Some([!pr.lair, false, false]), thrust: Some(if pr.lair { 0.6 } else { 0.2 }), ..Default::default() };
+            }
+            TlMode::Door(m) => {
+                let t = crate::dr::clock(m, self.t);
+                let sc = crate::dr::state(m, t);
+                let air = crate::dr::flight(m);
+                self.pose = Pose {
+                    ground: !air,
+                    doors: Some(sc.d),
+                    run: Some(if air { 1.0 } else { 0.0 }),
+                    thrust: Some(if air { 0.6 } else { 0.0 }),
+                    lights: Some([true, air, air, false, false]),
+                    extra: Some([air, false, false]),
+                    ..Default::default()
+                };
             }
             TlMode::LLand => self.night_landing(),
             TlMode::LTaxi => self.exit_taxi(dt),

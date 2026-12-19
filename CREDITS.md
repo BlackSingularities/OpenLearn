@@ -52,6 +52,13 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   ciśnienia gazu, nagrzewanie tarcz i szerokość potrzebna do zawrócenia – model uproszczony (zapas 3 m od
   krawędzi jak dla samolotów kodu C). Światła lotniska (krawędzie, oś, próg, podejście, PAPI, drogi kołowania)
   według ogólnych zasad ICAO, rozmieszczenie poglądowe.
+- **Laboratoria drzwi A320** – przebiegi etapami przeniesione z wersji webowej. Drzwi typu C 0,81 × 1,85 m, próg
+  ok. 3,4 m nad płytą, otwieranie (uniesienie, wysunięcie, obrót do przodu na ramieniu), uzbrajanie zjeżdżalni
+  (drążek w uchwytach podłogi), lampki SLIDE ARMED i CABIN PRESSURE, wyjścia nad skrzydłem z klapą odskakującą
+  do góry i próba ewakuacji w 90 s według ogólnodostępnych opisów Airbusa i przepisów (CS-25). Kształt i wymiary
+  zjeżdżalni, czasy napełniania i rytm ewakuacji (ok. 1 osoba na sekundę przez drzwi) – przybliżone; różnica
+  ciśnień 0,55 bara i powierzchnia drzwi ok. 1,5 m² – wartości zaokrąglone. Wnętrze drzwi (dźwignie, pojemnik
+  zjeżdżalni) – poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

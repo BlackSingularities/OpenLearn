@@ -184,11 +184,22 @@ pub fn add(mesh: &mut MeshBuilder) {
         mesh.add(q, m, part);
         mesh.add(&q.mirrored_z(), m, part);
     };
-    let xs = crate::geom::refine(&[X0, BIN_X.0, BIN_X.1, X1], 0.4);
+    // otwory drzwi w wykładzinie (krawędzie otworu w poszyciu)
+    let holes = super::a320_doors::skin_holes();
+    let mut breaks = vec![X0, BIN_X.0, BIN_X.1, X1];
+    breaks.extend(holes.iter().flat_map(|h| [h.0, h.1]));
+    breaks.sort_by(f32::total_cmp);
+    let xs = crate::geom::refine(&breaks, 0.4);
 
     // --- podłoga, ściany, sufit
     mesh.add(&Piece::grid(&xs, &lin(-1.0, 1.0, 12), |x, u| p(x, FLOOR, u * inner(x, FLOOR)), None), CARPET, cabin);
-    let wall = Piece::grid(&xs, &lin(FLOOR, CEIL, 16), |x, y| p(x, y, inner(x, y)), None);
+    let mut ys = lin(FLOOR, CEIL, 16);
+    ys.retain(|y| holes.iter().all(|h| (y - h.3).abs() > 0.05));
+    ys.extend(holes.iter().map(|h| h.3));
+    ys.sort_by(f32::total_cmp);
+    ys.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
+    let door = |x: f32, y: f32| holes.iter().any(|h| x > h.0 && x < h.1 && y < h.3);
+    let wall = Piece::grid(&xs, &ys, |x, y| p(x, y, inner(x, y)), Some(&door));
     both(mesh, &wall, LINING, cabin);
     mesh.add(&Piece::grid(&xs, &lin(-1.0, 1.0, 10), |x, u| p(x, CEIL, u * inner(x, CEIL)), None), CEILING, cabin);
     // ściana kokpitu z drzwiami i tylna przegroda
@@ -206,13 +217,7 @@ pub fn add(mesh: &mut MeshBuilder) {
         both(mesh, &on_wall(&rrect(x, 4.57, 0.34, 0.47, 0.13), 0.004), FRAME, cabin);
         both(mesh, &on_wall(&rrect(x, 4.57, 0.25, 0.36, 0.1), 0.008), PANE, cabin);
     }
-    // drzwi od środka (wewnętrzne poszycie drzwi i uchwyt)
-    for d in [super::a320_skin::DOOR_FWD, super::a320_skin::DOOR_AFT] {
-        both(mesh, &on_wall(&rrect(d.0, d.1, d.2 + 0.04, d.3 + 0.04, d.4), 0.004), Mat::new(0xc9ccd0, 0.45), cabin);
-        both(mesh, &on_wall(&rrect(d.0, d.1 + 0.42, 0.2, 0.28, 0.08), 0.01), PANE, cabin);
-        let (x, y) = (d.0 + 0.1, d.1 - 0.05);
-        both(mesh, &Piece::tube(p(x, y, inner(x, y) - 0.06), p(x + 0.25, y, inner(x + 0.25, y) - 0.06), 0.018, 6), STEEL, cabin);
-    }
+    // drzwi od środka – na skrzydle drzwi (`a320_doors`)
 
     // --- schowki nad głową: dno od ściany do krawędzi, wypukła klapa, górą do sufitu
     let bx = crate::geom::refine(&[BIN_X.0, BIN_X.1], 0.5);

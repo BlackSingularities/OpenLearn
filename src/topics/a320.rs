@@ -2,7 +2,8 @@
 //! Etap 4 przejścia z A350: płatowiec, silnik, podwozie, drzwi, światła i APU z modułami.
 
 use crate::tl::TlMode;
-use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic, EP};
+use crate::dr::DoorMode;
+use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic, View, EP};
 use crate::model::a320::Part;
 use crate::ui::theme::icon;
 use glam::Vec3;
@@ -202,6 +203,16 @@ fn engine_elements() -> Vec<Element> {
 
 /* ------------------------------------------------------------------ podwozie */
 
+/// Zakładka z przebiegiem drzwi etapami; ujęcie startowe – ujęcie pierwszego etapu.
+fn door_lab(title: &'static str, m: DoorMode, text: &'static str) -> Tab {
+    let (eye, target, inside) = crate::dr::view(m, 0);
+    let mut t = Tab::new(title, View { eye, target, inside, wide: 0.0 }, text).focus(Part::Doors).tl(TlMode::Door(m));
+    if !crate::dr::flight(m) {
+        t = t.plane(|p| p.air = 0.0);
+    }
+    t
+}
+
 fn play(label: &'static str, anim: Anim) -> Ctl {
     Ctl::Play { label, anim }
 }
@@ -360,27 +371,51 @@ fn doors() -> Module {
                  Na prawej burcie, nisko, są **luki ładowni** na bagaż.",
             )
             .focus(Part::Doors),
-            Tab::new(
-                "Jak otwierają się drzwi",
-                view([-19.5, 0.8, 7.5], [-12.85, 0.2, 1.9]),
-                "W locie powietrze w kabinie ma większe ciśnienie niż na zewnątrz i z siłą kilku ton dociska \
-                 drzwi do framugi – w locie nie da się ich otworzyć.\n\n\
-                 Żeby otworzyć drzwi na ziemi, trzeba je najpierw **unieść i wysunąć** na zewnątrz z otworu. \
-                 Potem obracają się na ramieniu **do przodu** i stają równolegle do kadłuba. W dolnej części \
-                 drzwi jest złożona **zjeżdżalnia** – gdy drzwi są uzbrojone, otwarcie ich sama napompuje \
-                 ją w kilka sekund.",
-            )
-            .focus(Part::Doors)
-            .ctl(play("Otwieranie drzwi", Anim::DoorOpen)),
-            Tab::new(
-                "Wyjścia nad skrzydłem",
-                view([-6.0, 2.4, 9.5], [-3.5, 0.3, 1.9]),
-                "Nad skrzydłem są **dwie pary** mniejszych wyjść awaryjnych (typu III). Otwiera je pasażer \
-                 siedzący obok – dlatego przed startem załoga pyta, czy zgadza się pomóc.\n\n\
-                 Pasażerowie wychodzą na **skrzydło**, a z jego tylnej krawędzi zsuwają się na ziemię po \
-                 krótkiej zjeżdżalni wysuwanej z owiewki pod kadłubem.",
-            )
-            .focus(Part::Doors),
+            door_lab(
+                "Otwieranie drzwi",
+                DoorMode::Open,
+                "Drzwi pasażerskie A320 otwiera się w kilku krokach: **dźwignia w górę**, drzwi **unoszą się** \
+                 z ograniczników, **wysuwają** na zewnątrz i **obracają do przodu** na ramieniu, aż staną wzdłuż \
+                 kadłuba.\n\n\
+                 Każdy krok ma swój powód – poniżej widać, dlaczego drzwi nie mogą po prostu otworzyć się jak w \
+                 samochodzie.",
+            ),
+            door_lab(
+                "Uzbrajanie zjeżdżalni",
+                DoorMode::Arm,
+                "W dolnej części drzwi jest złożona **zjeżdżalnia**. To, czy wystrzeli przy otwarciu, zależy od \
+                 **dźwigni uzbrajania**: na ARMED drążek zjeżdżalni zostaje przypięty do podłogi.\n\n\
+                 Stąd komunikaty, które słychać na każdym locie: „arm doors and cross-check” przed odepchnięciem \
+                 i „disarm doors” po przylocie.",
+            ),
+            door_lab(
+                "Otwarcie awaryjne",
+                DoorMode::Slide,
+                "Gdy drzwi są **uzbrojone**, wystarczy podnieść dźwignię. Resztę robi samolot: **siłownik** z \
+                 butlą gazu otwiera drzwi, a drążek w podłodze wyciąga **zjeżdżalnię**, która napełnia się w ok. \
+                 6 sekund.",
+            ),
+            door_lab(
+                "Wyjście nad skrzydłem",
+                DoorMode::Wing,
+                "Nad skrzydłem są **dwie pary** mniejszych wyjść awaryjnych. Otwiera je pasażer siedzący obok – \
+                 dlatego przed startem załoga pyta, czy zgadza się pomóc.\n\n\
+                 Klapa odskakuje do góry, a pasażerowie wychodzą na **skrzydło** i zjeżdżają na ziemię po \
+                 zjeżdżalni rozkładanej za skrzydłem.",
+            ),
+            door_lab(
+                "Ewakuacja w 90 sekund",
+                DoorMode::Evac,
+                "Wszystkie wyjścia otwierają się naraz: **cztery drzwi** ze zjeżdżalniami i **cztery wyjścia** nad \
+                 skrzydłami. Przepisy wymagają, żeby komplet pasażerów opuścił samolot w **90 sekund** – nawet \
+                 gdy działa tylko połowa wyjść.",
+            ),
+            door_lab(
+                "Drzwi w locie",
+                DoorMode::Press,
+                "Czy pasażer może otworzyć drzwi w czasie lotu? **Nie** – i nie chodzi o zamek. Drzwi działają \
+                 jak **korek**: ciśnienie w kabinie dociska je od środka do ramy z siłą kilku ton.",
+            ),
             Tab::new(
                 "Luki ładowni",
                 view([-17.0, -1.6, -11.0], [-5.0, -1.3, -1.8]),

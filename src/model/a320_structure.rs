@@ -101,6 +101,17 @@ fn in_box_bay(x: f32, y: f32) -> bool {
     x > f - 0.1 && x < BAY_END && y < 3.05
 }
 
+/// Otwory drzwi i wyjść nad skrzydłem (x od – do, y od – do): wręgi i podłużnice przez nie nie przechodzą –
+/// siłę przejmuje rama otworu.
+fn openings() -> Vec<(f32, f32, f32, f32)> {
+    let mut v: Vec<(f32, f32, f32, f32)> = [DOOR_FWD, DOOR_AFT].iter().map(|d| (d.0, d.1, d.2, d.3)).collect();
+    v.extend(EXIT_X.iter().map(|&x| (x, 4.45, 0.51, 0.91)));
+    v.into_iter().map(|(x, y, w, h)| (x - w / 2.0 - 0.03, x + w / 2.0 + 0.03, y - h / 2.0 - 0.03, y + h / 2.0 + 0.03)).collect()
+}
+fn in_opening(x: f32, y: f32) -> bool {
+    openings().iter().any(|o| x > o.0 && x < o.1 && y > o.2 && y < o.3)
+}
+
 pub fn frames_x() -> Vec<f32> {
     let mut v = Vec::new();
     let mut x = FRAME0;
@@ -125,7 +136,7 @@ pub fn add(mesh: &mut MeshBuilder) {
     for x in frames_x().into_iter().chain(tail) {
         let skip = |t: f32, _: f32| {
             let (y, _) = fus_shell(x, t);
-            in_box_bay(x, y)
+            in_box_bay(x, y) || in_opening(x, y)
         };
         let deep = if x > AFT_X { 0.08 } else { 0.10 };
         mesh.add(&Piece::grid(&ts, &[0.012, deep], |t, d| shell_in(x, t, d), Some(&skip)), FRAME_MAT, fus);
@@ -141,7 +152,7 @@ pub fn add(mesh: &mut MeshBuilder) {
         }
         let skip = |x: f32, _: f32| {
             let (y, _) = fus_shell(x, t0);
-            in_box_bay(x, y) || (x < 3.5 && y > 3.9)
+            in_box_bay(x, y) || (x < 3.5 && y > 3.9) || in_opening(x, y)
         };
         mesh.add(&Piece::grid(&xs, &[t0 - 0.014, t0 + 0.014], |x, t| shell_in(x, t, 0.014), Some(&skip)), STRINGER, fus);
         mesh.add(&Piece::grid(&xs, &[0.012, 0.045], |x, d| shell_in(x, t0, d), Some(&skip)), STRINGER, fus);
@@ -167,7 +178,25 @@ pub fn add(mesh: &mut MeshBuilder) {
     for y in [4.18, 4.96] {
         for side in [1.0f32, -1.0] {
             let t = solve(15.0, y);
+            // pas przerwany w otworach drzwi i wyjść
+            let cuts: Vec<(f32, f32)> = openings().into_iter().filter(|o| y > o.2 && y < o.3).map(|o| (o.0, o.1)).collect();
+            let mut pieces = Vec::new();
             for (a, b) in spans(3.8, 30.9) {
+                let mut a = a;
+                for &(c0, c1) in &cuts {
+                    if c1 <= a || c0 >= b {
+                        continue;
+                    }
+                    if c0 > a {
+                        pieces.push((a, c0));
+                    }
+                    a = a.max(c1);
+                }
+                if a < b {
+                    pieces.push((a, b));
+                }
+            }
+            for (a, b) in pieces {
                 let (q0, q1) = (shell_in(a, t, 0.05), shell_in(b, t, 0.05));
                 mesh.add(&Piece::tube(q0 * Vec3::new(1.0, 1.0, side), q1 * Vec3::new(1.0, 1.0, side), 0.03, 6), FRAME_MAT, fus);
             }
@@ -178,7 +207,7 @@ pub fn add(mesh: &mut MeshBuilder) {
     openings.extend(EXIT_X.iter().map(|&x| (x, 4.45, 0.51, 0.91)));
     for (x, y, w, h) in openings {
         for s in [1.0f32, -1.0] {
-            let at = |xx: f32, yy: f32| shell_in(xx, solve(xx, yy), 0.07) * Vec3::new(1.0, 1.0, s);
+            let at = |xx: f32, yy: f32| shell_in(xx, solve(xx, yy), 0.05) * Vec3::new(1.0, 1.0, s);
             let (x0, x1, y0, y1) = (x - w / 2.0 - 0.07, x + w / 2.0 + 0.07, y - h / 2.0 - 0.08, y + h / 2.0 + 0.08);
             for (a, b) in [((x0, y0), (x0, y1)), ((x1, y0), (x1, y1)), ((x0, y0), (x1, y0)), ((x0, y1), (x1, y1))] {
                 let n = 6;
@@ -187,7 +216,8 @@ pub fn add(mesh: &mut MeshBuilder) {
                         let u = k as f32 / n as f32;
                         at(a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u)
                     };
-                    mesh.add(&Piece::tube(f(i), f(i + 1), 0.045, 6), SURROUND, fus);
+                    // rama mieści się pod wykładziną kabiny (0,10 m od poszycia)
+                    mesh.add(&Piece::tube(f(i), f(i + 1), 0.035, 6), SURROUND, fus);
                 }
             }
         }
