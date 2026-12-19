@@ -787,7 +787,7 @@ fn cockpit() -> Module {
             el("Pedestał", "Konsola między fotelami: komputery nawigacyjne (MCDU), dźwignie, radia.", [-15.35, -0.05, 0.0]),
             el("Dźwignie ciągu", "Dwie dźwignie z zatrzaskami CL, FLX/MCT i TOGA. Do tyłu – odwracacz ciągu.", [-15.83, 0.06, -0.09]),
             el("Panel górny", "Przełączniki systemów: paliwo, prąd, hydraulika, klimatyzacja, światła. Zgaszony przycisk znaczy: wszystko w porządku.", [-15.4, 1.2, 0.0]),
-            el("Sidestick", "Mały drążek z boku fotela zamiast wolantu. Ruch sidesticka trafia do komputerów sterowania lotem.", [-15.34, 0.47, 1.0]),
+            el("Sidestick", "Mały drążek z boku fotela zamiast wolantu. Ruch sidesticka trafia do komputerów sterowania lotem.", [-15.9, 0.27, 0.87]),
             el("Fotel kapitana", "Kapitan siedzi po lewej, pierwszy oficer po prawej. Fotele przesuwają się elektrycznie.", [-14.95, 0.55, 0.77]),
         ],
         tabs: vec![
@@ -832,7 +832,7 @@ fn cockpit() -> Module {
             .ctl(play("Ruchy sidesticka", Anim::Sidestick)),
             Tab::new(
                 "Sidestick i pedały",
-                view([-14.98, 0.72, 0.62], [-15.34, 0.4, 1.0]),
+                view([-15.38, 0.72, 0.42], [-15.9, 0.18, 0.86]),
                 "Pilot steruje **sidestickiem** – małym drążkiem z boku fotela. W lewo i w prawo przechyla \
                  samolot, do siebie i od siebie podnosi i opuszcza nos. Pedały pod nogami poruszają sterem \
                  kierunku.\n\n\

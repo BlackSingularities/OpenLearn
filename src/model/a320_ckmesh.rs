@@ -114,16 +114,15 @@ fn bodies(verts: &[Raw], idx: &[u32]) -> (Vec<u32>, Vec<(Vec3, Vec3)>) {
 }
 
 /// Dokłada kokpit do siatki samolotu. `node` wybiera węzeł bryły z jej obrysu (ruchome części: sidesticki,
-/// dźwignie) – 0 to część nieruchoma. `mirror` (węzeł, węzeł odbicia): bryły tego węzła dostają kopię
-/// odbitą na drugą stronę kokpitu (z → −z) na drugim węźle.
-pub fn add(mesh: &mut MeshBuilder, part: u32, mirror: Option<(u32, u32)>, node: impl Fn(Vec3, Vec3) -> u32) {
+/// dźwignie) – 0 to część nieruchoma.
+pub fn add(mesh: &mut MeshBuilder, part: u32, node: impl Fn(Vec3, Vec3) -> u32) {
     let (verts, idx) = load();
     let (lab, bb) = bodies(&verts, &idx);
     let enc = |v: f32| {
         let q = (v.clamp(0.0, 1.0) * 65535.0).round() as u32;
         [(q >> 8) as u8, (q & 255) as u8]
     };
-    let vertex = |r: &Raw, bits: u32, flip: bool| {
+    let vertex = |r: &Raw, bits: u32| {
         let (col, flags) = match material(r.mat) {
             Ok(t) => {
                 let (_, x0, y0, s) = IMAGES[t];
@@ -135,14 +134,13 @@ pub fn add(mesh: &mut MeshBuilder, part: u32, mirror: Option<(u32, u32)>, node: 
             }
             Err(c) => ([c[0], c[1], c[2], 70], 0),
         };
-        let m = if flip { Vec3::new(1.0, 1.0, -1.0) } else { Vec3::ONE };
-        Vertex { pos: (r.pos * m).to_array(), nrm: (r.nrm * m).to_array(), col, part: part | flags | bits }
+        Vertex { pos: r.pos.to_array(), nrm: r.nrm.to_array(), col, part: part | flags | bits }
     };
     let mut body_node = std::collections::HashMap::new();
     let mut node_of = |b: u32| *body_node.entry(b).or_insert_with(|| node(bb[b as usize].0, bb[b as usize].1));
     // wierzchołki części nieruchomych wspólne; trójkąty ruchomych brył dostają własne (z bitami węzła)
     let base = mesh.verts.len() as u32;
-    mesh.verts.extend(verts.iter().map(|r| vertex(r, 0, false)));
+    mesh.verts.extend(verts.iter().map(|r| vertex(r, 0)));
     for t in idx.chunks(3) {
         let bits = node_of(lab[t[0] as usize]);
         if bits == 0 {
@@ -151,16 +149,8 @@ pub fn add(mesh: &mut MeshBuilder, part: u32, mirror: Option<(u32, u32)>, node: 
         }
         let (a, b, c) = (&verts[t[0] as usize], &verts[t[1] as usize], &verts[t[2] as usize]);
         let k = mesh.verts.len() as u32;
-        mesh.verts.extend([vertex(a, bits, false), vertex(b, bits, false), vertex(c, bits, false)]);
+        mesh.verts.extend([vertex(a, bits), vertex(b, bits), vertex(c, bits)]);
         mesh.idx.extend([k, k + 1, k + 2]);
-        if let Some((from, to)) = mirror {
-            if bits == from {
-                // odbicie odwraca kolejność wierzchołków – zamiana dwóch zachowuje stronę przednią
-                let k = mesh.verts.len() as u32;
-                mesh.verts.extend([vertex(a, to, true), vertex(c, to, true), vertex(b, to, true)]);
-                mesh.idx.extend([k, k + 1, k + 2]);
-            }
-        }
     }
 }
 
