@@ -42,6 +42,8 @@ pub enum TlMode {
     LTaxi,
     LWing,
     LLogo,
+    /// APU: rozruch, przepływ, prąd i powietrze dla samolotu, wyłączanie i zabezpieczenia.
+    Apu(crate::ap::ApMode),
     /// Drzwi (przebiegi etapami): otwieranie, uzbrajanie, zjeżdżalnia, wyjście nad skrzydłem, ewakuacja, ciśnienie.
     Door(crate::dr::DoorMode),
 }
@@ -159,6 +161,9 @@ pub struct Pose {
     /// Drzwi, zjeżdżalnie i wyjścia; praca silników (0 – wyłączone).
     pub doors: Option<crate::model::a320_doors::Doors>,
     pub run: Option<f32>,
+    /// APU: obrót wirnika, klapa wlotu, zawór upustowy; obroty (0–1, AVAIL – 1).
+    pub apu: Option<[f32; 3]>,
+    pub apu_n: f32,
 }
 
 /// Stan małych symulacji (zerowany przy zmianie zakładki).
@@ -214,6 +219,8 @@ pub struct Sim {
     pub roll: crate::gl::Roll,
     pub key: i32,
     pub wait: f32,
+    /// APU: symulacja silnika pomocniczego i scenariusz załogi.
+    pub apu: crate::ap::ApuSim,
 }
 
 /// Parametry zakładki z suwaków.
@@ -259,6 +266,9 @@ pub struct Params {
     pub lair: bool,
     pub ice: bool,
     pub snow: bool,
+    /// APU: pobór prądu (kVA), usterka przy wyłączaniu.
+    pub ap_load: f32,
+    pub ap_fault: usize,
 }
 
 impl Params {
@@ -300,6 +310,8 @@ impl Params {
             lair: s.on(EP::LAir),
             ice: s.on(EP::LIce),
             snow: s.on(EP::LSnow),
+            ap_load: s.e(EP::ApLoad).clamp(0.0, crate::ap::GEN_KVA),
+            ap_fault: (s.e(EP::ApFault).round() as usize).min(4),
         }
     }
     /// Wznios efektywny: geometryczny + efekt położenia skrzydła.
@@ -380,6 +392,26 @@ impl Sim {
             TlMode::LAnti => {
                 // STROBE w położeniu AUTO: błyska dopiero w powietrzu
                 self.pose = Pose { ground: !pr.lair, lights: Some([true, true, pr.lair, false, !pr.lair]), extra: Some([!pr.lair, false, false]), thrust: Some(if pr.lair { 0.6 } else { 0.2 }), ..Default::default() };
+            }
+            TlMode::Apu(am) => {
+                use crate::ap::ApMode;
+                // zmiana usterki – scenariusz od nowa
+                let key = am as i32 * 10 + pr.ap_fault as i32;
+                if self.apu.key != key {
+                    self.apu.preset(am != ApMode::Start, am == ApMode::Stop, key);
+                }
+                self.apu.step(am, pr.ap_fault, pr.ap_load, am != ApMode::Flow, dt);
+                let a = &self.apu;
+                let eng = a.eng_start > 0.0;
+                self.pose = Pose {
+                    ground: true,
+                    apu: Some([a.rot, a.flap, a.valve]),
+                    apu_n: (a.n / 100.0).min(1.0),
+                    run: Some(if eng { 1.0 } else { 0.0 }),
+                    thrust: Some(0.0),
+                    lights: Some([true, a.n > 5.0 || eng, false, false, false]),
+                    ..Default::default()
+                };
             }
             TlMode::Door(m) => {
                 let t = crate::dr::clock(m, self.t);

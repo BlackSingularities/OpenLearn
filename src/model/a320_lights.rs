@@ -125,14 +125,8 @@ pub fn add(mesh: &mut MeshBuilder, lamps: &mut Vec<(Vec3, [u8; 3], u32)>, lights
     }
     lights.push(spot(taxi - Vec3::X * 0.08, Vec3::new(-1.0, -0.06, 0.0), 22.0, 300.0, 160.0, N_TAXI));
 
-    // APU w stożku ogonowym (widoczny w przekroju samolotu): korpus, przekładnia, kanał wylotowy, wlot
+    // APU: wylot spalin i wlot z klapą (samo APU – `a320_apu`)
     let apu = Part::Apu.id();
-    let metal = Mat::metal(0x8c9096, 0.5);
-    let hot = Mat::metal(0x8b7766, 0.45);
-    let ax = |x: f32| pt(x, 4.82 + (x - 34.6) * 0.12, 0.0);
-    mesh.add(&Piece::revolve(&[(0.0, 0.0), (0.05, 0.2), (0.3, 0.3), (0.9, 0.3), (1.2, 0.24), (1.25, 0.0)], 24, ax(34.6)), metal, apu);
-    mesh.add(&Piece::tube(ax(35.85), ax(37.15), 0.17, 20), hot, apu);
-    mesh.add(&Piece::cylinder(ax(34.45), Vec3::X, 0.22, 0.25, 18), Mat::metal(0x6d7177, 0.4), apu);
     // wylot spalin: ciemny otwór na końcu stożka i żar w środku, gdy APU pracuje
     let tip = fus_row(37.3);
     let exit = pt(37.302, tip[3], 0.0);
@@ -180,5 +174,6 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState, time: f
     }
     let mirror = Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0));
     // klapa otwiera się przed rozruchem APU i zostaje otwarta, dopóki pracuje
-    out[N_APU_DOOR as usize] = world * mirror * apu_door((st.apu * 3.0).min(1.0)) * mirror;
+    let flap = st.apu_lab.map_or((st.apu * 3.0).min(1.0), |a| a[1]);
+    out[N_APU_DOOR as usize] = world * mirror * apu_door(flap) * mirror;
 }

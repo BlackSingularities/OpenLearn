@@ -59,6 +59,11 @@ programu (`src/model/a320.rs`) z równań i liczb; źródła liczb będą dopisy
   zjeżdżalni, czasy napełniania i rytm ewakuacji (ok. 1 osoba na sekundę przez drzwi) – przybliżone; różnica
   ciśnień 0,55 bara i powierzchnia drzwi ok. 1,5 m² – wartości zaokrąglone. Wnętrze drzwi (dźwignie, pojemnik
   zjeżdżalni) – poglądowe.
+- **Laboratoria APU A320** – symulacja i model APU przeniesione z wersji A350 (ta sama rodzina Honeywell) i dopasowane
+  do 131-9A: prądnica 90 kVA, wlot z klapą na prawej burcie stożka, ściana ogniowa, butla gaśnicza i pętle czujników
+  pożaru. Przebieg rozruchu (zapłon ok. 7%, odłączenie rozrusznika ok. 55%, AVAIL), chłodzenie po upuście, samoczynne
+  wyłączenia i procedura APU FIRE według ogólnodostępnych opisów Airbusa i Honeywella. Wymiary części, ciśnienia
+  i temperatury w stacjach, zużycie paliwa i krzywe obrotów i EGT – przybliżone, poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

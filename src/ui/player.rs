@@ -327,10 +327,15 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
                 let edge = screen.right() - SIDEBAR_W;
                 let sw = ui.available_rect_before_wrap().right() - edge - ui.spacing().item_spacing.x - 3.0;
                 let (r, resp) = ui.allocate_exact_size(egui::vec2(sw.min(ui.available_width() - 60.0).max(0.0), 36.0), Sense::click());
-                let p = ui.painter();
+                // przy wąskim polu (obok przycisku „Jeszcze raz”) – krótszy napis, bez skrótu
+                let p = ui.painter().with_clip_rect(r);
                 p.rect_filled(r, 10.0, if resp.hovered() { Color32::from_white_alpha(22) } else { Color32::from_white_alpha(12) });
-                p.text(r.left_center() + egui::vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, format!("{}   Szukaj w lekcjach…", icon::MAGNIFYING_GLASS), FontId::proportional(14.0), theme::PAPER_3);
-                p.text(r.right_center() - egui::vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, "Ctrl+K", FontId::proportional(12.0), theme::PAPER_3);
+                let wide = r.width() > 250.0;
+                let label = if wide { "Szukaj w lekcjach…" } else { "Szukaj…" };
+                p.text(r.left_center() + egui::vec2(12.0, 0.0), egui::Align2::LEFT_CENTER, format!("{}   {label}", icon::MAGNIFYING_GLASS), FontId::proportional(14.0), theme::PAPER_3);
+                if wide {
+                    p.text(r.right_center() - egui::vec2(12.0, 0.0), egui::Align2::RIGHT_CENTER, "Ctrl+K", FontId::proportional(12.0), theme::PAPER_3);
+                }
                 if resp.clicked() {
                     app.palette = Some(Default::default());
                 }

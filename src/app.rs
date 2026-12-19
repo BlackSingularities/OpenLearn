@@ -29,6 +29,8 @@ pub enum Screen {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Replay {
     Anim(Anim),
+    /// Laboratorium zakładki od nowa (scenariusz APU).
+    Lab,
 }
 
 /// Uruchomiony scenariusz zakładki.
@@ -204,6 +206,7 @@ impl App {
     pub fn do_replay(&mut self) {
         match self.replay.take() {
             Some(Replay::Anim(a)) => self.play(a),
+            Some(Replay::Lab) => self.tl = crate::tl::Sim::default(),
             None => {}
         }
     }
@@ -318,6 +321,15 @@ impl App {
             if let Some(d) = ps.doors {
                 goal.plane.dr = d;
             }
+            goal.plane.apu_lab = ps.apu;
+            if ps.apu.is_some() {
+                goal.plane.apu = ps.apu_n;
+            }
+            if let crate::tl::TlMode::Apu(am) = m {
+                if self.tl.apu.done(am) && self.replay.is_none() {
+                    self.replay = Some(Replay::Lab);
+                }
+            }
             goal.plane.spoilers = ps.spoil;
             goal.plane.flaps = ps.flaps;
             goal.plane.air = if ps.ground { 0.0 } else { 1.0 };
@@ -356,7 +368,8 @@ impl App {
         if self.rotate_on && !self.scene.cam.inside {
             self.scene.cam.orbit(dt * 25.0, 0.0);
         }
-        crate::ui::particles::set_enabled(self.particles_on);
+        // zrzuty ekranu (OPENLEARN_PARTICLES=1) – z cząstkami bez zmiany zapisanego ustawienia
+        crate::ui::particles::set_enabled(self.particles_on || std::env::var_os("OPENLEARN_PARTICLES").is_some());
         self.scene.cam.update(dt);
     }
 
