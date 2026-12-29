@@ -146,11 +146,12 @@ pub const WIN_DY: f32 = 0.20;
 pub const EXITS: [(f32, f32, f32, f32, f32); 2] = [(14.10, 4.45, 0.51, 0.91, 0.12), (14.95, 4.45, 0.51, 0.91, 0.12)];
 pub const CARGO: [(f32, f32, f32, f32, f32); 3] = [(8.85, 2.78, 1.82, 1.24, 0.12), (24.0, 2.80, 1.82, 1.24, 0.12), (27.15, 2.95, 0.95, 0.77, 0.1)];
 
-/// Okna kokpitu: wielokąty w przestrzeni (x, kąt od pionu w stopniach) – szyba przednia i dwa okna boczne.
+/// Okna kokpitu: wielokąty w przestrzeni (x, kąt od pionu w stopniach) – szyba przednia i dwa okna boczne
+/// (narożniki z modelu „Airbus A320-200”, Dlourine, CC BY 4.0).
 pub const COCKPIT: [[(f32, f32); 4]; 3] = [
-    [(1.44, 3.0), (1.80, 3.0), (2.03, 40.0), (1.72, 44.0)],
-    [(2.09, 38.0), (2.43, 33.0), (2.49, 58.0), (2.13, 61.0)],
-    [(2.57, 37.0), (3.20, 46.0), (3.22, 66.0), (2.61, 63.0)],
+    [(1.43, 2.8), (1.82, 2.8), (2.26, 30.4), (1.84, 44.6)],
+    [(1.93, 47.7), (2.30, 33.4), (2.65, 41.8), (2.62, 65.7)],
+    [(2.76, 42.6), (3.30, 52.7), (3.32, 71.2), (2.76, 67.5)],
 ];
 
 /// Czy punkt (x, kąt od pionu w stopniach) leży w oknie kokpitu zmniejszonym do `k` (wokół środka okna).
@@ -229,7 +230,7 @@ pub fn extra_doors(mesh: &mut MeshBuilder, xs: &[f32]) {
     let doors = Part::Doors.id();
     for &x in xs {
         let d = (x, DOOR_FWD.1, DOOR_FWD.2, DOOR_FWD.3, DOOR_FWD.4);
-        let pieces = [(patch(&grow(d, 0.015), &by_height, 0.003), GAP), (patch(&rrect(d.0, d.1, d.2, d.3, d.4), &by_height, 0.0045), PAINT), (patch(&rrect(d.0, d.1 + WIN_DY, WINDOW_W * 0.9, WINDOW_H * 0.75, 0.08), &by_height, 0.008), GLASS)];
+        let pieces = [(patch(&grow(d, 0.015), &by_height, 0.005), GAP), (patch(&rrect(d.0, d.1, d.2, d.3, d.4), &by_height, 0.016), PAINT), (patch(&rrect(d.0, d.1 + WIN_DY, WINDOW_W * 0.9, WINDOW_H * 0.75, 0.08), &by_height, 0.020), GLASS)];
         for (p, m) in pieces {
             mesh.add(&p, m, doors);
             mesh.add(&p.mirrored_z(), m, doors);

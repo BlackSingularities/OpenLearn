@@ -113,6 +113,8 @@ pub mod node {
     /// Końcówki skrzydeł: wingtip fence (A320ceo, domyślnie) i sharklet (tylko w module wariantów).
     pub const FENCE: u32 = 120;
     pub const SHARKLET: u32 = 122;
+    /// Owiewki prowadnic klap: wewnętrzna, środkowa, zewnętrzna (po dwa węzły: lewy, prawy).
+    pub const TRACK: u32 = 124;
     /// Owiewka radaru (podnoszona na zawiasie u góry) i antena radaru (przemiata na boki).
     pub const RADOME: u32 = 130;
     pub const ANTENNA: u32 = 131;
@@ -392,12 +394,20 @@ pub(crate) fn flap_at(z: f32) -> bool {
 
 /// Przekroje kadłuba (układ pomiarów): x, góra, spód, półszerokość, wysokość największej szerokości,
 /// wykładnik superelipsy górnej i dolnej połowy. Środek walcowy – stały między 6,75 a 25,5 m.
-const FUS: [[f32; 7]; 33] = [
-    [0.00, 3.262, 3.262, 0.000, 3.262, 2.10, 2.20],
-    [0.05, 3.317, 3.193, 0.060, 3.262, 2.10, 2.20],
-    [0.25, 3.716, 2.802, 0.447, 3.311, 2.10, 2.20],
-    [0.55, 3.960, 2.573, 0.675, 3.343, 2.10, 2.20],
-    [0.75, 4.079, 2.466, 0.801, 3.363, 2.10, 2.20],
+const FUS: [[f32; 7]; 40] = [
+    // zaokrąglony czubek nosa (do 0,75 m) – przekroje modelu „Airbus A320-200” (Dlourine, CC BY 4.0)
+    [0.000, 3.229, 3.229, 0.000, 3.229, 2.00, 2.00],
+    [0.005, 3.299, 3.159, 0.068, 3.229, 2.00, 2.00],
+    [0.02, 3.373, 3.090, 0.138, 3.231, 2.00, 2.00],
+    [0.04, 3.431, 3.032, 0.196, 3.232, 2.00, 2.00],
+    [0.07, 3.493, 2.971, 0.257, 3.233, 2.00, 2.00],
+    [0.10, 3.547, 2.919, 0.310, 3.235, 2.02, 2.03],
+    [0.15, 3.619, 2.853, 0.378, 3.243, 2.03, 2.06],
+    [0.25, 3.729, 2.750, 0.481, 3.262, 2.05, 2.10],
+    [0.35, 3.818, 2.670, 0.563, 3.285, 2.07, 2.14],
+    [0.45, 3.895, 2.603, 0.632, 3.310, 2.08, 2.17],
+    [0.55, 3.966, 2.543, 0.696, 3.332, 2.10, 2.20],
+    [0.75, 4.086, 2.450, 0.809, 3.363, 2.10, 2.20],
     [1.25, 4.305, 2.281, 1.062, 3.403, 2.20, 2.10],
     [1.75, 4.750, 2.159, 1.278, 3.489, 1.80, 2.05],
     [2.25, 5.175, 2.064, 1.474, 3.555, 1.70, 1.95],
@@ -429,8 +439,8 @@ const FUS: [[f32; 7]; 33] = [
 ];
 
 /// Owiewka skrzydła pod kadłubem (belly fairing): półszerokość i spód w funkcji x (układ pomiarów).
-const BELLY_W: [(f32, f32); 12] = [(11.4, 0.0), (12.0, 1.85), (12.5, 2.12), (13.0, 2.20), (14.0, 2.14), (15.0, 2.08), (16.0, 2.02), (16.6, 1.98), (17.2, 1.92), (19.6, 1.90), (20.6, 1.60), (21.5, 0.0)];
-const BELLY_BOT: [(f32, f32); 8] = [(11.5, 1.95), (12.0, 1.82), (12.6, 1.765), (13.1, 1.747), (19.4, 1.747), (20.0, 1.78), (20.6, 1.84), (21.2, 1.90)];
+const BELLY_W: [(f32, f32); 14] = [(10.55, 0.0), (10.6, 1.30), (11.2, 1.62), (11.8, 1.92), (12.4, 2.12), (13.0, 2.20), (14.0, 2.14), (15.0, 2.08), (16.0, 2.02), (17.2, 1.94), (19.4, 1.90), (20.4, 1.72), (21.8, 1.25), (21.85, 0.0)];
+const BELLY_BOT: [(f32, f32); 8] = [(10.6, 2.60), (11.2, 2.28), (11.8, 1.97), (12.4, 1.80), (13.0, 1.747), (19.2, 1.747), (20.4, 1.95), (21.8, 2.55)];
 const BELLY_Y: f32 = 3.25;
 const BELLY_UP: f32 = 0.85;
 const BELLY_N: f32 = 3.6;
@@ -461,31 +471,63 @@ pub(crate) fn fus_shell(x: f32, t: f32) -> (f32, f32) {
 /// Punkt obrysu kadłuba w miejscu `x` (układ pomiarów) dla kąta `t` (0 – góra, π/2 – lewy bok).
 pub(crate) fn fus_point(x: f32, t: f32) -> (f32, f32) {
     let yw = fus_row(x)[3];
-    let (mut y, mut z) = fus_shell(x, t);
-    // owiewka: gdy punkt leży w jej obrysie, przesuwa się po promieniu ze środka aż na jej brzeg
+    let (y, z) = fus_shell(x, t);
+    // owiewka: na promieniu ze środka przekroju wygrywa dalsza z powierzchni (rura albo owiewka),
+    // przejście między nimi jest zaokrąglone (inaczej brzeg owiewki jest postrzępiony)
     let bw = lerp_table(&BELLY_W, x);
-    if bw > 0.05 {
-        let bb = lerp_table(&BELLY_BOT, x);
-        let g = |y: f32, z: f32| {
-            let h = if y > BELLY_Y { BELLY_UP } else { BELLY_Y - bb };
-            (z.abs() / bw).powf(BELLY_N) + ((y - BELLY_Y).abs() / h).powf(BELLY_N) - 1.0
-        };
-        if g(y, z) < 0.0 {
-            let (dy, dz) = (y - yw, z);
-            let (mut lo, mut hi) = (1.0f32, 3.0f32);
-            for _ in 0..24 {
-                let m = 0.5 * (lo + hi);
-                if g(yw + dy * m, dz * m) < 0.0 {
-                    lo = m
-                } else {
-                    hi = m
-                }
-            }
-            y = yw + dy * hi;
-            z = dz * hi;
+    let rs = (y - yw).hypot(z);
+    if bw <= 0.05 || rs < 1e-4 {
+        return (y, z);
+    }
+    let bb = lerp_table(&BELLY_BOT, x);
+    let (uy, uz) = ((y - yw) / rs, z / rs);
+    let g = |r: f32| {
+        let (y, z) = (yw + uy * r, uz * r);
+        let h = if y > BELLY_Y { BELLY_UP } else { BELLY_Y - bb };
+        (z.abs() / bw).powf(BELLY_N) + ((y - BELLY_Y).abs() / h).powf(BELLY_N) - 1.0
+    };
+    if g(rs - BELLY_BLEND) > 0.0 {
+        return (y, z);
+    }
+    let (mut lo, mut hi) = (rs - BELLY_BLEND, rs * 3.0);
+    for _ in 0..24 {
+        let m = 0.5 * (lo + hi);
+        if g(m) < 0.0 {
+            lo = m
+        } else {
+            hi = m
         }
     }
-    (y, z)
+    let h = (0.5 + 0.5 * (hi - rs) / BELLY_BLEND).clamp(0.0, 1.0);
+    let r = rs + (hi - rs) * h + BELLY_BLEND * h * (1.0 - h);
+    (yw + uy * r, uz * r)
+}
+
+/// Szerokość zaokrąglenia między owiewką skrzydła a rurą kadłuba (m).
+const BELLY_BLEND: f32 = 0.12;
+
+/// Wyposażenie wnętrza dołożone od wierzchołka `from` mieści się pod poszyciem: punkty bliżej niż 10 cm od rury
+/// kadłuba (albo poza nią), leżące wyżej niż `above`, są ściskane tak, że zostaje do niej co najmniej 3 cm, a kolejność warstw się nie zmienia.
+fn tuck(mesh: &mut MeshBuilder, from: usize, above: f32) {
+    const NEAR: f32 = 0.10;
+    const ROOM: f32 = 0.07;
+    for v in &mut mesh.verts[from..] {
+        let x = v.pos[0] - DX;
+        if node::of(v.part) != 0 || !(RADOME_X..36.5).contains(&x) || v.pos[1] - DY < above {
+            continue;
+        }
+        let [top, bot, hw, yw, nu, nl] = fus_row(x);
+        let (dy, z) = (v.pos[1] - DY - yw, v.pos[2]);
+        let r = dy.hypot(z);
+        let (h, n) = if dy >= 0.0 { (top - yw, nu) } else { (yw - bot, nl) };
+        let edge = r * ((dy.abs() / h).powf(n) + (z.abs() / hw).powf(n)).powf(-1.0 / n);
+        let over = r - (edge - NEAR);
+        if r > 1e-3 && over > 0.0 {
+            let k = (edge - NEAR + ROOM * over / (over + ROOM)) / r;
+            v.pos[1] = yw + dy * k + DY;
+            v.pos[2] = z * k;
+        }
+    }
 }
 
 fn fuselage(mesh: &mut MeshBuilder) {
@@ -493,10 +535,12 @@ fn fuselage(mesh: &mut MeshBuilder) {
     let mut x = 0.0f32;
     while x < 37.3 {
         xs.push(x);
-        x += if x < 2.0 {
+        x += if x < 0.08 {
+            0.01
+        } else if x < 2.0 {
             0.1
-        } else if (11.2..21.8).contains(&x) {
-            0.2
+        } else if (10.5..21.9).contains(&x) {
+            0.08
         } else if (7.0..25.0).contains(&x) {
             0.5
         } else {
@@ -514,7 +558,7 @@ fn fuselage(mesh: &mut MeshBuilder) {
     xs.retain(|x| holes.iter().all(|h| (x - h.0).abs() > 0.06 && (x - h.1).abs() > 0.06));
     xs.extend(holes.iter().flat_map(|h| [h.0, h.1]));
     xs.sort_by(f32::total_cmp);
-    let seg = 72;
+    let seg = 144;
     let ring = |x: f32| -> Vec<Vec3> {
         (0..seg)
             .map(|k| {
@@ -576,10 +620,10 @@ fn fuselage(mesh: &mut MeshBuilder) {
     mesh.add(&Piece::loft(&front, false), PAINT, part);
     mesh.add(&Piece::loft_skip(&rest, &skip), PAINT, part);
     // odcinek kokpitu: gęsta siatka z otworami pod szybami (z kokpitu widać przez nie niebo)
-    let n = 8 * seg;
+    let n = 4 * seg;
     let ts: Vec<f32> = (0..=n).map(|k| k as f32 / n as f32 * TAU).collect();
     // gęsto w x tam, gdzie krawędzie szyb biegną skośnie (inaczej otwór ma schodki)
-    let xg = refine(&[a, 1.40, 3.26, b], 0.006);
+    let xg = refine(&[a, 1.40, 3.36, b], 0.006);
     let hole = |x: f32, t: f32| {
         let (y, z) = fus_point(x, t);
         let deg = z.abs().atan2(y - fus_row(x)[3]).to_degrees();
@@ -733,39 +777,8 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
             out.push((surf_box(&span, &chord_steps(s_back, 1.0, n), &up, &lo), WING_MAT, d));
         }
     }
-    // owiewki prowadnic klap pod skrzydłem (sięgają za krawędź spływu) – ruszają się z klapami
-    for (z, d) in [(4.9, node::FLAP_IN), (8.3, node::FLAP_OUT), (11.9, node::FLAP_OUT)] {
-        out.push((vec![flap_track(z)], WING_MAT, d));
-    }
     out.push((vec![wingtip_fence()], WING_MAT, node::FENCE));
     out
-}
-
-/// Owiewka prowadnicy klapy: wrzecionowata bryła pod skrzydłem, od 55% cięciwy do 0,7 m za krawędź spływu.
-fn flap_track(z: f32) -> Piece {
-    let x0 = wing_le(z) + 0.55 * (wing_te(z) - wing_le(z));
-    let x1 = wing_te(z) + 0.72;
-    let len = x1 - x0;
-    let seg = 16;
-    let rows: Vec<Vec<Vec3>> = (0..=14)
-        .map(|i| {
-            let u = i as f32 / 14.0;
-            let x = x0 + len * u;
-            let s = ((x - wing_le(z)) / (wing_te(z) - wing_le(z))).min(1.0);
-            let top = wing_pt(z, s, false).y - DY + 0.02;
-            let depth = 0.28 * (PI * u.powf(0.7)).sin().max(0.0) + 0.01;
-            let half = 0.11 * (PI * u.powf(0.8)).sin().max(0.0) + 0.005;
-            (0..seg)
-                .map(|k| {
-                    let a = k as f32 / seg as f32 * TAU;
-                    let (sa, ca) = a.sin_cos();
-                    let y = if ca > 0.0 { top } else { top - depth * (-ca) };
-                    pt(x, y.min(top), z + half * sa)
-                })
-                .collect()
-        })
-        .collect();
-    Piece::loft(&rows, true)
 }
 
 /// Wingtip fence A320ceo: płaski grot na końcu skrzydła, wystający nad i pod skrzydło.
@@ -904,28 +917,6 @@ pub fn engine_inlet() -> Vec3 {
     pt(ENG_X, ENG_Y, ENG_Z)
 }
 
-/// Silniki CFM56-5B (osobny plik) i pylony.
-fn engine(mesh: &mut MeshBuilder) {
-    let part = Part::Engine.id();
-    super::cfm56::add(mesh, engine_inlet());
-    // pylon: od grzbietu gondoli do spodu skrzydła, z tylną owiewką nad dyszą
-    let rows_def = [(12.0, 2.75, 3.10, 0.12), (12.8, 2.75, 3.20, 0.16), (13.8, 2.75, 3.28, 0.18), (14.8, 2.70, 3.34, 0.18), (15.4, 2.55, 3.28, 0.17), (16.2, 2.65, 3.18, 0.15), (17.2, 2.85, 3.14, 0.11), (18.0, 3.02, 3.14, 0.05), (18.35, 3.10, 3.13, 0.02)];
-    let rows: Vec<Vec<Vec3>> = rows_def
-        .iter()
-        .map(|&(x, yb, yt, w)| {
-            (0..20)
-                .map(|k| {
-                    let a = k as f32 / 20.0 * TAU;
-                    let (s, co) = a.sin_cos();
-                    let (cy, h) = (0.5 * (yb + yt), 0.5 * (yt - yb));
-                    pt(x, cy + h * sp(co, 0.5), ENG_Z + w * sp(s, 0.5))
-                })
-                .collect()
-        })
-        .collect();
-    mesh.add_sym(&Piece::loft(&rows, true), PAINT, part);
-}
-
 /* ------------------------------------------------------------------ model */
 
 pub(crate) const PAINT: Mat = Mat::new(0xf2f3f5, 0.55);
@@ -973,18 +964,24 @@ impl Plane {
             }
         }
         tail_pieces(&mut mesh);
-        engine(&mut mesh);
+        super::cfm56::add(&mut mesh, engine_inlet());
+        super::a320_outer::add(&mut mesh);
         super::a320_gear::add(&mut mesh);
         super::a320_skin::add(&mut mesh);
         super::a320_doors::add(&mut mesh);
         super::a320_apu::add(&mut mesh);
         super::a320_apu::firewall(&mut mesh);
+        let air = mesh.verts.len();
         super::a320_air::add(&mut mesh);
+        // bez pakietów klimatyzacji: leżą pod rurą kadłuba, w owiewce skrzydła
+        tuck(&mut mesh, air, 3.7);
         super::a320_hold::add(&mut mesh);
         super::a320_rec::add(&mut mesh);
         super::a320_elec::add(&mut mesh);
+        let inner = mesh.verts.len();
         super::a320_cabin::add(&mut mesh);
         super::a320_cockpit::add(&mut mesh);
+        tuck(&mut mesh, inner, 0.0);
         super::a320_structure::add(&mut mesh);
         let (mut lamps, mut lights) = (Vec::new(), Vec::new());
         super::a320_lights::add(&mut mesh, &mut lamps, &mut lights);
@@ -1007,6 +1004,9 @@ impl Plane {
         pair(&mut out, node::SLAT, m, m);
         pair(&mut out, node::FLAP_IN, fi, fi);
         pair(&mut out, node::FLAP_OUT, fo, fo);
+        for (k, m) in super::a320_outer::track_poses(st.flaps).into_iter().enumerate() {
+            pair(&mut out, node::TRACK + 2 * k as u32, m, m);
+        }
         // lotki: przechylenie w prawo – lewa w dół, prawa w górę
         let (a, b) = (wing_chord(AILERON.0, AILERON_S), wing_chord(AILERON.1, AILERON_S));
         pair(&mut out, node::AILERON, hinge(a, b, -deg(25.0) * st.roll), hinge(a, b, deg(25.0) * st.roll));
@@ -1063,6 +1063,38 @@ mod tests {
             let q = Vec3::from(v.pos);
             (lo.min(q), hi.max(q))
         })
+    }
+
+    /// Wyposażenie wnętrza i szkielet nie wystają przez poszycie (gotowy samolot, środki trójkątów).
+    #[test]
+    fn nothing_inside_pokes_through_the_skin() {
+        let m = Plane::build().mesh;
+        let inner = [Part::Fuselage.id(), Part::Cabin.id(), Part::Cockpit.id()];
+        let mut seen = std::collections::BTreeMap::new();
+        for t in m.idx.chunks(3) {
+            let v = &m.verts[t[0] as usize];
+            if node::of(v.part) != 0 || v.part & F_SKIN != 0 || !inner.contains(&(v.part & 0xff)) {
+                continue;
+            }
+            let c = t.iter().map(|&i| Vec3::from(m.verts[i as usize].pos)).sum::<Vec3>() / 3.0;
+            let (x, y, z) = (c.x - DX, c.y - DY, c.z);
+            // bez owiewki pod skrzydłem (pakiety klimatyzacji leżą poza rurą) i przewodów przy silnikach
+            if !(1.4..36.0).contains(&x) || z.abs() > 2.6 || ((10.5..21.9).contains(&x) && y < 3.7) {
+                continue;
+            }
+            let [top, bot, hw, yw, nu, nl] = fus_row(x);
+            let (h, n) = if y >= yw { (top - yw, nu) } else { (yw - bot, nl) };
+            let r = (y - yw).hypot(z);
+            let out = r - r * (((y - yw).abs() / h).powf(n) + (z.abs() / hw).powf(n)).powf(-1.0 / n);
+            // łaty okien i drzwi leżą do 1,6 cm nad poszyciem; antena ELT i gniazdo zasilania z lotniska są na zewnątrz
+            if out > 0.02 && (x - 28.6).abs() > 0.2 && y > 2.1 {
+                let e = seen.entry((v.part & 0xff, v.col)).or_insert((0, 0.0f32, c));
+                e.0 += 1;
+                e.1 = e.1.max(out);
+            }
+        }
+        let bad: String = seen.iter().map(|((p, col), (n, o, c))| format!("część {p} kolor {col:02x?}: {n} trójkątów, do {:.0} mm, np. x {:.2} y {:.2} z {:.2}\n", o * 1000.0, c.x - DX, c.y - DY, c.z)).collect();
+        assert!(bad.is_empty(), "poza poszyciem:\n{bad}");
     }
 
     #[test]

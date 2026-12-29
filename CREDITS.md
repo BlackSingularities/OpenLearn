@@ -13,6 +13,17 @@ niżej z autorem i licencją.
   oraz części podwozia (goleń, tłoczysko, nożyce, zastrzał, koła) rozdzielono na ruchome bryły, a osłony
   goleni pomalowano jednolicie (`assets/a320_cockpit/`, `assets/a320_gear/`, `src/model/a320_ckmesh.rs`).
 
+- **Detale zewnętrzne A320 (siatki)** – model „Airbus A320-200”, autor Dlourine
+  (https://sketchfab.com/fDlruosne), źródło
+  https://sketchfab.com/3d-models/airbus-a320-200-02470bf974e645f78f5d9385a333e9e0, licencja Creative Commons
+  Uznanie autorstwa 4.0 (CC BY 4.0, http://creativecommons.org/licenses/by/4.0/). Użyte części: pylony silników,
+  owiewki prowadnic klap, anteny i kopuły łączności, wycieraczki, sondy ciśnienia, paski odgromowe owiewki
+  radaru, płetwy na gondolach i odprowadzacze ładunków. Zmiany: części przeliczono na układ i skalę programu,
+  dosunięto do własnego poszycia, uproszczono ich siatki i nadano im kolory programu (`assets/a320_outer/`,
+  `src/model/a320_outer.rs`). Z pomiarów tego modelu pochodzą też przekroje czubka nosa (do 0,75 m) i narożniki
+  okien kokpitu (`src/model/a320.rs`, `src/model/a320_skin.rs`). Reszta kadłuba, skrzydła i usterzenie nie
+  pochodzą z tego modelu.
+
 - **Płatowiec (kadłub, owiewka skrzydła, skrzydło, usterzenie, położenie gondoli i podwozia)** – wymiary zmierzone
   przekrojami we własnych modelach SketchUp autora programu (narzędzie `tools/skp/skp.py` czyta pliki `.skp`
   i zapisuje trójkąty do pomiarów; do programu trafiają wyłącznie tabele liczb) oraz ogólnodostępne wymiary

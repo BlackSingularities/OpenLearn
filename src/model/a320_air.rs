@@ -150,13 +150,23 @@ pub fn riser_path() -> Vec<Vec3> {
     for y in [4.0f32, 4.8, 5.4] {
         out.push(q(RISER_X, y, w(y)));
     }
-    out.push(q(RISER_X, DUCT_Y, DUCT_Z + 0.12));
-    out.push(q(RISER_X, DUCT_Y, DUCT_Z));
+    let end = duct_path(RISER_X, RISER_X + 0.1)[0];
+    out.push(end + Vec3::Z * 0.12);
+    out.push(end);
     out
 }
-/// Kanał nad sufitem (lewy) od – do.
+/// Kanał nad sufitem (lewy) od – do; w zwężającym się przodzie i tyle kadłuba schodzi razem z jego grzbietem.
 pub fn duct_path(x0: f32, x1: f32) -> Vec<Vec3> {
-    vec![q(x0, DUCT_Y, DUCT_Z), q(x1, DUCT_Y, DUCT_Z)]
+    let at = |x: f32| {
+        // 16 cm od osi kanału do poszycia: promień kanału z izolacją i wręga
+        let (mut y, r) = (DUCT_Y, 0.16);
+        let [top, _, hw, yw, nu, _] = fus_row(x);
+        let roof = yw + (top - r - yw) * (1.0 - (DUCT_Z / (hw - r)).powf(nu)).max(0.0).powf(1.0 / nu);
+        y = y.min(roof);
+        q(x, y, DUCT_Z)
+    };
+    let n = ((x1 - x0).abs() / 0.6).ceil().max(1.0) as usize;
+    (0..=n).map(|k| at(x0 + (x1 - x0) * k as f32 / n as f32)).collect()
 }
 /// Gorące powietrze trim: od zaworu regulacyjnego przy pakiecie do zaworów trim za mieszalnikiem.
 pub fn trim_path() -> Vec<Vec3> {

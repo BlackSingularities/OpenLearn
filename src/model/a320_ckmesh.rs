@@ -15,6 +15,8 @@ use crate::geom::{MeshBuilder, Vertex, T_CABIN};
 pub const COCKPIT: &[u8] = include_bytes!("../../assets/a320_cockpit/kokpit.olck");
 /// Podwozie: goleń przednia i dwie główne z kołami, zastrzałami i osłonami goleni.
 pub const GEAR: &[u8] = include_bytes!("../../assets/a320_gear/podwozie.olck");
+/// Detale zewnętrzne z modelu „Airbus A320-200” (Dlourine) – zob. `a320_outer`.
+pub const OUTER: &[u8] = include_bytes!("../../assets/a320_outer/detale.olck");
 
 /// Rozmiar atlasu kokpitu (piksele).
 pub const ATLAS: [u32; 2] = [4096, 3072];
@@ -29,8 +31,8 @@ pub const IMAGES: [(&[u8], u32, u32, u32); 6] = [
     (include_bytes!("../../assets/a320_gear/podwozie.jpg"), 2560, 2048, 1024),
 ];
 
-/// Materiał modelu → numer tekstury w [`IMAGES`] albo kolor jednolity (sRGB).
-fn material(m: u8) -> Result<usize, [u8; 3]> {
+/// Materiał modelu → numer tekstury w [`IMAGES`] albo kolor jednolity (sRGB i połysk).
+fn material(m: u8) -> Result<usize, [u8; 4]> {
     match m {
         5 => Ok(0),
         6 => Ok(1),
@@ -39,10 +41,15 @@ fn material(m: u8) -> Result<usize, [u8; 3]> {
         7 => Ok(4),
         9 => Ok(5),
         // tkanina foteli (drobny wzór granatowej tkaniny)
-        2 => Err([0x24, 0x33, 0x5e]),
+        2 => Err([0x24, 0x33, 0x5e, 70]),
         // osłony goleni głównych – malowane jak spód samolotu
-        10 => Err([0xdf, 0xe2, 0xe6]),
-        _ => Err([0xc4, 0xc8, 0xcc]),
+        10 => Err([0xdf, 0xe2, 0xe6, 70]),
+        // detale zewnętrzne: lakier kadłuba, lakier skrzydła, czarne części, metal
+        20 => Err([0xf2, 0xf3, 0xf5, 140]),
+        21 => Err([0xd9, 0xdc, 0xe0, 115]),
+        22 => Err([0x26, 0x29, 0x2d, 60]),
+        23 => Err([0x9b, 0xa1, 0xa8, 120]),
+        _ => Err([0xc4, 0xc8, 0xcc, 70]),
     }
 }
 
@@ -140,7 +147,7 @@ pub fn add(mesh: &mut MeshBuilder, data: &[u8], part: u32, node: impl Fn(Vec3, V
                 let (a, b) = (enc(u), enc(v));
                 ([a[0], a[1], b[0], b[1]], T_CABIN)
             }
-            Err(c) => ([c[0], c[1], c[2], 70], 0),
+            Err(c) => (c, 0),
         };
         Vertex { pos: m.transform_point3(r.pos).to_array(), nrm: m.transform_vector3(r.nrm).to_array(), col, part: part | flags | bits }
     };

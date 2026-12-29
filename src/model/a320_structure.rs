@@ -160,13 +160,13 @@ pub fn add(mesh: &mut MeshBuilder) {
     // ramy okien: pierścienie wokół każdego okna od środka
     for &x in super::a320_skin::WINDOWS.iter() {
         for side in [1.0f32, -1.0] {
-            let (c, n) = super::a320_skin::at_height(x, 4.57);
-            let c = c - n * 0.06;
-            let c = Vec3::new(c.x, c.y, c.z * side);
+            // każdy punkt ramy cofnięty od poszycia na swojej wysokości (burta pochyla się nad oknami)
             let ring: Vec<Vec3> = (0..=16)
                 .map(|i| {
                     let a = i as f32 / 16.0 * TAU;
-                    c + Vec3::X * 0.17 * a.cos() + Vec3::Y * 0.23 * a.sin()
+                    let (c, n) = super::a320_skin::at_height(x + 0.17 * a.cos(), 4.57 + 0.23 * a.sin());
+                    let c = c - n * 0.06;
+                    Vec3::new(c.x, c.y, c.z * side)
                 })
                 .collect();
             for w in ring.windows(2) {
@@ -307,8 +307,9 @@ pub fn add(mesh: &mut MeshBuilder) {
             mesh.add(&Piece::tube(w[0], w[1], 0.022, 5), BULKHEAD, fus);
         }
     }
+    let ring = |t: f32| shell_in(AFT_X, t, 0.07) + Vec3::X * 0.02;
     for w in ts.windows(2) {
-        mesh.add(&Piece::tube(rim(w[0]) + Vec3::X * 0.02, rim(w[1]) + Vec3::X * 0.02, 0.05, 6), BULKHEAD, fus);
+        mesh.add(&Piece::tube(ring(w[0]), ring(w[1]), 0.05, 6), BULKHEAD, fus);
     }
     avionics(mesh);
     radar(mesh);
