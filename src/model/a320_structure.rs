@@ -131,7 +131,8 @@ pub fn add(mesh: &mut MeshBuilder) {
     for x in frames_x().into_iter().chain(tail) {
         let skip = |t: f32, _: f32| {
             let (y, _) = fus_shell(x, t);
-            in_box_bay(x, y) || in_opening(x, y)
+            let (dx, dt) = (super::a320_apu::DOOR_X, super::a320_apu::DOOR_T);
+            in_box_bay(x, y) || in_opening(x, y) || (x > dx.0 && x < dx.1 && t > dt && t < TAU - dt)
         };
         let deep = if x > AFT_X { 0.08 } else { 0.10 };
         mesh.add(&Piece::grid(&ts, &[0.012, deep], |t, d| shell_in(x, t, d), Some(&skip)), FRAME_MAT, fus);

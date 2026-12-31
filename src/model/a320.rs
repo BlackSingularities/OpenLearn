@@ -192,6 +192,10 @@ pub struct PlaneState {
     /// Lewe skrzydło: 0 – zamknięte, 1 – zdjęte górne poszycie; paliwo widoczne w zbiorniku.
     pub wing_open: f32,
     pub wing_fuel: bool,
+    /// Drzwi komory APU: 0 – zamknięte, 1 – otwarte.
+    pub apu_doors: f32,
+    /// Lampa robocza w komorze APU (zakładki z przekrojem).
+    pub apu_lamp: bool,
     /// Holownik: 0 – nie ma go, 1 – podpięty do koła przedniego, 1–2 – odjeżdża.
     pub tug: f32,
     /// Uniesienie całego samolotu (m) – laboratorium siły nośnej.
@@ -259,6 +263,8 @@ impl Default for PlaneState {
             bare: false,
             wing_open: 0.0,
             wing_fuel: false,
+            apu_doors: 0.0,
+            apu_lamp: false,
             tug: 0.0,
             lift: 0.0,
             snap: false,
@@ -341,6 +347,8 @@ impl PlaneState {
         self.bare = to.bare;
         self.wing_open += (to.wing_open - self.wing_open).clamp(-dt * 0.8, dt * 0.8);
         self.wing_fuel = to.wing_fuel;
+        self.apu_lamp = to.apu_lamp;
+        self.apu_doors += (to.apu_doors - self.apu_doors).clamp(-dt * 0.7, dt * 0.7);
         // holownik pojawia się i znika od razu, odjeżdża płynnie
         self.tug = if to.tug < 0.5 || self.tug < 0.5 { to.tug } else { self.tug + (to.tug - self.tug) * (dt * 1.5).min(1.0) };
         // silnik rozkręca się i zwalnia wolniej niż ruszają się stery
@@ -590,7 +598,7 @@ fn fuselage(mesh: &mut MeshBuilder) {
     xs.push(37.3);
     // pierścienie na granicach odcinków wstawianych i wycinanych w module wariantów
     let forced = super::a320_variant::stations();
-    let forced: Vec<f32> = forced.into_iter().chain([RADOME_X]).collect();
+    let forced: Vec<f32> = forced.into_iter().chain([RADOME_X, super::a320_apu::DOOR_X.0, super::a320_apu::DOOR_X.1]).collect();
     xs.retain(|x| forced.iter().all(|f| (x - f).abs() > 0.1));
     xs.extend(forced);
     // otwory drzwi pasażerskich: pierścienie na krawędziach otworu
@@ -645,20 +653,31 @@ fn fuselage(mesh: &mut MeshBuilder) {
     // koniec stożka ogonowego zamknięty pierścieniem ściągniętym do środka (bez zaślepki od strony kokpitu)
     let last = rest.last().unwrap().clone();
     let c = last.iter().copied().sum::<Vec3>() / last.len() as f32;
-    rest.push(vec![c; last.len()]);
+    // zostaje otwór wylotu APU
+    let c = Vec3::new(c.x, pt(0.0, fus_row(37.3)[3], 0.0).y, 0.0);
+    rest.push(last.iter().map(|&q| c + (q - c).normalize_or_zero() * super::a320_apu::EXIT_R).collect());
     let n = ts.len();
+    // drzwi komory APU: wycięte z poszycia i dołożone jako osobne, ruchome kawałki
+    let (dx, dt) = (super::a320_apu::DOOR_X, super::a320_apu::DOOR_T);
+    let in_apu_door = |x: f32, t: f32| x > dx.0 && x < dx.1 && t > dt && t < TAU - dt;
     let skip = |j: usize, i: usize| {
         if j + 1 >= rx.len() {
             return false;
         }
         let xc = 0.5 * (rx[j] + rx[j + 1]);
         let tc = 0.5 * (ts[i] + if i + 1 < n { ts[i + 1] } else { ts[0] + TAU });
-        cuts.iter().any(|&(x0, x1, top, bot)| xc > x0 && xc < x1 && ((tc > top && tc < bot) || (tc > TAU - bot && tc < TAU - top)))
+        in_apu_door(xc, tc) || cuts.iter().any(|&(x0, x1, top, bot)| xc > x0 && xc < x1 && ((tc > top && tc < bot) || (tc > TAU - bot && tc < TAU - top)))
     };
     // pierwszy pierścień nosa jest punktem – bryła zamknięta z przodu bez zaślepki; owiewka radaru na zawiasie
     mesh.add(&Piece::loft(&radome, false), RADOME_PAINT, Part::Radar.id() | F_SKIN | node::bits(node::RADOME));
     mesh.add(&Piece::loft(&front, false), PAINT, part);
     mesh.add(&Piece::loft_skip(&rest, &skip), PAINT, part);
+    let dxs: Vec<f32> = rx.iter().copied().filter(|&x| x > dx.0 - 1e-3 && x < dx.1 + 1e-3).collect();
+    for (k, (a, b)) in [(dt, PI), (PI, TAU - dt)].into_iter().enumerate() {
+        let dts: Vec<f32> = ts.iter().copied().filter(|&t| t > a - 1e-3 && t < b + 1e-3).collect();
+        let pc = Piece::grid(&dxs, &dts, |x, t| { let (y, z) = fus_point(x, t); pt(x, y, z) }, None);
+        mesh.add(&pc, PAINT, part | node::bits(super::a320_apu::N_DOOR + k as u32));
+    }
     // odcinek kokpitu: gęsta siatka z otworami pod szybami (z kokpitu widać przez nie niebo)
     let n = 4 * seg;
     let ts: Vec<f32> = (0..=n).map(|k| k as f32 / n as f32 * TAU).collect();
@@ -902,6 +921,8 @@ pub(crate) fn fin_pt(y: f32, s: f32, side: f32) -> Vec3 {
 }
 
 const HTP_ROOT: f32 = 0.3;
+/// Statecznik poziomy przy samym poszyciu stożka (dalej do środka nie wchodzi do komory APU).
+const HTP_BAY: f32 = 0.74;
 const HTP_TIP: f32 = 6.21;
 const ELEVATOR: (f32, f32) = (0.75, 6.0);
 const ELEVATOR_S: f32 = 0.70;
@@ -933,8 +954,18 @@ fn tail_pieces(mesh: &mut MeshBuilder) {
     // statecznik poziomy i stery wysokości
     let hu = |z: f32, s: f32| htp_pt(z, s, 1.0);
     let hd = |z: f32, s: f32| htp_pt(z, s, -1.0);
-    for (za, zb) in [(HTP_ROOT, ELEVATOR.0), (ELEVATOR.0, ELEVATOR.1), (ELEVATOR.1, HTP_TIP)] {
+    for (za, zb) in [(HTP_ROOT, HTP_BAY), (HTP_BAY, ELEVATOR.0), (ELEVATOR.0, ELEVATOR.1), (ELEVATOR.1, HTP_TIP)] {
         let span = span_steps(za, zb, 0.5);
+        if za == HTP_ROOT {
+            // środek statecznika kończy się przed ścianą ogniową – za nią jest komora APU
+            let end = pt(super::a320_apu::FW_X - 0.03, 0.0, 0.0).x;
+            for mut p in surf_box(&span, &chord_steps(0.0, 1.0, n), &hu, &hd) {
+                p.idx = p.idx.chunks(3).filter(|t| t.iter().all(|&i| p.pos[i as usize].x < end)).flatten().copied().collect();
+                mesh.add(&p, PAINT, part | node::bits(node::THS));
+                mesh.add(&p.mirrored_z(), PAINT, part | node::bits(node::THS));
+            }
+            continue;
+        }
         let mut add = |ps: Vec<Piece>, l: u32, r: u32| {
             for p in &ps {
                 mesh.add(p, PAINT, part | node::bits(l));
@@ -1036,6 +1067,7 @@ impl Plane {
         super::a320_radar::build(&mut mesh);
         let (mut lamps, mut lights) = (Vec::new(), Vec::new());
         super::a320_lights::add(&mut mesh, &mut lamps, &mut lights);
+        lights.extend(super::a320_apu::lamps());
         Self { mesh, lamps, lights }
     }
 
@@ -1086,7 +1118,8 @@ impl Plane {
         super::a320_skin::pose(&mut out, world, st);
         super::a320_doors::pose(&mut out, world, st);
         let [rot, _, valve] = st.apu_lab.unwrap_or([0.0, 0.0, if st.apu > 0.5 { 1.0 } else { 0.0 }]);
-        super::a320_apu::pose(&mut out, world, rot, valve);
+        super::a320_apu::pose(&mut out, world, rot, valve, st.apu_doors);
+        out[super::a320_apu::N_LAMP as usize] = if st.apu_lamp || st.apu_doors > 0.4 { world } else { Mat4::ZERO };
         super::a320_air::pose(&mut out, world, st);
         super::a320_hold::pose(&mut out, world, st);
         super::a320_rec::pose(&mut out, world, st);

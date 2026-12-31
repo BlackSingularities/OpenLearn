@@ -610,31 +610,45 @@ fn apu() -> Module {
         icon: icon::LIGHTNING,
         part: Some(Part::Apu),
         elements: vec![
-            el("APU", "Mała turbina gazowa w stożku ogonowym, za tylną przegrodą ciśnieniową i ścianą ogniową.", [16.3, 1.0, 0.0]),
-            el("Wlot powietrza", "Otwór z klapą na prawej burcie stożka. Klapa otwiera się przy rozruchu APU.", [15.9, 0.15, -0.95]),
+            el("Rozrusznik-prądnica", "Przy rozruchu kręci całym APU jak rozrusznik w samochodzie. Gdy APU już pracuje, ta sama maszyna wytwarza prąd.", [15.65, 0.76, 0.00]),
+            el("Skrzynka napędów", "Koła zębate napędzają stąd prądnicę, pompę oleju i pompę paliwa. Na dole jest zbiornik oleju, obok filtry.", [15.83, 0.57, 0.00]),
+            el("Komora wlotowa", "Blaszana skrzynia z siatką. Stąd powietrze rozchodzi się do obu sprężarek.", [16.15, 0.56, -0.32]),
+            el("Kanał chłodzenia oleju", "Pomarańczowy kanał z tworzywa bierze powietrze do wentylatora, który chłodzi olej.", [16.08, 1.29, -0.22]),
+            el("Komora spalania", "Tu pali się paliwo. Srebrna mata zatrzymuje ciepło, żeby nie nagrzewało ogona.", [16.55, 0.51, 0.04]),
+            el("Turbina", "Dwa wieńce łopatek obracane przez gorące spaliny. Napędzają sprężarki i prądnicę.", [16.75, 0.60, 0.00]),
+            el("Tłumik i rura wylotowa", "Wycisza APU i prowadzi spaliny na sam koniec ogona.", [17.23, 0.63, 0.00]),
+            el("Ściana ogniowa", "Metalowa ściana, która w razie pożaru oddziela APU od reszty samolotu.", [15.31, 0.48, 0.29]),
+            el("Drzwi komory", "Dwoje drzwi od spodu. Mechanik otwiera je, żeby obejrzeć albo wyjąć APU.", [16.6, -0.75, 1.5]),
+            el("Kanał wlotowy", "Skrzynia na prawych drzwiach. Po zamknięciu jej czerwona uszczelka przylega do komory wlotowej.", [16.1, -0.55, -1.25]),
             el("Wylot spalin", "Otwór na samym końcu stożka ogonowego.", [19.4, 1.1, 0.0]),
         ],
         tabs: vec![
             Tab::new(
                 "Silnik w ogonie",
-                view([26.0, 3.0, 11.0], [16.0, 0.6, 0.0]),
+                view([15.0, -2.9, 1.5], [16.4, 0.3, 0.0]),
                 "**APU** (Auxiliary Power Unit) to mały silnik turbinowy w stożku ogonowym. Nie pcha \
                  samolotu – daje **prąd** i **sprężone powietrze**, gdy duże silniki stoją.\n\n\
                  Dzięki niemu na postoju działa klimatyzacja i oświetlenie, a sprężone powietrze z APU \
-                 kręci rozruszniki silników przed odlotem. W razie awarii może też zasilać samolot w locie.",
+                 kręci rozruszniki silników przed odlotem. W razie awarii może też zasilać samolot w locie.\n\n\
+                 Patrzysz od spodu, jak mechanik na podnośniku. Komora ma **dwoje drzwi**. Na prawych jest kanał, \
+                 którym powietrze wpada do APU. Zamknij drzwi przełącznikiem poniżej i zobacz, że z zewnątrz \
+                 widać tylko klapę wlotu i otwór wylotu.",
             )
-            .focus(Part::Apu),
+            .focus(Part::Apu)
+            .plane(|p| p.apu_doors = 1.0)
+            .ctl(Ctl::Toggle { field: Field::ApuDoors, label: "Otwarte drzwi komory" }),
             Tab::new(
                 "APU od środka",
                 view([17.4, 1.45, 2.7], [16.35, 0.85, 0.0]),
                 "W przekroju widać, jak mało miejsca zajmuje APU A320 (Honeywell 131-9A): to turbina wielkości \
                  dużej walizki, ważąca ok. 160 kg. Z przodu ma **skrzynkę napędów z rozrusznikiem-prądnicą**, \
-                 za nią **sprężarkę obciążeniową**, która daje powietrze do samolotu, potem dwie sprężarki \
-                 i **komorę spalania** części napędowej, a z tyłu **turbinę**.\n\n\
+                 za nią **sprężarkę obciążeniową**, która daje powietrze do samolotu, potem **sprężarkę** \
+                 i **komorę spalania** części napędowej, a z tyłu dwustopniową **turbinę**.\n\n\
                  Spaliny przechodzą przez tłumik i długą rurę do otworu na końcu stożka. Cały przedział APU jest \
                  oddzielony **ścianą ogniową**, ma pętle czujników pożaru i własną butlę gaśniczą.",
             )
             .focus(Part::Apu)
+            .plane(|p| p.apu_lamp = true)
             .half_left(),
             apu_lab(
                 "Rozruch APU",
@@ -650,8 +664,8 @@ fn apu() -> Module {
                 ApMode::Flow,
                 view([17.0, 1.35, 2.3], [16.3, 0.85, 0.0]),
                 "Powietrze wchodzi przez **klapę wlotu** na prawej burcie stożka. Część trafia do **sprężarki \
-                 obciążeniowej** i płynie przewodem do samolotu (błękitne), reszta przechodzi przez dwie \
-                 sprężarki do **komory spalania** (żółte). Gorące spaliny (czerwone) kręcą **turbiną**, a ta – \
+                 obciążeniowej** i płynie przewodem do samolotu (błękitne), reszta przechodzi przez drugą \
+                 sprężarkę do **komory spalania** (żółte). Gorące spaliny (czerwone) kręcą **turbiną**, a ta – \
                  przez wał – wszystkimi sprężarkami i prądnicą.",
             ),
             apu_lab(
@@ -686,7 +700,11 @@ fn apu_lab(title: &'static str, m: ApMode, v: crate::lesson::View, text: &'stati
     if m == ApMode::Loads {
         t
     } else {
-        t.half_left()
+        t.plane(|p| {
+            p.air = 0.0;
+            p.apu_lamp = true;
+        })
+        .half_left()
     }
 }
 

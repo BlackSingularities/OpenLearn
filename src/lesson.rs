@@ -38,6 +38,8 @@ pub enum Field {
     /// Zdjęte górne poszycie lewego skrzydła i paliwo w jego zbiorniku.
     WingOpen,
     WingFuel,
+    /// Otwarte drzwi komory APU.
+    ApuDoors,
     E(EP),
 }
 
@@ -184,6 +186,7 @@ impl Field {
             Field::Load => p.load,
             Field::WingOpen => p.wing_open,
             Field::WingFuel => b(p.wing_fuel),
+            Field::ApuDoors => p.apu_doors,
             Field::E(k) => s.par[k as usize],
         }
     }
@@ -217,6 +220,7 @@ impl Field {
             Field::Load => p.load = v,
             Field::WingOpen => p.wing_open = v,
             Field::WingFuel => p.wing_fuel = on,
+            Field::ApuDoors => p.apu_doors = v,
             Field::E(k) => s.par[k as usize] = v,
         }
     }

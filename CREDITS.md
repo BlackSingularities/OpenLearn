@@ -124,6 +124,10 @@ niżej z autorem i licencją.
   Aeropeep, The Points Guy, Abbott Aerospace, Boldmethod). Zdjęć nie ma w programie. 27 żeber i 12 prowadnic
   slotów według rysunku; wymiary otworów, przebieg rur i przewodów, siłowniki, przekładnie i pompy –
   przybliżone, poglądowe.
+- **APU A320 i jego komora** (`src/model/a320_apu.rs`) – narysowane od zera; układ i kolory porównane
+  z ogólnodostępnymi zdjęciami Honeywell 131-9A i otwartej komory A320 (Honeywell Aerospace, Salvex, Bizjournals,
+  LinkedIn). Zdjęć nie ma w programie. Dwustopniowa turbina według strony Honeywell, kanał wlotowy i maszt
+  odwadniający na prawych drzwiach według materiałów szkoleniowych; wymiary i przebieg przewodów – przybliżone.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

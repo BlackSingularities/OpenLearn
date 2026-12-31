@@ -505,8 +505,8 @@ fn shade(world: vec3<f32>, n0: vec3<f32>, base0: vec3<f32>, gloss: f32, flags: u
         let irradiance = textureSampleLevel(environment, env_sampler, n, 7.0).rgb;
         hemi = mix(hemi, irradiance, 0.68 * (1.0 - night));
     }
-    // spód skrzydła rozjaśnia słońce odbite od płyty lotniska
-    if (!studio && (part & 255u) == 2u) {
+    // spód skrzydła i komorę APU rozjaśnia słońce odbite od płyty lotniska
+    if (!studio && ((part & 255u) == 2u || (part & 255u) == 6u)) {
         hemi += vec3<f32>(0.44, 0.43, 0.40) * max(-n.y, 0.0) * (1.0 - night);
     }
     let amb = hemi * mix(0.52, 0.2, night) + vec3<f32>(0.03, 0.04, 0.07) * night;

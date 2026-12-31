@@ -130,8 +130,8 @@ pub fn add(mesh: &mut MeshBuilder, lamps: &mut Vec<(Vec3, [u8; 3], u32)>, lights
     // wylot spalin: ciemny otwór na końcu stożka i żar w środku, gdy APU pracuje
     let tip = fus_row(37.3);
     let exit = pt(37.302, tip[3], 0.0);
-    mesh.add(&Piece::cylinder(exit, Vec3::X, 0.17, 0.004, 20), Mat::new(0x101113, 0.2), apu);
-    mesh.add(&Piece::cylinder(exit - Vec3::X * 0.25, Vec3::X, 0.13, 0.01, 16), Mat::emit(0xff7a2a), apu | node::bits(N_APU_RUN));
+    mesh.add(&Piece::cylinder(exit - Vec3::X * 0.7, Vec3::X, 0.15, 0.004, 24), Mat::new(0x101113, 0.2), apu);
+    mesh.add(&Piece::cylinder(exit - Vec3::X * 0.66, Vec3::X, 0.13, 0.01, 16), Mat::emit(0xff7a2a), apu | node::bits(N_APU_RUN));
     // wlot powietrza na prawej burcie stożka z klapą zawiasowaną z tyłu (otwiera się do przodu jak czerpak)
     let (x0, x1) = (33.7, 34.35);
     let deg = (118.0, 140.0);
@@ -139,7 +139,7 @@ pub fn add(mesh: &mut MeshBuilder, lamps: &mut Vec<(Vec3, [u8; 3], u32)>, lights
         let (p, n) = at_angle(x, d);
         p + n * off
     }, None);
-    mesh.add(&grid(0.003).mirrored_z(), Mat::new(0x101113, 0.2), apu);
+    mesh.add(&grid(0.003).mirrored_z(), Mat::new(0x101113, 0.2), apu | node::bits(super::a320_apu::N_DOOR + 1));
     mesh.add(&grid(0.01).mirrored_z(), Mat::new(0xf2f3f5, 0.55), apu | node::bits(N_APU_DOOR));
 }
 
@@ -175,5 +175,5 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState, time: f
     let mirror = Mat4::from_scale(Vec3::new(1.0, 1.0, -1.0));
     // klapa otwiera się przed rozruchem APU i zostaje otwarta, dopóki pracuje
     let flap = st.apu_lab.map_or((st.apu * 3.0).min(1.0), |a| a[1]);
-    out[N_APU_DOOR as usize] = world * mirror * apu_door(flap) * mirror;
+    out[N_APU_DOOR as usize] = world * mirror * super::a320_apu::door(st.apu_doors) * apu_door(flap) * mirror;
 }
