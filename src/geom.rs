@@ -405,6 +405,21 @@ impl MeshBuilder {
         }
     }
 
+    /// Dokłada siatkę lewej strony i jej odbicie; prawa strona dostaje węzły o jeden większe.
+    pub fn append_pair(&mut self, left: MeshBuilder) {
+        use crate::model::a320::node;
+        let (base, n) = (self.verts.len() as u32, left.verts.len() as u32);
+        self.verts.extend(&left.verts);
+        self.verts.extend(left.verts.iter().map(|v| Vertex {
+            pos: [v.pos[0], v.pos[1], -v.pos[2]],
+            nrm: [v.nrm[0], v.nrm[1], -v.nrm[2]],
+            part: (v.part & !node::bits(511)) | node::bits(node::of(v.part) as u32 + 1),
+            ..*v
+        }));
+        self.idx.extend(left.idx.iter().map(|i| i + base));
+        self.idx.extend(left.idx.chunks(3).flat_map(|t| [t[0], t[2], t[1]]).map(|i| i + base + n));
+    }
+
     /// Kawałek i jego odbicie w płaszczyźnie symetrii samolotu.
     pub fn add_sym(&mut self, p: &Piece, mat: Mat, part: u32) {
         self.add(p, mat, part);

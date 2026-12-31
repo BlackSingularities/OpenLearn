@@ -10,8 +10,8 @@ niżej z autorem i licencją.
   Uznanie autorstwa 4.0 (CC BY 4.0, http://creativecommons.org/licenses/by/4.0/). Zmiany: z modelu wycięto
   wnętrze kokpitu oraz goleń przednią i główne z kołami (bez kadłuba, kabiny, silników i malowania),
   przeliczono je na układ i skalę programu, tekstury połączono w jeden atlas; sidestick, dźwignie i pedały
-  oraz części podwozia (goleń, tłoczysko, nożyce, zastrzał, koła) rozdzielono na ruchome bryły, a osłony
-  goleni pomalowano jednolicie (`assets/a320_cockpit/`, `assets/a320_gear/`, `src/model/a320_ckmesh.rs`).
+  oraz części podwozia (goleń, tłoczysko, nożyce, zastrzał) rozdzielono na ruchome bryły; koła, hamulce, drzwi
+  i siłowniki chowania z modelu zastąpiono własnymi (niżej) (`assets/a320_cockpit/`, `assets/a320_gear/`, `src/model/a320_ckmesh.rs`).
 
 - **Detale zewnętrzne A320 (siatki)** – model „Airbus A320-200”, autor Dlourine
   (https://sketchfab.com/fDlruosne), źródło
@@ -136,6 +136,11 @@ niżej z autorem i licencją.
 - **Stery A320 i ich napęd** (`src/model/a320_ctrl.rs`) – narysowane od zera; wygląd siłowników, wnęk i śruby trymera porównany
   z ogólnodostępnymi zdjęciami z obsługi technicznej (zdjęć nie ma w programie). Liczba siłowników według publicznych opisów A320,
   a ich wymiary i dokładne położenia są przybliżone.
+- **Koła, hamulce, wnęki i drzwi podwozia A320** (`src/model/a320_wheel.rs`, `src/model/a320_gearbay.rs`,
+  `src/model/a320_gear.rs`) – narysowane od zera; układ i wygląd porównane z ogólnodostępnymi zdjęciami goleni
+  i otwartych drzwi samolotów rodziny A320 (Wikimedia Commons). Zdjęć nie ma w programie. Rozmiary opon
+  (46×17R20 i 30×8,8R15) według tabeli Goodyear, położenie goleni i drzwi według dokumentacji lotniskowej Airbusa;
+  wnętrze wnęk, przewody, siłowniki i kąty otwarcia – przybliżone, poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

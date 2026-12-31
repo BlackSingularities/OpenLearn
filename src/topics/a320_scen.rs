@@ -194,7 +194,7 @@ pub const SHELVES: &[Shelf] = &[
         icon: icon::ARROWS_DOWN_UP,
         at: [0.0, -2.2, 3.8],
         places: &[
-            p("", "podwozie", &["Amortyzator", "Chowanie podwozia"]),
+            p("", "podwozie", &["Amortyzator", "Chowanie podwozia", "Drzwi i wnęki podwozia"]),
         ],
     },
     Shelf {

@@ -93,7 +93,7 @@ fn xs_between(a: f32, b: f32, step: f32) -> Vec<f32> {
 /// Wnęka podwozia i skrzynia centropłatu: spód kadłuba bez wręg i podłużnic.
 fn in_box_bay(x: f32, y: f32) -> bool {
     let (f, _) = box_x();
-    x > f - 0.1 && x < BAY_END && y < 3.05
+    (x > f - 0.1 && x < BAY_END && y < super::a320_gearbay::ROOF) || super::a320_gearbay::in_nose_bay(x, y)
 }
 
 /// Otwory drzwi i wyjść nad skrzydłem (x od – do, y od – do): wręgi i podłużnice przez nie nie przechodzą –
@@ -236,8 +236,10 @@ pub fn add(mesh: &mut MeshBuilder) {
     for x in frames_x().into_iter().filter(|&x| x > X0 && x < AFT_X - 0.3) {
         let y = FLOOR - 0.09;
         let w = inner(x, y) - 0.02;
-        cube(mesh, (x, y, 0.0), (0.022, 0.075, w), BEAM, fus);
-        cube(mesh, (x, y - 0.075, 0.0), (0.04, 0.01, w), BEAM, fus);
+        // nad wnęką podwozia belki są niższe – pod nimi mieszczą się koła
+        let h = if in_box_bay(x, 3.0) && x > box_x().1 { 0.03 } else { 0.075 };
+        cube(mesh, (x, y + 0.075 - h, 0.0), (0.022, h, w), BEAM, fus);
+        cube(mesh, (x, y + 0.075 - 2.0 * h, 0.0), (0.04, 0.01, w), BEAM, fus);
         for s in [1.0f32, -1.0] {
             let a = p(x, y - 0.06, s * (w - 0.35));
             let b = shell_in(x, solve(x, 2.75), 0.1) * Vec3::new(1.0, 1.0, s);
@@ -273,7 +275,7 @@ pub fn add(mesh: &mut MeshBuilder) {
     for z in [-1.25f32, -0.62, 0.0, 0.62, 1.25] {
         cube(mesh, ((f + r) / 2.0, (yb + yt) / 2.0, z), ((r - f) / 2.0, (yt - yb) / 2.0 - 0.03, 0.012), SPAR, fus);
     }
-    cube(mesh, ((r + BAY_END) / 2.0, 3.10, 0.0), ((BAY_END - r) / 2.0, 0.02, 1.7), SPAR, fus);
+    cube(mesh, ((r + BAY_END) / 2.0, super::a320_gearbay::ROOF + 0.026, 0.0), ((BAY_END - r) / 2.0, 0.02, 1.7), SPAR, fus);
     cube(mesh, (BAY_END, 2.62, 0.0), (0.03, 0.5, 1.6), BULKHEAD, fus);
     let keel_y = fus_row(18.0)[1] + 0.22;
     cube(mesh, ((r + BAY_END) / 2.0, keel_y, 0.0), ((BAY_END - r) / 2.0 + 0.1, 0.12, 0.07), BULKHEAD, fus);

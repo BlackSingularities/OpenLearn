@@ -188,6 +188,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
         super::wl_ui::wind(app);
     }
     super::eng_ui::draw(app);
+    super::gear_ui::labels(&Ctx { app, p: ui.painter().with_clip_rect(app.scene.rect), world: app.scene.nodes[node::WORLD as usize] });
     super::eng_ui::labels(&Ctx { app, p: ui.painter().with_clip_rect(app.scene.rect), world: app.scene.nodes[node::WORLD as usize] });
     let Some(mode) = app.tab().tl else { return };
     let c = Ctx { app, p: ui.painter().with_clip_rect(app.scene.rect), world: app.scene.nodes[node::WORLD as usize] };

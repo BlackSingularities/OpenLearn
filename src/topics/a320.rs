@@ -295,11 +295,16 @@ fn gear() -> Module {
         part: Some(Part::Gear),
         elements: vec![
             el("Podwozie przednie", "Dwa mniejsze koła pod kokpitem. Można je skręcać – tak samolot kołuje po lotnisku. W locie goleń chowa się do przodu, do wnęki w nosie.", [-12.8, -2.4, 0.9]),
+            el("Zastrzał przedni", "Składana podpora, która trzyma goleń przednią w pionie. Mała rozpórka obok blokuje ją w pozycji wyprostowanej, żeby goleń nie złożyła się na ziemi.", [-13.35, -1.95, 0.35]),
+            el("Siłowniki skrętu", "Dwa poziome cylindry po bokach goleni. Ciśnienie oleju przesuwa w nich zębatkę, która obraca koła przednie.", [-12.95, -2.55, 0.45]),
             el("Podwozie główne", "Dwie golenie pod skrzydłami, każda z dwoma dużymi kołami. Niosą prawie cały ciężar samolotu – nawet 78 ton.", [-0.2, -1.9, 4.5]),
             el("Amortyzator", "Chromowany tłok w goleni, wypełniony olejem i azotem. Przy przyziemieniu ugina się i łagodzi uderzenie o pas.", [-0.15, -2.7, 4.1]),
+            el("Zastrzał boczny", "Składane ramię, które podpiera goleń od środka. Wyprostowane i zablokowane nie pozwala jej się złożyć pod ciężarem samolotu.", [-1.0, -1.75, 3.1]),
+            el("Siłownik chowania", "Cylinder z olejem pod ciśnieniem, który podnosi goleń po starcie. Leży wysoko, we wnęce pod skrzydłem.", [-0.45, -1.05, 3.2]),
             el("Hamulce", "Tarcze z włókna węglowego wewnątrz kół głównych. Po mocnym hamowaniu nagrzewają się do kilkuset stopni.", [-0.2, -3.2, 3.2]),
-            el("Wnęka podwozia", "Miejsce na schowane koła w owiewce pod kadłubem. W A320 koła główne nie mają drzwi – w locie widać je od spodu.", [-0.5, -2.35, 1.3]),
-            el("Drzwi wnęki przedniej", "Otwierają się tylko na czas chowania i wypuszczania golenia, potem zamykają – kadłub jest gładszy.", [-13.8, -2.15, 0.6]),
+            el("Osłona goleni", "Blacha przykręcona do goleni. Po schowaniu podwozia zamyka otwór w spodzie skrzydła, więc nie potrzebuje własnego napędu.", [-0.75, -1.9, 4.2]),
+            el("Drzwi kół głównych", "Duże drzwi pod kadłubem, na zawiasach przy środku samolotu. Otwierają się tylko wtedy, gdy goleń się chowa albo wysuwa, a potem znów zamykają – także na ziemi.", [-0.2, -2.35, 0.95]),
+            el("Drzwi wnęki przedniej", "Długie drzwi z przodu otwierają się tylko na czas ruchu goleni. Krótkie drzwi z tyłu są połączone z golenią cięgnem i na ziemi zostają otwarte.", [-13.9, -2.1, 0.6]),
         ],
         tabs: vec![
             Tab::new(
@@ -337,10 +342,13 @@ fn gear() -> Module {
                 view([-12.0, -8.5, 17.0], [-4.0, -2.4, 1.0]),
                 "Zaraz po starcie pilot przestawia dźwignię podwozia na **UP**. Schowane koła nie stawiają \
                  oporu powietrza – samolot leci szybciej i spala mniej paliwa.\n\n\
-                 Goleń przednia obraca się **do przodu**, do wnęki w nosie, a jej drzwi zamykają się za nią. \
-                 Golenie główne składają się **do środka**, do wnęki w owiewce pod kadłubem. Wszystko \
-                 porusza hydraulika – płyn pod ciśnieniem ok. 200 atmosfer. Gdyby zawiodła, podwozie \
-                 wypadnie samo pod własnym ciężarem.",
+                 Najpierw otwierają się **drzwi wnęk**, potem ruszają golenie: przednia składa się **do przodu**, \
+                 do wnęki w nosie, a główne **do środka**, do wnęk pod kadłubem. Na końcu drzwi się zamykają \
+                 i spód samolotu znów jest gładki. Czujniki pilnują kolejności – goleń nie ruszy, dopóki drzwi \
+                 nie są do końca otwarte.\n\n\
+                 Wszystko porusza hydraulika – płyn pod ciśnieniem ok. 200 atmosfer. Gdyby zawiodła, pilot \
+                 kręci korbą w kokpicie: otwiera ona zamki i podwozie wypada samo pod własnym ciężarem. Drzwi \
+                 zostają wtedy otwarte.",
             )
             .focus(Part::Gear)
             .plane(|p| {
@@ -349,11 +357,30 @@ fn gear() -> Module {
             })
             .ctl(play("Chowanie i wypuszczanie", Anim::GearCycle)),
             Tab::new(
+                "Drzwi i wnęki podwozia",
+                view([-3.3, -3.5, 2.9], [-0.05, -1.6, 0.62]),
+                "Patrzysz od spodu, jak mechanik podczas przeglądu. Na ziemi **drzwi kół głównych** są zwykle \
+                 zamknięte, choć podwozie jest wypuszczone – otwiera się je osobną dźwignią, żeby zajrzeć do \
+                 środka.\n\n\
+                 Każda strona ma własną **wnękę**, a między nimi biegnie mocna **belka kilowa**, do której \
+                 przymocowane są zawiasy drzwi. W locie leżą tu koła, obok przewody trzech instalacji \
+                 hydraulicznych. Schowaną goleń trzyma u góry stalowy hak – **zamek położenia schowanego**, więc \
+                 hydraulika nie musi jej ciągle podpierać.\n\n\
+                 Goleń przechodzi też przez spód skrzydła. Ten otwór zamyka **osłona** przykręcona do samej \
+                 goleni i mała klapka obok. Zamknij drzwi przełącznikiem i zobacz, co zostaje odkryte na ziemi.",
+            )
+            .focus(Part::Gear)
+            .plane(|p| p.gear_doors = 1.0)
+            .ctl(Ctl::Toggle { field: Field::GearDoors, label: "Otwarte drzwi wnęk" }),
+            Tab::new(
                 "Koła i hamulce",
-                view([5.5, -2.7, 10.0], [-0.2, -2.6, 3.6]),
+                view([3.0, -2.75, 6.9], [-0.05, -2.95, 3.75]),
                 "Koła główne mają opony o średnicy prawie **1,2 m**, napompowane azotem do ok. **14 atmosfer** \
                  – pięć razy mocniej niż opony samochodu. Azot nie pali się i nie zawiera wilgoci.\n\n\
-                 W środku każdego koła głównego jest pakiet **tarcz hamulcowych z węgla**. Komputer pilnuje, \
+                 Rowki wokół opony odprowadzają wodę z mokrego pasa. **Felga** jest skręcona z dwóch połówek, bo \
+                 tak sztywnej opony nie da się naciągnąć na jednoczęściową.\n\n\
+                 W środku każdego koła głównego jest pakiet **tarcz hamulcowych z węgla**: co druga kręci się \
+                 z kołem, pozostałe stoją. **Tłoczki** dookoła ściskają cały pakiet. Komputer pilnuje, \
                  żeby koło się nie zablokowało (jak ABS w aucie), a po wylądowaniu może hamować sam, \
                  z siłą wybraną przez pilota (autobrake).",
             )
@@ -2425,8 +2452,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 117);
-        assert_eq!(t.scenario_order().count(), 117);
+        assert_eq!(t.scenario_count(), 118);
+        assert_eq!(t.scenario_order().count(), 118);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

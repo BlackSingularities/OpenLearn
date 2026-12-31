@@ -12,7 +12,7 @@
 use glam::{Mat4, Vec3};
 
 use super::a320::{fus_row, htp_pt, hinge, node, pt, wing_le, wing_pt, wing_te, Light, Part, PlaneState, WING_LE_Y, WING_TE_Y, WING_TIP};
-use super::a320_gear::{nose_leg_point, N_NOSE};
+use super::a320_gear::{LAMP_TAXI, LAMP_TURNOFF, N_NOSE};
 use super::a320_skin::{at_angle, at_height};
 use crate::geom::{lerp_table, Mat, MeshBuilder, Piece};
 
@@ -96,10 +96,10 @@ pub fn add(mesh: &mut MeshBuilder, lamps: &mut Vec<(Vec3, [u8; 3], u32)>, lights
         lens(mesh, w * s + n * s * 0.03, 0.05, WHITE, N_WING);
     }
     // na goleni przedniej: kołowanie i start (przód), zjazd z pasa (na boki)
-    let taxi = nose_leg_point(0.45) - Vec3::X * 0.13;
-    lens(mesh, taxi, 0.06, WHITE, N_TAXI);
-    for s in [1.0f32, -1.0] {
-        lens(mesh, taxi + Vec3::new(0.02, 0.12, 0.09 * s), 0.05, WHITE, N_TURNOFF);
+    let taxi = LAMP_TAXI;
+    lens(mesh, taxi, 0.09, WHITE, N_TAXI);
+    for q in LAMP_TURNOFF {
+        lens(mesh, q, 0.06, WHITE, N_TURNOFF);
     }
 
     // źródła światła sceny
@@ -121,7 +121,11 @@ pub fn add(mesh: &mut MeshBuilder, lamps: &mut Vec<(Vec3, [u8; 3], u32)>, lights
         let (w, n) = wing_scan();
         let aim_w = wing_pt(9.0, 0.0, true) + Vec3::Y * 0.2;
         lights.push(spot((w + n * 0.06) * s, (aim_w - w) * s, 9.0, 110.0, 50.0, N_WING));
-        lights.push(spot(taxi + Vec3::new(0.0, 0.12, 0.09 * s.z) - Vec3::X * 0.05, Vec3::new(-0.65, -0.08, 0.75 * s.z), 24.0, 200.0, 100.0, N_TURNOFF));
+    }
+    // źródło tuż przed drzwiami goleni, żeby otwarte skrzydła nie ucinały snopa
+    for q in LAMP_TURNOFF {
+        let from = Vec3::new(q.x.min(-13.20), q.y, q.z);
+        lights.push(spot(from, Vec3::new(-0.65, -0.08, 0.75 * q.z.signum()), 24.0, 200.0, 100.0, N_TURNOFF));
     }
     lights.push(spot(taxi - Vec3::X * 0.08, Vec3::new(-1.0, -0.06, 0.0), 22.0, 300.0, 160.0, N_TAXI));
 

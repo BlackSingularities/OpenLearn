@@ -198,6 +198,8 @@ pub struct PlaneState {
     pub wing_fuel: bool,
     /// Drzwi komory APU: 0 – zamknięte, 1 – otwarte.
     pub apu_doors: f32,
+    /// Drzwi wnęk podwozia otwarte ręcznie do przeglądu (0–1).
+    pub gear_doors: f32,
     /// Lampa robocza w komorze APU (zakładki z przekrojem).
     pub apu_lamp: bool,
     /// Zdjęte osłony siłowników sterów (lewa lotka, lewy statecznik poziomy, lewa strona pionowego).
@@ -272,6 +274,7 @@ impl Default for PlaneState {
             wing_open: 0.0,
             wing_fuel: false,
             apu_doors: 0.0,
+            gear_doors: 0.0,
             apu_lamp: false,
             ctrl_open: false,
             tug: 0.0,
@@ -323,7 +326,9 @@ impl PlaneState {
         go(&mut self.pitch, to.pitch);
         go(&mut self.yaw, to.yaw);
         go(&mut self.trim, to.trim);
-        self.gear_up += (to.gear_up - self.gear_up) * (dt * 0.7).min(1.0);
+        // pełny cykl z drzwiami trwa ok. 6 s (naprawdę 8–10 s)
+        self.gear_up += (to.gear_up - self.gear_up).clamp(-dt / 6.0, dt / 6.0);
+        self.gear_doors += (to.gear_doors - self.gear_doors).clamp(-dt * 0.6, dt * 0.6);
         go(&mut self.thrust, to.thrust);
         go(&mut self.air, to.air);
         go(&mut self.bank, to.bank);
@@ -473,7 +478,7 @@ const FUS: [[f32; 7]; 42] = [
 ];
 
 /// Owiewka skrzydła pod kadłubem (belly fairing): półszerokość i spód w funkcji x (układ pomiarów).
-const BELLY_W: [(f32, f32); 14] = [(10.55, 0.0), (10.6, 1.30), (11.2, 1.62), (11.8, 1.92), (12.4, 2.12), (13.0, 2.20), (14.0, 2.14), (15.0, 2.08), (16.0, 2.02), (17.2, 1.94), (19.4, 1.90), (20.4, 1.72), (21.8, 1.25), (21.85, 0.0)];
+const BELLY_W: [(f32, f32); 15] = [(10.55, 0.0), (10.6, 1.30), (11.2, 1.62), (11.8, 1.92), (12.4, 2.12), (13.0, 2.20), (14.0, 2.14), (15.0, 2.08), (16.0, 2.02), (17.2, 1.98), (18.4, 1.96), (19.4, 1.92), (20.4, 1.72), (21.8, 1.25), (21.85, 0.0)];
 const BELLY_BOT: [(f32, f32); 8] = [(10.6, 2.60), (11.2, 2.28), (11.8, 1.97), (12.4, 1.80), (13.0, 1.747), (19.2, 1.747), (20.4, 1.95), (21.8, 2.55)];
 const BELLY_Y: f32 = 3.25;
 const BELLY_UP: f32 = 0.85;
@@ -615,8 +620,10 @@ fn fuselage(mesh: &mut MeshBuilder) {
     xs.extend(forced);
     // otwory drzwi pasażerskich: pierścienie na krawędziach otworu
     let holes = super::a320_doors::skin_holes();
-    xs.retain(|x| holes.iter().all(|h| (x - h.0).abs() > 0.06 && (x - h.1).abs() > 0.06));
-    xs.extend(holes.iter().flat_map(|h| [h.0, h.1]));
+    let bays = super::a320_gearbay::skin_cuts();
+    let edges: Vec<f32> = holes.iter().flat_map(|h| [h.0, h.1]).chain(bays.iter().flat_map(|c| [c.0, c.1])).collect();
+    xs.retain(|x| edges.iter().all(|e| (x - e).abs() > if (6.0..25.0).contains(e) && holes.iter().all(|h| h.0 != *e && h.1 != *e) { 0.03 } else { 0.06 }));
+    xs.extend(edges);
     xs.sort_by(f32::total_cmp);
     let seg = 144;
     let ring = |x: f32| -> Vec<Vec3> {
@@ -646,6 +653,8 @@ fn fuselage(mesh: &mut MeshBuilder) {
         0.5 * (lo + hi)
     };
     let cuts: Vec<(f32, f32, f32, f32)> = holes.iter().map(|h| (h.0, h.1, t_at(0.5 * (h.0 + h.1), h.3), t_at(0.5 * (h.0 + h.1), h.2))).collect();
+    // wnęki podwozia (`a320_gearbay`): otwory zamykane drzwiami
+    let cuts: Vec<_> = cuts.into_iter().chain(bays).collect();
     let mut ts: Vec<f32> = (0..seg).map(|k| k as f32 / seg as f32 * TAU).collect();
     let extra: Vec<f32> = cuts.iter().flat_map(|c| [c.2, c.3, TAU - c.2, TAU - c.3]).collect();
     ts.retain(|t| extra.iter().all(|e| (t - e).abs() > 0.02));
@@ -698,11 +707,11 @@ fn fuselage(mesh: &mut MeshBuilder) {
     let hole = |x: f32, t: f32| {
         let (y, z) = fus_point(x, t);
         let deg = z.abs().atan2(y - fus_row(x)[3]).to_degrees();
-        super::a320_skin::in_cockpit_window(x, deg, 0.97)
+        super::a320_skin::in_cockpit_window(x, deg, 0.97) || super::a320_gearbay::in_nose_hole(x, t)
     };
     mesh.add(&Piece::grid(&xg, &ts, |x, t| { let (y, z) = fus_point(x, t); pt(x, y, z) }, Some(&hole)), PAINT, part);
     // podkładka pod złączem za kokpitem: siatki mają tam różny podział obwodu
-    mesh.add(&Piece::grid(&[b - 0.03, b + 0.03], &ts, |x, t| { let (y, z) = fus_point(x, t); pt(x, y - (y - fus_row(x)[3]) * 0.002, z * 0.998) }, None), PAINT, part);
+    mesh.add(&Piece::grid(&[b - 0.03, b + 0.03], &ts, |x, t| { let (y, z) = fus_point(x, t); pt(x, y - (y - fus_row(x)[3]) * 0.002, z * 0.998) }, Some(&super::a320_gearbay::in_nose_hole)), PAINT, part);
 }
 
 /// Złącze owiewki radaru z kadłubem (gródź przednia), układ pomiarów.
@@ -806,7 +815,7 @@ fn inside(r: (f32, f32), z: f32) -> bool {
 
 /// Kawałki lewego skrzydła z węzłami (prawe skrzydło to ich odbicie).
 fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
-    let mut bps = vec![WING_ROOT, WING_TIP, FLAP_IN.0, FLAP_IN.1, FLAP_OUT.1, AILERON.0, AILERON.1, super::a320_ctrl::BAY_AIL.0, super::a320_ctrl::BAY_AIL.1];
+    let mut bps = vec![WING_ROOT, WING_TIP, FLAP_IN.0, FLAP_IN.1, FLAP_OUT.1, AILERON.0, AILERON.1, super::a320_ctrl::BAY_AIL.0, super::a320_ctrl::BAY_AIL.1, super::a320_gearbay::LEG_Z.0, super::a320_gearbay::LEG_Z.1];
     for r in SLATS.iter().chain(SPOILERS.iter()) {
         bps.extend([r.0, r.1]);
     }
@@ -840,13 +849,18 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
             out.push((surf_box(&span, &chord_steps(0.0, box_f, n), &up, &lo), WING_MAT, node::STATIC));
         }
         let ss = chord_steps(box_r, s_back, n);
+        // nad golenią główną dolna blacha jest otwarta – zamyka ją osłona na goleni (`a320_gearbay`)
+        let leg = inside(super::a320_gearbay::LEG_Z, zm);
         match SPOILERS.iter().position(|&r| inside(r, zm)).filter(|_| dev.is_some()) {
             Some(k) => {
                 // wnęka pod spoilerem: dolna blacha i jej wewnętrzna strona, sama płyta na zawiasie
-                out.push((vec![Piece::grid(&span, &ss, lo, None)], WING_MAT, node::STATIC));
-                out.push((vec![Piece::grid(&span, &ss, |z, s| lo(z, s) + Vec3::Y * 0.01, None)], WELL_MAT, node::STATIC));
+                if !leg {
+                    out.push((vec![Piece::grid(&span, &ss, lo, None)], WING_MAT, node::STATIC));
+                    out.push((vec![Piece::grid(&span, &ss, |z, s| lo(z, s) + Vec3::Y * 0.01, None)], WELL_MAT, node::STATIC));
+                }
                 out.push((surf_box(&span, &ss, &up, &sp_bot), WING_MAT, node::SPOILER + k as u32));
             }
+            None if leg => out.push((vec![Piece::grid(&span, &ss, up, None)], WING_MAT, node::STATIC)),
             None if dev == Some(node::AILERON) => {
                 // przed lotką: blachy do osi zawiasów, nad siłownikami zdejmowana osłona (`a320_ctrl`)
                 let bay = inside(super::a320_ctrl::BAY_AIL, zm);
@@ -1101,6 +1115,7 @@ impl Plane {
         let (mut lamps, mut lights) = (Vec::new(), Vec::new());
         super::a320_lights::add(&mut mesh, &mut lamps, &mut lights);
         lights.extend(super::a320_apu::lamps());
+        lights.extend(super::a320_gearbay::lamps());
         lights.extend(super::a320_ctrl::lamps());
         Self { mesh, lamps, lights }
     }

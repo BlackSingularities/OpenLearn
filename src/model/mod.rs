@@ -10,6 +10,7 @@ pub mod a320_ckmesh;
 pub mod a320_ctrl;
 pub mod a320_doors;
 pub mod a320_gear;
+pub mod a320_gearbay;
 pub mod a320_lights;
 pub mod a320_outer;
 pub mod a320_skin;
@@ -18,6 +19,7 @@ pub mod a320_radar;
 pub mod a320_rec;
 pub mod a320_elec;
 pub mod a320_variant;
+pub mod a320_wheel;
 pub mod a320_wing;
 pub mod cfm56;
 

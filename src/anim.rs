@@ -110,12 +110,12 @@ impl Anim {
                     Some("Samolot oderwał się od pasa – pilot przestawia dźwignię podwozia na UP")
                 } else if t < 8.0 {
                     p.gear_up = 1.0;
-                    Some("Drzwi wnęki przedniej się otwierają, golenie chowają się: przednia do przodu, główne do środka")
+                    Some("Otwierają się drzwi wnęk, potem golenie się chowają: przednia do przodu, główne do środka")
                 } else if t < 10.0 {
                     p.gear_up = 1.0;
-                    Some("Podwozie schowane – koła główne zostają w owiewce odkryte, drzwi wnęki przedniej zamknięte")
+                    Some("Podwozie schowane, wszystkie drzwi zamknięte – spód kadłuba jest gładki")
                 } else {
-                    Some("Przed lądowaniem dźwignia DOWN – podwozie wypada i blokuje się w pozycji wypuszczonej")
+                    Some("Przed lądowaniem dźwignia DOWN – drzwi się otwierają, golenie wysuwają i blokują, a duże drzwi znów zamykają")
                 }
             }
             Anim::Steering => {

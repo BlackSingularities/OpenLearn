@@ -277,3 +277,41 @@ pub(crate) fn steer(c: &Ctx, pr: &Params) {
     i.note("Samolot nie jeździ do tyłu: obraca się wokół punktu na przedłużeniu osi kół głównych, które się nie skręcają. Pilot podjeżdża najpierw pod przeciwną krawędź (pomarańczowa linia to zapas 3 m), a potem skręca koła do oporu.");
     i.show(c.app, "Zawracanie na pasie");
 }
+
+/// Podpisy części z odnośnikami w zakładkach, które zaglądają do wnęki i do kół (lewa strona).
+pub(crate) fn labels(c: &Ctx) {
+    use crate::model::{a320_gear, a320_gearbay};
+    let wheel = a320_gear::wheel_parked();
+    let list: Vec<(Vec3, (f32, f32), &str)> = match c.app.tab().title {
+        "Drzwi i wnęki podwozia" if c.app.live.plane.gear_doors > 0.9 => {
+            let m = a320_gearbay::marks();
+            vec![
+                (m[0], (-190.0, 40.0), "drzwi kół głównych"),
+                (m[1], (-190.0, -60.0), "zawias"),
+                (m[2], (-120.0, -170.0), "siłownik drzwi"),
+                (m[3], (-420.0, -190.0), "belka kilowa"),
+                (m[4], (-60.0, -210.0), "przewody hydrauliki"),
+                (m[5], (210.0, 60.0), "rozdzielacz hydrauliki"),
+                (m[6], (40.0, 170.0), "otwór na goleń w skrzydle"),
+            ]
+        }
+        "Koła i hamulce" => {
+            let at = |x: f32, y: f32, z: f32| wheel + Vec3::new(x, y, z);
+            vec![
+                (at(-0.10, 0.45, 0.66), (-210.0, -60.0), "opona z rowkami na wodę"),
+                (at(0.17, 0.12, 0.56), (330.0, 130.0), "felga z dwóch połówek"),
+                (at(0.0, 0.0, 0.63), (250.0, 210.0), "osłona piasty"),
+                (at(0.20, 0.10, -0.24), (190.0, -120.0), "tłoczki hamulca"),
+            ]
+        }
+        _ => return,
+    };
+    let k = (c.app.scene.rect.height() / 1300.0).clamp(0.4, 1.2);
+    for (q, (dx, dy), text) in list {
+        let Some(s) = c.pr(q) else { continue };
+        let t = s + vec2(dx, dy) * k;
+        c.p.line_segment([s, t], Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(255, 255, 255, 170)));
+        c.p.circle_filled(s, 3.0, Color32::WHITE);
+        c.tag_at(t, text, Color32::WHITE);
+    }
+}
