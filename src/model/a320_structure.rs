@@ -1,18 +1,18 @@
 //! Konstrukcja kadłuba A320 i to, co kryje się za poszyciem: wręgi i podłużnice, belki podłogi z szynami
 //! foteli, ramy drzwi, skrzynia centropłatu z belką kilową, grodzie ciśnieniowe (płaska z przodu, kopuła
-//! z tyłu), regały awioniki pod kokpitem, radar pogodowy pod owiewką i rejestratory lotu w ogonie.
+//! z tyłu), regały awioniki pod kokpitem i rejestratory lotu w ogonie.
 //!
 //! Wymiary: rozstaw wręg 0,538 m (jak okna), gródź tylna i podłoga – z pomiarów własnego modelu autora;
-//! położenie dźwigarów centropłatu z obrysu skrzydła (15% i 60% cięciwy nasady); radar, rejestratory
+//! położenie dźwigarów centropłatu z obrysu skrzydła (15% i 60% cięciwy nasady); rejestratory
 //! i regały – z ogólnodostępnych opisów Airbusa i producentów (wielkości przybliżone). Układ pomiarów
 //! (jak tabele w `a320.rs`). Wszystko leży w środku kadłuba – z zewnątrz tego nie widać; zakładka
 //! „Konstrukcja” zdejmuje wyposażenie kabiny (`PlaneState::bare`), a przekrój zdejmuje prawą połowę.
 
 use std::f32::consts::{PI, TAU};
 
-use glam::{Mat4, Vec3};
+use glam::Vec3;
 
-use super::a320::{fus_row, fus_shell, hinge, node, pt, wing_le, wing_te, Part, PlaneState, RADOME_X};
+use super::a320::{fus_row, fus_shell, pt, wing_le, wing_te, Part, RADOME_X};
 use super::a320_cabin::{inner, FLOOR, HOLDS, HOLD_FLOOR, X0};
 use super::a320_skin::{CARGO, DOOR_AFT, DOOR_FWD, EXIT_X};
 use crate::geom::{lin, Mat, MeshBuilder, Piece};
@@ -31,10 +31,6 @@ fn box_x() -> (f32, f32) {
 const BAY_END: f32 = 19.80;
 const BOX_Y: (f32, f32) = (2.42, 3.28);
 
-/// Radar: oś obrotu anteny (x, y), promień płyty, odległość płyty od osi.
-pub const RADAR_PIVOT: (f32, f32) = (1.04, 3.36);
-const DISH_R: f32 = 0.33;
-const DISH_ARM: f32 = 0.17;
 /// Rejestratory: półka w stożku ogonowym (x środka, wysokość półki), środki z obu skrzynek.
 pub const REC_X: f32 = 32.45;
 const REC_Y: f32 = 3.98;
@@ -50,8 +46,6 @@ const SPAR: Mat = Mat::new(0x5b9a62, 0.35);
 const RACK: Mat = Mat::new(0x3a3f46, 0.3);
 const LRU: Mat = Mat::new(0x7a8088, 0.35);
 const LRU_FACE: Mat = Mat::new(0x2b2f35, 0.3);
-const DISH: Mat = Mat::metal(0x9aa1a9, 0.55);
-const DRIVE: Mat = Mat::new(0x2d3136, 0.4);
 const ORANGE: Mat = Mat::new(0xff8c1a, 0.45);
 const STRIPE: Mat = Mat::new(0xf2f2ee, 0.6);
 const BEACON: Mat = Mat::metal(0x7d848c, 0.5);
@@ -286,7 +280,7 @@ pub fn add(mesh: &mut MeshBuilder) {
     let rs = lin(0.0, 1.0, 6);
     let row = fus_row(xb);
     let c = p(xb, row[3], 0.0);
-    mesh.add(&Piece::grid(&rs, &ts, |u, t| c + (shell_in(xb, t, 0.0) - c) * u, None), BULKHEAD, fus);
+    mesh.add(&Piece::grid(&rs, &ts, |u, t| c + (shell_in(xb, t, 0.008) - c) * u, None), BULKHEAD, fus);
     for z in [-0.5f32, 0.0, 0.5] {
         let top = row[0] - 0.08;
         let bot = row[1] + 0.08;
@@ -312,7 +306,6 @@ pub fn add(mesh: &mut MeshBuilder) {
         mesh.add(&Piece::tube(ring(w[0]), ring(w[1]), 0.05, 6), BULKHEAD, fus);
     }
     avionics(mesh);
-    radar(mesh);
     recorders(mesh);
 }
 
@@ -357,38 +350,6 @@ fn avionics(mesh: &mut MeshBuilder) {
     }
 }
 
-/// Radar pogodowy: płyta anteny na przegubie (przemiata na boki), napęd na grodzi, falowód.
-fn radar(mesh: &mut MeshBuilder) {
-    let part = Part::Radar.id();
-    let ant = part | node::bits(node::ANTENNA);
-    let (px, py) = RADAR_PIVOT;
-    let dish_c = p(px - DISH_ARM, py, 0.0);
-    mesh.add(&Piece::cylinder(dish_c, Vec3::X, DISH_R, 0.035, 40), DISH, ant);
-    // szczeliny anteny: ciemne paski na przedniej stronie płyty
-    for k in -4..=4 {
-        let y = k as f32 * 0.07;
-        let half = (DISH_R * DISH_R - y * y).max(0.0).sqrt() - 0.03;
-        if half > 0.05 {
-            cube(mesh, (px - DISH_ARM - 0.019, py + y, 0.0), (0.002, 0.008, half), DRIVE, ant);
-        }
-    }
-    mesh.add(&Piece::tube(dish_c + Vec3::X * 0.02, p(px, py, 0.0), 0.03, 8), DRIVE, ant);
-    mesh.add(&Piece::cylinder(p(px, py, 0.0), Vec3::Y, 0.06, 0.16, 12), DRIVE, ant);
-    // napęd: jarzmo i skrzynka na grodzi
-    cube(mesh, (px + 0.07, py, 0.0), (0.05, 0.13, 0.11), DRIVE, part);
-    cube(mesh, (RADOME_X - 0.03, py - 0.05, 0.0), (0.04, 0.2, 0.16), DRIVE, part);
-    mesh.add(&Piece::tube(p(RADOME_X - 0.03, py - 0.25, 0.08), p(RADOME_X - 0.03, py - 0.55, 0.08), 0.025, 8), BEACON, part);
-}
-
-/// Środek przedniej strony płyty anteny (układ programu, bez położenia samolotu) przy kącie przemiatania
-/// i pochyleniu (°) – stąd wychodzi wiązka w nakładce radaru.
-pub fn radar_face(az: f32, tilt: f32) -> Vec3 {
-    let (px, py) = RADAR_PIVOT;
-    let c = p(px, py, 0.0);
-    let m = hinge(c, c + Vec3::Y, -az.to_radians()) * hinge(c, c + Vec3::Z, -tilt.to_radians());
-    m.transform_point3(p(px - DISH_ARM - 0.02, py, 0.0))
-}
-
 /// Rejestratory: FDR i CVR – pomarańczowe skrzynki z odblaskowymi paskami i lokalizatorem podwodnym.
 fn recorders(mesh: &mut MeshBuilder) {
     let part = Part::Recorders.id();
@@ -413,21 +374,6 @@ fn recorders(mesh: &mut MeshBuilder) {
     }
 }
 
-pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState, time: f32) {
-    // owiewka na zawiasie u góry złącza – nos idzie w górę
-    let top = p(RADOME_X, fus_row(RADOME_X)[0] - 0.02, 0.0);
-    let open = st.radome.clamp(0.0, 1.0);
-    out[node::RADOME as usize] = world * hinge(top, top + Vec3::Z, -95f32.to_radians() * open);
-    // antena przemiata ±60° co 4 s (tylko na pokaz, przy podniesionej owiewce)
-    let (px, py) = RADAR_PIVOT;
-    let c = p(px, py, 0.0);
-    out[node::ANTENNA as usize] = world * match st.radar {
-        // laboratorium: kąt przemiatania (w prawo +, czyli ku −z) i pochylenie (w dół −)
-        Some([az, tilt]) => hinge(c, c + Vec3::Y, -az.to_radians()) * hinge(c, c + Vec3::Z, -tilt.to_radians()),
-        None => hinge(c, c + Vec3::Y, 60f32.to_radians() * (time * TAU / 4.0).sin() * open),
-    };
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -438,15 +384,5 @@ mod tests {
         for x in frames_x() {
             assert!(st.iter().all(|s| (x - s).abs() > 0.02), "wręga {x} na cięciu");
         }
-    }
-
-    #[test]
-    fn radar_fits_in_radome() {
-        // płyta anteny przy pełnym wychyleniu mieści się w obrysie nosa
-        let (px, py) = RADAR_PIVOT;
-        let edge_x = px - DISH_ARM - (60f32.to_radians().sin() * DISH_R).abs();
-        let [top, bot, hw, ..] = fus_row(edge_x);
-        assert!(py + DISH_R * 0.9 < top && py - DISH_R * 0.9 > bot, "{edge_x}");
-        assert!(hw > DISH_R * 0.5);
     }
 }

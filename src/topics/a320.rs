@@ -1892,20 +1892,24 @@ fn radar() -> Module {
         icon: icon::CLOUD_LIGHTNING,
         part: Some(Part::Radar),
         elements: vec![
-            el("Owiewka (radom)", "Osłona nosa z kompozytu przepuszczającego fale radiowe. Na ziemi podnosi się ją do góry jak maskę samochodu.", [-17.7, 1.1, 0.0]),
-            el("Antena", "Płaska okrągła płyta ze szczelinami. Wysyła wąską wiązkę fal radiowych i odbiera echo od kropel deszczu.", [-17.2, -0.4, 0.4]),
-            el("Napęd anteny", "Silniki obracają antenę na boki i pochylają ją w górę i w dół.", [-16.88, -0.45, 0.25]),
-            el("Gródź przednia", "Ściana kadłuba, do której przymocowany jest radar. Za nią jest kokpit.", [-16.78, 0.15, 0.6]),
+            el("Owiewka (radom)", "Osłona nosa z kompozytu przepuszczającego fale radiowe. Na ziemi podnosi się ją do góry jak maskę samochodu.", [-17.75, 0.32, 0.78]),
+            el("Antena", "Płaska okrągła płyta o średnicy ok. 70 cm. Fale wychodzą przez rzędy wąskich szczelin i razem tworzą wąską wiązkę. Ta sama płyta odbiera echo od kropel deszczu.", [-17.31, -0.52, 0.0]),
+            el("Napęd anteny", "Dwa silniki: jeden obraca antenę na boki, drugi pochyla ją w górę i w dół. Dzięki temu wiązka patrzy tam, gdzie trzeba, także w przechyle.", [-16.98, -0.52, 0.09]),
+            el("Falowód", "Metalowa rurka o prostokątnym przekroju. Prowadzi fale radiowe między komputerem radaru a anteną – zwykły kabel za mocno by je osłabił.", [-16.92, -0.84, -0.01]),
+            el("Podpórki owiewki", "Dwie wysuwane rurki trzymają podniesioną owiewkę. Czerwona blokada nie pozwala im się złożyć.", [-17.04, 0.15, 0.47]),
+            el("Anteny lądowania (ILS)", "Odbierają sygnały z lotniska, które prowadzą samolot do pasa: dwie białe pętle pilnują kierunku, płytka pod nimi – kąta schodzenia.", [-16.93, -1.03, 0.19]),
+            el("Gródź przednia", "Ściana kadłuba, do której przymocowany jest radar. Za nią zaczyna się szczelna część samolotu, w której jest ciśnienie.", [-16.83, -0.45, 0.62]),
         ],
         tabs: vec![
             Tab::new(
                 "Radar w nosie samolotu",
-                view([-18.9, -0.7, 3.1], [-17.05, -0.35, 0.0]),
+                view([-20.1, -1.05, 1.75], [-17.1, -0.30, 0.0]),
                 "W samym nosie samolotu, pod opływową osłoną (**radomem**), pracuje **radar pogodowy**. Osłona jest \
                  z kompozytu, który przepuszcza fale radiowe. Na ziemi można ją podnieść do góry jak maskę samochodu – \
                  tak jest tutaj.\n\n\
-                 Na grodzi kadłuba wisi płaska, okrągła **antena**. Silniki obracają ją na boki – co kilka sekund \
-                 przemiata przestrzeń przed samolotem – i pochylają w górę i w dół. Komputer radaru stoi w przedziale \
+                 Na grodzi kadłuba wisi płaska, okrągła **antena** z rzędami wąskich **szczelin**, przez które wychodzą \
+                 fale. Silniki obracają ją na boki – co kilka sekund przemiata przestrzeń przed samolotem – \
+                 i pochylają w górę i w dół. Komputer radaru stoi w przedziale \
                  awioniki pod kokpitem, a fale płyną do anteny metalową rurą – **falowodem**.\n\n\
                  Antena porusza się tu tylko na pokaz – na ziemi radar zwykle nie nadaje.",
             )

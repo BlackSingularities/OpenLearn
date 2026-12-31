@@ -7,7 +7,7 @@ use glam::Vec3;
 
 use super::lab::{f, txt, Ctx, Info, ORANGE, SKY, YELLOW};
 use super::theme;
-use crate::model::a320_structure::radar_face;
+use crate::model::a320_radar::radar_face;
 use crate::tl::Params;
 use crate::wx::{self, Ac, Cell, Opts, WxMode};
 

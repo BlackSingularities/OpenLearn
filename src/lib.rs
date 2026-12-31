@@ -28,15 +28,18 @@ pub mod wl;
 pub fn run() -> eframe::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info,wgpu_core=warn,wgpu_hal=warn,naga=warn")).init();
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../assets/icon.png")).unwrap_or_default();
+    // zrzuty (OPENLEARN_SHOT) – okno poza ekranem, bez ramki, bez miejsca na pasku zadań i bez zabierania klawiatury
+    let hidden = std::env::var_os("OPENLEARN_SHOT").is_some();
+    let place = |v: eframe::egui::ViewportBuilder| if hidden { v.with_position([-20000.0, -20000.0]).with_decorations(false).with_taskbar(false).with_active(false) } else { v };
     let options = eframe::NativeOptions {
-        viewport: eframe::egui::ViewportBuilder::default()
+        viewport: place(eframe::egui::ViewportBuilder::default())
             .with_title("Open Learn")
             .with_app_id("openlearn")
             .with_inner_size([1480.0, 920.0])
             .with_min_inner_size([1100.0, 680.0])
             .with_icon(icon),
         renderer: eframe::Renderer::Wgpu,
-        persist_window: true,
+        persist_window: !hidden,
         wgpu_options: wgpu_config(),
         ..Default::default()
     };

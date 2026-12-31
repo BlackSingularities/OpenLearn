@@ -115,7 +115,7 @@ pub mod node {
     pub const SHARKLET: u32 = 122;
     /// Owiewki prowadnic klap: wewnętrzna, środkowa, zewnętrzna (po dwa węzły: lewy, prawy).
     pub const TRACK: u32 = 124;
-    /// Owiewka radaru (podnoszona na zawiasie u góry) i antena radaru (przemiata na boki).
+    /// Owiewka radaru (podnoszona na zawiasie u góry) i antena radaru (przemiata na boki); 132–134 – podpórki i głowica w `a320_radar`.
     pub const RADOME: u32 = 130;
     pub const ANTENNA: u32 = 131;
     /// Ostatni węzeł pierwszej setki: położenie całego samolotu (macierz świata).
@@ -987,6 +987,7 @@ impl Plane {
         super::a320_cockpit::add(&mut mesh);
         tuck(&mut mesh, inner, 0.0);
         super::a320_structure::add(&mut mesh);
+        super::a320_radar::build(&mut mesh);
         let (mut lamps, mut lights) = (Vec::new(), Vec::new());
         super::a320_lights::add(&mut mesh, &mut lamps, &mut lights);
         Self { mesh, lamps, lights }
@@ -1044,7 +1045,7 @@ impl Plane {
         super::a320_rec::pose(&mut out, world, st);
         super::a320_elec::pose(&mut out, world, st);
         super::a320_cockpit::pose(&mut out, world, st);
-        super::a320_structure::pose(&mut out, world, st, _time);
+        super::a320_radar::pose(&mut out, world, st, _time);
         super::a320_lights::pose(&mut out, world, st, _time);
         out
     }

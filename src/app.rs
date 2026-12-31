@@ -562,6 +562,7 @@ impl App {
                 let m = nodes[l.node as usize];
                 (m.determinant().abs() > 1e-9).then(|| crate::render::SceneLight { pos: m.transform_point3(l.pos), dir: m.transform_vector3(l.dir).normalize_or(l.dir), rgb: l.rgb, power: l.power, cone: l.cone, range: l.range })
             })
+            .chain(crate::model::a320_radar::work_lamps(&self.live.plane, nodes[node::WORLD as usize]))
             .collect();
         let f = Frame {
             view_proj: self.scene.cam.view_proj(self.scene.aspect),
@@ -603,7 +604,12 @@ impl App {
         if let Some(r) = self.scene.renderer.as_mut() {
             if let Some((prims, quads)) = screens {
                 r.paint_screens(rs, &prims);
+                // przekrój wzdłuż kadłuba zdejmuje połowę kokpitu – ekrany po tej stronie też
                 f.screens = quads;
+                if f.half != 0.0 {
+                    let half = f.half;
+                    f.screens.retain(|q| q.corners.iter().all(|c| c.z * half > -0.01));
+                }
             }
             let id = r.render(rs, size, &f);
             ui.painter().image(id, rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
