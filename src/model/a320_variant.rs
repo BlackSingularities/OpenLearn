@@ -198,6 +198,13 @@ fn on_wing(part: u32, p: Vec3) -> bool {
     part == Part::Wing.id() || part == Part::Engine.id() || (part != Part::Tail.id() && p.z.abs() > 2.2)
 }
 
+/// Węzły rozłożone wzdłuż całej kabiny (maski tlenowe, ich przewody i klapki): ruch nie zależy od miejsca
+/// na długości, więc rzędy są przesuwane i powielane jak reszta kabiny, a poza węzła zostaje bez zmian.
+fn along_cabin(n: u32) -> bool {
+    use super::a320_air::{N_HOSE, N_LID, N_MASKS};
+    n == N_MASKS || n == N_HOSE || n == N_LID || n == N_LID + 1
+}
+
 fn normal_of(m: &Mat4, n: [f32; 3]) -> [f32; 3] {
     let t = m.inverse().transpose().transform_vector3(Vec3::from(n));
     t.normalize_or(Vec3::from(n)).to_array()
@@ -298,7 +305,7 @@ pub fn build(base: &Plane, s: &Spec) -> Built {
     }
     let mut a = vec![Mat4::IDENTITY; node::COUNT];
     for (n, &(c, k, part)) in sum.iter().enumerate() {
-        if k == 0 {
+        if k == 0 || along_cabin(n as u32) {
             continue;
         }
         let c = c / k as f32;
@@ -326,7 +333,7 @@ pub fn build(base: &Plane, s: &Spec) -> Built {
             let v0 = &m.verts[t[0] as usize];
             let (part, n) = (v0.part & 0xff, node::of(v0.part));
             let c = tri_c(m, t);
-            if n != 0 {
+            if n != 0 && !along_cabin(n as u32) {
                 shifts.clear();
                 shifts.push(f32::NAN); // węzeł: przekształcenie a[n]
             } else if part == doors {
@@ -403,6 +410,19 @@ mod tests {
 
     fn extent(m: &MeshBuilder, part: u32) -> (f32, f32) {
         m.verts.iter().filter(|v| v.part & 0xff == part).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v.pos[0]), b.max(v.pos[0])))
+    }
+
+    /// Maski tlenowe przesuwają się z kabiną i nie wychodzą przez zwężający się ogon.
+    #[test]
+    fn masks_move_with_the_cabin() {
+        let base = Plane::build();
+        let end = |m: &MeshBuilder| m.verts.iter().filter(|v| node::of(v.part) as u32 == super::super::a320_air::N_MASKS).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v.pos[0]), b.max(v.pos[0])));
+        let (b0, b1) = end(&base.mesh);
+        for s in SPECS.iter().skip(1) {
+            let (v0, v1) = end(&build(&base, s).mesh);
+            assert!((v0 - b0 + s.fwd as f32 * FRAME).abs() < 0.01, "{}: przód {v0}", s.name);
+            assert!((v1 - b1 - s.aft as f32 * FRAME).abs() < 0.01, "{}: tył {v1}", s.name);
+        }
     }
 
     #[test]
