@@ -20,6 +20,76 @@ pub const N_SPDBRK: u32 = 104;
 pub const N_GEAR: u32 = 105;
 pub const N_PEDAL: u32 = 106;
 
+/// Pokrętła i dźwigienki laboratoriów kokpitu: SPD, HDG, ALT, V/S na FCU, tryb i zasięg ND kapitana, ENG MASTER
+/// 1 i 2, wybierak ENG MODE, klapka nad przyciskiem ENG 1 FIRE.
+pub const N_FCU: u32 = 232;
+pub const N_ND_MODE: u32 = 236;
+pub const N_ND_RANGE: u32 = 237;
+pub const N_MASTER: u32 = 238;
+pub const N_ENG_MODE: u32 = 240;
+pub const N_GUARD: u32 = 241;
+
+/// Osłona przeciwsłoneczna (FCU, EFIS, MASTER WARN): normalna ku pilotom.
+pub const GLARE_N: Vec3 = Vec3::new(0.956, 0.294, 0.0);
+/// Panel górny (pilot patrzy w górę) i pedestał przy ENG MASTER: normalne ku pilotom.
+pub const OVH_N: Vec3 = Vec3::new(0.366, -0.931, 0.0);
+pub const PED_N: Vec3 = Vec3::new(0.163, 0.987, 0.0);
+/// Środki pokręteł i przycisków, odczytane z brył siatki.
+pub const KNOB_FCU: [Vec3; 4] = [Vec3::new(-16.0276, 0.5350, 0.0900), Vec3::new(-16.0276, 0.5350, 0.0489), Vec3::new(-16.0276, 0.5350, -0.0446), Vec3::new(-16.0276, 0.5350, -0.0960)];
+pub const KNOB_MODE: Vec3 = Vec3::new(-16.0323, 0.5333, 0.2034);
+pub const KNOB_RANGE: Vec3 = Vec3::new(-16.0323, 0.5333, 0.1544);
+pub const BTN_AP1: Vec3 = Vec3::new(-16.0360, 0.5290, 0.0104);
+pub const BTN_ARPT: Vec3 = Vec3::new(-16.0445, 0.5604, 0.1422);
+pub const MASTER_WARN: Vec3 = Vec3::new(-16.0352, 0.5417, 0.3980);
+pub const ENG_MASTER: [Vec3; 2] = [Vec3::new(-15.6957, -0.0561, 0.0248), Vec3::new(-15.6957, -0.0561, -0.0248)];
+pub const ENG_MODE: Vec3 = Vec3::new(-15.6558, -0.0689, 0.0);
+pub const FIRE_PB: Vec3 = Vec3::new(-15.3603, 1.1356, 0.0957);
+pub const AGENT_1: Vec3 = Vec3::new(-15.3400, 1.1480, 0.1426);
+/// Zawias klapki nad przyciskiem ENG 1 FIRE.
+const GUARD_HINGE: Vec3 = Vec3::new(-15.3413, 1.1440, 0.0957);
+/// Stopy dźwigienek ENG MASTER (w modelu w położeniu ON).
+const MASTER_FOOT: Vec3 = Vec3::new(-15.688, -0.0726, 0.0248);
+
+/// Położenia pokręteł i dźwigienek w laboratoriach kokpitu.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Knobs {
+    /// Obrót pokręteł FCU (rad, zgodnie z zegarem) i ich wysunięcie (1 – pociągnięte, −1 – wciśnięte).
+    pub fcu: [f32; 4],
+    pub pull: [f32; 4],
+    /// Tryb i zasięg ND: położenia pokręteł (w modelu 0 – LS i 10 mil), co 45°.
+    pub mode: f32,
+    pub range: f32,
+    /// ENG MASTER 1 i 2 (0 – OFF, 1 – ON), ENG MODE (0 – NORM, 1 – IGN/START), klapka FIRE (1 – podniesiona).
+    pub master: [f32; 2],
+    pub eng_mode: f32,
+    pub guard: f32,
+    /// Dźwignie ciągu osobno (0 – IDLE, 0,6 – CL, 1 – TOGA); None – obie według ciągu.
+    pub thr: Option<[f32; 2]>,
+}
+
+impl Default for Knobs {
+    fn default() -> Self {
+        Self { fcu: [0.0; 4], pull: [0.0; 4], mode: mode_pos(crate::ck::NdMode::Arc), range: range_pos(40.0), master: [1.0; 2], eng_mode: 0.0, guard: 0.0, thr: None }
+    }
+}
+
+/// Położenie pokrętła zasięgu (10, 20, 40, 80, 160, 320 mil).
+pub fn range_pos(nm: f32) -> f32 {
+    (nm / 10.0).max(1.0).log2()
+}
+/// Położenie pokrętła trybu (LS, VOR, NAV, ARC, PLAN).
+pub fn mode_pos(q: crate::ck::NdMode) -> f32 {
+    match q {
+        crate::ck::NdMode::Rose => 2.0,
+        crate::ck::NdMode::Arc => 3.0,
+        crate::ck::NdMode::Plan => 4.0,
+    }
+}
+/// Uchwyt dźwigni ciągu `k` (0 – lewa).
+pub fn thr_grip(k: usize) -> Vec3 {
+    Vec3::new(-15.86, 0.05, if k == 0 { 0.08 } else { -0.08 })
+}
+
 /// Płyta panelu głównego: punkt na niej (środek, przy dolnej krawędzi ekranów) i normalna ku pilotom.
 const MIP_AT: Vec3 = Vec3::new(-16.316, 0.201, 0.0);
 const MIP_N: Vec3 = Vec3::new(0.96, 0.28, 0.0);
@@ -73,6 +143,35 @@ fn inside(b: (Vec3, Vec3), lo: Vec3, hi: Vec3) -> bool {
     lo.cmpge(b.0).all() && hi.cmple(b.1).all()
 }
 
+/// Węzeł małej ruchomej bryły (pokrętło, dźwigienka, klapka) albo None.
+fn small(lo: Vec3, hi: Vec3) -> Option<u32> {
+    // pokrętła na osłonie: bez pierścieni podziałki (są odrobinę szersze i zostają na miejscu)
+    let knob = |c: Vec3, r: f32| inside((Vec3::new(-16.047, 0.518, c.z - r), Vec3::new(-16.0, 0.549, c.z + r)), lo, hi);
+    for (k, c) in KNOB_FCU.iter().enumerate() {
+        if knob(*c, 0.0111) {
+            return Some(N_FCU + k as u32);
+        }
+    }
+    for (n, c) in [(N_ND_MODE, KNOB_MODE), (N_ND_RANGE, KNOB_RANGE)] {
+        if knob(c, 0.0102) {
+            return Some(n);
+        }
+    }
+    for (k, c) in ENG_MASTER.iter().enumerate() {
+        if inside((Vec3::new(-15.713, -0.082, c.z - 0.0095), Vec3::new(-15.680, -0.038, c.z + 0.0095)), lo, hi) && hi.y > -0.068 {
+            return Some(N_MASTER + k as u32);
+        }
+    }
+    if inside((Vec3::new(-15.674, -0.080, -0.0135), Vec3::new(-15.638, -0.058, 0.0135)), lo, hi) {
+        return Some(N_ENG_MODE);
+    }
+    // klapka z ramką i wkrętami, bez samego przycisku (sięga wyżej w głąb panelu)
+    if inside((Vec3::new(-15.386, 1.121, 0.064), Vec3::new(-15.342, 1.1445, 0.127)), lo, hi) {
+        return Some(N_GUARD);
+    }
+    None
+}
+
 pub fn add(mesh: &mut MeshBuilder) {
     let mirror = |b: (Vec3, Vec3)| (Vec3::new(b.0.x, b.0.y, -b.1.z), Vec3::new(b.1.x, b.1.y, -b.0.z));
     let bits = |lo: Vec3, hi: Vec3| {
@@ -92,6 +191,8 @@ pub fn add(mesh: &mut MeshBuilder) {
             node::bits(N_PEDAL)
         } else if inside(PEDAL_R, lo, hi) || inside(mirror(PEDAL_L), lo, hi) {
             node::bits(N_PEDAL + 1)
+        } else if let Some(n) = small(lo, hi) {
+            node::bits(n)
         } else {
             0
         }
@@ -110,8 +211,24 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState) {
     // dźwignie ciągu: w modelu na biegu jałowym; do przodu z ciągiem (TOGA ok. 25°), do tyłu przy odwracaczu
     let thr = st.thrust.clamp(0.0, 1.0) * 25.0 - st.reverser.clamp(0.0, 1.0) * 12.0;
     for k in 0..2u32 {
-        out[(N_THR + k) as usize] = world * hinge(THR_PIVOT, THR_PIVOT + Vec3::Z, thr.to_radians());
+        let a = st.ck.and_then(|c| c.thr).map_or(thr, |q| q[k as usize] * 25.0);
+        out[(N_THR + k) as usize] = world * hinge(THR_PIVOT, THR_PIVOT + Vec3::Z, a.to_radians());
     }
+    // pokrętła i dźwigienki; poza laboratoriami kokpitu – położenia zwykłe (ENG MASTER według pracy silników)
+    let c = st.ck.unwrap_or(Knobs { master: [st.run.clamp(0.0, 1.0).round(); 2], ..Default::default() });
+    let n = GLARE_N.normalize();
+    let spin = |at: Vec3, n: Vec3, a: f32| Mat4::from_translation(at) * Mat4::from_axis_angle(n, -a) * Mat4::from_translation(-at);
+    for k in 0..4 {
+        out[N_FCU as usize + k] = world * Mat4::from_translation(n * c.pull[k] * 0.004) * spin(KNOB_FCU[k], n, c.fcu[k]);
+    }
+    let step = 45f32.to_radians();
+    out[N_ND_MODE as usize] = world * spin(KNOB_MODE, n, c.mode * step);
+    out[N_ND_RANGE as usize] = world * spin(KNOB_RANGE, n, c.range * step);
+    for k in 0..2 {
+        out[N_MASTER as usize + k] = world * hinge(MASTER_FOOT, MASTER_FOOT + Vec3::Z, -(1.0 - c.master[k]) * 62f32.to_radians());
+    }
+    out[N_ENG_MODE as usize] = world * spin(ENG_MODE, PED_N.normalize(), c.eng_mode * step);
+    out[N_GUARD as usize] = world * hinge(GUARD_HINGE, GUARD_HINGE + Vec3::Z, c.guard * 165f32.to_radians());
     // hamulce aerodynamiczne: rączka do tyłu po szczelinie, tym dalej, im bardziej wychylone spojlery
     out[N_SPDBRK as usize] = world * Mat4::from_translation(Vec3::X * st.spoilers.clamp(0.0, 1.0) * SPDBRK_TRAVEL);
     // podwozie: gałka w dół szczeliny na panelu, gdy podwozie wypuszczone
@@ -130,6 +247,19 @@ pub fn eye() -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Każde pokrętło, dźwigienka i klapka ma swoje bryły w siatce, a węzły nie zabierają nic innego.
+    #[test]
+    fn small_controls_found() {
+        let mut mesh = MeshBuilder::default();
+        add(&mut mesh);
+        for n in N_FCU..=N_GUARD {
+            let pts: Vec<Vec3> = mesh.verts.iter().filter(|v| node::of(v.part) == n as usize).map(|v| Vec3::from_array(v.pos)).collect();
+            assert!(pts.len() > 100, "węzeł {n}: {}", pts.len());
+            let (lo, hi) = pts.iter().fold((Vec3::MAX, Vec3::MIN), |b, p| (b.0.min(*p), b.1.max(*p)));
+            assert!((hi - lo).max_element() < 0.07, "węzeł {n}: {lo} {hi}");
+        }
+    }
 
     #[test]
     fn screens_on_the_panel() {

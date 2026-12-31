@@ -213,6 +213,8 @@ pub struct PlaneState {
     pub rec: Option<[f32; 6]>,
     /// Laboratoria elektryki (`a320_elec::pose`): wózek GPU, wtyczka, wysunięcie RAT, obrót śmigła RAT.
     pub elec: Option<[f32; 4]>,
+    /// Laboratoria kokpitu: położenia pokręteł, dźwigienek i dźwigni ciągu (None – zwykłe).
+    pub ck: Option<super::a320_cockpit::Knobs>,
     /// Laboratorium załadunku: kontenery, podnośniki i wózki (None – sprzętu nie ma).
     pub loading: Option<super::a320_hold::Loading>,
 }
@@ -265,6 +267,7 @@ impl Default for PlaneState {
             radar: None,
             rec: None,
             elec: None,
+            ck: None,
             loading: None,
         }
     }
@@ -318,6 +321,7 @@ impl PlaneState {
         self.radar = to.radar;
         self.rec = to.rec;
         self.elec = to.elec;
+        self.ck = to.ck;
         self.loading = to.loading;
         if to.loading.is_some() {
             self.cargo = to.cargo;

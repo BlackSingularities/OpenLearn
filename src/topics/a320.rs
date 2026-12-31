@@ -8,6 +8,7 @@ use crate::fu::FusMode;
 use crate::wx::WxMode;
 use crate::rc::RecMode;
 use crate::el::ElMode;
+use crate::ck::CkMode;
 use crate::lesson::{view, Anim, Ctl, Element, Field, Module, Tab, Topic, View, EP};
 use crate::model::a320::Part;
 use crate::ui::theme::icon;
@@ -774,6 +775,22 @@ fn cabin() -> Module {
 
 /* ------------------------------------------------------------------ kokpit */
 
+/// Przebieg w kokpicie (ND, ECAM, FCU): kamera podjeżdża do tego, czego pilot dotyka, a potem do ekranu.
+fn ck_lab(title: &'static str, m: CkMode, text: &'static str) -> Tab {
+    let (_, eye, target) = crate::ck::shot(m, 0.0);
+    let t = Tab::new(title, View { eye, target, inside: true, wide: 0.0 }, text).focus(Part::Cockpit).tl(TlMode::Ck(m));
+    if crate::ck::flight(m) {
+        t.plane(|p| {
+            p.air = 1.0;
+            p.run = 1.0;
+            p.thrust = 0.6;
+            p.gear_up = 1.0;
+        })
+    } else {
+        t.plane(|p| p.apu = 1.0)
+    }
+}
+
 fn cockpit() -> Module {
     Module {
         id: "kokpit",
@@ -830,6 +847,30 @@ fn cockpit() -> Module {
                 p.gear_up = 1.0;
             })
             .ctl(play("Ruchy sidesticka", Anim::Sidestick)),
+            ck_lab(
+                "ND – mapa trasy",
+                CkMode::Nd,
+                "**ND** (Navigation Display) to mapa widziana z góry, po jednej dla każdego pilota. Pokazuje \
+                 zaplanowaną **trasę**, jej punkty i to, co jest w pobliżu: lotniska, burze, inne samoloty.\n\n\
+                 Pilot wybiera **zasięg** i **tryb** mapy pokrętłami na panelu EFIS, nad swoimi ekranami. \
+                 Lot jest tu przyspieszony ok. 6 razy.",
+            ),
+            ck_lab(
+                "ECAM – uruchamianie silników",
+                CkMode::Start,
+                "**ECAM** to dwa ekrany pośrodku. Górny zawsze pokazuje silniki: **N1** (obroty wentylatora), \
+                 **EGT** (temperatura spalin), **N2** (obroty rdzenia) i **FF** (zużycie paliwa). Dolny pokazuje \
+                 jeden wybrany system.\n\n\
+                 Najlepiej widać to przy **uruchamianiu silników**. Zwykle jako pierwszy rusza silnik 2, czyli prawy.",
+            ),
+            ck_lab(
+                "ECAM – pożar silnika",
+                CkMode::Fire,
+                "Gdy coś się psuje, ECAM mówi nie tylko **co**, ale też **co zrobić**. Pod czerwonym tytułem wyświetla \
+                 niebieską listę czynności, a wykonane punkty same z niej znikają.\n\n\
+                 Pożar silnika zdarza się bardzo rzadko, ale każda załoga ćwiczy go w symulatorze. Jeden pilot \
+                 prowadzi samolot, drugi czyta listę i wykonuje czynności.",
+            ),
             Tab::new(
                 "Sidestick i pedały",
                 view([-15.38, 0.72, 0.42], [-15.9, 0.18, 0.86]),
@@ -849,6 +890,15 @@ fn cockpit() -> Module {
                 p.gear_up = 1.0;
             })
             .ctl(play("Ruchy sidesticka", Anim::Sidestick)),
+            ck_lab(
+                "FCU – panel autopilota",
+                CkMode::Fcu,
+                "Na osłonie nad ekranami jest **FCU**, panel autopilota. Ma cztery pokrętła: **prędkość** (SPD), \
+                 **kurs** (HDG), **wysokość** (ALT) i **prędkość pionowa** (V/S). Pośrodku są przyciski dwóch \
+                 autopilotów, **AP1** i **AP2**, a pod nimi **A/THR**, automat ciągu.\n\n\
+                 Zasada jest prosta: **pociągnij** pokrętło – samolot słucha pilota, **wciśnij** – słucha komputera \
+                 z planem lotu.",
+            ),
             Tab::new(
                 "Pedestał i dźwignie ciągu",
                 view([-15.08, 0.72, 0.22], [-15.55, 0.18, 0.0]),

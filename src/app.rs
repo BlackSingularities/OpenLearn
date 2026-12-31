@@ -300,7 +300,17 @@ impl App {
                 crate::tl::TlMode::Elec(em) => Some(crate::el::view(em, self.tl.view_key.max(0) as usize)),
                 _ => None,
             };
-            if let Some((eye, target, inside)) = staged {
+            if let crate::tl::TlMode::Ck(cm) = m {
+                // kokpit: kamera jedzie z samolotem (przechyla się razem z nim)
+                if first || prev != self.tl.view_key {
+                    let (_, eye, target) = crate::ck::shot(cm, crate::ck::clock(cm, self.tl.t));
+                    let world = self.scene.nodes[node::WORLD as usize];
+                    self.scene.cam.fly_to_local(Shot { eye, target }, glam::Vec3::Y, world);
+                }
+                if crate::ck::done(cm, self.tl.t) && self.replay.is_none() {
+                    self.replay = Some(Replay::Lab);
+                }
+            } else if let Some((eye, target, inside)) = staged {
                 // przebiegi etapami (drzwi, kadłub): ujęcie każdego etapu, także z wnętrza kabiny
                 if first || prev != self.tl.view_key {
                     self.fly(Shot { eye, target }, inside);
@@ -328,7 +338,7 @@ impl App {
                 goal.plane.dr = d;
             }
             goal.plane.apu_lab = ps.apu;
-            if ps.apu.is_some() {
+            if ps.apu.is_some() || ps.ck.is_some() {
                 goal.plane.apu = ps.apu_n;
             }
             goal.plane.ofv = ps.ofv.unwrap_or(1.0);
@@ -336,6 +346,7 @@ impl App {
             goal.plane.radar = ps.radar;
             goal.plane.rec = ps.rec;
             goal.plane.elec = ps.elec;
+            goal.plane.ck = ps.ck;
             goal.plane.loading = ps.loading;
             if let Some(d) = ps.cargo_door {
                 goal.plane.cargo = d;

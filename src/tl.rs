@@ -54,6 +54,8 @@ pub enum TlMode {
     Rec(crate::rc::RecMode),
     /// Elektryka (przebiegi etapami): zasilanie z płyty, APU, generatory silników, szyny, RAT.
     Elec(crate::el::ElMode),
+    /// Kokpit (przebiegi etapami): ND, ECAM – rozruch i pożar silnika, FCU.
+    Ck(crate::ck::CkMode),
 }
 
 impl TlMode {
@@ -184,6 +186,8 @@ pub struct Pose {
     pub rec: Option<[f32; 6]>,
     /// Wózek GPU, wtyczka i RAT (`el::pose`).
     pub elec: Option<[f32; 4]>,
+    /// Pokrętła i dźwigienki kokpitu (`ck::state`).
+    pub ck: Option<crate::model::a320_cockpit::Knobs>,
 }
 
 /// Stan małych symulacji (zerowany przy zmianie zakładki).
@@ -386,6 +390,8 @@ impl Sim {
             TlMode::Fus(m) => crate::fu::stage_now(m, self.t),
             TlMode::Rec(m) => crate::rc::stage_now(m, self.t),
             TlMode::Elec(m) => crate::el::stage_now(m, self.t),
+            // kokpit: ujęcie zmienia się także w środku etapu (przycisk, potem ekran)
+            TlMode::Ck(m) => crate::ck::shot(m, crate::ck::clock(m, self.t)).0,
             _ => view_key(mode, pr),
         };
         match mode {
@@ -520,6 +526,22 @@ impl Sim {
                     apu: Some([s.apu_rot, (s.apu_n * 3.0).min(1.0), if s.apu_bleed { 1.0 } else { 0.0 }]),
                     apu_n: s.apu_n,
                     lights: Some([s.dc_bat, s.run > 0.1 || s.flight, s.flight, false, false]),
+                    ..Default::default()
+                };
+            }
+            TlMode::Ck(m) => {
+                let s = crate::ck::state(m, crate::ck::clock(m, self.t));
+                let air = crate::ck::flight(m);
+                self.pose = Pose {
+                    ground: !air,
+                    bank: if air { s.bank } else { 0.0 },
+                    pitch: if air { s.pitch } else { 0.0 },
+                    ck: Some(s.knobs),
+                    run: Some((s.n1[1].max(s.n1[0]) / 20.0).min(1.0)),
+                    thrust: Some(if air { 0.6 } else { 0.0 }),
+                    apu: None,
+                    apu_n: if air { 0.0 } else { 1.0 },
+                    lights: Some([true, true, air, false, false]),
                     ..Default::default()
                 };
             }
