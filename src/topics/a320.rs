@@ -1,5 +1,5 @@
 //! Samolot pasażerski na przykładzie Airbusa A320ceo: widok całości, podzespoły z podpisami części
-//! i scenariusze. Miejsce scenariuszy na liście po prawej ustala `a320_scen.rs`.
+//! i scenariusze. Podział scenariuszy na rozdziały ustala `a320_scen.rs`.
 
 use crate::tl::TlMode;
 use crate::ap::ApMode;
@@ -50,8 +50,8 @@ fn tour() -> Vec<Tab> {
          pilot nie porusza sterami przez linki, tylko przez komputery (tzw. fly-by-wire), a zamiast wolantu \
          ma z boku mały drążek – **sidestick**.\n\n\
          Oglądamy **A320ceo z silnikami CFM56-5B**: 37,6 m długości, 34,1 m rozpiętości i małe płetwy na końcach \
-         skrzydeł (tzw. wingtip fence). Kliknij podpis części, żeby zobaczyć ją z bliska, albo wybierz scenariusz \
-         z listy poniżej.",
+         skrzydeł (tzw. wingtip fence). Kliknij podpis części, żeby zobaczyć ją z bliska, albo wybierz \
+         rozdział: punkt na samolocie lub pozycję z listy poniżej.",
     )]
 }
 
@@ -83,7 +83,7 @@ fn engine() -> Module {
                  do ok. **120 kN** – tyle, ile ciężar 12 ton. Wisi pod skrzydłem na **pylonie**: tak łatwiej go \
                  obsługiwać, a jego ciężar odciąża skrzydło w locie.\n\n\
                  Z zewnątrz widać tylko **gondolę** – opływową osłonę. Kliknij podpis, żeby dowiedzieć się, \
-                 co jest czym. Do środka zaglądają scenariusze „Silniki i APU”.",
+                 co jest czym. Do środka zagląda rozdział „Jak działa silnik”.",
             )
             .focus(Part::Engine)
             .plane(|p| p.run = 1.0),
@@ -2149,7 +2149,7 @@ fn flight() -> Module {
                 "Samolot zarabia tylko wtedy, gdy lata. A320 robi zwykle **4–6 lotów dziennie**, a między nimi stoi na \
                  ziemi tylko ok. **30–45 minut**: pasażerowie wysiadają i wsiadają, bagaż jest wyładowywany i ładowany, \
                  kabina sprzątana, a samolot tankowany.\n\n\
-                 To małe lotnisko z jednym pasem. Cały lot – od wypychania po wjazd na stanowisko – pokazują scenariusze \
+                 To małe lotnisko z jednym pasem. Cały lot – od wypychania po wjazd na stanowisko – pokazuje rozdział \
                  „Lot krok po kroku”. Czas kołowania i przelotu jest w nich skrócony.",
             ))
             .plane(|p| {
@@ -2228,7 +2228,7 @@ mod tests {
         }
         assert_eq!(t.scenario_count(), 109);
         assert_eq!(t.scenario_order().count(), 109);
-        // adres `podzespół:0` i `kategoria:n` nie może być dwuznaczny
+        // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }
 }

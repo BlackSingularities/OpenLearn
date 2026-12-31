@@ -1,5 +1,5 @@
-//! Lekcje: model (temat) ma podzespoły (widok z klikalnymi podpisami części) i osobną listę scenariuszy
-//! ułożoną w kategorie. Treść to zwykłe dane w Ruście; tekst używa lekkiego zapisu: akapity rozdziela
+//! Lekcje: model (temat) ma podzespoły (widok z klikalnymi podpisami części) i osobne rozdziały
+//! ze scenariuszami. Treść to zwykłe dane w Ruście; tekst używa lekkiego zapisu: akapity rozdziela
 //! pusty wiersz, `**pogrubienie**`, `[[podzespół]]` – przycisk przejścia do podzespołu.
 
 use glam::Vec3;
@@ -394,22 +394,28 @@ pub struct Module {
     pub tabs: Vec<Tab>,
 }
 
-/// Scenariusz na liście; `sub` – podpis grupy wewnątrz kategorii (pusty – bez podpisu).
+/// Scenariusz na liście; `sub` – podpis grupy wewnątrz rozdziału (pusty – bez podpisu).
 pub struct Scenario {
     pub sub: &'static str,
     pub tab: Tab,
 }
 
-/// Kategoria scenariuszy (rozwijana pozycja listy).
+/// Rozdział: kilka scenariuszy wyjaśniających działanie jednego obszaru, niezależnie od podzespołów.
 pub struct Category {
+    /// Nagłówek na liście, pod którym stoi rozdział.
+    pub head: &'static str,
+    /// Punkt rozdziału na samolocie (widok całości).
+    pub at: Vec3,
     pub id: &'static str,
     pub title: &'static str,
     pub icon: &'static str,
     pub items: Vec<Scenario>,
 }
 
-/// Plan listy: skąd wziąć scenariusze kategorii.
+/// Plan rozdziału: miejsce na liście i na samolocie oraz skąd wziąć scenariusze.
 pub struct Shelf {
+    pub head: &'static str,
+    pub at: [f32; 3],
     pub id: &'static str,
     pub title: &'static str,
     pub icon: &'static str,
@@ -430,7 +436,7 @@ pub struct Topic {
     /// Spacer dookoła modelu.
     pub tour: Vec<Tab>,
     pub modules: Vec<Module>,
-    /// Scenariusze w kategoriach, niezależnie od podzespołów.
+    /// Rozdziały ze scenariuszami, niezależnie od podzespołów.
     pub scenarios: Vec<Category>,
     /// Punkty podpisów części na widoku ogólnym.
     pub labels: Vec<(Part, Vec3)>,
@@ -456,7 +462,7 @@ impl Topic {
     pub fn scenario_count(&self) -> usize {
         self.scenarios.iter().map(|c| c.items.len()).sum()
     }
-    /// Wszystkie scenariusze po kolei (przyciski „poprzedni” i „następny”).
+    /// Wszystkie scenariusze po kolei (wyszukiwarka).
     pub fn scenario_order(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
         self.scenarios.iter().enumerate().flat_map(|(c, k)| (0..k.items.len()).map(move |i| (c, i)))
     }
@@ -474,7 +480,7 @@ impl Topic {
                     }
                 }
             }
-            self.scenarios.push(Category { id: shelf.id, title: shelf.title, icon: shelf.icon, items });
+            self.scenarios.push(Category { head: shelf.head, at: Vec3::from(shelf.at), id: shelf.id, title: shelf.title, icon: shelf.icon, items });
         }
         self
     }

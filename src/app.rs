@@ -16,7 +16,7 @@ pub struct Loc {
     pub topic: usize,
     /// Podzespół; `None` – cały model (albo scenariusz).
     pub module: Option<usize>,
-    /// Scenariusz: kategoria i pozycja na jej liście.
+    /// Scenariusz: rozdział i pozycja na jego liście.
     #[serde(default)]
     pub scene: Option<(usize, usize)>,
 }
@@ -124,10 +124,9 @@ pub struct App {
     pub replay: Option<Replay>,
     /// Kliknięty podpis podzespołu – kamera stoi blisko tej części.
     pub element: Option<usize>,
-    /// Rozwinięta kategoria scenariuszy i lista podzespołów w panelu po prawej.
-    pub open_cat: Option<usize>,
-    pub open_parts: bool,
-    /// Po zmianie miejsca panel przewija się do wybranej pozycji (licznik klatek).
+    /// Rozdział wskazany kursorem na liście – jego punkt na samolocie się wyróżnia.
+    pub hot_chapter: Option<usize>,
+    /// Po zmianie miejsca panel przewija się do góry (licznik klatek).
     pub reveal: u8,
     /// Laboratorium zakładki (mała symulacja: położenie samolotu, stery, opływ).
     pub tl: crate::tl::Sim,
@@ -178,8 +177,7 @@ impl App {
             update,
             replay: None,
             element: None,
-            open_cat: loc.scene.map(|s| s.0),
-            open_parts: true,
+            hot_chapter: None,
             reveal: 0,
             tl: crate::tl::Sim::default(),
         }
@@ -243,9 +241,6 @@ impl App {
         self.caption = None;
         self.replay = None;
         self.element = None;
-        if let Some((c, _)) = loc.scene {
-            self.open_cat = Some(c);
-        }
         self.reveal = 3;
         self.tl = crate::tl::Sim::default();
         // scenariusze ruszają same (bez przycisku „Rozpocznij”); po końcu – „Jeszcze raz” w górnym pasku
@@ -274,13 +269,12 @@ impl App {
         self.go(Loc::module(self.loc.topic, module));
     }
 
-    /// Miejsce obok bieżącego: scenariusze jeden po drugim przez wszystkie kategorie, podzespoły po kolei.
+    /// Miejsce obok bieżącego: scenariusze w obrębie rozdziału (rozdziały są niezależne), podzespoły po kolei.
     pub fn beside(&self, d: i32) -> Option<Loc> {
         let (t, k) = (self.topic(), self.loc.topic);
-        if let Some(s) = self.loc.scene {
-            let all: Vec<_> = t.scenario_order().collect();
-            let i = all.iter().position(|x| *x == s)? as i32 + d;
-            return all.get(usize::try_from(i).ok()?).map(|x| Loc::scene(k, *x));
+        if let Some((c, i)) = self.loc.scene {
+            let at = (c, usize::try_from(i as i32 + d).ok()?);
+            return t.scenario(at).map(|_| Loc::scene(k, at));
         }
         match self.loc.module.map_or(-1, |m| m as i32) + d {
             -1 if d < 0 => Some(Loc::whole(k)),

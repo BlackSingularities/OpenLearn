@@ -49,11 +49,11 @@ pub fn show(app: &mut App, ctx: &egui::Context, frame: &eframe::Frame) {
             egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(inner.height() - 150.0).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
                 for i in 0..app.topics.len() {
-                    let (title, summary, accent, scenes, mods) = {
+                    let (title, summary, accent, scenes, chapters) = {
                         let t = &app.topics[i];
-                        (t.title, t.summary, t.accent, t.scenario_count(), t.modules.len())
+                        (t.title, t.summary, t.accent, t.scenario_count(), t.scenarios.len())
                     };
-                    let sub = format!("Podzespoły: {mods} · scenariusze: {scenes}");
+                    let sub = format!("Rozdziały: {chapters} · scenariusze: {scenes}");
                     if card(ui, icon::AIRPLANE_TILT, title, summary, Some(&sub), theme::rgb(accent), true).clicked() {
                         app.open_topic(i);
                     }

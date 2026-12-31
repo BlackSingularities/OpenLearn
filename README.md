@@ -23,9 +23,10 @@ Pobierz `OpenLearn-Setup-<wersja>.exe` z [wydań](https://github.com/BlackSingul
 | lewy przycisk + przeciągnięcie | obrót kamery |
 | prawy przycisk + przeciągnięcie | przesuwanie |
 | kółko | zbliżenie |
+| kliknięcie punktu z ikoną | rozdział o tym, jak coś działa |
 | kliknięcie części | podzespół z podpisami wszystkich części |
 | kliknięcie podpisu | zbliżenie części i jej opis (ponownie albo Esc – powrót) |
-| ← → | poprzedni i następny scenariusz albo podzespół |
+| ← → | poprzedni i następny scenariusz rozdziału |
 | Esc / Home | wstecz / cały model |
 | Ctrl+K | wyszukiwarka we wszystkich lekcjach |
 | F1 / F11 | pomoc / pełny ekran |
@@ -34,8 +35,8 @@ Pobierz `OpenLearn-Setup-<wersja>.exe` z [wydań](https://github.com/BlackSingul
 
 | ścieżka | zawartość |
 | --- | --- |
-| `src/lesson.rs` | model danych lekcji: temat → podzespoły z podpisami i kategorie scenariuszy, kontrolki, zapis tekstu (`**pogrubienie**`, `[[podzespół]]`, wyliczenia `- `) |
-| `src/topics/` | treść modeli (`a320.rs` – A320, `a320_scen.rs` – kolejność scenariuszy na liście) i rejestr `all()` |
+| `src/lesson.rs` | model danych lekcji: temat → podzespoły z podpisami i rozdziały ze scenariuszami, kontrolki, zapis tekstu (`**pogrubienie**`, `[[podzespół]]`, wyliczenia `- `) |
+| `src/topics/` | treść modeli (`a320.rs` – A320, `a320_scen.rs` – podział scenariuszy na rozdziały i ich punkty na samolocie) i rejestr `all()` |
 | `src/model/a320.rs` | geometria A320 z równań, części do klikania, węzły ruchome |
 | `src/anim.rs` | animacje scenariuszy z opisami w dymku |
 | `src/render/` | renderer wgpu: mapa cieni, MSAA ×4, odwrócona głębia, niebo, płyta lotniska, szyby |
@@ -52,7 +53,7 @@ cargo run --release
 ```
 
 Zrzut ekranu bez obsługi myszy (dokumentacja): `OPENLEARN_SHOT=plik.png` i `OPENLEARN_AT=podzespół:0`
-albo `kategoria:n` – scenariusz n od zera (`-:0` – widok całości, `home` – strona główna, `OPENLEARN_PLAY=<s>` – scenariusz od podanej sekundy).
+albo `rozdział:n` – scenariusz n od zera (`-:0` – widok całości, `home` – strona główna, `OPENLEARN_PLAY=<s>` – scenariusz od podanej sekundy).
 
 ## Wydania
 
