@@ -1892,13 +1892,13 @@ fn radar() -> Module {
         icon: icon::CLOUD_LIGHTNING,
         part: Some(Part::Radar),
         elements: vec![
-            el("Owiewka (radom)", "Osłona nosa z kompozytu przepuszczającego fale radiowe. Na ziemi podnosi się ją do góry jak maskę samochodu.", [-17.75, 0.32, 0.78]),
-            el("Antena", "Płaska okrągła płyta o średnicy ok. 70 cm. Fale wychodzą przez rzędy wąskich szczelin i razem tworzą wąską wiązkę. Ta sama płyta odbiera echo od kropel deszczu.", [-17.31, -0.52, 0.0]),
-            el("Napęd anteny", "Dwa silniki: jeden obraca antenę na boki, drugi pochyla ją w górę i w dół. Dzięki temu wiązka patrzy tam, gdzie trzeba, także w przechyle.", [-16.98, -0.52, 0.09]),
-            el("Falowód", "Metalowa rurka o prostokątnym przekroju. Prowadzi fale radiowe między komputerem radaru a anteną – zwykły kabel za mocno by je osłabił.", [-16.92, -0.84, -0.01]),
-            el("Podpórki owiewki", "Dwie wysuwane rurki trzymają podniesioną owiewkę. Czerwona blokada nie pozwala im się złożyć.", [-17.04, 0.15, 0.47]),
-            el("Anteny lądowania (ILS)", "Odbierają sygnały z lotniska, które prowadzą samolot do pasa: dwie białe pętle pilnują kierunku, płytka pod nimi – kąta schodzenia.", [-16.93, -1.03, 0.19]),
-            el("Gródź przednia", "Ściana kadłuba, do której przymocowany jest radar. Za nią zaczyna się szczelna część samolotu, w której jest ciśnienie.", [-16.83, -0.45, 0.62]),
+            el("Owiewka (radom)", "Osłona nosa z kompozytu przepuszczającego fale radiowe. Na ziemi podnosi się ją do góry jak maskę samochodu.", [-17.75, 0.42, 0.78]),
+            el("Antena", "Płaska płyta wysoka na ok. 70 cm, ze ściętymi bokami. Fale wychodzą przez setki wąskich szczelin i razem tworzą wąską wiązkę. Ta sama płyta odbiera echo od kropel deszczu.", [-17.31, -0.42, 0.0]),
+            el("Napęd anteny", "Dwa silniki: jeden obraca antenę na boki, drugi pochyla ją w górę i w dół. Dzięki temu wiązka patrzy tam, gdzie trzeba, także w przechyle.", [-16.98, -0.42, 0.09]),
+            el("Falowód", "Metalowa rurka o prostokątnym przekroju. Prowadzi fale radiowe między komputerem radaru a anteną – zwykły kabel za mocno by je osłabił.", [-16.92, -0.74, -0.01]),
+            el("Podpórki owiewki", "Dwie wysuwane rurki trzymają podniesioną owiewkę. Czerwona blokada nie pozwala im się złożyć.", [-17.04, 0.25, 0.47]),
+            el("Anteny lądowania (ILS)", "Odbierają sygnały z lotniska, które prowadzą samolot do pasa: biała poprzeczka na wysięgnikach pilnuje kierunku, mała antena pod nią – kąta schodzenia.", [-16.95, -0.985, 0.17]),
+            el("Gródź przednia", "Ściana kadłuba, do której przymocowany jest radar. Za nią zaczyna się szczelna część samolotu, w której jest ciśnienie.", [-16.83, -0.35, 0.62]),
         ],
         tabs: vec![
             Tab::new(

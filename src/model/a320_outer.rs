@@ -1,6 +1,5 @@
 //! Detale zewnętrzne z modelu „Airbus A320-200” (Dlourine, CC BY 4.0 – patrz CREDITS.md): pylony silników,
-//! owiewki prowadnic klap, anteny i kopuły łączności na kadłubie, wycieraczki, sondy ciśnienia, paski
-//! odgromowe na owiewce radaru, płetwy na gondolach i odprowadzacze ładunków na skrzydłach.
+//! owiewki prowadnic klap, anteny i kopuły łączności na kadłubie, wycieraczki, sondy ciśnienia, płetwy na gondolach i odprowadzacze ładunków na skrzydłach.
 //!
 //! Kadłub, skrzydła i usterzenie zostają z równań (`a320`): kształt obu modeli różni się o centymetry, a własne
 //! poszycie ma otwierane drzwi, przekroje i warianty. Każdy detal jest dosunięty do naszego poszycia
@@ -8,7 +7,7 @@
 
 use glam::{Mat4, Vec3};
 
-use super::a320::{hinge, node, Part};
+use super::a320::{fus_row, hinge, node, Part, DX, DY};
 use super::a320_ckmesh;
 use crate::geom::{MeshBuilder, F_SKIN};
 
@@ -59,14 +58,42 @@ pub fn add(mesh: &mut MeshBuilder) {
             (n, pair) = (node::AILERON, true);
         }
         let n = if pair && c.z < 0.0 { n + 1 } else { n };
-        (part.id() | node::bits(n) | skin, Mat4::IDENTITY)
+        // paski odgromowe owiewki są cieńsze i dłuższe niż w tym modelu – rysuje je `a320_radar`
+        let m = if o == obj::STRIP { Mat4::ZERO } else if c.x - DX < 4.2 && matches!(o, obj::WIPER | obj::PROBE) { Mat4::from_translation(nose_shift(c)) } else { Mat4::IDENTITY };
+        (part.id() | node::bits(n) | skin, m)
     });
+}
+
+/// Obrys nosa, do którego dosunięto detale w pliku (x, góra, spód, półszerokość, środek); obecny jest wyższy.
+const FILE_NOSE: [[f32; 5]; 9] = [
+    [0.75, 4.086, 2.450, 0.809, 3.363],
+    [1.25, 4.305, 2.281, 1.062, 3.403],
+    [1.75, 4.750, 2.159, 1.278, 3.489],
+    [2.25, 5.175, 2.064, 1.474, 3.555],
+    [2.75, 5.424, 1.991, 1.633, 3.694],
+    [3.25, 5.619, 1.990, 1.734, 3.728],
+    [3.75, 5.745, 1.967, 1.796, 3.797],
+    [4.25, 5.853, 1.940, 1.850, 3.850],
+    [4.75, 5.927, 1.926, 1.890, 3.880],
+];
+
+/// Przesunięcie detalu o środku `c` z dawnego obrysu nosa na obecny.
+fn nose_shift(c: Vec3) -> Vec3 {
+    let (x, y) = (c.x - DX, c.y - DY);
+    let i = FILE_NOSE.iter().position(|r| r[0] >= x).unwrap_or(FILE_NOSE.len() - 1).max(1);
+    let (a, b) = (FILE_NOSE[i - 1], FILE_NOSE[i]);
+    let k = ((x - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0);
+    let old: [f32; 5] = std::array::from_fn(|j| a[j] + (b[j] - a[j]) * k);
+    let new = fus_row(x);
+    // to samo miejsce na obwodzie: ułamek wysokości nad (pod) środkiem i ułamek szerokości
+    let (up, was) = if y >= old[4] { ((y - old[4]) / (old[1] - old[4]), new[0] - new[3]) } else { ((y - old[4]) / (old[4] - old[2]), new[3] - new[1]) };
+    Vec3::new(0.0, new[3] + up * was - y, c.z * (new[2] / old[3] - 1.0))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::a320::{fus_point, wing_pt, DX, DY};
+    use crate::model::a320::{fus_point, wing_pt};
 
     #[test]
     fn details_sit_on_our_airframe() {
@@ -93,7 +120,5 @@ mod tests {
             assert!((full[k].transform_point3(nose) - nose).length() < 0.02, "dziób {o}");
             assert!(full[k].transform_point3(tail).y < tail.y - 0.5, "ogon {o}");
         }
-        // paski odgromowe tylko na owiewce radaru
-        assert!(of(obj::STRIP).all(|p| p.x - DX < crate::model::a320::RADOME_X));
     }
 }

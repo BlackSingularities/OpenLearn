@@ -398,27 +398,30 @@ pub(crate) fn flap_at(z: f32) -> bool {
 
 /// Przekroje kadłuba (układ pomiarów): x, góra, spód, półszerokość, wysokość największej szerokości,
 /// wykładnik superelipsy górnej i dolnej połowy. Środek walcowy – stały między 6,75 a 25,5 m.
-const FUS: [[f32; 7]; 40] = [
-    // zaokrąglony czubek nosa (do 0,75 m) – przekroje modelu „Airbus A320-200” (Dlourine, CC BY 4.0)
-    [0.000, 3.229, 3.229, 0.000, 3.229, 2.00, 2.00],
-    [0.005, 3.299, 3.159, 0.068, 3.229, 2.00, 2.00],
-    [0.02, 3.373, 3.090, 0.138, 3.231, 2.00, 2.00],
-    [0.04, 3.431, 3.032, 0.196, 3.232, 2.00, 2.00],
-    [0.07, 3.493, 2.971, 0.257, 3.233, 2.00, 2.00],
-    [0.10, 3.547, 2.919, 0.310, 3.235, 2.02, 2.03],
-    [0.15, 3.619, 2.853, 0.378, 3.243, 2.03, 2.06],
-    [0.25, 3.729, 2.750, 0.481, 3.262, 2.05, 2.10],
-    [0.35, 3.818, 2.670, 0.563, 3.285, 2.07, 2.14],
-    [0.45, 3.895, 2.603, 0.632, 3.310, 2.08, 2.17],
-    [0.55, 3.966, 2.543, 0.696, 3.332, 2.10, 2.20],
-    [0.75, 4.086, 2.450, 0.809, 3.363, 2.10, 2.20],
-    [1.25, 4.305, 2.281, 1.062, 3.403, 2.20, 2.10],
-    [1.75, 4.750, 2.159, 1.278, 3.489, 1.80, 2.05],
-    [2.25, 5.175, 2.064, 1.474, 3.555, 1.70, 1.95],
-    [2.75, 5.424, 1.991, 1.633, 3.694, 1.70, 2.05],
-    [3.25, 5.619, 1.990, 1.734, 3.728, 1.65, 2.10],
-    [3.75, 5.745, 1.967, 1.796, 3.797, 1.65, 2.10],
-    [4.25, 5.853, 1.940, 1.850, 3.850, 1.80, 2.10],
+const FUS: [[f32; 7]; 42] = [
+    // nos do 4,25 m: obrys z boku zdjęty z dwóch bocznych zdjęć A320 (zgodne co do kilku centymetrów),
+    // szerokości i krągłość przekrojów – z modelu „Airbus A320-200” (Dlourine, CC BY 4.0)
+    [0.000, 3.415, 3.415, 0.000, 3.415, 2.00, 2.00],
+    [0.005, 3.483, 3.347, 0.068, 3.415, 2.00, 2.00],
+    [0.02, 3.550, 3.280, 0.136, 3.415, 2.00, 2.00],
+    [0.05, 3.628, 3.204, 0.215, 3.416, 2.00, 2.00],
+    [0.10, 3.712, 3.115, 0.306, 3.418, 2.02, 2.03],
+    [0.18, 3.806, 3.012, 0.407, 3.424, 2.03, 2.06],
+    [0.30, 3.912, 2.892, 0.523, 3.434, 2.05, 2.10],
+    [0.45, 4.024, 2.773, 0.632, 3.446, 2.07, 2.14],
+    [0.65, 4.152, 2.650, 0.752, 3.463, 2.10, 2.17],
+    [0.85, 4.265, 2.553, 0.862, 3.480, 2.10, 2.18],
+    [1.05, 4.366, 2.477, 0.966, 3.496, 2.10, 2.16],
+    [1.25, 4.460, 2.415, 1.062, 3.512, 2.10, 2.12],
+    [1.42, 4.545, 2.370, 1.137, 3.528, 2.05, 2.09],
+    [1.55, 4.665, 2.337, 1.193, 3.542, 1.95, 2.07],
+    [1.75, 4.870, 2.290, 1.278, 3.566, 1.82, 2.05],
+    [2.00, 5.105, 2.237, 1.378, 3.602, 1.74, 2.03],
+    [2.25, 5.275, 2.190, 1.474, 3.642, 1.70, 2.03],
+    [2.75, 5.503, 2.108, 1.627, 3.722, 1.68, 2.06],
+    [3.25, 5.655, 2.043, 1.734, 3.780, 1.68, 2.10],
+    [3.75, 5.768, 1.992, 1.800, 3.828, 1.70, 2.10],
+    [4.25, 5.858, 1.954, 1.850, 3.862, 1.80, 2.10],
     [4.75, 5.927, 1.926, 1.890, 3.880, 1.90, 2.10],
     [5.25, 5.975, 1.912, 1.920, 3.905, 1.90, 2.10],
     [5.75, 6.010, 1.878, 1.946, 3.925, 2.00, 2.05],
@@ -453,8 +456,33 @@ pub(crate) fn fus_row(x: f32) -> [f32; 6] {
     let i = FUS.iter().position(|r| r[0] >= x).unwrap_or(FUS.len() - 1).max(1);
     let (a, b) = (FUS[i - 1], FUS[i]);
     let k = ((x - a[0]) / (b[0] - a[0])).clamp(0.0, 1.0);
-    std::array::from_fn(|j| a[j + 1] + (b[j + 1] - a[j + 1]) * k)
+    if a[0] >= NOSE_END {
+        return std::array::from_fn(|j| a[j + 1] + (b[j + 1] - a[j + 1]) * k);
+    }
+    // nos: gładka krzywa przez wszystkie przekroje (sześcienna, bez przestrzeleń), liczona w √x – przy samym
+    // czubku obrys rośnie jak pierwiastek, więc w tej skali jest prawie prostą i czubek wychodzi okrągły
+    let s = |r: usize| FUS[r][0].sqrt();
+    let (s0, s1) = (s(i - 1), s(i));
+    let (h, t) = (s1 - s0, ((x.max(0.0).sqrt() - s0) / (s1 - s0)).clamp(0.0, 1.0));
+    std::array::from_fn(|j| {
+        let v = |r: usize| FUS[r][j + 1];
+        let sec = |r: usize| (v(r + 1) - v(r)) / (s(r + 1) - s(r));
+        // nachylenie w przekroju r: średnia harmoniczna sąsiednich odcinków, zero w ekstremum
+        let slope = |r: usize| {
+            if r == 0 {
+                return sec(0);
+            }
+            let (p, q) = (sec(r - 1), sec(r));
+            if p * q <= 0.0 { 0.0 } else { 2.0 * p * q / (p + q) }
+        };
+        let (m0, m1) = (slope(i - 1) * h, slope(i) * h);
+        let (t2, t3) = (t * t, t * t * t);
+        v(i - 1) * (2.0 * t3 - 3.0 * t2 + 1.0) + m0 * (t3 - 2.0 * t2 + t) + v(i) * (3.0 * t2 - 2.0 * t3) + m1 * (t3 - t2)
+    })
 }
+
+/// Koniec nosa: dalej przekroje kadłuba łączą się liniowo.
+const NOSE_END: f32 = 6.75;
 
 /// Potęga ze znakiem (kształt superelipsy).
 fn sp(v: f32, e: f32) -> f32 {
@@ -539,10 +567,11 @@ fn fuselage(mesh: &mut MeshBuilder) {
     let mut x = 0.0f32;
     while x < 37.3 {
         xs.push(x);
-        x += if x < 0.08 {
-            0.01
-        } else if x < 2.0 {
-            0.1
+        x += if x < 0.3 {
+            // czubek: pierścienie równo co √x – okrągły i bez załamań
+            (x.sqrt() + 0.022).powi(2) - x
+        } else if x < 7.0 {
+            0.05
         } else if (10.5..21.9).contains(&x) {
             0.08
         } else if (7.0..25.0).contains(&x) {
@@ -564,9 +593,9 @@ fn fuselage(mesh: &mut MeshBuilder) {
     xs.sort_by(f32::total_cmp);
     let seg = 144;
     let ring = |x: f32| -> Vec<Vec3> {
-        (0..seg)
+        (0..4 * seg)
             .map(|k| {
-                let (y, z) = fus_point(x, k as f32 / seg as f32 * TAU);
+                let (y, z) = fus_point(x, k as f32 / (4 * seg) as f32 * TAU);
                 pt(x, y, z)
             })
             .collect()
@@ -575,7 +604,7 @@ fn fuselage(mesh: &mut MeshBuilder) {
     // nos przed i kadłub za odcinkiem kokpitu – zwykłe pierścienie
     let (a, b) = (NOSE_GLASS.0, NOSE_GLASS.1);
     let radome: Vec<Vec<Vec3>> = xs.iter().filter(|&&x| x <= RADOME_X).map(|&x| ring(x)).collect();
-    let front: Vec<Vec<Vec3>> = xs.iter().filter(|&&x| x >= RADOME_X && x < a).copied().chain([a]).map(|x| ring(x)).collect();
+    let front: Vec<Vec<Vec3>> = xs.iter().filter(|&&x| x >= RADOME_X && x < a).copied().filter(|x| a - x > 0.02).chain([a]).map(|x| ring(x)).collect();
     // za kokpitem obwód ma dodatkowe punkty na górnej i dolnej krawędzi otworów drzwi (obie burty)
     let t_at = |x: f32, y: f32| {
         let (mut lo, mut hi) = (0.0f32, PI);
@@ -634,6 +663,8 @@ fn fuselage(mesh: &mut MeshBuilder) {
         super::a320_skin::in_cockpit_window(x, deg, 0.97)
     };
     mesh.add(&Piece::grid(&xg, &ts, |x, t| { let (y, z) = fus_point(x, t); pt(x, y, z) }, Some(&hole)), PAINT, part);
+    // podkładka pod złączem za kokpitem: siatki mają tam różny podział obwodu
+    mesh.add(&Piece::grid(&[b - 0.03, b + 0.03], &ts, |x, t| { let (y, z) = fus_point(x, t); pt(x, y - (y - fus_row(x)[3]) * 0.002, z * 0.998) }, None), PAINT, part);
 }
 
 /// Złącze owiewki radaru z kadłubem (gródź przednia), układ pomiarów.

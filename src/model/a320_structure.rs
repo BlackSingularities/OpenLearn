@@ -12,7 +12,7 @@ use std::f32::consts::{PI, TAU};
 
 use glam::Vec3;
 
-use super::a320::{fus_row, fus_shell, pt, wing_le, wing_te, Part, RADOME_X};
+use super::a320::{fus_row, fus_shell, pt, wing_le, wing_te, Part};
 use super::a320_cabin::{inner, FLOOR, HOLDS, HOLD_FLOOR, X0};
 use super::a320_skin::{CARGO, DOOR_AFT, DOOR_FWD, EXIT_X};
 use crate::geom::{lin, Mat, MeshBuilder, Piece};
@@ -42,6 +42,7 @@ const BEAM: Mat = Mat::new(0x8b7fb6, 0.35);
 const RAIL: Mat = Mat::metal(0xa9adb3, 0.6);
 const SURROUND: Mat = Mat::new(0xd6883a, 0.35);
 const BULKHEAD: Mat = Mat::new(0xc07f92, 0.35);
+const LINING: Mat = Mat::new(0x33383e, 0.15);
 const SPAR: Mat = Mat::new(0x5b9a62, 0.35);
 const RACK: Mat = Mat::new(0x3a3f46, 0.3);
 const LRU: Mat = Mat::new(0x7a8088, 0.35);
@@ -276,7 +277,7 @@ pub fn add(mesh: &mut MeshBuilder) {
     let keel_y = fus_row(18.0)[1] + 0.22;
     cube(mesh, ((r + BAY_END) / 2.0, keel_y, 0.0), ((BAY_END - r) / 2.0 + 0.1, 0.12, 0.07), BULKHEAD, fus);
     // gródź przednia: płaska ściana z usztywnieniami
-    let xb = RADOME_X + 0.01;
+    let xb = super::a320_radar::FACE + 0.012;
     let rs = lin(0.0, 1.0, 6);
     let row = fus_row(xb);
     let c = p(xb, row[3], 0.0);
@@ -286,6 +287,10 @@ pub fn add(mesh: &mut MeshBuilder) {
         let bot = row[1] + 0.08;
         cube(mesh, (xb + 0.04, (top + bot) / 2.0, z), (0.03, (top - bot) / 2.0 * (1.0 - z.abs() * 0.4), 0.025), BULKHEAD, fus);
     }
+    // od strony kokpitu górę grodzi zasłania ciemna wykładzina – widać ją z foteli nad osłoną przyrządów
+    let xl = xb + 0.078;
+    let c = p(xl, fus_row(xl)[3], 0.0);
+    mesh.add(&Piece::grid(&rs, &lin(-1.6, 1.6, 40), |u, t| c + (shell_in(xl, t, 0.004) - c) * u, None), LINING, Part::Cockpit.id());
     // gródź tylna: kopuła wypukła do tyłu z promieniowymi żebrami
     let rim = |t: f32| shell_in(AFT_X, t, 0.02);
     let ca = p(AFT_X, fus_row(AFT_X)[3], 0.0);

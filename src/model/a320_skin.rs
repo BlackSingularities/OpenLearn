@@ -197,6 +197,10 @@ pub fn add(mesh: &mut MeshBuilder) {
         let big: Vec<(f32, f32)> = densify(&w.map(|(x, d)| (c.0 + (x - c.0) * 1.06, c.1 + (d - c.1) * 1.06)), 0.05);
         both(mesh, &patch(&big, &by_angle, 0.004), GAP, Part::Cockpit.id() | F_ONESIDE);
     }
+    // płytka czujnika ciśnienia statycznego w czerwonej ramce („nie zasłaniać”), po obu stronach nosa
+    for (w, h, r, off, m) in [(0.52, 0.50, 0.07, 0.003, Mat::new(0xc0272d, 0.4)), (0.505, 0.485, 0.063, 0.0045, PAINT), (0.235, 0.235, 0.02, 0.006, GAP), (0.225, 0.225, 0.016, 0.0075, Mat::metal(0xb9bcbf, 0.5))] {
+        both(mesh, &patch(&rrect(2.25, 3.50, w, h, r), &by_height, off), m, part);
+    }
     // wyjścia nad skrzydłem: szczelina i ciemny otwór (nad oknem poszycia), klapa z oknem na własnym węźle
     for (k, e) in EXITS.into_iter().enumerate() {
         both(mesh, &patch(&grow(e, 0.015), &by_height, 0.003), GAP, doors);

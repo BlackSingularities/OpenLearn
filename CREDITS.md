@@ -43,7 +43,8 @@ niżej z autorem i licencją.
   prawdziwych ekranów służyły tylko do porównania układu i barw – żadnego nie ma w programie.
 - **Radar pogodowy i nos A320 pod owiewką** – antena, napęd, falowód, gródź, anteny ILS i podpórki zbudowane w kodzie
   (`src/model/a320_radar.rs`). Zdjęcia otwartych nosów A320 z obsługi technicznej służyły tylko do porównania układu –
-  żadnego nie ma w programie; wielkości drobnych części są przybliżone.
+  żadnego nie ma w programie; wielkości drobnych części są przybliżone. Obrys nosa z boku zmierzony na dwóch bocznych
+  zdjęciach A320 (aircraftrecognitionguide.com, alamy.com).
 - **Dźwignie ciągu i dźwignia klap A320** – bryły zbudowane w kodzie (`src/model/a320_cockpit.rs`), bez gotowej siatki.
 - **Skrzydło, usterzenie i systemy A320** – położenia klap, zakresy wychyleń sterów i parametry systemów
   (hydraulika 3000 psi, sieć 115 V/400 Hz i 28 V, zbiorniki paliwa, upust powietrza) według ogólnodostępnych opisów
