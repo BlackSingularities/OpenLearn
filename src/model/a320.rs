@@ -196,6 +196,8 @@ pub struct PlaneState {
     pub apu_doors: f32,
     /// Lampa robocza w komorze APU (zakładki z przekrojem).
     pub apu_lamp: bool,
+    /// Zdjęte osłony siłowników sterów (lewa lotka, lewy statecznik poziomy, lewa strona pionowego).
+    pub ctrl_open: bool,
     /// Holownik: 0 – nie ma go, 1 – podpięty do koła przedniego, 1–2 – odjeżdża.
     pub tug: f32,
     /// Uniesienie całego samolotu (m) – laboratorium siły nośnej.
@@ -265,6 +267,7 @@ impl Default for PlaneState {
             wing_fuel: false,
             apu_doors: 0.0,
             apu_lamp: false,
+            ctrl_open: false,
             tug: 0.0,
             lift: 0.0,
             snap: false,
@@ -348,6 +351,7 @@ impl PlaneState {
         self.wing_open += (to.wing_open - self.wing_open).clamp(-dt * 0.8, dt * 0.8);
         self.wing_fuel = to.wing_fuel;
         self.apu_lamp = to.apu_lamp;
+        self.ctrl_open = to.ctrl_open;
         self.apu_doors += (to.apu_doors - self.apu_doors).clamp(-dt * 0.7, dt * 0.7);
         // holownik pojawia się i znika od razu, odjeżdża płynnie
         self.tug = if to.tug < 0.5 || self.tug < 0.5 { to.tug } else { self.tug + (to.tug - self.tug) * (dt * 1.5).min(1.0) };
@@ -781,11 +785,11 @@ fn surf_box(span: &[f32], ss: &[f32], top: &dyn Fn(f32, f32) -> Vec3, bot: &dyn 
 pub(crate) const SLATS: [(f32, f32); 2] = [(2.6, 5.55), (6.0, 16.8)];
 pub(crate) const FLAP_IN: (f32, f32) = (2.05, WING_KINK);
 pub(crate) const FLAP_OUT: (f32, f32) = (WING_KINK, 12.7);
-const AILERON: (f32, f32) = (12.7, 16.3);
+pub(crate) const AILERON: (f32, f32) = (12.7, 16.3);
 pub(crate) const SPOILERS: [(f32, f32); 5] = [(2.9, 4.6), (6.5, 8.0), (8.0, 9.6), (9.6, 11.1), (11.1, 12.6)];
 pub(crate) const SLAT_S: f32 = 0.13;
 pub(crate) const FLAP_S: f32 = 0.74;
-const AILERON_S: f32 = 0.78;
+pub(crate) const AILERON_S: f32 = 0.78;
 pub(crate) const SPOILER_S: f32 = 0.60;
 
 fn inside(r: (f32, f32), z: f32) -> bool {
@@ -794,7 +798,7 @@ fn inside(r: (f32, f32), z: f32) -> bool {
 
 /// Kawałki lewego skrzydła z węzłami (prawe skrzydło to ich odbicie).
 fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
-    let mut bps = vec![WING_ROOT, WING_TIP, FLAP_IN.0, FLAP_IN.1, FLAP_OUT.1, AILERON.0, AILERON.1];
+    let mut bps = vec![WING_ROOT, WING_TIP, FLAP_IN.0, FLAP_IN.1, FLAP_OUT.1, AILERON.0, AILERON.1, super::a320_ctrl::BAY_AIL.0, super::a320_ctrl::BAY_AIL.1];
     for r in SLATS.iter().chain(SPOILERS.iter()) {
         bps.extend([r.0, r.1]);
     }
@@ -835,9 +839,18 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
                 out.push((vec![Piece::grid(&span, &ss, |z, s| lo(z, s) + Vec3::Y * 0.01, None)], WELL_MAT, node::STATIC));
                 out.push((surf_box(&span, &ss, &up, &sp_bot), WING_MAT, node::SPOILER + k as u32));
             }
+            None if dev == Some(node::AILERON) => {
+                // przed lotką: blachy do osi zawiasów, nad siłownikami zdejmowana osłona (`a320_ctrl`)
+                let bay = inside(super::a320_ctrl::BAY_AIL, zm);
+                out.push((super::a320_ctrl::shroud(&super::a320_ctrl::aileron, &span, box_r, s_back, bay), WING_MAT, node::STATIC));
+            }
             None => out.push((surf_box(&span, &ss, &up, &lo), WING_MAT, node::STATIC)),
         }
-        if let Some(d) = dev {
+        if dev == Some(node::AILERON) {
+            if za == AILERON.0 {
+                out.push((super::a320_ctrl::flap(&super::a320_ctrl::aileron, &span_steps(AILERON.0, AILERON.1, 0.25), s_back, &super::a320_ctrl::CUT_AIL), WING_MAT, node::AILERON));
+            }
+        } else if let Some(d) = dev {
             out.push((surf_box(&span, &chord_steps(s_back, 1.0, n), &up, &lo), WING_MAT, d));
         }
     }
@@ -908,8 +921,8 @@ const FIN_ROOT: f32 = 5.6;
 const FIN_TOP: f32 = 11.944;
 const FIN_LE: [(f32, f32); 5] = [(5.6, 28.40), (6.0, 29.11), (6.3, 29.95), (7.0, 31.09), (11.944, 35.20)];
 const FIN_TC: [(f32, f32); 5] = [(5.6, 0.080), (6.0, 0.087), (7.0, 0.096), (11.0, 0.116), (11.944, 0.113)];
-const RUDDER: (f32, f32) = (6.2, 11.7);
-const RUDDER_S: f32 = 0.68;
+pub(crate) const RUDDER: (f32, f32) = (6.2, 11.7);
+pub(crate) const RUDDER_S: f32 = 0.68;
 
 fn fin_te(y: f32) -> f32 {
     35.703 + (y - 6.0) * 0.2444
@@ -924,8 +937,8 @@ const HTP_ROOT: f32 = 0.3;
 /// Statecznik poziomy przy samym poszyciu stożka (dalej do środka nie wchodzi do komory APU).
 const HTP_BAY: f32 = 0.74;
 const HTP_TIP: f32 = 6.21;
-const ELEVATOR: (f32, f32) = (0.75, 6.0);
-const ELEVATOR_S: f32 = 0.70;
+pub(crate) const ELEVATOR: (f32, f32) = (0.75, 6.0);
+pub(crate) const ELEVATOR_S: f32 = 0.70;
 /// Oś przestawiania statecznika poziomego (układ pomiarów).
 const THS_PIVOT: (f32, f32) = (35.3, 4.85);
 
@@ -945,8 +958,12 @@ fn tail_pieces(mesh: &mut MeshBuilder) {
     for (ya, yb) in [(FIN_ROOT, RUDDER.0), (RUDDER.0, RUDDER.1), (RUDDER.1, FIN_TOP)] {
         let span = span_steps(ya, yb, 0.5);
         if ya == RUDDER.0 {
-            mesh.add_all(&surf_box(&span, &chord_steps(0.0, RUDDER_S, n), &fl, &fr), PAINT, part);
-            mesh.add_all(&surf_box(&span, &chord_steps(RUDDER_S, 1.0, n), &fl, &fr), PAINT, part | node::bits(node::RUDDER));
+            use super::a320_ctrl::{fin, flap, shroud, BAY_FIN, BAY_S};
+            mesh.add_all(&surf_box(&span, &chord_steps(0.0, BAY_S, n), &|y, s| fin(y, s, 1.0), &|y, s| fin(y, s, -1.0)), PAINT, part);
+            for (a, b, open) in [(RUDDER.0, BAY_FIN.0, false), (BAY_FIN.0, BAY_FIN.1, true), (BAY_FIN.1, RUDDER.1, false)] {
+                mesh.add_all(&shroud(&fin, &span_steps(a, b, 0.25), BAY_S, RUDDER_S, open), PAINT, part);
+            }
+            mesh.add_all(&flap(&fin, &span_steps(ya, yb, 0.25), RUDDER_S, &super::a320_ctrl::CUT_FIN), PAINT, part | node::bits(node::RUDDER));
         } else {
             mesh.add_all(&surf_box(&span, &chord_steps(0.0, 1.0, n), &fl, &fr), PAINT, part);
         }
@@ -973,8 +990,15 @@ fn tail_pieces(mesh: &mut MeshBuilder) {
             }
         };
         if za == ELEVATOR.0 {
-            add(surf_box(&span, &chord_steps(0.0, ELEVATOR_S, n), &hu, &hd), node::THS, node::THS);
-            add(surf_box(&span, &chord_steps(ELEVATOR_S, 1.0, n), &hu, &hd), node::ELEVATOR, node::ELEVATOR + 1);
+            use super::a320_ctrl::{flap, htp, shroud, BAY_HTP, BAY_S};
+            add(surf_box(&span, &chord_steps(0.0, BAY_S, n), &hu, &hd), node::THS, node::THS);
+            for (a, b, open) in [(ELEVATOR.0, BAY_HTP.0, false), (BAY_HTP.0, BAY_HTP.1, true), (BAY_HTP.1, ELEVATOR.1, false)] {
+                add(shroud(&htp, &span_steps(a, b, 0.25), BAY_S, ELEVATOR_S, open), node::THS, node::THS);
+            }
+            add(flap(&htp, &span_steps(za, zb, 0.25), ELEVATOR_S, &super::a320_ctrl::CUT_HTP), node::ELEVATOR, node::ELEVATOR + 1);
+            // osłona wnęki prawego statecznika jest zawsze na miejscu (lewa – zdejmowana)
+            let lid = Piece::grid(&span_steps(BAY_HTP.0, BAY_HTP.1, 0.25), &chord_steps(BAY_S, ELEVATOR_S, n), hu, None);
+            mesh.add(&lid.mirrored_z(), PAINT, part | node::bits(node::THS));
         } else {
             add(surf_box(&span, &chord_steps(0.0, 1.0, n), &hu, &hd), node::THS, node::THS);
         }
@@ -1045,6 +1069,7 @@ impl Plane {
         super::a320_wing::shell(&mut mesh, BOX_MAT);
         super::a320_wing::add(&mut mesh);
         tail_pieces(&mut mesh);
+        super::a320_ctrl::add(&mut mesh);
         super::cfm56::add(&mut mesh, engine_inlet());
         super::a320_outer::add(&mut mesh);
         super::a320_gear::add(&mut mesh);
@@ -1068,6 +1093,7 @@ impl Plane {
         let (mut lamps, mut lights) = (Vec::new(), Vec::new());
         super::a320_lights::add(&mut mesh, &mut lamps, &mut lights);
         lights.extend(super::a320_apu::lamps());
+        lights.extend(super::a320_ctrl::lamps());
         Self { mesh, lamps, lights }
     }
 
@@ -1091,7 +1117,8 @@ impl Plane {
             pair(&mut out, node::TRACK + 2 * k as u32, m, m);
         }
         // lotki: przechylenie w prawo – lewa w dół, prawa w górę
-        let (a, b) = (wing_chord(AILERON.0, AILERON_S), wing_chord(AILERON.1, AILERON_S));
+        let mid = |z: f32| super::a320_ctrl::aileron(z, AILERON_S, 0.0);
+        let (a, b) = (mid(AILERON.0), mid(AILERON.1));
         pair(&mut out, node::AILERON, hinge(a, b, -deg(25.0) * st.roll), hinge(a, b, deg(25.0) * st.roll));
         // spojlery: hamulce aerodynamiczne (50°) i pomoc lotkom (spojlery 2–5 na skrzydle opuszczanym)
         for (k, &(za, zb)) in SPOILERS.iter().enumerate() {
@@ -1111,8 +1138,9 @@ impl Plane {
         let e = ths * hinge(a, b, deg(25.0) * st.pitch);
         pair(&mut out, node::ELEVATOR, e, e);
         // ster kierunku
-        let (a, b) = (fin_pt(RUDDER.0, RUDDER_S, 0.0), fin_pt(RUDDER.1, RUDDER_S, 0.0));
+        let (a, b) = (super::a320_ctrl::fin(RUDDER.0, RUDDER_S, 0.0), super::a320_ctrl::fin(RUDDER.1, RUDDER_S, 0.0));
         out[node::RUDDER as usize] = world * hinge(a, b, -deg(25.0) * st.yaw);
+        super::a320_ctrl::pose(&mut out, world, st);
         super::cfm56::pose(&mut out, world, st, engine_inlet());
         super::a320_gear::pose(&mut out, world, st);
         super::a320_skin::pose(&mut out, world, st);

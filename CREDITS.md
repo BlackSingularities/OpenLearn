@@ -128,6 +128,9 @@ niżej z autorem i licencją.
   z ogólnodostępnymi zdjęciami Honeywell 131-9A i otwartej komory A320 (Honeywell Aerospace, Salvex, Bizjournals,
   LinkedIn). Zdjęć nie ma w programie. Dwustopniowa turbina według strony Honeywell, kanał wlotowy i maszt
   odwadniający na prawych drzwiach według materiałów szkoleniowych; wymiary i przebieg przewodów – przybliżone.
+- **Stery A320 i ich napęd** (`src/model/a320_ctrl.rs`) – narysowane od zera; wygląd siłowników, wnęk i śruby trymera porównany
+  z ogólnodostępnymi zdjęciami z obsługi technicznej (zdjęć nie ma w programie). Liczba siłowników według publicznych opisów A320,
+  a ich wymiary i dokładne położenia są przybliżone.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

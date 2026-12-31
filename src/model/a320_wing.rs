@@ -147,7 +147,7 @@ impl Out<'_> {
 }
 
 /// Ścianka z ośmiokątnym otworem: `f(u, v)` – punkt ścianki, `hole` – środek i półosie otworu.
-fn holed(f: &dyn Fn(f32, f32) -> Vec3, (cu, cv, ru, rv): (f32, f32, f32, f32)) -> (Piece, Vec<Vec3>) {
+pub(crate) fn holed(f: &dyn Fn(f32, f32) -> Vec3, (cu, cv, ru, rv): (f32, f32, f32, f32)) -> (Piece, Vec<Vec3>) {
     let n = 32;
     let mut inner = Vec::new();
     let mut outer = Vec::new();

@@ -142,7 +142,7 @@ fn nozzle_l() -> Vec3 {
 /// Przewód upustowy od zaworu do przodu: przez ścianę ogniową, nad grodzią tylną do kadłuba (układ APU).
 fn bleed_fwd_l() -> [Vec3; 3] {
     let y = BLEED_Y;
-    [Vec3::new(APU_FW_X, y + 0.03, 0.0), local(pt(32.6, Y0 + (y - AY) * S + 0.05, 0.0)), local(pt(31.7, Y0 + (y - AY) * S + 0.12, 0.0))]
+    [Vec3::new(APU_FW_X, y + 0.03, 0.0), local(pt(32.6, Y0 + (y - AY) * S + 0.05, 0.42)), local(pt(31.5, Y0 + (y - AY) * S + 0.06, 0.55))]
 }
 
 /* ------------------------------------------------------------------ punkty dla nakładki (układ samolotu) */
@@ -225,7 +225,7 @@ fn rounded(pts: &[Vec3], r: f32) -> Vec<Vec3> {
     out
 }
 
-fn sweep(pts: &[Vec3], r: f32) -> Piece {
+pub(crate) fn sweep(pts: &[Vec3], r: f32) -> Piece {
     let line = rounded(pts, r);
     let n = line.len();
     let seg = if r < 0.012 { 6 } else if r < 0.03 { 12 } else { 24 };

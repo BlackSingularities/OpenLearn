@@ -992,6 +992,7 @@ fn wing() -> Module {
             el("Siłownik spoilera", "Tłok poruszany olejem pod ciśnieniem. Podnosi płytę w ułamku sekundy.", [1.05, -0.12, 7.25]),
             el("Klapy", "Duże płyty na tylnej krawędzi. Jadą do tyłu i w dół – skrzydło robi się większe i bardziej wygięte, więc niesie przy mniejszej prędkości.", [2.75, -0.75, 7.6]),
             el("Lotki", "Ruchome końcówki tylnej krawędzi. Jedna idzie w górę, druga w dół – samolot się przechyla.", [3.35, 0.06, 14.5]),
+            el("Siłowniki lotki", "Dwa tłoki poruszane olejem. Jeden pracuje, drugi czeka w rezerwie.", [2.35, 0.1, 13.95]),
             el("Wingtip fence", "Mała płetwa na końcu skrzydła, w górę i w dół. Osłabia wir na końcówce, więc samolot spala trochę mniej paliwa.", [3.4, 0.7, 17.0]),
         ],
         tabs: vec![
@@ -1017,7 +1018,8 @@ fn wing() -> Module {
             .ctl(Ctl::Toggle { field: Field::WingOpen, label: "Zdjęte poszycie" })
             .ctl(Ctl::Toggle { field: Field::WingFuel, label: "Paliwo w zbiorniku" })
             .ctl(Ctl::Steps { field: Field::Flaps, label: "Klapy i sloty", options: FLAP_STEPS })
-            .ctl(Ctl::Slider { field: Field::Spoilers, label: "Spoilery", min: 0.0, max: 1.0, unit: "°", scale: 50.0 }),
+            .ctl(Ctl::Slider { field: Field::Spoilers, label: "Spoilery", min: 0.0, max: 1.0, unit: "°", scale: 50.0 })
+            .ctl(Ctl::Slider { field: Field::Roll, label: "Lotki", min: -1.0, max: 1.0, unit: "°", scale: 25.0 }),
             Tab::new(
                 "Paliwo w środku skrzydła",
                 view([-6.0, 7.5, 14.5], [0.0, -0.4, 7.0]),
@@ -1194,6 +1196,22 @@ fn wing() -> Module {
             .tl(TlMode::Spoiler)
             .ctl(Ctl::Choice { field: Field::E(EP::WUse), label: "Zastosowanie", options: SPOILER_USE }),
             Tab::new(
+                "Napęd lotek",
+                view([5.6, 2.3, 15.9], [2.65, 0.05, 14.35]),
+                "Lotkę porusza **siłownik**: tłok pchany olejem pod ciśnieniem 200 razy większym niż w powietrzu wokół nas. \
+                 Na każdej lotce są dwa. Jeden pracuje, drugi czeka w rezerwie i tłumi drgania. Biorą olej z dwóch \
+                 różnych układów – zielonego i niebieskiego.\n\n\
+                 Pilot nie ciągnie za żadną linkę. Komputer wysyła sygnał do zaworu na siłowniku, a zawór wpuszcza olej \
+                 z jednej albo z drugiej strony tłoka.",
+            )
+            .focus(Part::Wing)
+            .plane(|p| {
+                p.ctrl_open = true;
+                p.roll = 0.6;
+            })
+            .ctl(Ctl::Slider { field: Field::Roll, label: "Lotki", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
+            .ctl(Ctl::Toggle { field: Field::CtrlOpen, label: "Zdjęte osłony siłowników" }),
+            Tab::new(
                 "Lotki i przechylanie",
                 view([40.0, 6.0, 13.0], [0.0, -0.5, 0.0]),
                 "**Lotki** to wąskie klapki przy końcach skrzydeł. Pracują na zmianę: gdy lewa idzie w dół, prawa \
@@ -1276,22 +1294,81 @@ fn tail() -> Module {
             el("Ster kierunku", "Tylna część statecznika pionowego. Pilot porusza nim pedałami – nos idzie w lewo albo w prawo.", [17.8, 5.0, 0.0]),
             el("Statecznik poziomy", "Małe skrzydełko z tyłu. Cały obraca się o kilka stopni (trym), żeby samolot leciał równo bez ciągłego trzymania sidesticka.", [16.0, 1.0, 3.0]),
             el("Stery wysokości", "Tylne części statecznika poziomego. Podnoszą i opuszczają nos samolotu.", [17.8, 1.05, 3.6]),
+            el("Siłowniki steru kierunku", "Trzy siłowniki, każdy zasilany z innego układu hydraulicznego. Gdy jeden zawiedzie, zostają dwa.", [15.95, 3.65, 0.25]),
+            el("Siłowniki steru wysokości", "Po dwa na każdy ster. Zwykle pracuje jeden, a drugi tylko tłumi drgania i czeka w rezerwie.", [16.95, 1.05, 1.85]),
+            el("Odprowadzacze ładunków", "Cienkie pręciki na krawędzi. Oddają do powietrza elektryczność, która zbiera się na samolocie w locie i zakłóca radio.", [19.0, 6.5, 0.0]),
         ],
         tabs: vec![
             Tab::new(
                 "Usterzenie A320",
-                view([34.0, 6.0, 18.0], [15.0, 2.5, 0.0]),
+                view([25.5, 7.2, 10.5], [16.2, 2.9, 0.6]),
                 "Na końcu kadłuba jest **usterzenie**: pionowy i poziomy statecznik, każdy z ruchomym sterem. \
                  Stateczniki pilnują, żeby samolot leciał prosto i sam wracał do równego lotu, a stery go obracają.\n\n\
                  Statecznik pionowy A320 jest z kompozytu z włókna węglowego – lżejszy od aluminium. W A321 jest taki sam, \
-                 a w krótszym A318 – wyższy, żeby wystarczył na krótkim kadłubie.",
+                 a w krótszym A318 – wyższy, żeby wystarczył na krótkim kadłubie.\n\n\
+                 Z lewej strony zdjęto osłony, więc widać **siłowniki** – tłoki poruszane olejem pod ciśnieniem. \
+                 Kolorowa opaska pokazuje, z którego układu hydraulicznego bierze olej każdy z nich. Porusz sterami \
+                 suwakami poniżej.",
             )
-            .focus(Part::Tail),
+            .focus(Part::Tail)
+            .plane(|p| p.ctrl_open = true)
+            .ctl(Ctl::Toggle { field: Field::CtrlOpen, label: "Zdjęte osłony siłowników" })
+            .ctl(Ctl::Slider { field: Field::Yaw, label: "Ster kierunku", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
+            .ctl(Ctl::Slider { field: Field::Pitch, label: "Stery wysokości", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
+            .ctl(Ctl::Slider { field: Field::Trim, label: "Trym", min: -1.0, max: 1.0, unit: "°", scale: 5.0 }),
+            Tab::new(
+                "Siłowniki steru kierunku",
+                view([21.0, 4.3, 5.4], [16.3, 3.55, 0.1]),
+                "Ster kierunku A320 jest wielki, a pędzące powietrze mocno go odpycha. Siłą nóg nikt by go nie ruszył. \
+                 Robią to **trzy siłowniki** ukryte w stateczniku: tłok wysuwa się albo chowa i pcha ster.\n\n\
+                 Każdy bierze olej z innego układu: zielonego, niebieskiego i żółtego. Pracują razem, ale do sterowania \
+                 wystarczy jeden. Po awarii jednego układu pilot nadal ma ster.\n\n\
+                 Przesuń suwak i popatrz, jak tłoczyska chodzą razem.",
+            )
+            .focus(Part::Tail)
+            .plane(|p| {
+                p.ctrl_open = true;
+                p.yaw = 0.6;
+            })
+            .ctl(Ctl::Slider { field: Field::Yaw, label: "Ster kierunku", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
+            .ctl(Ctl::Toggle { field: Field::CtrlOpen, label: "Zdjęte osłony siłowników" }),
+            Tab::new(
+                "Siłowniki steru wysokości",
+                view([18.6, 3.0, 4.6], [16.7, 1.0, 1.9]),
+                "Każdy ster wysokości ma **dwa siłowniki**. Na co dzień pracuje jeden, a drugi jest w rezerwie: \
+                 przepuszcza olej i tylko tłumi drgania. Gdy pierwszy zawiedzie, komputer od razu przełącza na drugi.\n\n\
+                 Stery siedzą na zawiasach, a ich przednia krawędź jest zaokrąglona. Dzięki temu przy wychyleniu \
+                 nie robi się szeroka szczelina, przez którą uciekałoby powietrze.",
+            )
+            .focus(Part::Tail)
+            .plane(|p| {
+                p.ctrl_open = true;
+                p.pitch = 0.5;
+            })
+            .ctl(Ctl::Slider { field: Field::Pitch, label: "Stery wysokości", min: -1.0, max: 1.0, unit: "°", scale: 25.0 })
+            .ctl(Ctl::Toggle { field: Field::CtrlOpen, label: "Zdjęte osłony siłowników" }),
+            Tab::new(
+                "Śruba trymera",
+                view([13.0, 1.75, 2.9], [14.35, 1.05, 0.0]),
+                "Cały statecznik poziomy przestawia jedna długa **śruba**. Silniki u góry ją obracają, a nakrętka na \
+                 przodzie statecznika jedzie po gwincie w górę albo w dół. Statecznik obraca się wtedy na zawiasach \
+                 z tyłu.\n\n\
+                 Śruba działa jak podnośnik do samochodu: silnik łatwo podnosi nią ciężar, ale ciężar sam jej nie \
+                 obróci. Statecznik zostaje więc tam, gdzie go ustawiono.\n\n\
+                 Przesuń suwak: śruba się kręci, a przód statecznika powoli jedzie.",
+            )
+            .focus(Part::Tail)
+            .plane(|p| {
+                p.ctrl_open = true;
+                p.trim = 0.04;
+            })
+            .half_left()
+            .ctl(Ctl::Slider { field: Field::Trim, label: "Trym", min: -1.0, max: 1.0, unit: "°", scale: 5.0 }),
             Tab::new(
                 "Trym – statecznik poziomy",
                 view([25.0, 1.6, 14.0], [16.4, 1.0, 2.0]),
-                "Cały **statecznik poziomy** obraca się o kilka stopni wokół osi przy swoim przodzie. Śrubę obraca \
-                 silnik hydrauliczny, a w kokpicie widać to na kółkach trymera przy dźwigniach ciągu.\n\n\
+                "Cały **statecznik poziomy** obraca się o kilka stopni na zawiasach z tyłu, a jego przód podnosi \
+                 i opuszcza długa śruba. Kręci nią silnik hydrauliczny, a w kokpicie widać to na kółkach trymera przy dźwigniach ciągu.\n\n\
                  Gdy pasażerowie i paliwo przesuwają środek ciężkości, trym ustawia statecznik tak, żeby samolot \
                  leciał równo bez trzymania sidesticka. W A320 komputery robią to same przez cały lot.",
             )
@@ -2285,8 +2362,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 110);
-        assert_eq!(t.scenario_order().count(), 110);
+        assert_eq!(t.scenario_count(), 114);
+        assert_eq!(t.scenario_order().count(), 114);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

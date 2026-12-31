@@ -56,7 +56,7 @@ pub const SHELVES: &[Shelf] = &[
         icon: icon::ARROWS_OUT_CARDINAL,
         at: [3.0, 0.1, 14.0],
         places: &[
-            p("", "skrzydlo", &["Lotki i przechylanie", "Spoilery", "Siły w zakręcie"]),
+            p("", "skrzydlo", &["Lotki i przechylanie", "Napęd lotek", "Spoilery", "Siły w zakręcie"]),
             p("", "usterzenie", &["Lotki i odchylenie niekorzystne"]),
         ],
     },
@@ -67,7 +67,7 @@ pub const SHELVES: &[Shelf] = &[
         icon: icon::ARROWS_VERTICAL,
         at: [17.4, 1.6, 4.2],
         places: &[
-            p("", "usterzenie", &["Ster wysokości", "Ster kierunku", "Trym – statecznik poziomy"]),
+            p("", "usterzenie", &["Ster wysokości", "Siłowniki steru wysokości", "Ster kierunku", "Siłowniki steru kierunku", "Trym – statecznik poziomy", "Śruba trymera"]),
         ],
     },
     Shelf {
