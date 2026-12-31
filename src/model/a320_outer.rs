@@ -59,6 +59,13 @@ pub fn add(mesh: &mut MeshBuilder) {
             (n, pair) = (node::AILERON, true);
         }
         let n = if pair && c.z < 0.0 { n + 1 } else { n };
+        // płetwy gondoli siedzą na osłonach wentylatora i odchylają się razem z nimi
+        let n = if o == obj::STRAKE {
+            let e = super::a320::engine_inlet();
+            super::cfm56::N_COWL + if c.z < 0.0 { 2 } else { 0 } + if c.z.abs() < e.z { 1 } else { 0 }
+        } else {
+            n
+        };
         // paski odgromowe owiewki są cieńsze i dłuższe niż w tym modelu – rysuje je `a320_radar`
         let m = if o == obj::STRIP { Mat4::ZERO } else if c.x - DX < 4.2 && matches!(o, obj::WIPER | obj::PROBE) { Mat4::from_translation(nose_shift(c)) } else { Mat4::IDENTITY };
         (part.id() | node::bits(n) | skin, m)

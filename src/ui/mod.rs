@@ -8,6 +8,7 @@ pub mod hold_ui;
 pub mod wx_ui;
 pub mod rec_ui;
 pub mod elec_ui;
+pub mod eng_ui;
 pub mod ck_ui;
 pub mod apu_ui;
 pub mod doors_ui;

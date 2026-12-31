@@ -28,6 +28,8 @@ pub enum Field {
     /// Silniki pracują (0/1) i odwracacz ciągu (0–1).
     Engines,
     Reverser,
+    /// Otwarte osłony wentylatora (0–1).
+    Cowls,
     Steer,
     Cargo,
     Apu,
@@ -179,6 +181,7 @@ impl Field {
             Field::Trim => p.trim / TRIM_MAX,
             Field::Engines => p.run,
             Field::Reverser => p.reverser,
+            Field::Cowls => p.cowl,
             Field::Steer => p.steer,
             Field::Cargo => p.cargo,
             Field::Apu => p.apu,
@@ -214,6 +217,7 @@ impl Field {
             Field::Trim => p.trim = v * TRIM_MAX,
             Field::Engines => p.run = v,
             Field::Reverser => p.reverser = v,
+            Field::Cowls => p.cowl = v,
             Field::Steer => p.steer = v,
             Field::Cargo => p.cargo = v,
             Field::Apu => p.apu = v,

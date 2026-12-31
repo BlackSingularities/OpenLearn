@@ -187,6 +187,7 @@ pub fn draw(app: &App, ui: &egui::Ui) {
     if app.tab().flow {
         super::wl_ui::wind(app);
     }
+    super::eng_ui::draw(app);
     let Some(mode) = app.tab().tl else { return };
     let c = Ctx { app, p: ui.painter().with_clip_rect(app.scene.rect), world: app.scene.nodes[node::WORLD as usize] };
     let pr = Params::of(&app.target);

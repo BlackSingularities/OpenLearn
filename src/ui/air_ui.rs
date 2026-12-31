@@ -253,7 +253,7 @@ fn press(c: &Ctx, t: f32, stage: usize) {
         0 => {
             c.tag(right(air::precooler()) + v(0.0, 0.5, -0.2), "chłodnica w pylonie · za nią ok. 200 °C", PALE);
             let e = right(crate::model::a320::engine_inlet());
-            c.tag(e + v(1.9, 1.0, -0.6), "upust ze sprężarki", BLEED);
+            c.tag(e + v(2.4, 1.0, -0.6), "upust ze sprężarki", BLEED);
         }
         1 => {
             c.tag(right(air::fcv()) + v(0.0, 0.3, 0.0), "zawór pakietu", PALE);

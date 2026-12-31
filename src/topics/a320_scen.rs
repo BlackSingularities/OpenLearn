@@ -128,7 +128,7 @@ pub const SHELVES: &[Shelf] = &[
         icon: icon::FAN,
         at: [-6.6, -2.0, 5.8],
         places: &[
-            p("", "silnik", &["Skąd bierze się ciąg", "Wentylator i obejście", "Sprężarka, komora spalania, turbina", "Dwa wały", "Rozruch"]),
+            p("", "silnik", &["Skąd bierze się ciąg", "Wentylator i obejście", "Sprężarka, komora spalania, turbina", "Dwa wały", "Rozruch", "Pod osłonami silnika"]),
             p("", "kokpit", &["ECAM – uruchamianie silników"]),
         ],
     },
@@ -205,7 +205,7 @@ pub const SHELVES: &[Shelf] = &[
         at: [0.0, -3.6, 3.8],
         places: &[
             p("", "podwozie", &["Koła i hamulce", "Hamulce i autobrake"]),
-            p("", "silnik", &["Odwracacz ciągu"]),
+            p("", "silnik", &["Odwracacz ciągu", "Drzwi odwracacza z bliska"]),
         ],
     },
     Shelf {

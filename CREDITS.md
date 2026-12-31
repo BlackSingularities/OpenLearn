@@ -29,9 +29,13 @@ niżej z autorem i licencją.
   i zapisuje trójkąty do pomiarów; do programu trafiają wyłącznie tabele liczb) oraz ogólnodostępne wymiary
   z dokumentacji lotniskowej Airbusa (*A320 Aircraft Characteristics – Airport and Maintenance Planning*):
   długość, rozpiętość, wysokość, rozstaw i baza kół.
-- **Silnik CFM56-5B** – obrys gondoli z pomiarów własnego modelu autora; dane silnika (średnica wentylatora 68,3 cala,
+- **Silnik CFM56-5B** (`src/model/cfm56.rs`) – narysowany od zera; proporcje gondoli, dyszy i drzwi odwracacza zmierzone na
+  ogólnodostępnych zdjęciach A320 z boku (Wikimedia Commons, Flickr, YouTube), wygląd osprzętu pod osłonami, wentylatora
+  i siłowników drzwi porównany ze zdjęciami z obsługi technicznej (Flickr/Airliners.sk, ELFC, Safran), rozkład stopni –
+  z publicznego rysunku przekroju silnika. Zdjęć nie ma w programie; dane silnika (średnica wentylatora 68,3 cala,
   liczba łopat i stopni, obroty wałów, stosunek obejścia, odwracacz z czterema drzwiami) z ogólnodostępnych opisów
-  producenta CFM International i dokumentacji lotniskowej Airbusa. Wnętrze narysowane schematycznie z tych liczb.
+  producenta CFM International i dokumentacji lotniskowej Airbusa. Wymiary i położenia drobnych części, przebieg przewodów
+  i kąt otwarcia drzwi – przybliżone, poglądowe.
 - **Podwozie, drzwi, okna, światła i APU A320** – położenia okien, wyjść nad skrzydłem, okien kokpitu, beaconów
   i golenia z pomiarów własnych modeli autora; wymiary drzwi i luków, rozstaw i baza kół, rozmieszczenie świateł
   zewnętrznych i położenie APU (Honeywell 131-9A) z dokumentacji lotniskowej Airbusa i ogólnodostępnych opisów

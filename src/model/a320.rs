@@ -6,7 +6,7 @@
 //! rozstaw kół 7,59 m, baza kół 12,64 m. Z modeli brane są tylko liczby – siatka powstaje tutaj z tabel.
 //!
 //! Etap 2 przejścia z A350: płatowiec (kadłub z owiewką skrzydła, skrzydło z ruchomymi powierzchniami,
-//! usterzenie, tymczasowe gondole i proste podwozie). Silnik, podwozie, drzwi i światła – w kolejnych etapach.
+//! usterzenie). Silniki rysuje `cfm56`, pozostałe zespoły – osobne moduły `a320_*`.
 //!
 //! Układ: x – od nosa do ogona, y – w górę, z – w lewo (lewe skrzydło +z), metry. Tabele są w układzie
 //! pomiarów (nos w x = 0, oś kadłuba na wysokości 3,955 m) i przesuwane o `DX`, `DY`.
@@ -170,6 +170,8 @@ pub struct PlaneState {
     pub run: f32,
     /// Odwracacz ciągu: 0 – schowany, 1 – otwarty.
     pub reverser: f32,
+    /// Osłony wentylatora obu silników: 0 – zamknięte, 1 – otwarte.
+    pub cowl: f32,
     /// Kąty obrotu wirników N1 i N2 (rad) – liczone w czasie z prędkości, nie ustawiane w zakładkach.
     pub n1_turn: f32,
     pub n2_turn: f32,
@@ -252,6 +254,7 @@ impl Default for PlaneState {
             pivot: Vec3::ZERO,
             run: 0.0,
             reverser: 0.0,
+            cowl: 0.0,
             n1_turn: 0.0,
             n2_turn: 0.0,
             steer: 0.0,
@@ -324,6 +327,7 @@ impl PlaneState {
         go(&mut self.att_pitch, to.att_pitch);
         go(&mut self.att_yaw, to.att_yaw);
         go(&mut self.reverser, to.reverser);
+        self.cowl += (to.cowl - self.cowl).clamp(-dt * 0.6, dt * 0.6);
         go(&mut self.steer, to.steer);
         // drzwi i luki ruszają się wolniej (napęd ręczny albo elektryczny)
         self.door += (to.door - self.door) * (dt * 1.4).min(1.0);

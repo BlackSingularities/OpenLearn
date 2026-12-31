@@ -111,7 +111,7 @@ fn pipe(m: &mut MeshBuilder, pts: &[Vec3], r: f32, mat: Mat, p: u32, sym: bool) 
 /// Upust: z portu sprężarki, przez chłodnicę w pylonie, wzdłuż krawędzi natarcia do zaworu pakietu.
 pub fn bleed_path() -> Vec<Vec3> {
     let e = engine_inlet();
-    let mut v = vec![e + Vec3::new(1.9, 0.48, 0.0), e + Vec3::new(2.2, 0.95, 0.0), precooler(), precooler() + Vec3::new(0.25, 0.12, 0.0)];
+    let mut v = vec![e + Vec3::new(2.40, 0.33, 0.0), e + Vec3::new(2.45, 0.98, 0.0), precooler(), precooler() + Vec3::new(0.25, 0.12, 0.0)];
     for z in [4.6f32, 3.4, 2.3] {
         v.push(wing_chord(z, 0.10) + Vec3::new(0.0, 0.02, 0.0));
     }
@@ -267,7 +267,7 @@ pub fn add(m: &mut MeshBuilder) {
     }
     pipe(m, &bleed_path(), 0.045, INSUL, p, true);
     // zawory na przewodzie: odcinający w pylonie i krzyżowy przy kadłubie
-    m.add_sym(&Piece::cylinder(e + Vec3::new(2.2, 0.95, 0.0), Vec3::Y, 0.07, 0.1, 14), VALVE, p);
+    m.add_sym(&Piece::cylinder(e + Vec3::new(2.45, 0.98, 0.0), Vec3::Y, 0.07, 0.1, 14), VALVE, p);
     // ---------------- pakiety
     for s in [1.0f32] {
         let _ = s;

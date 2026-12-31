@@ -88,6 +88,21 @@ fn engine() -> Module {
             .focus(Part::Engine)
             .plane(|p| p.run = 1.0),
             Tab::new(
+                "Pod osłonami silnika",
+                view([-8.6, -3.4, 9.5], [-5.2, -1.9, 5.9]),
+                "Środkową część gondoli tworzą dwie duże **osłony wentylatora**. Wiszą na zawiasach przy pylonie, \
+                 a na dole spinają je zatrzaski. Mechanik odpina zatrzaski, podnosi osłony i podpiera je prętami.\n\n\
+                 Pod spodem jest **obudowa wentylatora**, a na niej osprzęt. Z lewej strony silnika wisi wysoki \
+                 **zbiornik oleju**, z prawej **komputer silnika**, który pilnuje obrotów i dawki paliwa. Na samym \
+                 dole jest **skrzynka napędów**: koła zębate, które od wirującego silnika napędzają prądnicę, \
+                 pompy oleju, paliwa i hydrauliki. Do niej przykręcony jest też rozrusznik.\n\n\
+                 Niedopięte zatrzaski to poważna sprawa: pęd powietrza potrafi wtedy zerwać osłonę podczas startu. \
+                 Dlatego przed lotem ktoś schyla się i sprawdza je na dole gondoli.",
+            )
+            .focus(Part::Engine)
+            .plane(|p| p.cowl = 1.0)
+            .ctl(Ctl::Toggle { field: Field::Cowls, label: "Otwarte osłony" }),
+            Tab::new(
                 "Skąd bierze się ciąg",
                 view([-9.5, 1.6, 13.5], ENG_TARGET),
                 "Silnik odrzutowy robi z powietrzem cztery rzeczy: **zasysa** je, **spręża**, **podgrzewa** \
@@ -107,7 +122,7 @@ fn engine() -> Module {
             Tab::new(
                 "Wentylator i obejście",
                 view([-12.5, -1.2, 9.5], [-5.6, -2.0, 5.8]),
-                "**Wentylator** ma **36 łopat** z tytanu. W połowie długości każda ma półkę – łopaty opierają \
+                "**Wentylator** ma **36 łopat** z tytanu. W ok. dwóch trzecich wysokości każda ma półkę – łopaty opierają \
                  się o siebie nawzajem i nie drgają. Ich końce przy pełnym ciągu pędzą szybciej niż dźwięk.\n\n\
                  Za wentylatorem strumień się rozdziela: ok. **6 części** powietrza leci zimnym **kanałem \
                  obejścia** dookoła rdzenia, a tylko **1 część** wpada do rdzenia. To tzw. stosunek obejścia \
@@ -174,8 +189,9 @@ fn engine() -> Module {
             .ctl(Ctl::Play { label: "Rozruch", anim: Anim::EngineStart }),
             Tab::new(
                 "Odwracacz ciągu",
-                view([-1.5, -3.0, 10.5], [-4.0, -2.0, 5.8]),
-                "Po przyziemieniu samolot trzeba szybko wyhamować. Pomagają w tym **odwracacze ciągu**. \
+                view([-8.6, -0.7, 11.6], [-4.2, -1.9, 5.8]),
+                "Po przyziemieniu samolot trzeba szybko wyhamować. Pomagają w tym **odwracacze ciągu**, \
+                 zwane też rewersami. \
                  W CFM56-5B na A320 to **cztery obrotowe drzwi** w tylnej części gondoli.\n\n\
                  Gdy pilot przestawi dźwignie ciągu w pozycję **REV**, drzwi obracają się: tył każdych \
                  wchodzi w kanał obejścia i zamyka go, a przód wychyla się na zewnątrz. Zimny strumień \
@@ -186,6 +202,25 @@ fn engine() -> Module {
             .focus(Part::Engine)
             .plane(|p| p.run = 1.0)
             .ctl(Ctl::Play { label: "Lądowanie z odwracaczem", anim: Anim::Reverse }),
+            Tab::new(
+                "Drzwi odwracacza z bliska",
+                view([-5.9, -0.9, 9.0], [-4.15, -1.75, 6.3]),
+                "Każde z czworga drzwi obraca się na dwóch zawiasach, przykręconych do belek między nimi. \
+                 Porusza nimi własny **siłownik hydrauliczny** – srebrny cylinder z tłoczyskiem, widoczny w oknie.\n\n\
+                 Przesuń suwak. Najpierw puszcza **zamek** z przodu drzwi, potem tłoczysko wypycha ich przód na \
+                 zewnątrz. Tył w tym czasie wchodzi do kanału i opiera się prawie o rdzeń. Powietrze z wentylatora \
+                 nie ma już drogi do tyłu, więc wylatuje oknami.\n\n\
+                 Czerwone obrzeża widać tylko przy otwartych drzwiach. Dzięki temu z daleka wiadomo, że odwracacz \
+                 nie jest schowany. Gorące spaliny z rdzenia dalej lecą do tyłu – odwracany jest tylko zimny strumień.\n\n\
+                 W locie drzwi trzymają zamki, a komputer pozwala je otworzyć dopiero, gdy koła są na ziemi.",
+            )
+            .focus(Part::Engine)
+            .plane(|p| {
+                p.run = 1.0;
+                p.thrust = 0.2;
+                p.reverser = 1.0;
+            })
+            .ctl(Ctl::Slider { field: Field::Reverser, label: "Otwarcie drzwi", min: 0.0, max: 1.0, unit: "%", scale: 100.0 }),
         ],
     }
 }
@@ -193,12 +228,13 @@ fn engine() -> Module {
 fn engine_elements() -> Vec<Element> {
     let el = |name, desc, at: [f32; 3]| Element { name, desc, at: Vec3::from_array(at) };
     vec![
-        el("Wlot powietrza", "Przednia część gondoli. Gładka, zaokrąglona krawędź prowadzi powietrze do wentylatora bez zawirowań. W środku jest wyłożona materiałem tłumiącym hałas. Krawędź jest podgrzewana gorącym powietrzem z silnika, żeby nie osiadał na niej lód.", [-6.5, -0.9, 6.2]),
+        el("Wlot powietrza", "Przednia część gondoli. Gładka, zaokrąglona krawędź prowadzi powietrze do wentylatora bez zawirowań. W środku jest wyłożona materiałem tłumiącym hałas. Krawędź jest podgrzewana gorącym powietrzem z silnika, żeby nie osiadał na niej lód.", [-6.42, -1.1, 6.2]),
         el("Wentylator", "36 łopat o średnicy 1,73 m na wale N1. Daje ok. 80% ciągu. Przed nim kręci się kołpak (spinner), który zrzuca lód i kieruje powietrze do łopat.", [-5.65, -2.0, 5.77]),
-        el("Gondola", "Opływowa osłona silnika. Dolne osłony wentylatora otwierają się na boki jak skrzydła drzwi, żeby mechanik miał dostęp do osprzętu: pomp, prądnicy i skrzynki napędów.", [-5.2, -0.85, 6.9]),
-        el("Odwracacz ciągu", "Cztery obrotowe drzwi w tylnej części gondoli. Po przyziemieniu zamykają kanał obejścia i kierują zimny strumień do przodu, pomagając hamować.", [-4.3, -1.15, 6.7]),
-        el("Dysza obejścia", "Wylot zimnego strumienia z wentylatora – to on daje większość ciągu.", [-3.5, -2.0, 6.75]),
-        el("Dysza rdzenia i stożek", "Wylot gorących spalin z rdzenia. Stożek w środku wygładza strumień na końcu silnika.", [-2.6, -2.0, 6.05]),
+        el("Osłony wentylatora", "Dwie duże osłony na zawiasach przy pylonie, spięte na dole zatrzaskami. Mechanik otwiera je na boki, żeby dostać się do osprzętu: zbiornika oleju, komputera silnika, pomp i skrzynki napędów.", [-5.2, -1.2, 6.65]),
+        el("Odwracacz ciągu", "Cztery obrotowe drzwi w tylnej części gondoli. Po przyziemieniu zamykają kanał obejścia i kierują zimny strumień do przodu, pomagając hamować.", [-4.2, -1.35, 6.6]),
+        el("Dysza obejścia", "Wylot zimnego strumienia z wentylatora – to on daje większość ciągu.", [-3.27, -2.0, 6.65]),
+        el("Dysza rdzenia", "Wylot gorących spalin z rdzenia. Metal ma tu brązowy nalot od żaru.", [-2.3, -2.0, 6.25]),
+        el("Stożek i rura odpowietrzenia", "Stożek w środku dyszy wygładza strumień spalin. Cienka rura na jego końcu wypuszcza powietrze z wnętrza silnika.", [-1.6, -2.0, 5.77]),
         el("Pylon", "Wysięgnik, na którym silnik wisi pod skrzydłem. Prowadzi przewody paliwa, powietrza, prądu i sterowania. Jest tak zbudowany, żeby w razie wielkiego przeciążenia silnik oderwał się bez rozrywania zbiornika paliwa w skrzydle.", [-4.2, -0.65, 5.8]),
     ]
 }
@@ -2362,8 +2398,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 114);
-        assert_eq!(t.scenario_order().count(), 114);
+        assert_eq!(t.scenario_count(), 116);
+        assert_eq!(t.scenario_order().count(), 116);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }
