@@ -189,6 +189,9 @@ pub struct PlaneState {
     pub radome: f32,
     /// Sam szkielet kadłuba: wyposażenie kabiny i ładowni zdjęte.
     pub bare: bool,
+    /// Lewe skrzydło: 0 – zamknięte, 1 – zdjęte górne poszycie; paliwo widoczne w zbiorniku.
+    pub wing_open: f32,
+    pub wing_fuel: bool,
     /// Holownik: 0 – nie ma go, 1 – podpięty do koła przedniego, 1–2 – odjeżdża.
     pub tug: f32,
     /// Uniesienie całego samolotu (m) – laboratorium siły nośnej.
@@ -254,6 +257,8 @@ impl Default for PlaneState {
             load: 1.0,
             radome: 0.0,
             bare: false,
+            wing_open: 0.0,
+            wing_fuel: false,
             tug: 0.0,
             lift: 0.0,
             snap: false,
@@ -334,6 +339,8 @@ impl PlaneState {
         self.load += (to.load - self.load) * (dt * 0.6).min(1.0);
         self.radome += (to.radome - self.radome) * (dt * 0.8).min(1.0);
         self.bare = to.bare;
+        self.wing_open += (to.wing_open - self.wing_open).clamp(-dt * 0.8, dt * 0.8);
+        self.wing_fuel = to.wing_fuel;
         // holownik pojawia się i znika od razu, odjeżdża płynnie
         self.tug = if to.tug < 0.5 || self.tug < 0.5 { to.tug } else { self.tug + (to.tug - self.tug) * (dt * 1.5).min(1.0) };
         // silnik rozkręca się i zwalnia wolniej niż ruszają się stery
@@ -752,11 +759,11 @@ fn surf_box(span: &[f32], ss: &[f32], top: &dyn Fn(f32, f32) -> Vec3, bot: &dyn 
 }
 
 /// Sloty (krawędź natarcia), klapy, lotki i spojlery A320: zakresy rozpiętości (układ pomiarów).
-const SLATS: [(f32, f32); 2] = [(2.6, 5.55), (6.0, 16.8)];
-const FLAP_IN: (f32, f32) = (2.05, WING_KINK);
-const FLAP_OUT: (f32, f32) = (WING_KINK, 12.7);
+pub(crate) const SLATS: [(f32, f32); 2] = [(2.6, 5.55), (6.0, 16.8)];
+pub(crate) const FLAP_IN: (f32, f32) = (2.05, WING_KINK);
+pub(crate) const FLAP_OUT: (f32, f32) = (WING_KINK, 12.7);
 const AILERON: (f32, f32) = (12.7, 16.3);
-const SPOILERS: [(f32, f32); 5] = [(2.9, 4.6), (6.5, 8.0), (8.0, 9.6), (9.6, 11.1), (11.1, 12.6)];
+pub(crate) const SPOILERS: [(f32, f32); 5] = [(2.9, 4.6), (6.5, 8.0), (8.0, 9.6), (9.6, 11.1), (11.1, 12.6)];
 pub(crate) const SLAT_S: f32 = 0.13;
 pub(crate) const FLAP_S: f32 = 0.74;
 const AILERON_S: f32 = 0.78;
@@ -776,7 +783,6 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
     bps.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
     let up = |z: f32, s: f32| wing_pt(z, s, true);
     let lo = |z: f32, s: f32| wing_pt(z, s, false);
-    let well = |z: f32, s: f32| wing_pt(z, s, true) - Vec3::Y * 0.03;
     let sp_bot = |z: f32, s: f32| wing_pt(z, s, true) - Vec3::Y * 0.025;
     let n = 44;
     let mut out = Vec::new();
@@ -785,7 +791,6 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
         let zm = 0.5 * (za + zb);
         let span = span_steps(za, zb, 0.5);
         let slat = SLATS.iter().any(|&r| inside(r, zm));
-        let s_front = if slat { SLAT_S } else { 0.0 };
         let (s_back, dev) = if inside(FLAP_IN, zm) {
             (FLAP_S, Some(node::FLAP_IN))
         } else if inside(FLAP_OUT, zm) {
@@ -796,17 +801,22 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
             (1.0, None)
         };
         if slat {
-            out.push((surf_box(&span, &chord_steps(0.0, SLAT_S, n), &up, &lo), SLAT_MAT, node::SLAT));
+            out.push((super::a320_wing::slat(za, zb), SLAT_MAT, node::SLAT));
         }
-        let spoiler = SPOILERS.iter().position(|&r| inside(r, zm)).filter(|_| dev.is_some());
-        match spoiler {
+        // keson między dźwigarami i nos za slotami rysuje `a320_wing` (lewe skrzydło da się otworzyć)
+        let (box_f, box_r) = (super::a320_wing::SPAR_F, super::a320_wing::SPAR_R);
+        if !slat {
+            out.push((surf_box(&span, &chord_steps(0.0, box_f, n), &up, &lo), WING_MAT, node::STATIC));
+        }
+        let ss = chord_steps(box_r, s_back, n);
+        match SPOILERS.iter().position(|&r| inside(r, zm)).filter(|_| dev.is_some()) {
             Some(k) => {
-                out.push((surf_box(&span, &chord_steps(s_front, SPOILER_S, n), &up, &lo), WING_MAT, node::STATIC));
-                let ss = chord_steps(SPOILER_S, s_back, n);
-                out.push((surf_box(&span, &ss, &well, &lo), WING_MAT, node::STATIC));
+                // wnęka pod spoilerem: dolna blacha i jej wewnętrzna strona, sama płyta na zawiasie
+                out.push((vec![Piece::grid(&span, &ss, lo, None)], WING_MAT, node::STATIC));
+                out.push((vec![Piece::grid(&span, &ss, |z, s| lo(z, s) + Vec3::Y * 0.01, None)], WELL_MAT, node::STATIC));
                 out.push((surf_box(&span, &ss, &up, &sp_bot), WING_MAT, node::SPOILER + k as u32));
             }
-            None => out.push((surf_box(&span, &chord_steps(s_front, s_back, n), &up, &lo), WING_MAT, node::STATIC)),
+            None => out.push((surf_box(&span, &ss, &up, &lo), WING_MAT, node::STATIC)),
         }
         if let Some(d) = dev {
             out.push((surf_box(&span, &chord_steps(s_back, 1.0, n), &up, &lo), WING_MAT, d));
@@ -956,6 +966,9 @@ pub fn engine_inlet() -> Vec3 {
 
 pub(crate) const PAINT: Mat = Mat::new(0xf2f3f5, 0.55);
 const WING_MAT: Mat = Mat::new(0xd9dce0, 0.45);
+/// Górna i dolna blacha kesonu – szary lakier, ciemniejszy niż klapy.
+const BOX_MAT: Mat = Mat::new(0xb9bfc6, 0.45);
+const WELL_MAT: Mat = Mat::new(0x9fa783, 0.25);
 const SLAT_MAT: Mat = Mat::metal(0xbfc3c8, 0.55);
 
 /// Źródło światła sceny: reflektor (stożek o kącie `cone` w stopniach) albo lampa punktowa (`cone` = 0).
@@ -998,6 +1011,8 @@ impl Plane {
                 mesh.add(&p.mirrored_z(), mat, part | node::bits(r));
             }
         }
+        super::a320_wing::shell(&mut mesh, BOX_MAT);
+        super::a320_wing::add(&mut mesh);
         tail_pieces(&mut mesh);
         super::cfm56::add(&mut mesh, engine_inlet());
         super::a320_outer::add(&mut mesh);
@@ -1055,6 +1070,7 @@ impl Plane {
             out[n as usize] = world * hinge(a, b, (base + assist(-1.0)).min(deg(50.0)));
             out[n as usize + 5] = world * mirror * hinge(a, b, (base + assist(1.0)).min(deg(50.0))) * mirror;
         }
+        super::a320_wing::pose(&mut out, world, st);
         // statecznik poziomy przestawiany trymerem, stery wysokości na nim
         let p = pt(THS_PIVOT.0, THS_PIVOT.1, 0.0);
         let ths = hinge(p, p + Vec3::Z, st.trim);

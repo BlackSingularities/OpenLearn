@@ -35,6 +35,9 @@ pub enum Field {
     Logo,
     WingLight,
     Load,
+    /// Zdjęte górne poszycie lewego skrzydła i paliwo w jego zbiorniku.
+    WingOpen,
+    WingFuel,
     E(EP),
 }
 
@@ -179,6 +182,8 @@ impl Field {
             Field::Logo => b(p.logo),
             Field::WingLight => b(p.wing_light),
             Field::Load => p.load,
+            Field::WingOpen => p.wing_open,
+            Field::WingFuel => b(p.wing_fuel),
             Field::E(k) => s.par[k as usize],
         }
     }
@@ -210,6 +215,8 @@ impl Field {
             Field::Logo => p.logo = on,
             Field::WingLight => p.wing_light = on,
             Field::Load => p.load = v,
+            Field::WingOpen => p.wing_open = v,
+            Field::WingFuel => p.wing_fuel = on,
             Field::E(k) => s.par[k as usize] = v,
         }
     }

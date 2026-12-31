@@ -119,6 +119,11 @@ niżej z autorem i licencją.
   zasilanie z płyty, APU), odcinanie kuchni przy jednym generatorze, przetwornica statyczna oraz RAT napędzająca
   niebieski układ hydrauliczny i generator awaryjny ok. 5 kVA. Strona ELEC, położenie RAT i generatora
   awaryjnego, wymiary RAT i wózka GPU, obciążenia i czasy przełączeń – przybliżone, poglądowe.
+- **Skrzydło A320 i jego wnętrze** (`src/model/a320_wing.rs`) – narysowane od zera; kształt i kolory porównane
+  z ogólnodostępnymi zdjęciami hal montażu, otwartych skrzydeł i wnęk pod spoilerami (Getty Images, SmartCockpit,
+  Aeropeep, The Points Guy, Abbott Aerospace, Boldmethod). Zdjęć nie ma w programie. 27 żeber i 12 prowadnic
+  slotów według rysunku; wymiary otworów, przebieg rur i przewodów, siłowniki, przekładnie i pompy –
+  przybliżone, poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony

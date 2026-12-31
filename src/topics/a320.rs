@@ -961,23 +961,64 @@ fn wing() -> Module {
         icon: icon::AIRPLANE_TILT,
         part: Some(Part::Wing),
         elements: vec![
-            el("Sloty", "Wąskie listwy na przedniej krawędzi. Wysuwają się do przodu i w dół, żeby powietrze nie odrywało się od skrzydła przy małej prędkości.", [-1.45, -0.3, 9.0]),
-            el("Klapy", "Duże płyty na tylnej krawędzi. Jadą do tyłu i w dół – skrzydło robi się większe i bardziej wygięte, więc niesie przy mniejszej prędkości.", [1.5, -0.55, 8.0]),
-            el("Lotki", "Ruchome końcówki tylnej krawędzi. Jedna idzie w górę, druga w dół – samolot się przechyla.", [2.9, 0.06, 14.5]),
-            el("Spoilery", "Pięć płyt na górze każdego skrzydła. Podniesione psują opływ: hamują w powietrzu, pomagają lotkom, a po przyziemieniu dociskają samolot do pasa.", [0.9, -0.2, 9.5]),
+            el("Sloty", "Wąskie listwy na przedniej krawędzi. Wysuwają się do przodu i w dół, żeby powietrze nie odrywało się od skrzydła przy małej prędkości.", [-2.05, -0.62, 9.9]),
+            el("Prowadnica slotu", "Zakrzywiona szyna, po której slot wyjeżdża. Obraca ją koło zębate na wspólnym wale. Koniec szyny chowa się w niebieskiej, szczelnej osłonie, żeby nie dotykał paliwa.", [-0.72, 0.04, 8.0]),
+            el("Dźwigar przedni", "Długa belka przez całe skrzydło. Razem z tylną przenosi siłę nośną na kadłub.", [1.55, 0.28, 12.6]),
+            el("Dźwigar tylny", "Druga główna belka. Za nią są już tylko klapy, spoilery, lotki i ich napęd.", [1.62, 0.02, 9.2]),
+            el("Żebra", "27 poprzecznych ścianek. Trzymają kształt skrzydła. Przez otwory przepływa paliwo i przechodzą rury, a w czasie przeglądu zagląda tamtędy mechanik.", [-0.55, 0.02, 6.6]),
+            el("Podłużnice", "Listwy wzdłuż skrzydła, przymocowane do blachy. Dzięki nim cienkie poszycie się nie wygina.", [0.98, -0.02, 10.2]),
+            el("Zbiornik paliwa", "Osobnego zbiornika nie ma: paliwo wypełnia wnętrze skrzydła między dźwigarami. Wszystkie łączenia są uszczelnione.", [-1.1, -0.35, 4.3]),
+            el("Pompy paliwa", "Dwie pompy przy kadłubie, w najniższym miejscu zbiornika. Tłoczą paliwo grubą rurą do silnika.", [-1.9, -0.85, 2.25]),
+            el("Komora odpowietrzająca", "Pusta komora przy końcu skrzydła. Wpuszcza powietrze w miejsce zużytego paliwa i zbiera paliwo, które przelało się w zakręcie.", [3.0, 0.22, 15.4]),
+            el("Spoilery", "Pięć płyt na górze każdego skrzydła. Podniesione psują opływ: hamują w powietrzu, pomagają lotkom, a po przyziemieniu dociskają samolot do pasa.", [1.95, 0.42, 10.3]),
+            el("Siłownik spoilera", "Tłok poruszany olejem pod ciśnieniem. Podnosi płytę w ułamku sekundy.", [1.05, -0.12, 7.25]),
+            el("Klapy", "Duże płyty na tylnej krawędzi. Jadą do tyłu i w dół – skrzydło robi się większe i bardziej wygięte, więc niesie przy mniejszej prędkości.", [2.75, -0.75, 7.6]),
+            el("Lotki", "Ruchome końcówki tylnej krawędzi. Jedna idzie w górę, druga w dół – samolot się przechyla.", [3.35, 0.06, 14.5]),
             el("Wingtip fence", "Mała płetwa na końcu skrzydła, w górę i w dół. Osłabia wir na końcówce, więc samolot spala trochę mniej paliwa.", [3.4, 0.7, 17.0]),
-            el("Zbiornik paliwa", "Wnętrze skrzydła to szczelny zbiornik – paliwo leży między dźwigarami, od kadłuba prawie do końcówki.", [-0.6, -0.45, 5.5]),
         ],
         tabs: vec![
             Tab::new(
                 "Skrzydło A320",
-                view([12.0, 9.0, 24.0], [0.0, -0.4, 8.0]),
+                view([-8.0, 9.0, 19.5], [0.9, -0.4, 9.2]),
                 "Skrzydło A320 ma **34,1 m** rozpiętości i ponad **122 m²** powierzchni. Jest skośne – odchylone do tyłu \
                  o 25° – bo takie skrzydło dobrze znosi lot z prędkością blisko 830 km/h.\n\n\
-                 Taki kształt jest świetny w przelocie, ale przy starcie i lądowaniu samolot leci dwa razy wolniej. \
-                 Wtedy skrzydło musi się **zmienić**: wysuwa sloty i klapy, a w środku i tak cały czas wozi paliwo.",
+                 W środku jest puste i mocne jak pudełko: dwie długie belki (**dźwigary**), między nimi **27 żeber**, \
+                 a wzdłuż blachy – podłużnice. To pudełko jest zarazem **zbiornikiem paliwa**.\n\n\
+                 Przed nim i za nim są ruchome części. **Sloty** i **klapy** powiększają skrzydło przy starcie \
+                 i lądowaniu, gdy samolot leci dwa razy wolniej niż w przelocie. **Spoilery** psują siłę nośną po \
+                 przyziemieniu.\n\n\
+                 Lewe skrzydło ma zdjęte górne poszycie. Załóż je z powrotem przełącznikiem poniżej i zobacz, jak \
+                 mechanizmy chowają się w środku.",
             )
-            .focus(Part::Wing),
+            .focus(Part::Wing)
+            .plane(|p| {
+                p.wing_open = 1.0;
+                p.flaps = 1.0;
+                p.spoilers = 1.0;
+            })
+            .ctl(Ctl::Toggle { field: Field::WingOpen, label: "Zdjęte poszycie" })
+            .ctl(Ctl::Toggle { field: Field::WingFuel, label: "Paliwo w zbiorniku" })
+            .ctl(Ctl::Steps { field: Field::Flaps, label: "Klapy i sloty", options: FLAP_STEPS })
+            .ctl(Ctl::Slider { field: Field::Spoilers, label: "Spoilery", min: 0.0, max: 1.0, unit: "°", scale: 50.0 }),
+            Tab::new(
+                "Paliwo w środku skrzydła",
+                view([-6.0, 7.5, 14.5], [0.0, -0.4, 7.0]),
+                "Skrzydło nie ma w środku żadnego worka ani beczki. Paliwo wlewa się wprost między blachy, a wszystkie \
+                 łączenia są zalane masą uszczelniającą. W obu skrzydłach mieści się ok. **15,6 tys. litrów**, a reszta \
+                 w zbiorniku środkowym w kadłubie.\n\n\
+                 Pełne żebra dzielą skrzydło na komory. **Wewnętrzna** jest przy kadłubie, **zewnętrzna** dalej. \
+                 Paliwo w zewnętrznej zostaje najdłużej: jego ciężar ciągnie skrzydło w dół, gdy siła nośna wygina \
+                 je w górę, więc nasada mniej się męczy.\n\n\
+                 Przy samym końcu jest **komora odpowietrzająca**. Bez niej w opróżnianym zbiorniku powstałoby \
+                 podciśnienie i pompy przestałyby podawać paliwo.",
+            )
+            .focus(Part::Wing)
+            .plane(|p| {
+                p.wing_open = 1.0;
+                p.wing_fuel = true;
+            })
+            .ctl(Ctl::Toggle { field: Field::WingFuel, label: "Paliwo w zbiorniku" })
+            .ctl(Ctl::Toggle { field: Field::WingOpen, label: "Zdjęte poszycie" }),
             Tab::new(
                 "Skąd się bierze siła nośna",
                 {
@@ -2226,8 +2267,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 109);
-        assert_eq!(t.scenario_order().count(), 109);
+        assert_eq!(t.scenario_count(), 110);
+        assert_eq!(t.scenario_order().count(), 110);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

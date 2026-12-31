@@ -17,6 +17,7 @@ pub mod a320_radar;
 pub mod a320_rec;
 pub mod a320_elec;
 pub mod a320_variant;
+pub mod a320_wing;
 pub mod cfm56;
 
 use glam::{Mat4, Vec3};

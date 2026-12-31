@@ -161,6 +161,7 @@ pub const SHELVES: &[Shelf] = &[
         icon: icon::GAS_PUMP,
         at: [0.6, -0.4, 8.8],
         places: &[
+            p("", "skrzydlo", &["Paliwo w środku skrzydła"]),
             p("", "systemy", &["Paliwo"]),
         ],
     },

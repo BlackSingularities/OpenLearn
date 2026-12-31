@@ -247,10 +247,23 @@ fn body(lo: Vec3, hi: Vec3, obj: u8) -> (u32, Mat4) {
 pub fn add(mesh: &mut MeshBuilder) {
     tug(mesh);
     let part = Part::Gear.id();
+    let from = mesh.verts.len();
     super::a320_ckmesh::add(mesh, super::a320_ckmesh::GEAR, part, |lo, hi, obj| {
         let (n, m) = body(lo, hi, obj);
         (node::bits(n), m)
     });
+    // góra goleni głównej kryje się w skrzydle, pod płytą spoilera
+    for v in &mut mesh.verts[from..] {
+        let z = v.pos[2].abs();
+        if z > 2.3 {
+            let (a, b) = (super::a320::wing_chord(z, 0.0).x, super::a320::wing_chord(z, 1.0).x);
+            let s = (v.pos[0] - a) / (b - a);
+            if (0.1..0.98).contains(&s) {
+                let (lo, hi) = (super::a320::wing_pt(z, s, false).y, super::a320::wing_pt(z, s, true).y);
+                v.pos[1] = v.pos[1].min(lo + 0.6 * (hi - lo));
+            }
+        }
+    }
     // wnęki kół głównych w owiewce: ciemne zagłębienia pod kadłubem, nad schowanymi kołami
     let well = Piece::grid(&[17.2, 18.4], &[0.55, 1.7], |x, z| pt(x, 1.746, z), None);
     mesh.add(&well, WELL, part);

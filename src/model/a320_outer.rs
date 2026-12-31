@@ -7,7 +7,7 @@
 
 use glam::{Mat4, Vec3};
 
-use super::a320::{fus_row, hinge, node, Part, DX, DY};
+use super::a320::{fus_row, hinge, node, wing_chord, wing_pt, Part, DX, DY};
 use super::a320_ckmesh;
 use crate::geom::{MeshBuilder, F_SKIN};
 
@@ -50,6 +50,7 @@ pub fn track_poses(f: f32) -> [Mat4; 3] {
 }
 
 pub fn add(mesh: &mut MeshBuilder) {
+    let from = mesh.verts.len();
     a320_ckmesh::add(mesh, a320_ckmesh::OUTER, 0, |lo, hi, o| {
         let c = 0.5 * (lo + hi);
         let (part, mut n, mut pair, skin) = target(o);
@@ -62,6 +63,18 @@ pub fn add(mesh: &mut MeshBuilder) {
         let m = if o == obj::STRIP { Mat4::ZERO } else if c.x - DX < 4.2 && matches!(o, obj::WIPER | obj::PROBE) { Mat4::from_translation(nose_shift(c)) } else { Mat4::IDENTITY };
         (part.id() | node::bits(n) | skin, m)
     });
+    // pylony i dzioby owiewek kończą się na dolnym poszyciu skrzydła – nie wchodzą do zbiornika ani na wierzch
+    for v in &mut mesh.verts[from..] {
+        let z = v.pos[2].abs();
+        if !(2.3..16.0).contains(&z) || v.part & 0xff == Part::Fuselage.id() || node::of(v.part) as u32 == node::AILERON {
+            continue;
+        }
+        let (a, b) = (wing_chord(z, 0.0).x, wing_chord(z, 1.0).x);
+        let s = (v.pos[0] - a) / (b - a);
+        if (0.06..0.995).contains(&s) {
+            v.pos[1] = v.pos[1].min(wing_pt(z, s, false).y - 0.002);
+        }
+    }
 }
 
 /// Obrys nosa, do którego dosunięto detale w pliku (x, góra, spód, półszerokość, środek); obecny jest wyższy.
@@ -93,7 +106,7 @@ fn nose_shift(c: Vec3) -> Vec3 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::a320::{fus_point, wing_pt};
+    use crate::model::a320::fus_point;
 
     #[test]
     fn details_sit_on_our_airframe() {
