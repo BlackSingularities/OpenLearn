@@ -31,6 +31,8 @@ const N_STAY: u32 = 474;
 /// Siłowniki drzwi odwracacza: cylindry (lewy silnik 4, prawy 4) i tłoczyska.
 const N_ACT: u32 = 478;
 const N_ROD: u32 = 486;
+/// Cały kadłub rdzenia z osprzętem (lewy silnik, prawy) – widoczny tylko przy `PlaneState::dress`.
+const N_DRESS: u32 = 494;
 /// Przekrój: środek wycinanego odcinka (od wlotu) i jego połowa długości.
 pub const CUT_X: f32 = 2.15;
 pub const CUT_HALF: f32 = 2.25;
@@ -126,7 +128,7 @@ fn trailing(deg: f32) -> f32 {
 fn rp(x: f32, r: f32, a: f32) -> Vec3 {
     Vec3::new(x, r * a.cos(), r * a.sin())
 }
-fn rd(x: f32, r: f32, deg: f32) -> Vec3 {
+pub fn rd(x: f32, r: f32, deg: f32) -> Vec3 {
     rp(x, r, deg.to_radians())
 }
 
@@ -170,6 +172,11 @@ const CHROME: Mat = Mat::metal(0xdcdfe2, 0.85);
 const HOSE: Mat = Mat::new(0x7a3b30, 0.35);
 const WIRE: Mat = Mat::new(0x24272b, 0.3);
 const ECU: Mat = Mat::new(0x6d7680, 0.35);
+/// Układ zapłonowy i wiązka EGT, klapki upustowe, wziernik oleju, zawieszenie silnika.
+const IGN: Mat = Mat::metal(0xb08a4e, 0.45);
+const HATCH: Mat = Mat::metal(0x9fb0bd, 0.5);
+const AMBER_GLASS: Mat = Mat::new(0xd9982e, 0.7);
+const THRUST: Mat = Mat::metal(0x5f6f5a, 0.45);
 
 /* ------------------------------------------------------------------ zbieranie kawałków */
 
@@ -185,6 +192,7 @@ enum Mover {
     Stay(usize),
     Act(usize),
     Rod(usize),
+    Dress,
 }
 
 /// Kawałek silnika: siatka, materiał, napęd, czy znika w przekroju i czy w prawym silniku jest odbity.
@@ -667,6 +675,8 @@ fn core(o: &mut Kit) {
         row(o, x, 38 + 5 * i, 0.034 - 0.001 * i as f32, (44.0, 56.0), COLD, N2);
         row(o, x + 0.029, 50 + 5 * i, 0.021, (-20.0, -16.0), STATOR, Fixed);
     }
+    // nastawne kierownice przed pierwszym stopniem sprężarki wysokiego ciśnienia
+    row(o, 2.022, 36, 0.024, (-24.0, -12.0), STATOR, Fixed);
     // turbina wysokiego ciśnienia (1 stopień, przed nią kierownice) – N2
     row(o, HPT - 0.045, 42, 0.036, (-42.0, -38.0), HOT, Fixed);
     row(o, HPT, 80, 0.038, (48.0, 58.0), HOT, N2);
@@ -703,7 +713,7 @@ fn core(o: &mut Kit) {
     }
     o.rev(&[(lpt(0), 0.235), (lpt(3), 0.235)], SHAFT_N1);
     o.on(N2, false, false);
-    o.tube(Vec3::new(2.0, 0.0, 0.0), Vec3::new(3.05, 0.0, 0.0), 0.085, SHAFT_N2);
+    o.tube(Vec3::new(1.88, 0.0, 0.0), Vec3::new(3.05, 0.0, 0.0), 0.085, SHAFT_N2);
     for i in 0..9 {
         o.add(disk(hpc(i), 0.085, hub(hpc(i)) - 0.003, 0.011), SHAFT_N2);
     }
@@ -711,7 +721,7 @@ fn core(o: &mut Kit) {
     o.rev(&[(hpc(8), 0.20), (2.62, 0.185), (2.94, 0.185), (HPT, 0.20)], SHAFT_N2);
     // wałek pionowy do skrzynki napędów
     o.on(Fixed, true, false);
-    o.tube(rd(1.97, 0.10, 180.0), rd(1.97, 0.95, 180.0), 0.018, SHAFT_N2);
+    o.tube(rd(1.97, 0.115, 180.0), rd(1.97, 0.95, 180.0), 0.018, SHAFT_N2);
 }
 
 /* ------------------------------------------------------------------ osprzęt pod osłonami wentylatora */
@@ -737,10 +747,7 @@ fn accessories(o: &mut Kit) {
         (0..40).map(|k| {
             let a = k as f32 / 40.0 * TAU;
             let sp = |v: f32| v.signum() * v.abs().powf(0.45);
-            rd(1.80 + 0.135 * s * sp(a.cos()), 0.0, 0.0) + rd(0.0, 0.0, 0.0) + {
-                let d = 101.0 + 17.0 * s * sp(a.sin());
-                rd(0.0, 1.0, d)
-            }
+            rd(1.80 + 0.135 * s * sp(a.cos()), 1.0, 101.0 + 17.0 * s * sp(a.sin()))
         }).collect()
     };
     let at_r = |ring: Vec<Vec3>, r: f32| -> Vec<Vec3> { ring.into_iter().map(|p| Vec3::new(p.x, p.y * r, p.z * r)).collect() };
@@ -766,22 +773,23 @@ fn accessories(o: &mut Kit) {
     // na skrzynce: rozrusznik, pompa hydrauliczna, prądniczka sterująca z przodu, pompa paliwa i olejowa z tyłu
     for (x0, x1, r, d, rad, m) in [
         (1.17, 1.40, 1.000, 193.0, 0.072, STEEL),
-        (1.10, 1.40, 0.998, 207.0, 0.060, DARK),
+        (1.12, 1.40, 0.998, 166.5, 0.058, DARK),
         (1.28, 1.40, 1.010, 179.0, 0.045, GEARBOX),
-        (1.60, 1.82, 1.000, 165.0, 0.070, STEEL),
-        (1.60, 1.78, 1.005, 181.0, 0.060, GEARBOX),
-        (1.60, 1.76, 1.005, 196.0, 0.055, TANK),
+        (1.60, 1.82, 1.000, 155.0, 0.070, STEEL),
+        (1.60, 1.78, 1.005, 191.0, 0.060, GEARBOX),
+        (1.60, 1.76, 1.005, 202.0, 0.050, TANK),
     ] {
         let (a, b) = (rd(x0, r, d), rd(x1, r, d));
         o.tube(a, b, rad, m);
         let j = if x1 <= 1.41 { b } else { a };
         o.tube(j - Vec3::X * 0.014, j + Vec3::X * 0.014, rad + 0.012, DARK);
     }
-    o.block((1.70, 1.02, 172.5), Vec3::new(0.07, 0.045, 0.05), GEARBOX);
+    // regulator paliwa (HMU) obok pompy
+    o.block((1.70, 1.02, 166.0), Vec3::new(0.07, 0.045, 0.05), GEARBOX);
     // przewód powietrza do rozrusznika: od pylonu po prawej stronie w dół
     let arc = |x0: f32, x1: f32, r: f32, a: f32, b: f32| -> Vec<Vec3> { lin(0.0, 1.0, 14).into_iter().map(|t| rd(x0 + (x1 - x0) * t, r, a + (b - a) * t)).collect() };
-    let mut start = arc(1.12, 1.08, 0.995, 345.0, 214.0);
-    start.push(rd(1.14, 1.0, 196.0));
+    let mut start = arc(1.12, 1.08, 0.995, 345.0, 230.0);
+    start.extend([rd(1.32, 0.99, 221.0), rd(1.32, 0.99, 208.0), rd(1.32, 1.0, 197.0)]);
     o.pipe(&start, 0.038, STEEL);
     for d in [320.0, 285.0, 250.0] {
         o.add(Piece::cylinder(rd(1.10, 0.995, d), rd(0.0, 1.0, d + 90.0), 0.046, 0.03, 18), HOSE);
@@ -826,6 +834,225 @@ fn accessories(o: &mut Kit) {
     ] {
         o.block((x, 0.94 + h.y, d), h, m);
     }
+    // przekładnia pod ramą wentylatora: odbiera napęd z wałka pionowego i podaje go do skrzynki napędów
+    o.block((1.965, 0.975, 180.0), Vec3::new(0.055, 0.05, 0.07), GEARBOX);
+    o.tube(rd(1.59, 0.975, 180.0), rd(1.93, 0.975, 180.0), 0.020, SHAFT_N2);
+    o.tube(rd(1.885, 0.975, 180.0), rd(1.915, 0.975, 180.0), 0.040, DARK);
+    // walec z dekielkami: wymienniki ciepła i filtry wzdłuż osi
+    let can = |o: &mut Kit, (x0, x1): (f32, f32), r: f32, d: f32, rad: f32, m: Mat| {
+        o.tube(rd(x0, r, d), rd(x1, r, d), rad, m);
+        for x in [x0 + 0.012, x1 - 0.012] {
+            o.tube(rd(x - 0.008, r, d), rd(x + 0.008, r, d), rad + 0.008, STEEL);
+        }
+    };
+    // wymiennik paliwo–olej, podgrzewacz paliwa sterującego, filtr paliwa, chłodnica oleju prądnicy
+    can(o, (1.64, 1.96), 1.010, 140.0, 0.052, GEARBOX);
+    can(o, (1.66, 1.90), 1.000, 129.0, 0.036, STEEL);
+    can(o, (1.64, 1.80), 1.010, 147.5, 0.036, TANK);
+    can(o, (1.62, 1.88), 1.055, 224.0, 0.040, GEARBOX);
+    // olej: ze zbiornika do pompy, z wymiennika z powrotem; paliwo z pylonu przez przepływomierz
+    o.pipe(&[rd(1.86, 1.0, 119.0), rd(1.93, 0.955, 124.0), rd(1.99, 0.955, 140.0), rd(1.93, 0.955, 165.0), rd(1.85, 0.965, 172.0), rd(1.84, 0.985, 190.0), rd(1.77, 1.005, 191.0)], 0.013, STEEL);
+    o.pipe(&[rd(1.64, 1.01, 140.0), rd(1.62, 0.99, 134.0), rd(1.645, 0.985, 124.0), rd(1.70, 0.985, 119.0)], 0.012, STEEL);
+    can(o, (1.40, 1.56), 1.045, 72.0, 0.030, STEEL);
+    // zawór rozrusznika na przewodzie powietrza
+    o.add(Piece::cylinder(rd(1.105, 0.995, 268.0), rd(0.0, 1.0, 358.0), 0.056, 0.10, 22), GEARBOX);
+    o.tube(rd(1.105, 1.03, 268.0), rd(1.105, 1.092, 268.0), 0.034, STEEL);
+    // dwie skrzynki zapłonowe i ekranowane przewody do świec w rdzeniu
+    for (i, d) in [258.0f32, 275.0].into_iter().enumerate() {
+        o.block((0.90, 0.978, d), Vec3::new(0.075, 0.036, 0.055), IGN);
+        o.pipe(&[rd(0.96, 0.985, d), rd(1.02, 0.955, d + 2.0), rd(1.40, 0.950, 281.0 + 3.0 * i as f32), rd(2.0, 0.950, 281.0 + 3.0 * i as f32)], 0.008, STEEL);
+    }
+    // czujniki pożaru: cienkie pętle dookoła obudowy na izolowanych uchwytach
+    for x in [1.03, 2.015] {
+        o.pipe(&arc(x, x, 0.965, 20.0, 340.0), 0.005, STEEL);
+        for k in 0..12 {
+            o.block((x, 0.952, 25.0 + 28.0 * k as f32), Vec3::new(0.008, 0.018, 0.010), HOSE);
+        }
+    }
+    // hydraulika odwracacza: blok zaworów i cztery przewody do drzwi
+    o.block((1.76, 0.985, 28.0), Vec3::new(0.08, 0.042, 0.06), GEARBOX);
+    for k in 0..4 {
+        let d = 24.0 + 2.6 * k as f32;
+        o.pipe(&[rd(1.83, 0.99, d), rd(1.90, 0.985, d), rd(2.03, 0.975, d + 1.5 * k as f32)], 0.007, STEEL);
+    }
+    // wlew oleju i wziernik poziomu na zbiorniku
+    o.tube(rd(1.72, 1.04, 86.0), rd(1.72, 1.098, 86.0), 0.024, DARK);
+    o.block((1.895, 1.074, 101.0), Vec3::new(0.012, 0.010, 0.07), AMBER_GLASS);
+    // zawór odladzania wlotu na przewodzie gorącego powietrza
+    o.pipe(&[rd(2.02, 0.97, 306.0), rd(1.92, 1.050, 306.0), rd(0.86, 1.055, 306.0), rd(0.735, 0.985, 306.0)], 0.026, STEEL);
+    o.tube(rd(1.34, 1.055, 306.0), rd(1.46, 1.055, 306.0), 0.042, GEARBOX);
+    o.block((1.40, 1.03, 300.5), Vec3::new(0.035, 0.03, 0.045), STEEL);
+}
+
+/// Odladzanie wlotu: rura z zaworu przez ścianę grodzi do pierścienia z otworkami w metalowej wardze; czujnik
+/// temperatury powietrza w kanale wlotu.
+fn anti_ice(o: &mut Kit) {
+    o.on(Mover::Fixed, true, false);
+    o.add(Piece::revolve(&[(LIP.1, curve(&INLET, LIP.1)), (LIP.1, curve(&OUTER, LIP.1) - 0.003)], 96, Vec3::ZERO), PRIMER);
+    o.pipe(&[rd(0.70, 0.985, 306.0), rd(0.45, 0.975, 306.0), rd(0.13, 0.935, 306.0)], 0.026, STEEL);
+    o.pipe(&lin(0.0, 360.0, 96).into_iter().map(|d| rd(0.115, 0.930, d)).collect::<Vec<_>>(), 0.020, HOT);
+    let r = curve(&INLET, 0.52);
+    o.tube(rd(0.52, r + 0.005, 40.0), rd(0.52, r - 0.055, 40.0), 0.009, STEEL);
+    o.block((0.52, r - 0.002, 40.0), Vec3::new(0.035, 0.004, 0.022), STEEL);
+}
+
+/* ------------------------------------------------------------------ łożyska i osprzęt rdzenia */
+
+/// Łożyska wałów: (x, promień wewnętrzny, zewnętrzny, kulkowe). Pierwsze trzy z przodu, dwa przy turbinach.
+const BEARINGS: [(f32, f32, f32, bool); 5] = [(1.46, 0.075, 0.130, true), (1.70, 0.075, 0.125, false), (1.915, 0.085, 0.140, true), (3.085, 0.055, 0.092, false), (3.41, 0.055, 0.100, false)];
+
+fn bearings(o: &mut Kit) {
+    use Mover::*;
+    let ring = |x: f32, a: f32, b: f32, w: f32| Piece::revolve(&[(x - w, a), (x - w, b), (x + w, b), (x + w, a), (x - w, a)], 48, Vec3::ZERO);
+    // przedni czop wału N1, na którym siedzą dwa pierwsze łożyska, i stożek do wentylatora
+    o.on(N1, false, false);
+    o.add(Piece::revolve(&[(1.15, 0.16), (1.36, 0.075), (1.76, 0.075), (1.77, 0.055)], 48, Vec3::ZERO), SHAFT_N1);
+    for (k, &(x, a, b, ball)) in BEARINGS.iter().enumerate() {
+        let w = if ball { 0.024 } else { 0.018 };
+        let t = 0.22 * (b - a);
+        o.on(if k == 2 { N2 } else { N1 }, false, false);
+        o.add(ring(x, a, a + t, w), CHROME);
+        let (m, rr) = (0.5 * (a + b), 0.5 * (b - a) - t);
+        let n = (TAU * m / (2.5 * rr)) as usize;
+        for i in 0..n {
+            let q = rp(x, m, i as f32 / n as f32 * TAU);
+            o.add(if ball { Piece::sphere(q, rr, 8) } else { Piece::tube(q - Vec3::X * 0.013, q + Vec3::X * 0.013, rr, 10) }, STEEL);
+        }
+        // zewnętrzny pierścień stoi; czwarte łożysko siedzi między wałami, więc jego pierścień kręci się z N2
+        o.on(if k == 3 { N2 } else { Fixed }, k != 3, false);
+        o.add(ring(x, b - t, b, w), CHROME);
+    }
+    // czwarte łożysko w tylnym czopie wału N2
+    o.on(N2, false, false);
+    o.add(Piece::revolve(&[(3.05, 0.085), (3.055, 0.096), (3.105, 0.096), (3.105, 0.092)], 48, Vec3::ZERO), SHAFT_N2);
+    // stożki, które przenoszą obciążenie z łożysk na ramę wentylatora i ramę turbiny
+    o.on(Fixed, true, false);
+    let hub = |x: f32| curve(&DRUM, x);
+    for p in [
+        vec![(1.44, 0.132), (1.72, 0.132), (1.79, 0.20), (1.83, hub(1.83) - 0.003)],
+        vec![(1.90, 0.142), (1.935, 0.142), (1.90, 0.19), (1.875, hub(1.875) - 0.003)],
+        vec![(3.395, 0.102), (3.425, 0.102), (3.455, 0.20), (3.455, hub(3.455) - 0.003)],
+    ] {
+        o.add(Piece::revolve(&p, 48, Vec3::ZERO), FRAME);
+    }
+    // przekładnia kątowa: koło stożkowe na wale N2 i zębnik na wałku pionowym
+    o.on(N2, false, false);
+    o.add(Piece::revolve(&[(1.985, 0.085), (1.985, 0.128), (2.006, 0.128), (2.022, 0.085)], 40, Vec3::ZERO), GEARBOX);
+    for k in 0..30 {
+        let a = k as f32 / 30.0 * TAU;
+        o.tube(rp(1.981, 0.096, a), rp(1.981, 0.127, a), 0.005, STEEL);
+    }
+    o.on(Fixed, false, false);
+    o.add(Piece::revolve(&[(0.0, 0.012), (0.0, 0.026), (0.03, 0.036), (0.04, 0.018)], 20, Vec3::ZERO).transformed(|p| Vec3::new(1.957 + p.y * 0.4, -0.118 - p.x, p.z)), STEEL);
+}
+
+/// Pierścienie sterujące nastawnymi kierownicami sprężarki.
+const VSV_X: [f32; 4] = [2.040, 2.100, 2.158, 2.216];
+
+/// Osprzęt na kadłubie rdzenia, pod osłoną rdzenia. Wszystko mieści się między `CASE` a `CORE_COWL`.
+fn dressing(o: &mut Kit) {
+    let cs = |x: f32| curve(&CASE, x);
+    let hoop = |x: f32, r: f32| lin(0.0, 360.0, 72).into_iter().map(|d| rd(x, r, d)).collect::<Vec<_>>();
+    let arc = |x: f32, r: f32, a: f32, b: f32| lin(a, b, 14).into_iter().map(|d| rd(x, r, d)).collect::<Vec<_>>();
+    // kołnierze łączące części kadłuba, ze śrubami
+    for (x, n) in [(1.72f32, 48), (1.99, 40), (2.612, 48), (2.945, 48), (3.105, 56), (3.525, 64)] {
+        let (r, h) = (cs(x), 0.020);
+        o.rev(&[(x - 0.010, r - 0.01), (x - 0.010, r + h), (x + 0.010, r + h), (x + 0.010, r - 0.01)], STEEL);
+        for k in 0..n {
+            let a = k as f32 / n as f32 * TAU;
+            o.tube(rp(x - 0.017, r + 0.6 * h, a), rp(x + 0.017, r + 0.6 * h, a), 0.0045, DARK);
+        }
+    }
+    // zawory upustowe za boosterem (VBV): 12 klapek dookoła
+    for k in 0..12 {
+        let d = 15.0 + 30.0 * k as f32;
+        o.add(Piece::grid(&lin(1.765, 1.865, 4), &lin(-8.0, 8.0, 6), |x, t| rd(x, cs(x) + 0.006, d + t), None), HATCH);
+        o.block((1.765, cs(1.765) + 0.010, d), Vec3::new(0.006, 0.006, 0.055), STEEL);
+        o.tube(rd(1.835, cs(1.835), d), rd(1.905, cs(1.835) + 0.055, d), 0.007, STEEL);
+    }
+    o.pipe(&hoop(1.905, cs(1.835) + 0.055), 0.008, STEEL);
+    // nastawne kierownice (VSV): pierścień i dźwigienki każdego rzędu, z dwóch stron siłowniki paliwowe
+    for (i, &x) in VSV_X.iter().enumerate() {
+        let r = cs(x) + 0.044;
+        o.rev(&[(x - 0.007, r - 0.006), (x - 0.007, r + 0.006), (x + 0.007, r + 0.006), (x + 0.007, r - 0.006), (x - 0.007, r - 0.006)], CHROME);
+        let n = 30 + 4 * i;
+        for k in 0..n {
+            let a = k as f32 / n as f32 * TAU;
+            let xv = x - 0.020;
+            o.tube(rp(xv, cs(xv) - 0.004, a), rp(xv, r, a), 0.0055, STEEL);
+            o.tube(rp(xv, r, a), rp(x, r, a + 0.03), 0.0045, STEEL);
+        }
+    }
+    for d in [72.0f32, 252.0] {
+        let r = cs(2.04) + 0.085;
+        o.tube(rd(1.80, 0.485, d), rd(1.98, 0.455, d), 0.024, GEARBOX);
+        o.tube(rd(1.97, 0.457, d), rd(2.05, r, d), 0.011, CHROME);
+        o.tube(rd(2.03, r, d), rd(2.23, cs(2.216) + 0.085, d), 0.012, STEEL);
+        for &x in &VSV_X {
+            o.tube(rd(x, cs(x) + 0.086, d), rd(x, cs(x) + 0.044, d + 3.0), 0.007, STEEL);
+        }
+    }
+    // kolektor upustu powietrza dla samolotu (od niego idzie rura do pylonu) i króćce na kadłubie
+    o.pipe(&hoop(2.40, cs(2.40) + 0.034), 0.022, STEEL);
+    for k in 0..4 {
+        let d = 45.0 + 90.0 * k as f32;
+        o.tube(rd(2.40, cs(2.40) - 0.01, d), rd(2.40, cs(2.40) + 0.03, d), 0.018, STEEL);
+    }
+    // paliwo: przewód z ramy, pierścień dookoła komory spalania i odnogi do 20 wtryskiwaczy
+    let rf = 0.452;
+    o.pipe(&hoop(2.640, rf), 0.010, STEEL);
+    o.pipe(&[rd(1.93, 0.47, 106.0), rd(2.05, 0.475, 106.0), rd(2.50, 0.475, 106.0), rd(2.64, rf, 106.0)], 0.012, STEEL);
+    for k in 0..20 {
+        let d = 18.0 * k as f32;
+        o.block((2.672, cs(2.68) + 0.010, d), Vec3::new(0.018, 0.012, 0.020), GEARBOX);
+        o.pipe(&[rd(2.64, rf, d + 6.0), rd(2.66, rf + 0.006, d + 2.0), rd(2.672, cs(2.68) + 0.018, d)], 0.006, STEEL);
+    }
+    // dwie świece zapłonowe z ekranowanymi przewodami
+    for d in [118.0f32, 242.0] {
+        o.tube(rd(2.755, 0.352, d), rd(2.755, 0.470, d), 0.012, CHROME);
+        o.tube(rd(2.755, 0.395, d), rd(2.755, 0.425, d), 0.022, STEEL);
+        o.pipe(&[rd(2.755, 0.465, d), rd(2.755, 0.500, d), rd(2.68, 0.510, d), rd(2.20, 0.500, d), rd(1.93, 0.480, d)], 0.009, IGN);
+    }
+    // chłodzenie kadłuba turbin zimnym powietrzem: pierścień wysokiego i sześć niskiego ciśnienia, przewody z zaworami
+    o.pipe(&hoop(3.035, cs(3.035) + 0.040), 0.015, STEEL);
+    let lp: Vec<f32> = (0..6).map(|k| 3.205 + 0.052 * k as f32).collect();
+    for &x in &lp {
+        o.pipe(&hoop(x, cs(x) + 0.013), 0.007, STEEL);
+    }
+    for d in [38.0f32, 218.0] {
+        let line: Vec<Vec3> = lp.iter().map(|&x| rd(x, cs(x) + 0.026, d)).collect();
+        o.pipe(&[vec![rd(2.30, 0.465, d), rd(2.42, 0.475, d), rd(2.90, 0.500, d), rd(3.10, 0.500, d)], line].concat(), 0.016, STEEL);
+        o.tube(rd(2.34, 0.468, d), rd(2.44, 0.474, d), 0.034, GEARBOX);
+    }
+    o.pipe(&[rd(2.30, 0.465, 62.0), rd(2.42, 0.475, 62.0), rd(2.90, 0.490, 62.0), rd(3.0, 0.460, 62.0), rd(3.035, cs(3.035) + 0.045, 62.0)], 0.018, STEEL);
+    o.tube(rd(2.34, 0.468, 62.0), rd(2.44, 0.474, 62.0), 0.036, GEARBOX);
+    // sondy temperatury spalin (EGT) i ich wiązka
+    let xe = 3.150;
+    for k in 0..9 {
+        let d = 20.0 + 40.0 * k as f32;
+        o.tube(rd(xe, cs(xe) - 0.05, d), rd(xe, cs(xe) + 0.060, d), 0.007, CHROME);
+        o.block((xe, cs(xe) + 0.012, d), Vec3::new(0.014, 0.008, 0.018), STEEL);
+    }
+    o.pipe(&hoop(xe, cs(xe) + 0.060), 0.007, IGN);
+    // olej do tylnych łożysk i odpływ z powrotem
+    for (d, r) in [(150.0f32, 0.012f32), (156.0, 0.016)] {
+        o.pipe(&[rd(1.93, 0.47, d), rd(2.45, 0.480, d), rd(3.00, 0.520, d), rd(3.30, 0.592, d), rd(3.44, 0.592, d), rd(3.45, 0.540, d)], r, STEEL);
+    }
+    // wiązki elektryczne
+    for (d, a) in [(92.0f32, 60.0f32), (196.0, 165.0)] {
+        o.pipe(&[rd(1.93, 0.46, d), rd(2.25, 0.455, d), rd(2.55, 0.440, d)], 0.008, WIRE);
+        o.pipe(&arc(2.55, 0.440, a, d), 0.007, WIRE);
+    }
+    // cięgna ciągu: przenoszą siłę silnika z ramy wentylatora na tylne zawieszenie pod pylonem
+    for s in [1.0f32, -1.0] {
+        let (a, b) = (rd(1.95, 0.445, 30.0 * s), rd(3.43, 0.578, 8.0 * s));
+        o.tube(a, b, 0.017, THRUST);
+        for p in [a, b] {
+            o.add(Piece::sphere(p, 0.022, 10), STEEL);
+        }
+    }
+    o.block((3.45, 0.570, 0.0), Vec3::new(0.030, 0.020, 0.09), THRUST);
+    o.block((1.92, 0.470, 0.0), Vec3::new(0.045, 0.050, 0.10), THRUST);
 }
 
 /// Wszystkie kawałki silnika w jego układzie.
@@ -833,7 +1060,14 @@ fn pieces() -> Vec<Bit> {
     let mut o = Kit { v: Vec::new(), mv: Mover::Fixed, skin: false, mirror: true };
     nacelle(&mut o);
     core(&mut o);
+    bearings(&mut o);
+    o.on(Mover::Fixed, true, false);
+    dressing(&mut o);
+    o.on(Mover::Dress, false, false);
+    dressing(&mut o);
+    o.add(turned(&CASE, 1.235, 3.53, 0.03), CASE_MAT);
     accessories(&mut o);
+    anti_ice(&mut o);
     o.v
 }
 
@@ -852,6 +1086,7 @@ pub fn add(mesh: &mut MeshBuilder, c: Vec3) {
             Mover::Stay(k) => (N_STAY + k as u32, N_STAY + 2 + k as u32),
             Mover::Act(k) => (N_ACT + k as u32, N_ACT + (DOORS + k) as u32),
             Mover::Rod(k) => (N_ROD + k as u32, N_ROD + (DOORS + k) as u32),
+            Mover::Dress => (N_DRESS, N_DRESS + 1),
         };
         let flags = part | if b.skin { F_SKIN } else { 0 };
         // podpórki osłon są jednostkowe: całe położenie daje macierz węzła
@@ -871,6 +1106,8 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState, c: Vec3
     for (i, e) in [c, Vec3::new(c.x, c.y, -c.z)].into_iter().enumerate() {
         out[N1 as usize + i] = world * spin(e, st.n1_turn);
         out[N2 as usize + i] = world * spin(e, st.n2_turn);
+        // schowany kadłub zwija się do punktu na osi
+        out[N_DRESS as usize + i] = if st.dress > 0.5 { world } else { world * Mat4::from_translation(e) * Mat4::from_scale(Vec3::ZERO) };
     }
     let mut set = |n: u32, rn: u32, m: Mat4| {
         out[n as usize] = world * m;
@@ -982,6 +1219,26 @@ mod tests {
                     assert!(radius(q) > curve(&CORE_COWL, q.x) - 0.005, "drzwi {k} w rdzeniu: {q}");
                 }
             }
+        }
+    }
+
+    #[test]
+    fn core_dressing_fits_between_case_and_cowl() {
+        let mut o = Kit { v: Vec::new(), mv: Mover::Fixed, skin: true, mirror: false };
+        dressing(&mut o);
+        for (i, b) in o.v.iter().enumerate() {
+            for p in &b.p.pos {
+                let r = radius(*p);
+                assert!(p.x > 1.7 && p.x < 3.55 && r < curve(&CORE_COWL, p.x) - 0.002, "{i}: wystaje przez osłonę rdzenia: {p}, r = {r}");
+                assert!(r > curve(&CASE, p.x) - 0.06, "{i}: w kanale rdzenia: {p}, r = {r}");
+            }
+        }
+    }
+
+    #[test]
+    fn bearings_sit_between_the_shafts_and_the_drum() {
+        for (x, a, b, _) in BEARINGS {
+            assert!(a < b && b < curve(&DRUM, x), "łożysko w x = {x}");
         }
     }
 

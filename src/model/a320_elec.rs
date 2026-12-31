@@ -143,8 +143,12 @@ pub fn add(m: &mut MeshBuilder) {
     let eng = Part::Engine.id();
     for s in [1.0f32, -1.0] {
         let c = idg(s);
-        m.add(&Piece::cylinder(c, Vec3::X, 0.11, 0.45, 16), IDG, eng);
-        cuboid(m, c + Vec3::new(-0.3, 0.06, 0.0), Vec3::new(0.12, 0.08, 0.1), IDG, eng);
+        // korpus dochodzi do skrzynki napędów (jej przód jest 1,40 m za wlotem); obok skrzynka zacisków
+        m.add(&Piece::cylinder(c + Vec3::X * 0.0625, Vec3::X, 0.11, 0.575, 24), IDG, eng);
+        for x in [-0.19, 0.06, 0.33] {
+            m.add(&Piece::cylinder(c + Vec3::X * x, Vec3::X, 0.118, 0.022, 24), STEEL, eng);
+        }
+        cuboid(m, c + Vec3::new(-0.05, 0.07, -0.121 * s), Vec3::new(0.08, 0.045, 0.045), IDG, eng);
     }
     // przedział elektroniki: szafy po bokach i akumulatory
     let e = ebay();

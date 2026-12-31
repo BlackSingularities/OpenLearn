@@ -95,7 +95,10 @@ fn engine() -> Module {
                  Pod spodem jest **obudowa wentylatora**, a na niej osprzęt. Z lewej strony silnika wisi wysoki \
                  **zbiornik oleju**, z prawej **komputer silnika**, który pilnuje obrotów i dawki paliwa. Na samym \
                  dole jest **skrzynka napędów**: koła zębate, które od wirującego silnika napędzają prądnicę, \
-                 pompy oleju, paliwa i hydrauliki. Do niej przykręcony jest też rozrusznik.\n\n\
+                 pompy oleju, paliwa i hydrauliki. Do niej przykręcony jest też rozrusznik. Obok jest **wymiennik \
+                 ciepła**: gorący olej oddaje w nim ciepło zimnemu paliwu.\n\n\
+                 Dookoła biegną cienkie **czujniki pożaru**. Gdy pod osłoną zrobi się za gorąco, w kokpicie włącza \
+                 się alarm.\n\n\
                  Niedopięte zatrzaski to poważna sprawa: pęd powietrza potrafi wtedy zerwać osłonę podczas startu. \
                  Dlatego przed lotem ktoś schyla się i sprawdza je na dole gondoli.",
             )
@@ -155,6 +158,27 @@ fn engine() -> Module {
                 p.thrust = 0.5;
             }),
             Tab::new(
+                "Osprzęt rdzenia",
+                view([-5.6, -0.6, 9.4], [-3.95, -1.95, 5.85]),
+                "Tak wygląda **rdzeń** po zdjęciu gondoli i jego osłony. Każda rurka i każdy pierścień ma tu swoje \
+                 zadanie.\n\n\
+                 **Sprężarka** pracuje dobrze tylko przy pasującym strumieniu powietrza. Dlatego z przodu są \
+                 **zawory upustowe**, które wypuszczają nadmiar, a dalej pierścienie obracające pierwsze rzędy \
+                 kierownic. Poruszają nimi siłowniki, a steruje komputer silnika.\n\n\
+                 Pierścień dookoła **komory spalania** rozprowadza paliwo do 20 wtryskiwaczy. Podczas rozruchu \
+                 zapala je iskra z dwóch **świec**.\n\n\
+                 Kadłub **turbiny** oplatają rurki z chłodnym powietrzem. Schłodzony metal się kurczy i szczelina \
+                 nad łopatkami maleje, więc mniej gazu ucieka bokiem. **Sondy** mierzą temperaturę spalin: to \
+                 wskazanie EGT, które widzą piloci.\n\n\
+                 Dwa skośne pręty u góry to **cięgna ciągu**. To one przenoszą siłę silnika na pylon i ciągną samolot.",
+            )
+            .focus(Part::Engine)
+            .cutaway()
+            .plane(|p| {
+                p.run = 1.0;
+                p.dress = 1.0;
+            }),
+            Tab::new(
                 "Dwa wały",
                 view([-7.0, 1.0, 11.5], [-4.3, -2.0, 5.8]),
                 "Wirniki silnika siedzą na dwóch wałach, jeden w drugim, i kręcą się niezależnie:\n\n\
@@ -164,6 +188,9 @@ fn engine() -> Module {
                  **Wał N2** (miedziany, gruby i krótki) łączy **sprężarkę wysokiego ciśnienia** z **turbiną \
                  wysokiego ciśnienia**. Jest mniejszy i lżejszy, więc kręci się prawie 3 razy szybciej – \
                  do ok. **14 500 obrotów na minutę**.\n\n\
+                 Wały trzyma **pięć łożysk**, stale smarowanych olejem. Cztery chowają się za \
+                 tarczami wirników, trzecie widać między sprężarkami. Tuż za nim para kół zębatych \
+                 odbiera trochę mocy z wału N2 i pionowym wałkiem przekazuje ją na dół, do skrzynki napędów.\n\n\
                  Piloci widzą obroty obu wałów w procentach (N1 i N2) na ekranie silników. Przesuń dźwignię \
                  ciągu: oba wały przyspieszają, ale każdy po swojemu.",
             )
@@ -2398,8 +2425,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 116);
-        assert_eq!(t.scenario_order().count(), 116);
+        assert_eq!(t.scenario_count(), 117);
+        assert_eq!(t.scenario_order().count(), 117);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

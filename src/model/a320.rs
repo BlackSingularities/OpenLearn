@@ -172,6 +172,8 @@ pub struct PlaneState {
     pub reverser: f32,
     /// Osłony wentylatora obu silników: 0 – zamknięte, 1 – otwarte.
     pub cowl: f32,
+    /// Rdzeń silnika w przekroju: 0 – rozcięty, 1 – cały kadłub z osprzętem (zdjęta tylko gondola i osłona rdzenia).
+    pub dress: f32,
     /// Kąty obrotu wirników N1 i N2 (rad) – liczone w czasie z prędkości, nie ustawiane w zakładkach.
     pub n1_turn: f32,
     pub n2_turn: f32,
@@ -255,6 +257,7 @@ impl Default for PlaneState {
             run: 0.0,
             reverser: 0.0,
             cowl: 0.0,
+            dress: 0.0,
             n1_turn: 0.0,
             n2_turn: 0.0,
             steer: 0.0,
@@ -327,6 +330,7 @@ impl PlaneState {
         go(&mut self.att_pitch, to.att_pitch);
         go(&mut self.att_yaw, to.att_yaw);
         go(&mut self.reverser, to.reverser);
+        self.dress = to.dress;
         self.cowl += (to.cowl - self.cowl).clamp(-dt * 0.6, dt * 0.6);
         go(&mut self.steer, to.steer);
         // drzwi i luki ruszają się wolniej (napęd ręczny albo elektryczny)

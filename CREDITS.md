@@ -34,7 +34,8 @@ niżej z autorem i licencją.
   i siłowników drzwi porównany ze zdjęciami z obsługi technicznej (Flickr/Airliners.sk, ELFC, Safran), rozkład stopni –
   z publicznego rysunku przekroju silnika. Zdjęć nie ma w programie; dane silnika (średnica wentylatora 68,3 cala,
   liczba łopat i stopni, obroty wałów, stosunek obejścia, odwracacz z czterema drzwiami) z ogólnodostępnych opisów
-  producenta CFM International i dokumentacji lotniskowej Airbusa. Wymiary i położenia drobnych części, przebieg przewodów
+  producenta CFM International i dokumentacji lotniskowej Airbusa. Wymiary i położenia drobnych części (w tym osprzętu rdzenia
+  i łożysk), przebieg przewodów
   i kąt otwarcia drzwi – przybliżone, poglądowe.
 - **Podwozie, drzwi, okna, światła i APU A320** – położenia okien, wyjść nad skrzydłem, okien kokpitu, beaconów
   i golenia z pomiarów własnych modeli autora; wymiary drzwi i luków, rozstaw i baza kół, rozmieszczenie świateł
