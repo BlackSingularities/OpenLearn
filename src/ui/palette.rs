@@ -1,4 +1,4 @@
-//! Paleta (Ctrl+K): wyszukiwanie we wszystkich zakładkach wszystkich modeli – tytuły i treść.
+//! Paleta (Ctrl+K): wyszukiwanie w podzespołach i scenariuszach wszystkich modeli – tytuły i treść.
 
 use eframe::egui::{self, Color32, FontId, RichText, Sense};
 
@@ -40,32 +40,37 @@ fn search(app: &App, q: &str) -> Vec<Hit> {
     let words: Vec<String> = fold(q).split_whitespace().map(String::from).collect();
     let mut out = Vec::new();
     for (ti, t) in app.topics.iter().enumerate() {
-        let places = std::iter::once((None, t.title)).chain(t.modules.iter().enumerate().map(|(i, m)| (Some(i), m.title)));
-        for (module, mtitle) in places {
-            for (k, tab) in t.tabs(module).iter().enumerate() {
-                let title = fold(tab.title);
-                let body = fold(&crate::lesson::plain(tab.text));
-                let head = fold(mtitle);
-                let mut score = 0;
-                let mut ok = true;
-                for w in &words {
-                    if title.contains(w.as_str()) {
-                        score += 10;
-                    } else if head.contains(w.as_str()) {
-                        score += 6;
-                    } else if body.contains(w.as_str()) {
-                        score += 2;
-                    } else {
-                        ok = false;
-                    }
+        // cały model, podzespoły (szukane także w podpisach części) i scenariusze
+        let whole = std::iter::once((Loc::whole(ti), "", t.home(None), None));
+        let parts = t.modules.iter().enumerate().map(|(i, m)| (Loc::module(ti, i), "Podzespoły", t.home(Some(i)), Some(m)));
+        let scenes = t.scenario_order().map(|s| (Loc::scene(ti, s), t.scenarios[s.0].title, &t.scenarios[s.0].items[s.1].tab, None));
+        for (loc, group, tab, module) in whole.chain(parts).chain(scenes) {
+            let name = module.map_or(tab.title, |m| m.title);
+            let title = fold(name);
+            let mut body = crate::lesson::plain(tab.text);
+            if let Some(m) = module {
+                for x in std::iter::once(tab.title).chain([m.summary]).chain(m.elements.iter().map(|e| e.name)) {
+                    body.push(' ');
+                    body.push_str(x);
                 }
-                if ok {
-                    let path = match module {
-                        Some(_) => format!("{} › {}", t.title, mtitle),
-                        None => t.title.to_string(),
-                    };
-                    out.push(Hit { loc: Loc { topic: ti, module, tab: k }, title: tab.title, path, score: score - k as i32 / 4 });
+            }
+            let (body, head) = (fold(&body), fold(group));
+            let mut score = 0;
+            let mut ok = true;
+            for w in &words {
+                if title.contains(w.as_str()) {
+                    score += 10;
+                } else if head.contains(w.as_str()) {
+                    score += 6;
+                } else if body.contains(w.as_str()) {
+                    score += 2;
+                } else {
+                    ok = false;
                 }
+            }
+            if ok {
+                let path = if group.is_empty() { t.title.to_string() } else { format!("{} › {group}", t.title) };
+                out.push(Hit { loc, title: name, path, score });
             }
         }
     }

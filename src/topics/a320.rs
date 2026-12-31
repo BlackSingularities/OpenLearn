@@ -1,5 +1,5 @@
-//! Samolot pasażerski na przykładzie Airbusa A320ceo: spacer dookoła i moduły podzespołów.
-//! Etap 4 przejścia z A350: płatowiec, silnik, podwozie, drzwi, światła i APU z modułami.
+//! Samolot pasażerski na przykładzie Airbusa A320ceo: widok całości, podzespoły z podpisami części
+//! i scenariusze. Miejsce scenariuszy na liście po prawej ustala `a320_scen.rs`.
 
 use crate::tl::TlMode;
 use crate::ap::ApMode;
@@ -22,6 +22,7 @@ pub fn topic() -> Topic {
         accent: [14, 165, 233],
         tour: tour(),
         modules: vec![cockpit(), wing(), tail(), systems(), electrics(), engine(), gear(), doors(), lights(), apu(), cabin(), fuselage(), radar(), recorders(), flight(), variants()],
+        scenarios: Vec::new(),
         labels: vec![
             (Part::Engine, Vec3::new(-5.6, -0.4, 7.2)),
             (Part::Gear, Vec3::new(-0.2, -3.0, 4.6)),
@@ -37,6 +38,7 @@ pub fn topic() -> Topic {
             (Part::Recorders, Vec3::new(14.4, 0.4, 0.0)),
         ],
     }
+    .arrange(super::a320_scen::SHELVES)
 }
 
 fn tour() -> Vec<Tab> {
@@ -47,15 +49,9 @@ fn tour() -> Vec<Tab> {
          od 150 do 180 pasażerów i lata na trasach do około 6000 km. To pierwszy samolot pasażerski, w którym \
          pilot nie porusza sterami przez linki, tylko przez komputery (tzw. fly-by-wire), a zamiast wolantu \
          ma z boku mały drążek – **sidestick**.\n\n\
-         Rodzina A320 ma kilka odmian różniących się długością kadłuba (A318, A319, A320 i A321) oraz \
-         silnikami: starsza wersja **ceo** lata na silnikach CFM56 albo V2500, nowsza **neo** – na LEAP-1A \
-         albo PW1100G. Tutaj oglądamy podstawowy **A320ceo z silnikami CFM56-5B**; o pozostałych \
-         odmianach opowie osobny moduł.\n\n\
-         Model jest budowany od nowa, podzespół po podzespole. Jest już płatowiec: kadłub (37,6 m długości, \
-         przekrój około 4 m), skrzydło o rozpiętości 34,1 m z małymi płetwami na końcach (tzw. wingtip fence, \
-         znak rozpoznawczy wersji ceo), usterzenie, chowane podwozie, drzwi i okna, światła, APU w ogonie, kabina z fotelami, \
-         ładownie i silniki **CFM56-5B** z całym środkiem. Kliknij podpis części, żeby otworzyć jej moduł. Kabina pasażerska \
-         i ładownie są w środku – zobaczysz je w przekroju. Kokpit ma panele, dźwignie i działające ekrany, a moduł „Systemy” pokazuje na nich hydraulikę, prąd, paliwo i powietrze.",
+         Oglądamy **A320ceo z silnikami CFM56-5B**: 37,6 m długości, 34,1 m rozpiętości i małe płetwy na końcach \
+         skrzydeł (tzw. wingtip fence). Kliknij podpis części, żeby zobaczyć ją z bliska, albo wybierz scenariusz \
+         z listy poniżej.",
     )]
 }
 
@@ -87,7 +83,7 @@ fn engine() -> Module {
                  do ok. **120 kN** – tyle, ile ciężar 12 ton. Wisi pod skrzydłem na **pylonie**: tak łatwiej go \
                  obsługiwać, a jego ciężar odciąża skrzydło w locie.\n\n\
                  Z zewnątrz widać tylko **gondolę** – opływową osłonę. Kliknij podpis, żeby dowiedzieć się, \
-                 co jest czym; kolejne zakładki zaglądają do środka.",
+                 co jest czym. Do środka zaglądają scenariusze „Silniki i APU”.",
             )
             .focus(Part::Engine)
             .plane(|p| p.run = 1.0),
@@ -801,8 +797,10 @@ fn cockpit() -> Module {
         elements: vec![
             el("Panel główny", "Sześć jednakowych ekranów: przed każdym pilotem PFD i ND, pośrodku dwa ekrany ECAM o silnikach i systemach.", [-16.3, 0.3, 0.5]),
             el("Osłona z FCU", "Daszek nad ekranami chroni je przed słońcem. Na nim panel autopilota (FCU): pokrętła prędkości, kursu, wysokości i wznoszenia.", [-16.15, 0.62, 0.0]),
-            el("Pedestał", "Konsola między fotelami: komputery nawigacyjne (MCDU), dźwignie, radia.", [-15.35, -0.05, 0.0]),
-            el("Dźwignie ciągu", "Dwie dźwignie z zatrzaskami CL, FLX/MCT i TOGA. Do tyłu – odwracacz ciągu.", [-15.83, 0.06, -0.09]),
+            el("Pedestał", "Konsola między fotelami: komputery nawigacyjne (MCDU), dźwignie, radia.", [-15.50, -0.10, 0.0]),
+            el("Dźwignie ciągu", "Dwie dźwignie z zatrzaskami CL, FLX/MCT i TOGA. Do tyłu – odwracacz ciągu. Czerwony przycisk z boku wyłącza automat ciągu.", [-15.79, 0.09, 0.0]),
+            el("Koła trymera", "Dwa czarno-białe koła po bokach dźwigni ciągu przestawiają statecznik poziomy. W locie kręci nimi komputer, a pilot może je obrócić ręką.", [-15.76, 0.0, 0.09]),
+            el("Dźwignia klap", "Pięć położeń: 0, 1, 2, 3 i FULL. Wysuwa klapy z tyłu skrzydła i sloty z przodu, żeby samolot mógł lecieć wolniej.", [-15.586, -0.02, -0.08]),
             el("Panel górny", "Przełączniki systemów: paliwo, prąd, hydraulika, klimatyzacja, światła. Zgaszony przycisk znaczy: wszystko w porządku.", [-15.4, 1.2, 0.0]),
             el("Sidestick", "Mały drążek z boku fotela zamiast wolantu. Ruch sidesticka trafia do komputerów sterowania lotem.", [-15.9, 0.27, 0.87]),
             el("Fotel kapitana", "Kapitan siedzi po lewej, pierwszy oficer po prawej. Fotele przesuwają się elektrycznie.", [-14.95, 0.55, 0.77]),
@@ -832,7 +830,7 @@ fn cockpit() -> Module {
             .inside(),
             Tab::new(
                 "PFD – przyrządy lotu",
-                view([-15.78, 0.43, 0.541], [-16.34, 0.264, 0.541]),
+                view([-15.67, 0.445, 0.552], [-16.231, 0.282, 0.552]),
                 "Na środku **sztuczny horyzont**: niebieskie niebo, brązowa ziemia, żółty symbol samolotu. \
                  Gdy samolot się przechyla, horyzont obraca się na ekranie.\n\n\
                  Po lewej taśma **prędkości** (w węzłach), po prawej **wysokości** (w stopach) i prędkości \
@@ -1411,7 +1409,7 @@ fn tail() -> Module {
 /* ------------------------------------------------------------------ systemy */
 
 /// Ujęcie dolnego ekranu ECAM z fotela między pilotami.
-const SD_VIEW: ([f32; 3], [f32; 3]) = ([-15.78, 0.21, -0.012], [-16.27, 0.057, -0.012]);
+const SD_VIEW: ([f32; 3], [f32; 3]) = ([-15.68, 0.245, -0.013], [-16.18, 0.110, -0.013]);
 
 fn sys_tab(title: &'static str, page: f32, text: &'static str) -> Tab {
     Tab::new(title, view(SD_VIEW.0, SD_VIEW.1), text)
@@ -1616,7 +1614,7 @@ fn variants() -> Module {
                  systemy – pilot z uprawnieniem na A320 może latać każdym z nich po krótkim szkoleniu.\n\n\
                  Różnią się **długością kadłuba**: Airbus dokłada albo wycina kawałki przed skrzydłem i za nim. \
                  Tak powstały krótsze **A318** i **A319** oraz dłuższy **A321**. Później doszła nowa wersja **neo** \
-                 z oszczędniejszymi silnikami. W pozostałych modułach pokazujemy zwykły A320ceo z silnikami CFM56.",
+                 z oszczędniejszymi silnikami. Wszędzie indziej pokazujemy zwykły A320ceo z silnikami CFM56.",
             ),
             variant_tab(
                 "A318 – najkrótszy",
@@ -1730,8 +1728,7 @@ fn fuselage() -> Module {
                  podłogą są dwie **ładownie**, a między nimi **centropłat** – środek skrzydła – i wnęka podwozia.\n\n\
                  Z tyłu kabinę zamyka **gródź tylna** w kształcie kopuły. Za nią, w zwężającym się ogonie, nie ma już \
                  ciśnienia – są tam okucia usterzenia, **rejestratory lotu** i APU.",
-            ))
-            .spot([-6.0, 1.6, 0.6]),
+            )),
             bare(Tab::new(
                 "Konstrukcja kadłuba",
                 view([-5.0, 1.4, -8.5], [-9.0, -0.4, 1.2]),
@@ -1743,8 +1740,7 @@ fn fuselage() -> Module {
                  Każdy otwór osłabia kadłub, więc drzwi i wyjścia mają mocne **ramy** (pomarańczowe), a każde okno – \
                  własną ramkę. Na wręgach leżą poprzeczne **belki podłogi** (fioletowe), a na nich **szyny foteli**: \
                  fotele są do nich przykręcone, więc linia lotnicza może zmienić układ kabiny.",
-            ))
-            .spot([-9.0, 0.6, 1.6]),
+            )),
             bare(Tab::new(
                 "Centropłat i podwozie",
                 view([-2.6, -0.4, -8.8], [-1.3, -1.35, 0.5]),
@@ -1754,8 +1750,7 @@ fn fuselage() -> Module {
                  Za centropłatem chowają się koła podwozia głównego. W spodzie kadłuba jest tam wielki otwór \
                  bez wręg i podłużnic, więc obciążenia przejmuje mocna belka w osi kadłuba – **belka kilowa** \
                  (różowa), jak kil łodzi. Nad kołami jest strop wnęki, a za nią ściana, która zamyka ją od tyłu.",
-            ))
-            .spot([-2.9, -0.7, 1.4]),
+            )),
             bare(Tab::new(
                 "Ciśnienie i gródź tylna",
                 view([9.6, 1.2, -5.6], [13.6, 0.2, 0.6]),
@@ -1768,8 +1763,7 @@ fn fuselage() -> Module {
                  Szczelną część zamykają dwie **grodzie**. Przednia, za radarem, jest płaska. Tylna (różowa) jest \
                  **wypukłą kopułą** jak dno puszki z napojem – taki kształt najlepiej znosi ciśnienie. Usztywniają \
                  ją promieniowe żebra, a na obwodzie trzyma ją mocny pierścień.",
-            ))
-            .spot([13.75, 0.95, 0.5]),
+            )),
             bare(Tab::new(
                 "Przedział awioniki",
                 view([-10.2, -0.5, -4.6], [-13.0, -1.15, 0.7]),
@@ -1778,8 +1772,7 @@ fn fuselage() -> Module {
                  Każdy komputer to zamknięta skrzynka wsuwana na półkę i podłączana wtyczką z tyłu. Gdy się zepsuje, \
                  mechanik wymienia ją w kilka minut i samolot leci dalej, a uszkodzona skrzynka jedzie do warsztatu. \
                  Skrzynki są chłodzone powietrzem z wentylatorów, bo w zwartym przedziale robi się gorąco.",
-            ))
-            .spot([-13.0, -0.6, 0.9]),
+            )),
             fus_lab(
                 "Ciśnienie i klimatyzacja",
                 FusMode::Press,
@@ -1869,7 +1862,7 @@ fn fus_lab(title: &'static str, m: FusMode, text: &'static str) -> Tab {
 
 /// Ekran nawigacyjny kapitana z bliska (kokpit, lot).
 fn nd_tab(title: &'static str, text: &'static str) -> Tab {
-    Tab::new(title, view([-15.8, 0.42, 0.345], [-16.34, 0.264, 0.345]), text)
+    Tab::new(title, view([-15.69, 0.440, 0.352], [-16.231, 0.282, 0.352]), text)
         .inside()
         .focus(Part::Radar)
         .plane(|p| {
@@ -1917,8 +1910,7 @@ fn radar() -> Module {
                  Antena porusza się tu tylko na pokaz – na ziemi radar zwykle nie nadaje.",
             )
             .focus(Part::Radar)
-            .plane(|p| p.radome = 1.0)
-            .spot([-17.4, 0.25, 0.6]),
+            .plane(|p| p.radome = 1.0),
             Tab::new(
                 "Wiązka i przemiatanie",
                 view([16.0, 10.0, 30.0], [-48.0, -9.0, -6.0]),
@@ -1983,7 +1975,7 @@ fn radar() -> Module {
             .ctl(Ctl::Toggle { field: Field::E(EP::Wxt), label: "Tryb WX+T (turbulencje)" }),
             Tab::new(
                 "Uskok wiatru przy podejściu",
-                view([-15.78, 0.43, 0.541], [-16.34, 0.264, 0.541]),
+                view([-15.67, 0.445, 0.552], [-16.231, 0.282, 0.552]),
                 "Pod burzą może powstać gwałtowny prąd powietrza w dół (**mikroburst**): powietrze uderza w ziemię \
                  i rozlewa się na boki. Samolot podchodzący do lądowania najpierw dostaje wiatr w nos i przybywa mu \
                  prędkości. Zaraz potem wpada w prąd w dół i wiatr w ogon – traci prędkość i wysokość tuż nad ziemią. \
@@ -2054,8 +2046,8 @@ fn recorders() -> Module {
         icon: icon::RECORD,
         part: Some(Part::Recorders),
         elements: vec![
-            el("Rejestrator parametrów (FDR)", "Zapisuje ostatnie 25 godzin lotu: prędkość, wysokość, położenie sterów, pracę silników i setki innych wartości.", [14.45, 0.32, 0.5]),
-            el("Rejestrator rozmów (CVR)", "Nagrywa dźwięk w kokpicie: rozmowy pilotów, łączność radiową i ostrzeżenia.", [14.45, 0.32, 0.22]),
+            el("Rejestrator parametrów (FDR)", "Zapisuje ostatnie 25 godzin lotu: prędkość, wysokość, położenie sterów, pracę silników i setki innych wartości.", [14.45, 0.15, 0.5]),
+            el("Rejestrator rozmów (CVR)", "Nagrywa dźwięk w kokpicie: rozmowy pilotów, łączność radiową i ostrzeżenia.", [14.45, 0.15, 0.22]),
             el("Lokalizator podwodny", "Mały walec na przodzie skrzynki. Po zanurzeniu w wodzie przez 90 dni wysyła sygnał, po którym nurkowie znajdują skrzynkę.", [14.27, 0.12, 0.5]),
             el("Nadajnik awaryjny (ELT)", "Skrzynka pod sufitem tylnej części kabiny z anteną na grzbiecie kadłuba. Przy silnym uderzeniu sama się włącza i wysyła przez satelity sygnał z położeniem samolotu do służb ratunkowych.", (crate::model::a320_rec::elt_ant() + Vec3::new(0.0, 0.35, 0.0)).to_array()),
             el("Gródź tylna", "Rejestratory stoją za nią, w tylnej części kadłuba – przy wypadku ta część najczęściej zostaje najmniej zniszczona.", [13.6, 0.35, 0.5]),
@@ -2071,8 +2063,7 @@ fn recorders() -> Module {
                  znaleźć wśród szczątków. Jedna zapisuje **parametry lotu** (FDR), druga **dźwięk w kokpicie** (CVR).\n\n\
                  Rejestratory pomagają nie tylko po wypadkach. Badacze odtwarzają z nich każdy incydent, a linie \
                  lotnicze na co dzień analizują dane z lotów, żeby wychwycić błędy, zanim dojdzie do czegoś groźnego.",
-            )
-            .spot([14.45, 0.55, 0.2]),
+            ),
             rec_tab(
                 "Rejestrator parametrów (FDR)",
                 view([13.6, 0.55, -0.6], [14.45, 0.15, 0.5]),
@@ -2084,8 +2075,7 @@ fn recorders() -> Module {
                  da się odtworzyć lot sekunda po sekundzie.\n\n\
                  Dane trafiają do **pamięci półprzewodnikowej** (jak w pendrivie) zamkniętej w osobnym, opancerzonym \
                  module – reszta skrzynki może się zniszczyć, ten moduł musi przetrwać.",
-            )
-            .spot([14.45, 0.4, 0.5]),
+            ),
             rec_tab(
                 "Rejestrator rozmów (CVR)",
                 view([13.6, 0.5, -0.8], [14.45, 0.15, 0.22]),
@@ -2096,8 +2086,7 @@ fn recorders() -> Module {
                  **25 godzin**. Nagranie rusza samo po uruchomieniu samolotu.\n\n\
                  Nagrania z CVR są chronione: służą tylko do wyjaśniania wypadków i incydentów, nie do oceniania \
                  pilotów na co dzień.",
-            )
-            .spot([14.45, 0.4, 0.22]),
+            ),
             rec_lab(
                 "Co jest w środku",
                 RecMode::Build,
@@ -2139,9 +2128,9 @@ fn flight() -> Module {
     let g = -3.7;
     Module {
         id: "cykl",
-        title: "Cykl lotu",
-        summary: "Od stanowiska do stanowiska: wypychanie, rozruch, kołowanie, start, przelot, lądowanie i wjazd na stanowisko",
-        icon: icon::AIRPLANE_TAKEOFF,
+        title: "Lotnisko",
+        summary: "Stanowisko postojowe, linia wjazdu, droga kołowania i pas startowy",
+        icon: icon::ROAD_HORIZON,
         part: None,
         elements: vec![
             el("Stanowisko postojowe", "Miejsce przy terminalu. Samolot staje kołem przednim na linii stopu, a czerwone linie wyznaczają strefę, do której wjeżdżają pojazdy obsługi.", [-8.0, g, -9.0]),
@@ -2156,9 +2145,8 @@ fn flight() -> Module {
                 "Samolot zarabia tylko wtedy, gdy lata. A320 robi zwykle **4–6 lotów dziennie**, a między nimi stoi na \
                  ziemi tylko ok. **30–45 minut**: pasażerowie wysiadają i wsiadają, bagaż jest wyładowywany i ładowany, \
                  kabina sprzątana, a samolot tankowany.\n\n\
-                 Ten moduł pokazuje jeden **cykl lotu** na lotnisku z jednym pasem: wypychanie i rozruch silników, \
-                 kołowanie i start, przelot, podejście i lądowanie, aż po wjazd na stanowisko. Każdy etap ma swoją \
-                 zakładkę i rusza sam. Czas kołowania i przelotu jest skrócony.",
+                 To małe lotnisko z jednym pasem. Cały lot – od wypychania po wjazd na stanowisko – pokazują scenariusze \
+                 „Lot krok po kroku”. Czas kołowania i przelotu jest w nich skrócony.",
             ))
             .plane(|p| {
                 p.door = 1.0;
@@ -2221,5 +2209,22 @@ fn flight() -> Module {
                 Anim::Arrival,
             ),
         ],
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn scenarios_are_all_on_the_list() {
+        let t = super::topic();
+        for m in &t.modules {
+            let left: Vec<_> = m.tabs.iter().skip(1).map(|x| x.title).collect();
+            assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
+            assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
+        }
+        assert_eq!(t.scenario_count(), 109);
+        assert_eq!(t.scenario_order().count(), 109);
+        // adres `podzespół:0` i `kategoria:n` nie może być dwuznaczny
+        assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }
 }

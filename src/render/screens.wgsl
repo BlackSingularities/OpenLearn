@@ -27,5 +27,8 @@ fn vs_screen(@location(0) p: vec3<f32>, @location(1) uv: vec2<f32>, @location(2)
 fn fs_screen(f: VOut) -> @location(0) vec4<f32> {
     let c = textureSample(atlas, samp, f.uv).rgb;
     // zgaszony ekran: prawie czarna szyba
-    return vec4<f32>(mix(vec3<f32>(0.004, 0.005, 0.006), c, f.bright), 1.0);
+    let l = mix(vec3<f32>(0.0006, 0.0007, 0.0009), c, f.bright);
+    // obraz sceny egui czyta jeszcze raz jako sRGB – bez tego kodowania barwy ekranów wychodziły za ciemne
+    let g = select(1.055 * pow(l, vec3<f32>(1.0 / 2.4)) - 0.055, l * 12.92, l <= vec3<f32>(0.0031308));
+    return vec4<f32>(g, 1.0);
 }

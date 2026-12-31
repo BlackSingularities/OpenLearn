@@ -1,4 +1,4 @@
-//! Stan programu: gdzie jesteśmy (strona główna, model, moduł, zakładka), scena 3D i jej animacja.
+//! Stan programu: gdzie jesteśmy (strona główna, model, podzespół, scenariusz), scena 3D i jej animacja.
 
 use eframe::egui;
 use glam::Vec3;
@@ -14,9 +14,26 @@ use crate::ui;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Loc {
     pub topic: usize,
-    /// `None` – spacer dookoła całego modelu.
+    /// Podzespół; `None` – cały model (albo scenariusz).
     pub module: Option<usize>,
-    pub tab: usize,
+    /// Scenariusz: kategoria i pozycja na jej liście.
+    #[serde(default)]
+    pub scene: Option<(usize, usize)>,
+}
+
+impl Loc {
+    pub fn whole(topic: usize) -> Self {
+        Self { topic, module: None, scene: None }
+    }
+    pub fn module(topic: usize, m: usize) -> Self {
+        Self { topic, module: Some(m), scene: None }
+    }
+    pub fn scene(topic: usize, at: (usize, usize)) -> Self {
+        Self { topic, module: None, scene: Some(at) }
+    }
+    fn valid(&self, topics: &[Topic]) -> bool {
+        topics.get(self.topic).is_some_and(|t| self.module.is_none_or(|m| m < t.modules.len()) && self.scene.is_none_or(|s| self.module.is_none() && t.scenario(s).is_some()))
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,8 +122,13 @@ pub struct App {
     pub update: crate::updater::Shared,
     /// Zakończony scenariusz, który można powtórzyć przyciskiem w górnym pasku.
     pub replay: Option<Replay>,
-    /// Kliknięty element modułu (strona główna modułu).
+    /// Kliknięty podpis podzespołu – kamera stoi blisko tej części.
     pub element: Option<usize>,
+    /// Rozwinięta kategoria scenariuszy i lista podzespołów w panelu po prawej.
+    pub open_cat: Option<usize>,
+    pub open_parts: bool,
+    /// Po zmianie miejsca panel przewija się do wybranej pozycji (licznik klatek).
+    pub reveal: u8,
     /// Laboratorium zakładki (mała symulacja: położenie samolotu, stery, opływ).
     pub tl: crate::tl::Sim,
 }
@@ -129,7 +151,7 @@ impl App {
         let view: (bool, bool) = cc.storage.and_then(|s| eframe::get_value(s, VIEW_KEY)).unwrap_or((true, false));
         // OPENLEARN_VIEW=cząsteczki,obracanie (0/1) – ustawienia widoku do zrzutu
         let view = std::env::var("OPENLEARN_VIEW").ok().map(|v| v.split(',').map(|x| x.trim() == "1").collect::<Vec<_>>()).filter(|v| v.len() == 2).map(|v| (v[0], v[1])).unwrap_or(view);
-        let loc = saved.filter(|l| l.topic < topics.len() && l.module.is_none_or(|m| m < topics[l.topic].modules.len()) && topics[l.topic].tabs(l.module).len() > l.tab).unwrap_or(Loc { topic: 0, module: None, tab: 0 });
+        let loc = saved.filter(|l| l.valid(&topics)).unwrap_or(Loc::whole(0));
         let first = &topics[0].tour[0];
         let cam = Camera::new(Shot { eye: first.view.eye * 1.25, target: first.view.target });
         let update: crate::updater::Shared = std::sync::Arc::new(std::sync::Mutex::new(crate::updater::State::Idle));
@@ -156,6 +178,9 @@ impl App {
             update,
             replay: None,
             element: None,
+            open_cat: loc.scene.map(|s| s.0),
+            open_parts: true,
+            reveal: 0,
             tl: crate::tl::Sim::default(),
         }
     }
@@ -165,12 +190,44 @@ impl App {
     }
 
     pub fn tab(&self) -> &crate::lesson::Tab {
-        &self.topic().tabs(self.loc.module)[self.loc.tab]
+        let t = self.topic();
+        match self.loc.scene.and_then(|s| t.scenario(s)) {
+            Some(s) => &s.tab,
+            None => t.home(self.loc.module),
+        }
     }
 
-    /// Strona główna modułu albo widok całości – tylko tu samolot jest klikalny (złota zasada).
+    /// Podzespół albo widok całości – tylko tu są podpisy części i samolot jest klikalny (złota zasada).
     pub fn module_home(&self) -> bool {
-        self.screen == Screen::Lesson && (self.loc.module.is_none() || self.loc.tab == 0)
+        self.screen == Screen::Lesson && self.loc.scene.is_none()
+    }
+
+    /// Ujęcie z danych lekcji (z wnętrza – razem z samolotem).
+    fn fly_view(&mut self, s: Shot, inside: bool) {
+        // ujęcia z wnętrza (kokpit, kabina) jadą z samolotem – także gdy ten przechyla się w locie
+        if inside {
+            let world = self.scene.nodes[node::WORLD as usize];
+            self.scene.cam.fly_to_local(s, glam::Vec3::Y, world);
+        } else {
+            self.scene.cam.fly_to(s, false);
+        }
+    }
+
+    /// Kliknięcie podpisu podzespołu: zbliżenie na tę część z opisem; `None` – powrót do widoku podzespołu.
+    pub fn zoom_element(&mut self, i: Option<usize>) {
+        let Some(m) = self.loc.module else { return };
+        let view = self.tab().view;
+        let at = i.and_then(|i| self.topic().modules[m].elements.get(i)).map(|e| e.at);
+        self.element = at.and(i);
+        let home = Shot { eye: view.eye, target: view.target };
+        // przekroje i wnętrza: część widać przez zdjętą ścianę, więc kierunek zostaje; z zewnątrz – ujęcie, w którym
+        // nic części nie zasłania (np. gondola silnika podwozia)
+        let open = view.inside || self.tab().half != 0.0 || self.tab().cutaway;
+        let shot = at.map_or(home, |at| {
+            let s = close_up(home, at, view.inside);
+            if open { s } else { clear_shot(s, |o, d| self.scene.picker.pick(o, d, &self.scene.nodes).map(|h| h.1)) }
+        });
+        self.fly_view(shot, view.inside);
     }
 
     /// Przejście do miejsca w lekcji: kamera przelatuje, stan sceny wraca do ustawień zakładki.
@@ -179,19 +236,17 @@ impl App {
         self.loc = loc;
         let tab = self.tab();
         let (view, scene, auto) = (tab.view, tab.scene, tab.auto);
-        // ujęcia z wnętrza (kokpit, kabina) jadą z samolotem – także gdy ten przechyla się w locie
-        if view.inside {
-            let world = self.scene.nodes[node::WORLD as usize];
-            self.scene.cam.fly_to_local(Shot { eye: view.eye, target: view.target }, glam::Vec3::Y, world);
-        } else {
-            self.scene.cam.fly_to(Shot { eye: view.eye, target: view.target }, view.inside);
-        }
+        self.fly_view(Shot { eye: view.eye, target: view.target }, view.inside);
         self.scene.cam.min_hfov = if view.wide > 0.0 { view.wide } else { 56.0 }.to_radians();
         self.target = scene;
         self.running = auto.map(|a| Running { anim: a, start: self.time, looping: true });
         self.caption = None;
         self.replay = None;
         self.element = None;
+        if let Some((c, _)) = loc.scene {
+            self.open_cat = Some(c);
+        }
+        self.reveal = 3;
         self.tl = crate::tl::Sim::default();
         // scenariusze ruszają same (bez przycisku „Rozpocznij”); po końcu – „Jeszcze raz” w górnym pasku
         let play = self.tab().controls.iter().find_map(|c| if let crate::lesson::Ctl::Play { anim, .. } = c { Some(*anim) } else { None });
@@ -212,18 +267,31 @@ impl App {
     }
 
     pub fn open_topic(&mut self, topic: usize) {
-        self.go(Loc { topic, module: None, tab: 0 });
+        self.go(Loc::whole(topic));
     }
 
     pub fn open_module(&mut self, module: usize) {
-        self.go(Loc { topic: self.loc.topic, module: Some(module), tab: 0 });
+        self.go(Loc::module(self.loc.topic, module));
+    }
+
+    /// Miejsce obok bieżącego: scenariusze jeden po drugim przez wszystkie kategorie, podzespoły po kolei.
+    pub fn beside(&self, d: i32) -> Option<Loc> {
+        let (t, k) = (self.topic(), self.loc.topic);
+        if let Some(s) = self.loc.scene {
+            let all: Vec<_> = t.scenario_order().collect();
+            let i = all.iter().position(|x| *x == s)? as i32 + d;
+            return all.get(usize::try_from(i).ok()?).map(|x| Loc::scene(k, *x));
+        }
+        match self.loc.module.map_or(-1, |m| m as i32) + d {
+            -1 if d < 0 => Some(Loc::whole(k)),
+            i if i >= 0 && (i as usize) < t.modules.len() => Some(Loc::module(k, i as usize)),
+            _ => None,
+        }
     }
 
     pub fn step(&mut self, d: i32) {
-        let n = self.topic().tabs(self.loc.module).len() as i32;
-        let t = (self.loc.tab as i32 + d).clamp(0, n - 1) as usize;
-        if t != self.loc.tab {
-            self.go(Loc { tab: t, ..self.loc });
+        if let Some(l) = self.beside(d) {
+            self.go(l);
         }
     }
 
@@ -234,17 +302,17 @@ impl App {
         self.target = rest_state();
     }
 
-    /// Wstecz: zakładka → strona główna modułu → cały model → strona główna programu.
+    /// Wstecz: zbliżenie części → podzespół albo scenariusz → cały model → strona główna programu.
     pub fn back(&mut self) {
         if self.palette.is_some() {
             self.palette = None;
         } else if self.help {
             self.help = false;
         } else if self.screen == Screen::Home {
-        } else if self.loc.module.is_some() && self.loc.tab > 0 {
-            self.go(Loc { tab: 0, ..self.loc });
-        } else if self.loc.module.is_some() {
-            self.go(Loc { module: None, tab: 0, ..self.loc });
+        } else if self.element.is_some() {
+            self.zoom_element(None);
+        } else if self.loc.module.is_some() || self.loc.scene.is_some() {
+            self.go(Loc::whole(self.loc.topic));
         } else {
             self.home();
         }
@@ -566,6 +634,43 @@ impl App {
     }
 }
 
+/// Zbliżenie na część: ten sam kierunek patrzenia co w widoku podzespołu, trzy razy bliżej.
+fn close_up(home: Shot, at: Vec3, inside: bool) -> Shot {
+    let v = home.eye - at;
+    let d = v.length().max(0.01);
+    let near = if inside { 0.35 } else { 0.9 };
+    Shot { eye: at + v / d * (d * 0.35).max(near).min(d), target: at }
+}
+
+/// Obraca ujęcie dookoła części, gdy `hit` (odległość do pierwszej przeszkody na promieniu) mówi, że coś ją
+/// zasłania; wygrywa najmniejszy obrót z wolnym widokiem.
+fn clear_shot(s: Shot, hit: impl Fn(Vec3, Vec3) -> Option<f32>) -> Shot {
+    let v = s.eye - s.target;
+    let d = v.length();
+    // ile metrów przed częścią stoi przeszkoda (część sama ma grubość – do 0,6 m się nie liczy)
+    let hidden = |eye: Vec3| hit(eye, (s.target - eye) / d).map_or(0.0, |h| (d - h - 0.6).max(0.0));
+    let mut best = (hidden(s.eye), s.eye);
+    if best.0 <= 0.0 {
+        return s;
+    }
+    let el = (v.y / d).clamp(-1.0, 1.0).asin();
+    for k in 1..=6 {
+        for (sign, up) in [(1.0f32, 0.0f32), (-1.0, 0.0), (1.0, 0.3), (-1.0, 0.3)] {
+            let turn = k as f32 * 0.45;
+            let e = (el + up).min(1.3);
+            let flat = glam::Quat::from_rotation_y(sign * turn) * Vec3::new(v.x, 0.0, v.z).normalize_or(Vec3::Z);
+            let mut eye = s.target + (flat * e.cos() + Vec3::Y * e.sin()) * d;
+            // nie pod płytą lotniska
+            eye.y = eye.y.max(-3.2);
+            let score = hidden(eye) + turn * 0.8 + up;
+            if score < best.0 {
+                best = (score, eye);
+            }
+        }
+    }
+    Shot { eye: best.1, ..s }
+}
+
 impl App {
     fn preview_camera() -> Option<Shot> {
         let input = std::env::var("OPENLEARN_CAM").ok()?;
@@ -576,14 +681,14 @@ impl App {
     }
 
     fn preview_location(&mut self, at: &str) {
-        let (m, t) = at.split_once(':').unwrap_or((at, "0"));
-        let module = self.topic().module(m);
-        let tab = t.parse().unwrap_or(0);
-        self.go(Loc { topic: 0, module, tab });
+        let (id, n) = at.split_once(':').unwrap_or((at, "0"));
+        let t = &self.topics[0];
+        let scene = t.scenarios.iter().position(|c| c.id == id).map(|c| (c, n.parse().unwrap_or(0))).filter(|s| t.scenario(*s).is_some());
+        self.go(Loc { topic: 0, module: t.module(id), scene });
     }
 
-    /// Zrzuty do dokumentacji: `OPENLEARN_SHOT=plik.png` i opcjonalnie `OPENLEARN_AT=moduł:zakładka`
-    /// (`-` – widok całości, `home` – strona główna). Program ustawia widok, czeka i kończy pracę.
+    /// Zrzuty do dokumentacji: `OPENLEARN_SHOT=plik.png` i opcjonalnie `OPENLEARN_AT=podzespół:0`
+    /// albo `kategoria:n` – scenariusz (`-` – widok całości, `home` – strona główna). Program ustawia widok, czeka i kończy pracę.
     fn auto_shot(&mut self, ctx: &egui::Context) {
         let frame = ctx.cumulative_frame_nr();
         let Ok(path) = std::env::var("OPENLEARN_SHOT") else {
@@ -619,9 +724,9 @@ impl App {
                         }
                     }
                 }
-                // OPENLEARN_EL=n – kliknięty podpis elementu modułu (dymek z opisem) do zrzutów
+                // OPENLEARN_EL=n – kliknięty podpis podzespołu (zbliżenie i dymek z opisem) do zrzutów
                 if let Some(e) = std::env::var("OPENLEARN_EL").ok().and_then(|v| v.parse::<usize>().ok()) {
-                    self.element = Some(e);
+                    self.zoom_element(Some(e));
                 }
                 if let Some(s) = std::env::var("OPENLEARN_PLAY").ok().and_then(|v| v.parse::<f64>().ok()) {
                     if let Some(c) = self.tab().controls.iter().find_map(|c| if let crate::lesson::Ctl::Play { anim, .. } = c { Some(*anim) } else { None }) {
@@ -639,10 +744,10 @@ impl App {
                 self.tl.t += s;
             }
         }
-        // OPENLEARN_NEXT=klatka:zakładka – przejście do innej zakładki tego samego modułu w trakcie (jak kliknięcie)
-        if let Some((f, t)) = std::env::var("OPENLEARN_NEXT").ok().and_then(|v| v.split_once(':').and_then(|(f, t)| Some((f.parse::<u64>().ok()?, t.parse::<usize>().ok()?)))) {
+        // OPENLEARN_NEXT=klatka:miejsce:n – przejście w inne miejsce lekcji w trakcie (jak kliknięcie)
+        if let Some((f, at)) = std::env::var("OPENLEARN_NEXT").ok().and_then(|v| v.split_once(':').and_then(|(f, at)| Some((f.parse::<u64>().ok()?, at.to_string())))) {
             if frame == f {
-                self.go(Loc { tab: t, ..self.loc });
+                self.preview_location(&at);
             }
         }
         // OPENLEARN_CAM=ex,ey,ez,tx,ty,tz – ujęcie kamery do zrzutu
@@ -720,5 +825,38 @@ impl eframe::App for App {
         }
         eframe::set_value(storage, STORE_KEY, &self.loc);
         eframe::set_value(storage, VIEW_KEY, &(self.particles_on, self.rotate_on));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn close_up_stays_on_the_line_of_sight() {
+        let home = Shot { eye: Vec3::new(0.0, 0.0, 10.0), target: Vec3::ZERO };
+        let s = close_up(home, Vec3::ZERO, false);
+        assert!((s.eye - Vec3::new(0.0, 0.0, 3.5)).length() < 1e-4);
+        // blisko: nie bliżej niż 0,9 m, ale nigdy dalej niż w widoku podzespołu
+        assert!((close_up(Shot { eye: Vec3::Z * 2.0, ..home }, Vec3::ZERO, false).eye.z - 0.9).abs() < 1e-4);
+        assert!((close_up(Shot { eye: Vec3::Z * 0.2, ..home }, Vec3::ZERO, true).eye.z - 0.2).abs() < 1e-4);
+    }
+
+    #[test]
+    fn close_up_goes_around_an_obstacle() {
+        // ściana x = 0 przed częścią w (−3, 0, 0): z prawej zasłania, z boku nie
+        let wall = |o: Vec3, d: Vec3| (o.x > 0.0 && d.x < 0.0).then(|| -o.x / d.x);
+        let s = clear_shot(Shot { eye: Vec3::new(5.0, 0.0, 0.0), target: Vec3::new(-3.0, 0.0, 0.0) }, wall);
+        assert!(s.eye.x < 1.0, "{:?}", s.eye);
+        // wolny widok zostaje bez zmian
+        let free = Shot { eye: Vec3::new(-9.0, 0.0, 0.0), target: Vec3::new(-3.0, 0.0, 0.0) };
+        assert_eq!(clear_shot(free, wall).eye, free.eye);
+    }
+
+    #[test]
+    fn saved_places_are_checked() {
+        let t = crate::topics::all();
+        assert!(Loc::whole(0).valid(&t) && Loc::module(0, 3).valid(&t) && Loc::scene(0, (0, 0)).valid(&t));
+        assert!(!Loc::whole(9).valid(&t) && !Loc::module(0, 99).valid(&t) && !Loc::scene(0, (0, 99)).valid(&t));
     }
 }

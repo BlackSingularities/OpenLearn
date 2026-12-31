@@ -38,8 +38,10 @@ niżej z autorem i licencją.
   producentów. Wszystko zbudowane w kodzie z tych liczb, bez gotowych siatek.
 - **Kabina i ładownie A320** – podłoga, rzędy foteli, schowki, kuchnie i toalety z pomiarów wnętrza we własnym
   modelu autora; kontenery LD3-45 i ładownie z dokumentacji Airbusa. Zbudowane w kodzie, bez gotowych siatek.
-- **Obraz ekranów kokpitu A320** – PFD, ND, E/WD i SD rysowane w kodzie od zera według ogólnodostępnych opisów
-  kokpitu Airbusa; kładzione na szybki ekranów modelu kokpitu (wyżej).
+- **Obraz ekranów kokpitu A320** – PFD, ND, E/WD, SD, ISIS, MCDU, zegar i radia rysowane w kodzie od zera (także pismo),
+  według ogólnodostępnych opisów kokpitu Airbusa; kładzione na szybki ekranów modelu kokpitu (wyżej). Zdjęcia
+  prawdziwych ekranów służyły tylko do porównania układu i barw – żadnego nie ma w programie.
+- **Dźwignie ciągu i dźwignia klap A320** – bryły zbudowane w kodzie (`src/model/a320_cockpit.rs`), bez gotowej siatki.
 - **Skrzydło, usterzenie i systemy A320** – położenia klap, zakresy wychyleń sterów i parametry systemów
   (hydraulika 3000 psi, sieć 115 V/400 Hz i 28 V, zbiorniki paliwa, upust powietrza) według ogólnodostępnych opisów
   Airbusa A320; strony dolnego ekranu ECAM (HYD, ELEC, FUEL, BLEED) rysowane w kodzie od zera, uproszczone.

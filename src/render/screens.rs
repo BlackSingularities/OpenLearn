@@ -11,7 +11,7 @@ use super::{COLOR, DEPTH, SAMPLES};
 /// Rozmiar atlasu (piksele).
 pub const ATLAS: [u32; 2] = [2560, 2048];
 const LEVELS: u32 = 6;
-const MAX_QUADS: usize = 24;
+const MAX_QUADS: usize = 48;
 
 /// Wycinek atlasu na ekranie w kokpicie: narożniki (lewy górny, prawy górny, prawy dolny, lewy dolny) w układzie
 /// świata, prostokąt w atlasie (piksele: x0, y0, x1, y1) i jasność (0 – zgaszony).

@@ -447,7 +447,7 @@ pub fn state(md: CkMode, t: f32) -> State {
             s.knobs.guard = ramp(t, at(3) + 1.6, at(3) + 2.4);
             s.act = match stage {
                 0 if t > alarm + 0.4 && t < alarm + 5.2 => Some((m::MASTER_WARN, "MASTER WARN")),
-                1 if u(1) > 0.6 && u(1) < 4.6 => Some((m::thr_grip(0), "dźwignia ciągu 1 – IDLE")),
+                1 if u(1) > 0.6 && u(1) < 4.6 => Some((m::thr_grip(0, s.knobs.thr.map_or(0.6, |q| q[0])), "dźwignia ciągu 1 – IDLE")),
                 2 if u(2) > 0.8 && u(2) < 5.0 => Some((m::ENG_MASTER[0], "ENG MASTER 1 – OFF")),
                 3 if u(3) > 0.8 && u(3) < 6.0 => Some((m::FIRE_PB, "ENG 1 FIRE")),
                 4 if t > shot - 1.2 && t < shot + 2.5 => Some((m::AGENT_1, "AGENT 1")),
@@ -522,9 +522,9 @@ pub fn shot(md: CkMode, t: f32) -> (i32, Vec3, Vec3) {
     let u = t - story::start(stg, i);
     let v = |n: i32, e: [f32; 3], q: [f32; 3]| (n, Vec3::from_array(e), Vec3::from_array(q));
     // ujęcia wspólne: sam ND, panel EFIS z ND, ekrany ECAM, dźwignie i panel ENG, panel FIRE, FCU, FCU z ekranami kapitana
-    let nd = v(1, [-15.98, 0.365, 0.345], [-16.34, 0.264, 0.345]);
+    let nd = v(1, [-15.86, 0.390, 0.352], [-16.231, 0.282, 0.352]);
     let efis = v(2, [-15.62, 0.56, 0.27], [-16.2, 0.385, 0.265]);
-    let ecam = v(3, [-15.80, 0.31, -0.012], [-16.3, 0.165, -0.012]);
+    let ecam = v(3, [-15.68, 0.33, -0.013], [-16.2, 0.180, -0.013]);
     let eng = v(4, [-15.42, 0.30, 0.03], [-15.68, -0.07, 0.0]);
     let fcu = v(6, [-15.76, 0.605, 0.01], [-16.05, 0.538, 0.0]);
     let both = v(7, [-15.42, 0.60, 0.27], [-16.2, 0.385, 0.25]);

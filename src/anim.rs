@@ -255,7 +255,7 @@ impl Anim {
                 if t < 4.0 {
                     p.run = 0.0;
                     p.apu = 0.0;
-                    Some("Samolot zimny i ciemny: działają tylko akumulatory")
+                    Some("Silniki i APU stoją – samolot ma tylko prąd z płyty lotniska")
                 } else if t < 11.0 {
                     p.run = 0.0;
                     p.apu = 1.0;

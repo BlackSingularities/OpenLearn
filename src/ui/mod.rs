@@ -56,7 +56,7 @@ pub fn keys(app: &mut App, ctx: &egui::Context) {
             app.step(1);
         }
         if home {
-            app.go(crate::app::Loc { module: None, tab: 0, ..app.loc });
+            app.open_topic(app.loc.topic);
         }
     }
     if help {

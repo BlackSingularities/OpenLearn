@@ -1,5 +1,5 @@
 //! Odtwarzacz lekcji: scena 3D na całe okno, górny pasek i panel boczny ze szkła (jak w Grani),
-//! podpisy części i numery zakładek na modelu, dymek scenariusza.
+//! klikalne podpisy części na modelu, lista scenariuszy i podzespołów, dymek scenariusza.
 
 use eframe::egui::{self, Color32, FontId, RichText, Sense, Stroke};
 
@@ -30,7 +30,7 @@ fn hint(app: &App, ui: &egui::Ui) {
     ui.painter().text(
         r.left_bottom() + egui::vec2(16.0, -14.0 - theme::note_height(ui.ctx())),
         egui::Align2::LEFT_BOTTOM,
-        format!("{}  obrót · prawy przycisk – przesuwanie · kółko – zbliżenie · ← → zakładki · F1 pomoc", icon::MOUSE),
+        format!("{}  obrót · prawy przycisk – przesuwanie · kółko – zbliżenie · ← → poprzedni i następny · F1 pomoc", icon::MOUSE),
         FontId::proportional(12.0),
         Color32::from_white_alpha(130),
     );
@@ -54,11 +54,11 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
     if resp.hovered() && scroll.abs() > 0.0 {
         app.scene.cam.zoom(scroll / 60.0);
     }
-    // wskazywanie części tylko tam, gdzie wolno kliknąć (widok całości i strona główna modułu)
+    // wskazywanie części tylko tam, gdzie wolno kliknąć (widok całości i podzespół, nie zbliżenie części)
     app.hover = None;
-    if app.module_home() && !resp.dragged() {
+    if app.module_home() && app.element.is_none() && !resp.dragged() {
         if let Some(pos) = resp.hover_pos() {
-            // części otwartego modułu nie podświetlają się pod kursorem – i tak już tu jesteśmy
+            // części otwartego podzespołu nie podświetlają się pod kursorem – i tak już tu jesteśmy
             let here = app.loc.module;
             let part = app.pick(pos).filter(|&p| here.is_none() || app.topic().module_of(p) != here);
             app.hover = part;
@@ -68,11 +68,7 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
         let target = app.topic().module_of(part);
         let current = app.loc.module.is_some() && target == app.loc.module;
         let name = part.name();
-        let tip = match target {
-            Some(_) if current => format!("{name} – ten moduł"),
-            Some(m) => format!("{name} – kliknij, żeby otworzyć moduł „{}”", app.topic().modules[m].title),
-            None => format!("{name} – moduł w przygotowaniu"),
-        };
+        let tip = if target.is_some() && !current { format!("{name} – kliknij, żeby zobaczyć z bliska") } else { name.to_string() };
         if !current && target.is_some() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
         }
@@ -106,14 +102,16 @@ fn overlays(app: &mut App, ui: &mut egui::Ui) {
     }
     if app.module_home() {
         let taken = elements(app, ui, &p);
-        let taken = links(app, ui, &p, &taken);
-        numbers(app, ui, &p, &taken);
+        // przy zbliżeniu części zostają tylko podpisy tego podzespołu
+        if app.element.is_none() {
+            links(app, ui, &p, &taken);
+        }
     }
     super::lab::draw(app, ui);
     caption(app, &p);
 }
 
-/// Podpisy wszystkich elementów modułu (złota zasada: tylko na stronie głównej modułu); kliknięty – opis w panelu.
+/// Podpisy wszystkich części podzespołu; kliknięty przybliża część i pokazuje jej opis w dymku.
 fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Rect> {
     let Some(m) = app.loc.module else { return Vec::new() };
     let els = app.topic().modules[m].elements.clone();
@@ -125,12 +123,14 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
             continue;
         }
         let g = p.layout_no_wrap(e.name.to_string(), FontId::proportional(12.5), theme::PAPER);
-        let r = egui::Rect::from_center_size(s, g.size() + egui::vec2(16.0, 8.0));
+        // wybrana część stoi pośrodku widoku: jej podpis z opisem jest wyżej, żeby jej nie zasłaniać
+        let up = if app.element == Some(i) { app.scene.rect.height() * 0.2 } else { 0.0 };
+        let r = egui::Rect::from_center_size(s - egui::vec2(0.0, up), g.size() + egui::vec2(16.0, 8.0));
         items.push((i, s, r, g));
     }
     spread_labels(&mut items.iter_mut().map(|it| &mut it.2).collect::<Vec<_>>());
     let taken: Vec<egui::Rect> = items.iter().map(|it| it.2).collect();
-    let mut open = None;
+    let (mut open, mut click) = (None, None);
     for (i, s, r, g) in items {
         if !r.expand(2.0).contains(s) {
             let end = r.center() + (s - r.center()).clamp(-r.size() / 2.0, r.size() / 2.0);
@@ -142,7 +142,7 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
         p.rect_filled(r, r.height() / 2.0, if on { accent.gamma_multiply(0.45) } else { Color32::from_rgba_premultiplied(16, 18, 22, 210) });
         p.galley(r.center() - g.size() / 2.0, g, theme::PAPER);
         if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            app.element = if app.element == Some(i) { None } else { Some(i) };
+            click = Some((app.element != Some(i)).then_some(i));
         }
         if app.element == Some(i) {
             open = Some((r, i));
@@ -150,14 +150,17 @@ fn elements(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter) -> Vec<egui::Re
     }
     if let Some((r, i)) = open {
         let e = els[i];
-        bubble(ui.ctx(), r, e.name, e.desc, accent, app.scene.rect);
+        bubble(ui.ctx(), r, e.desc, app.scene.rect);
+    }
+    if let Some(i) = click {
+        app.zoom_element(i);
     }
     taken
 }
 
-/// Dymek z opisem przy klikniętym podpisie (zamiast ramki w panelu bocznym): pod podpisem, a gdy brak miejsca –
-/// nad nim, w granicach sceny, ze strzałką do podpisu. Rysowany nad wszystkimi podpisami.
-pub fn bubble(ctx: &egui::Context, anchor: egui::Rect, _title: &str, desc: &str, col: Color32, scene: egui::Rect) {
+/// Dymek z opisem przy klikniętym podpisie (zamiast ramki w panelu bocznym): nad podpisem, a gdy brak miejsca –
+/// pod nim, w granicach sceny, ze strzałką do podpisu. Rysowany nad wszystkimi podpisami.
+fn bubble(ctx: &egui::Context, anchor: egui::Rect, desc: &str, scene: egui::Rect) {
     // bez tytułu (nazwa jest na samym podpisie), tekst wyjustowany, tło lekko przezroczyste
     let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("dymek-podpisu")));
     let w = 300.0f32;
@@ -165,7 +168,7 @@ pub fn bubble(ctx: &egui::Context, anchor: egui::Rect, _title: &str, desc: &str,
     let tw = w - 24.0;
     let th = justify_paint(&p, &spans, tw, 13.0, Some(theme::PAPER_2), None);
     let h = th + 20.0;
-    let below = anchor.bottom() + 10.0 + h < scene.bottom() - 8.0;
+    let below = anchor.top() - 10.0 - h < scene.top() + TOP_BAR_H + 8.0;
     let x = (anchor.center().x - w / 2.0).clamp(scene.left() + 8.0, (scene.right() - w - 8.0).max(scene.left() + 8.0));
     let y = if below { anchor.bottom() + 10.0 } else { anchor.top() - 10.0 - h };
     let rect = egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(w, h));
@@ -177,14 +180,13 @@ pub fn bubble(ctx: &egui::Context, anchor: egui::Rect, _title: &str, desc: &str,
     };
     let fill = Color32::from_rgba_unmultiplied(22, 25, 31, 225);
     // bez obramowania: samo tło i strzałka do podpisu
-    let _ = col;
     p.rect_filled(rect, 10.0, fill);
     p.add(egui::Shape::convex_polygon(tip.to_vec(), fill, Stroke::NONE));
     justify_paint(&p, &spans, tw, 13.0, Some(theme::PAPER_2), Some(rect.min + egui::vec2(12.0, 10.0)));
 }
 
-/// Podpisy-odnośniki części samolotu do innych modułów (widok całości i strona główna modułu).
-fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rect]) -> Vec<egui::Rect> {
+/// Podpisy-odnośniki części samolotu do innych podzespołów (widok całości i podzespół).
+fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rect]) {
     let mut taken = taken.to_vec();
     // podpisy-odnośniki części (inne moduły)
     let labels = app.topic().labels.clone();
@@ -229,50 +231,6 @@ fn links(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rec
             if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                 app.open_module(m);
             }
-        }
-    }
-    taken
-}
-
-/// Numery zakładek modułu na modelu – każdy przy części, o której jest zakładka (strona główna modułu). Numer
-/// ma obok tytuł zakładki: wypełniona tabliczka z numerem w kółku – inna niż ciemne podpisy elementów z lupką.
-fn numbers(app: &mut App, ui: &mut egui::Ui, p: &egui::Painter, taken: &[egui::Rect]) {
-    let Some(m) = app.loc.module else { return };
-    let mut taken = taken.to_vec();
-    let spots: Vec<(usize, glam::Vec3, &'static str)> = app.topic().modules[m].tabs.iter().enumerate().filter_map(|(i, t)| Some((i, t.spot?, t.title))).filter(|s| s.0 != 0).collect();
-    // zero (strona główna modułu) nie ma znacznika – to zakładka, na której te znaczniki widać
-    for (i, at, title) in spots {
-        let Some(s) = app.project(at) else { continue };
-        if !app.scene.rect.contains(s) {
-            continue;
-        }
-        let g = p.layout_no_wrap(title.to_string(), FontId::new(12.5, theme::bold()), theme::ON_ACCENT);
-        const D: f32 = 22.0;
-        let size = egui::vec2(4.0 + D + 7.0 + g.size().x + 10.0, D + 6.0);
-        // tabliczka zaczyna się kółkiem z numerem w punkcie części; gdy zasłania inny podpis – zsuwa się niżej
-        let mut r = egui::Rect::from_min_size(s - egui::vec2(4.0 + D / 2.0, size.y / 2.0), size);
-        for _ in 0..8 {
-            if !taken.iter().any(|t| t.expand(2.0).intersects(r)) {
-                break;
-            }
-            r = r.translate(egui::vec2(0.0, r.height() + 3.0));
-        }
-        taken.push(r);
-        let resp = ui.interact(r, egui::Id::new(("numer", i)), Sense::click());
-        let on = app.loc.tab == i;
-        let hot = resp.hovered() || on;
-        let c = r.left_center() + egui::vec2(4.0 + D / 2.0, 0.0);
-        if c.distance(s) > 3.0 {
-            p.line_segment([s, c], Stroke::new(1.0_f32, theme::BRASS.gamma_multiply(0.7)));
-            p.circle_filled(s, 2.5, theme::BRASS);
-        }
-        // tabliczka wypełniona barwą akcentu, numer w ciemnym kółku – podpisy elementów są ciemne z obwódką
-        p.rect_filled(r, 5.0, if hot { theme::PAPER } else { theme::BRASS });
-        p.circle_filled(c, D / 2.0, Color32::from_rgb(16, 18, 22));
-        p.text(c, egui::Align2::CENTER_CENTER, i.to_string(), FontId::new(13.0, theme::bold()), theme::BRASS);
-        p.galley(egui::pos2(c.x + D / 2.0 + 7.0, r.center().y - g.size().y / 2.0), g, theme::ON_ACCENT);
-        if resp.on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
-            app.go(Loc { tab: i, ..app.loc });
         }
     }
 }
@@ -349,50 +307,51 @@ fn top_bar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
     });
 }
 
-/// Ścieżka: temat › moduł › zakładka. Zakładka „0” to strona główna poziomu wyżej, więc nie ma własnego
-/// ogniwa. Każde ogniwo ma rozwijak z sąsiednimi pozycjami, a ostatnie – strzałkę z tym, co jest poziom niżej.
-fn breadcrumb(app: &App, ui: &mut egui::Ui) -> Option<Loc> {
+/// Ścieżka: temat › podzespół albo temat › kategoria › scenariusz. Każde ogniwo ma rozwijak z sąsiednimi
+/// pozycjami, a na widoku całości ostatnia strzałka prowadzi do podzespołów.
+fn breadcrumb(app: &mut App, ui: &mut egui::Ui) -> Option<Loc> {
     let loc = app.loc;
-    let topic = app.topic();
+    let k = loc.topic;
     let mut nav = None;
-    let tabs = topic.tabs(loc.module);
-    let has_tab = loc.tab > 0;
-    // temat
-    let topics: Vec<(&str, bool)> = app.topics.iter().enumerate().map(|(k, t)| (t.title, k == loc.topic)).collect();
-    let last = loc.module.is_none() && !has_tab;
-    if crumb(ui, topic.title, last) {
-        nav = Some(Loc { module: None, tab: 0, ..loc });
+    let mut open_cat = None;
+    let topic = app.topic();
+    let topics: Vec<(&str, bool)> = app.topics.iter().enumerate().map(|(i, t)| (t.title, i == k)).collect();
+    if crumb(ui, topic.title, loc == Loc::whole(k)) {
+        nav = Some(Loc::whole(k));
     }
-    if let Some(k) = menu(ui, "temat", &topics, None) {
-        nav = Some(Loc { topic: k, module: None, tab: 0 });
+    if let Some(i) = menu(ui, "temat", &topics) {
+        nav = Some(Loc::whole(i));
     }
-    // moduł
-    if let Some(m) = loc.module {
+    let mods: Vec<(&str, bool)> = topic.modules.iter().enumerate().map(|(i, m)| (m.title, Some(i) == loc.module)).collect();
+    if let Some((c, i)) = loc.scene {
+        let cat = &topic.scenarios[c];
         sep(ui);
-        if crumb(ui, topic.modules[m].title, !has_tab) {
-            nav = Some(Loc { tab: 0, ..loc });
+        if crumb(ui, cat.title, false) {
+            open_cat = Some(c);
         }
-        let mods: Vec<(&str, bool)> = topic.modules.iter().enumerate().map(|(k, md)| (md.title, k == m)).collect();
-        if let Some(k) = menu(ui, "moduł", &mods, None) {
-            nav = Some(Loc { module: Some(k), tab: 0, ..loc });
+        let cats: Vec<(&str, bool)> = topic.scenarios.iter().enumerate().map(|(j, x)| (x.title, j == c)).collect();
+        if let Some(j) = menu(ui, "kategoria", &cats) {
+            nav = Some(Loc::scene(k, (j, 0)));
         }
-    }
-    // zakładki (od 1 – zero to strona główna poziomu)
-    let list: Vec<(&str, bool)> = tabs.iter().enumerate().skip(1).map(|(k, t)| (t.title, k == loc.tab)).collect();
-    if has_tab {
         sep(ui);
-        crumb(ui, tabs[loc.tab].title, true);
-        if let Some(k) = menu(ui, "zakładka", &list, None) {
-            nav = Some(Loc { tab: k + 1, ..loc });
+        crumb(ui, cat.items[i].tab.title, true);
+        let list: Vec<(&str, bool)> = cat.items.iter().enumerate().map(|(j, x)| (x.tab.title, j == i)).collect();
+        if let Some(j) = menu(ui, "scenariusz", &list) {
+            nav = Some(Loc::scene(k, (c, j)));
         }
-    } else if !list.is_empty() {
-        // poziom niżej: zakładki, a w spacerze dookoła modelu także moduły
-        let mods: Vec<(&str, bool)> = if loc.module.is_none() { topic.modules.iter().map(|md| (md.title, false)).collect() } else { vec![] };
-        let mut all = list.clone();
-        all.extend(mods.iter().copied());
-        if let Some(k) = menu(ui, "dalej", &all, Some(list.len())) {
-            nav = Some(if k < list.len() { Loc { tab: k + 1, ..loc } } else { Loc { module: Some(k - list.len()), tab: 0, ..loc } });
+    } else if let Some(m) = loc.module {
+        sep(ui);
+        if crumb(ui, topic.modules[m].title, true) {
+            nav = Some(loc);
         }
+        if let Some(i) = menu(ui, "podzespół", &mods) {
+            nav = Some(Loc::module(k, i));
+        }
+    } else if let Some(i) = menu(ui, "dalej", &mods) {
+        nav = Some(Loc::module(k, i));
+    }
+    if let Some(c) = open_cat {
+        (app.open_cat, app.reveal) = (Some(c), 3);
     }
     nav
 }
@@ -413,9 +372,8 @@ fn crumb(ui: &mut egui::Ui, text: &str, strong: bool) -> bool {
     c
 }
 
-/// Rozwijak przy ogniwie: lista pozycji (bieżąca wyróżniona); `split` – od której pozycji zaczyna się druga
-/// grupa (oddzielona kreską i podpisem „Moduły”). Zwraca numer wybranej pozycji.
-fn menu(ui: &mut egui::Ui, id: &str, items: &[(&str, bool)], split: Option<usize>) -> Option<usize> {
+/// Rozwijak przy ogniwie: lista pozycji (bieżąca wyróżniona). Zwraca numer wybranej pozycji.
+fn menu(ui: &mut egui::Ui, id: &str, items: &[(&str, bool)]) -> Option<usize> {
     let glyph = if id == "dalej" { icon::CARET_RIGHT } else { icon::CARET_DOWN };
     // tuż przy tekście ogniwa (bez zwykłego odstępu między elementami paska)
     if id != "dalej" {
@@ -426,18 +384,15 @@ fn menu(ui: &mut egui::Ui, id: &str, items: &[(&str, bool)], split: Option<usize
     ui.spacing_mut().button_padding = pad;
     let resp = resp.on_hover_text(match id {
         "temat" => "Inne tematy",
-        "moduł" => "Inne moduły",
-        "zakładka" => "Inne zakładki",
-        _ => "Co dalej",
+        "podzespół" => "Inne podzespoły",
+        "kategoria" => "Inne grupy scenariuszy",
+        "scenariusz" => "Inne scenariusze",
+        _ => "Podzespoły",
     });
     let mut out = None;
     egui::Popup::menu(&resp).width(260.0).show(|ui| {
         ui.set_min_width(240.0);
         for (k, (name, on)) in items.iter().enumerate() {
-            if Some(k) == split && k < items.len() {
-                ui.separator();
-                ui.label(RichText::new("Moduły").size(11.5).color(theme::PAPER_3));
-            }
             let t = RichText::new(*name).size(14.0).color(if *on { theme::BRASS } else { theme::PAPER });
             if ui.add(egui::Button::new(if *on { t.family(theme::bold()) } else { t }).fill(Color32::TRANSPARENT).min_size(egui::vec2(0.0, 28.0))).clicked() {
                 out = Some(k);
@@ -461,23 +416,140 @@ fn sidebar(app: &mut App, ctx: &egui::Context, screen: egui::Rect) {
             ui.set_height(inner.height().max(0.0));
             // bez nagłówka modułu (ikona, nazwa, opis, „Cały samolot”) – to samo jest w ścieżce w górnym pasku
             let footer_h = 52.0;
-            egui::ScrollArea::vertical().id_salt(("tresc", app.loc.module, app.loc.tab)).auto_shrink([false, false]).max_height(ui.available_height() - footer_h).show(ui, |ui| {
+            let mut area = egui::ScrollArea::vertical().id_salt("tresc").auto_shrink([false, false]).max_height(ui.available_height() - footer_h);
+            // podzespół i widok całości zaczynają się od góry; do scenariusza lista przewija się sama
+            if app.reveal > 0 && app.loc.scene.is_none() {
+                area = area.vertical_scroll_offset(0.0);
+            }
+            area.show(ui, |ui| {
                 ui.set_width(inner.width() - 12.0);
                 body(app, ui);
             });
+            app.reveal = app.reveal.saturating_sub(1);
             footer(app, ui);
         });
     });
 }
 
+/// Treść panelu: opis podzespołu albo całego modelu, a pod nim dwie rozwijane listy – scenariusze i podzespoły.
 fn body(app: &mut App, ui: &mut egui::Ui) {
+    if app.loc.scene.is_none() {
+        let title = app.tab().title;
+        ui.vertical_centered(|ui| ui.label(RichText::new(title).size(24.0).family(theme::bold())));
+        ui.add_space(6.0);
+        lesson_text(app, ui);
+        ui.add_space(12.0);
+    }
+    ui.label(theme::kicker("Scenariusze"));
+    ui.add_space(2.0);
+    scenario_list(app, ui);
+    ui.add_space(12.0);
+    let n = app.topic().modules.len();
+    if fold_row(ui, icon::CUBE, "Podzespoły", n, app.open_parts, false).clicked() {
+        app.open_parts = !app.open_parts;
+    }
+    if app.open_parts {
+        for i in 0..n {
+            let (ic, title) = (app.topic().modules[i].icon, app.topic().modules[i].title);
+            if item_row(ui, ic, title, app.loc.module == Some(i)).clicked() {
+                app.open_module(i);
+            }
+        }
+    }
+}
+
+/// Kaskadowa lista scenariuszy: kategoria rozwija się w miejscu, a wybrany scenariusz pokazuje pod sobą treść.
+fn scenario_list(app: &mut App, ui: &mut egui::Ui) {
+    let at = app.loc.scene;
+    let mut go = None;
+    for c in 0..app.topic().scenarios.len() {
+        let (ic, title, n) = {
+            let k = &app.topic().scenarios[c];
+            (k.icon, k.title, k.items.len())
+        };
+        let open = app.open_cat == Some(c);
+        if fold_row(ui, ic, title, n, open, at.is_some_and(|s| s.0 == c)).clicked() {
+            app.open_cat = (!open).then_some(c);
+        }
+        if !open {
+            continue;
+        }
+        let mut last = "";
+        for i in 0..n {
+            let (sub, name) = {
+                let s = &app.topic().scenarios[c].items[i];
+                (s.sub, s.tab.title)
+            };
+            if !sub.is_empty() && sub != last {
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.add_space(42.0);
+                    ui.label(RichText::new(sub).size(12.0).color(theme::PAPER_3));
+                });
+                last = sub;
+            }
+            let on = at == Some((c, i));
+            let resp = item_row(ui, "", name, on);
+            if !on {
+                if resp.clicked() {
+                    go = Some(Loc::scene(app.loc.topic, (c, i)));
+                }
+                continue;
+            }
+            if app.reveal > 0 {
+                resp.scroll_to_me(Some(egui::Align::Min));
+            }
+            ui.add_space(8.0);
+            lesson_text(app, ui);
+            ui.add_space(10.0);
+        }
+        ui.add_space(6.0);
+    }
+    if let Some(l) = go {
+        app.go(l);
+    }
+}
+
+/// Nagłówek rozwijanej grupy: ikona, nazwa, liczba pozycji i strzałka.
+fn fold_row(ui: &mut egui::Ui, glyph: &str, text: &str, n: usize, open: bool, here: bool) -> egui::Response {
+    let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 40.0), Sense::click());
+    theme::focus_ring(ui, &resp, r, 10.0);
+    let p = ui.painter();
+    p.rect_filled(r, 10.0, Color32::from_white_alpha(if resp.hovered() { 20 } else if open { 13 } else { 6 }));
+    let c = if here { theme::BRASS } else { theme::PAPER };
+    p.text(r.left_center() + egui::vec2(21.0, 0.0), egui::Align2::CENTER_CENTER, glyph, FontId::proportional(18.0), c);
+    p.text(r.left_center() + egui::vec2(42.0, 0.0), egui::Align2::LEFT_CENTER, text, FontId::new(14.5, theme::bold()), c);
+    p.text(r.right_center() - egui::vec2(34.0, 0.0), egui::Align2::RIGHT_CENTER, n.to_string(), FontId::proportional(12.5), theme::PAPER_3);
+    p.text(r.right_center() - egui::vec2(18.0, 0.0), egui::Align2::CENTER_CENTER, if open { icon::CARET_DOWN } else { icon::CARET_RIGHT }, FontId::proportional(12.0), theme::PAPER_3);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Pozycja rozwiniętej grupy, wcięta pod nagłówkiem; wybrana – na jaśniejszym tle.
+fn item_row(ui: &mut egui::Ui, glyph: &str, text: &str, on: bool) -> egui::Response {
+    let (full, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 32.0), Sense::click());
+    let r = egui::Rect::from_min_max(full.min + egui::vec2(30.0, 0.0), full.max);
+    theme::focus_ring(ui, &resp, r, 8.0);
+    let p = ui.painter();
+    if on || resp.hovered() {
+        p.rect_filled(r, 8.0, if on { theme::BRASS_DIM } else { Color32::from_white_alpha(14) });
+    }
+    let c = if on { theme::BRASS } else { theme::PAPER_2 };
+    let mut x = 12.0;
+    if !glyph.is_empty() {
+        p.text(r.left_center() + egui::vec2(18.0, 0.0), egui::Align2::CENTER_CENTER, glyph, FontId::proportional(15.0), c);
+        x = 36.0;
+    }
+    p.text(r.left_center() + egui::vec2(x, 0.0), egui::Align2::LEFT_CENTER, text, if on { FontId::new(14.0, theme::bold()) } else { FontId::proportional(14.0) }, c);
+    resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+/// Ramki z wynikami, tekst i kontrolki bieżącego miejsca lekcji.
+fn lesson_text(app: &mut App, ui: &mut egui::Ui) {
     let accent = theme::rgb(app.topic().accent);
-    let (title, text, controls) = {
+    let (text, controls) = {
         let t = app.tab();
-        (t.title, t.text, t.controls.clone())
+        (t.text, t.controls.clone())
     };
-    ui.vertical_centered(|ui| ui.label(RichText::new(title).size(24.0).family(theme::bold())));
-    ui.add_space(6.0);
     // ramki z wynikami i wykresami nakładek modułu – pod tytułem, na całą szerokość
     super::card::show(ui);
     let w = ui.available_width();
@@ -499,7 +571,7 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
                     let mt = app.topic().modules[m].title;
                     let mi = app.topic().modules[m].icon;
                     ui.add_space(2.0);
-                    let label = format!("{mi}  Otwórz moduł: {}  {}", mt.to_lowercase(), icon::ARROW_RIGHT);
+                    let label = format!("{mi}  Zobacz: {}  {}", mt.to_lowercase(), icon::ARROW_RIGHT);
                     if ui.add(theme::primary(&label)).clicked() {
                         app.open_module(m);
                     }
@@ -520,20 +592,6 @@ fn body(app: &mut App, ui: &mut egui::Ui) {
                 control(app, ui, c);
             }
         });
-    }
-    // opis klikniętego podpisu (element modułu albo część silnika) jest w dymku przy podpisie, nie tutaj
-    if app.loc.module.is_none() && !app.topic().modules.is_empty() {
-        ui.add_space(14.0);
-        ui.label(theme::kicker("Podzespoły – kliknij albo wybierz z listy"));
-        for i in 0..app.topic().modules.len() {
-            let (ic, t, s) = {
-                let m = &app.topic().modules[i];
-                (m.icon, m.title, m.summary)
-            };
-            if theme::row(ui, ic, t, Some(s), false).clicked() {
-                app.open_module(i);
-            }
-        }
     }
 }
 
@@ -689,11 +747,15 @@ fn control(app: &mut App, ui: &mut egui::Ui, c: &Ctl) {
 }
 
 fn footer(app: &mut App, ui: &mut egui::Ui) {
-    let tabs = app.topic().tabs(app.loc.module);
-    let n = tabs.len();
-    let i = app.loc.tab;
-    let prev = (i > 0).then(|| tabs[i - 1].title);
-    let next = (i + 1 < n).then(|| tabs[i + 1].title);
+    let name = |l: Option<Loc>| {
+        let t = app.topic();
+        l.map(|l| match (l.scene.and_then(|s| t.scenario(s)), l.module) {
+            (Some(s), _) => s.tab.title,
+            (_, Some(m)) => t.modules[m].title,
+            _ => "Cały samolot",
+        })
+    };
+    let (prev, next) = (name(app.beside(-1)), name(app.beside(1)));
     ui.add_space(6.0);
     ui.columns(2, |c| {
         if let Some(t) = prev {
@@ -717,8 +779,9 @@ fn help(app: &mut App, ctx: &egui::Context) {
             ("Lewy przycisk + przeciągnij", "obrót kamery"),
             ("Prawy przycisk + przeciągnij", "przesuwanie"),
             ("Kółko myszy", "zbliżenie i oddalenie"),
-            ("Kliknięcie części", "moduł podzespołu (widok całości i zakładka 0)"),
-            ("← →", "poprzednia i następna zakładka"),
+            ("Kliknięcie części", "podzespół z podpisami"),
+            ("Kliknięcie podpisu", "zbliżenie części i jej opis"),
+            ("← →", "poprzedni i następny scenariusz albo podzespół"),
             ("Esc", "wstecz"),
             ("Home", "cały model"),
             ("Ctrl+K", "szukaj w lekcjach"),

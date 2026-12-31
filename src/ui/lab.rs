@@ -37,7 +37,7 @@ fn bold(p: &Painter, at: Pos2, a: Align2, s: impl ToString, size: f32, c: Color3
 /// Ramka z wynikami w panelu bocznym pod tytułem zakładki (na całą szerokość); zwraca malarza ramki
 /// i jej wnętrze. Tytuł taki sam jak tytuł zakładki (tuż nad ramką) – pomijany.
 fn panel(app: &App, p: &Painter, h: f32, title: &str) -> (Painter, Rect) {
-    let named = app.loc.module.is_none() || title != app.tab().title;
+    let named = app.loc.scene.is_none() || title != app.tab().title;
     let head = if named { 32.0 } else { 14.0 };
     let (cp, rect) = super::card::alloc(p.ctx(), h - 32.0 + head);
     cp.rect_filled(rect, 12.0, Color32::from_white_alpha(9));

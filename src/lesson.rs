@@ -1,6 +1,6 @@
-//! Lekcje: model (temat) → moduły (podzespoły) → zakładki. Treść to zwykłe dane w Ruście; tekst
-//! zakładki używa lekkiego zapisu: akapity rozdziela pusty wiersz, `**pogrubienie**`, `[[moduł]]` –
-//! przycisk przejścia do modułu.
+//! Lekcje: model (temat) ma podzespoły (widok z klikalnymi podpisami części) i osobną listę scenariuszy
+//! ułożoną w kategorie. Treść to zwykłe dane w Ruście; tekst używa lekkiego zapisu: akapity rozdziela
+//! pusty wiersz, `**pogrubienie**`, `[[podzespół]]` – przycisk przejścia do podzespołu.
 
 use glam::Vec3;
 
@@ -304,8 +304,6 @@ pub struct Tab {
     pub controls: Vec<Ctl>,
     /// Scenariusz włączany od razu po wejściu (pętla).
     pub auto: Option<Anim>,
-    /// Miejsce numeru zakładki na modelu.
-    pub spot: Option<Vec3>,
     /// Przekrój samolotu płaszczyzną symetrii (1 – zdjęta prawa połowa, −1 – lewa, 0 – brak).
     pub half: f32,
     /// Lewy silnik w przekroju (wycięta ćwiartka osłon od strony zewnętrznej).
@@ -318,7 +316,7 @@ pub struct Tab {
 
 impl Tab {
     pub fn new(title: &'static str, view: View, text: &'static str) -> Self {
-        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, par: par_defaults() }, controls: Vec::new(), auto: None, spot: None, half: 0.0, cutaway: false, tl: None, flow: false }
+        Self { title, text, view, focus: None, scene: SceneState { plane: PlaneState::default(), night: false, par: par_defaults() }, controls: Vec::new(), auto: None, half: 0.0, cutaway: false, tl: None, flow: false }
     }
     pub fn focus(mut self, p: Part) -> Self {
         self.focus = Some(p);
@@ -338,10 +336,6 @@ impl Tab {
     }
     pub fn auto(mut self, a: Anim) -> Self {
         self.auto = Some(a);
-        self
-    }
-    pub fn spot(mut self, p: [f32; 3]) -> Self {
-        self.spot = Some(Vec3::from_array(p));
         self
     }
     /// Ustawia parametr zakładki.
@@ -380,7 +374,7 @@ impl Tab {
     }
 }
 
-/// Element modułu: podpis na stronie głównej modułu (nazwa, opis po kliknięciu, miejsce na modelu).
+/// Element podzespołu: klikalny podpis (nazwa, opis w dymku po kliknięciu, miejsce na modelu).
 #[derive(Clone, Copy, Debug)]
 pub struct Element {
     pub name: &'static str,
@@ -394,9 +388,38 @@ pub struct Module {
     pub summary: &'static str,
     pub icon: &'static str,
     pub part: Option<Part>,
-    /// Elementy modułu – podpisy wszystkich części na stronie głównej modułu (zakładka „0”).
+    /// Podpisy wszystkich części podzespołu; kliknięcie podpisu przybliża część.
     pub elements: Vec<Element>,
+    /// Widok podzespołu (pierwszy) i scenariusze, które `Topic::arrange` przenosi na wspólną listę.
     pub tabs: Vec<Tab>,
+}
+
+/// Scenariusz na liście; `sub` – podpis grupy wewnątrz kategorii (pusty – bez podpisu).
+pub struct Scenario {
+    pub sub: &'static str,
+    pub tab: Tab,
+}
+
+/// Kategoria scenariuszy (rozwijana pozycja listy).
+pub struct Category {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub icon: &'static str,
+    pub items: Vec<Scenario>,
+}
+
+/// Plan listy: skąd wziąć scenariusze kategorii.
+pub struct Shelf {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub icon: &'static str,
+    pub places: &'static [Place],
+}
+
+pub struct Place {
+    pub sub: &'static str,
+    pub module: &'static str,
+    pub titles: &'static [&'static str],
 }
 
 pub struct Topic {
@@ -407,6 +430,8 @@ pub struct Topic {
     /// Spacer dookoła modelu.
     pub tour: Vec<Tab>,
     pub modules: Vec<Module>,
+    /// Scenariusze w kategoriach, niezależnie od podzespołów.
+    pub scenarios: Vec<Category>,
     /// Punkty podpisów części na widoku ogólnym.
     pub labels: Vec<(Part, Vec3)>,
 }
@@ -418,14 +443,40 @@ impl Topic {
     pub fn module_of(&self, part: Part) -> Option<usize> {
         self.modules.iter().position(|m| m.part == Some(part))
     }
-    pub fn tabs(&self, module: Option<usize>) -> &[Tab] {
+    /// Widok podzespołu albo całego modelu.
+    pub fn home(&self, module: Option<usize>) -> &Tab {
         match module {
-            Some(i) => &self.modules[i].tabs,
-            None => &self.tour,
+            Some(i) => &self.modules[i].tabs[0],
+            None => &self.tour[0],
         }
     }
-    pub fn tab_count(&self) -> usize {
-        self.tour.len() + self.modules.iter().map(|m| m.tabs.len()).sum::<usize>()
+    pub fn scenario(&self, (c, i): (usize, usize)) -> Option<&Scenario> {
+        self.scenarios.get(c)?.items.get(i)
+    }
+    pub fn scenario_count(&self) -> usize {
+        self.scenarios.iter().map(|c| c.items.len()).sum()
+    }
+    /// Wszystkie scenariusze po kolei (przyciski „poprzedni” i „następny”).
+    pub fn scenario_order(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        self.scenarios.iter().enumerate().flat_map(|(c, k)| (0..k.items.len()).map(move |i| (c, i)))
+    }
+
+    /// Przenosi scenariusze z podzespołów na listę według planu; podzespołom zostaje sam widok z podpisami.
+    pub fn arrange(mut self, plan: &[Shelf]) -> Self {
+        for shelf in plan {
+            let mut items = Vec::new();
+            for pl in shelf.places {
+                for title in pl.titles {
+                    let tabs = self.modules.iter_mut().find(|m| m.id == pl.module).map(|m| &mut m.tabs);
+                    match tabs.and_then(|t| t.iter().skip(1).position(|x| x.title == *title).map(|k| t.remove(k + 1))) {
+                        Some(tab) => items.push(Scenario { sub: pl.sub, tab }),
+                        None => debug_assert!(false, "brak scenariusza „{title}” w podzespole „{}”", pl.module),
+                    }
+                }
+            }
+            self.scenarios.push(Category { id: shelf.id, title: shelf.title, icon: shelf.icon, items });
+        }
+        self
     }
 }
 
