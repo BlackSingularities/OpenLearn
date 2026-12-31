@@ -9,6 +9,7 @@ pub mod a320_cockpit;
 pub mod a320_ckmesh;
 pub mod a320_ctrl;
 pub mod a320_doors;
+pub mod a320_flaps;
 pub mod a320_gear;
 pub mod a320_gearbay;
 pub mod a320_lights;

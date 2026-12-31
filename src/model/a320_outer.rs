@@ -7,7 +7,7 @@
 
 use glam::{Mat4, Vec3};
 
-use super::a320::{fus_row, hinge, node, wing_chord, wing_pt, Part, DX, DY};
+use super::a320::{fus_row, node, wing_chord, wing_pt, Part, DX, DY};
 use super::a320_ckmesh;
 use crate::geom::{MeshBuilder, F_SKIN};
 
@@ -37,16 +37,6 @@ fn target(o: u8) -> (Part, u32, bool, u32) {
         // odprowadzacze ładunków na nieruchomej końcówce skrzydła (jeden wypada jeszcze na lotce)
         _ => (Part::Wing, node::STATIC, false, 0),
     }
-}
-
-/// Przednie końce owiewek prowadnic (układ samolotu, lewe skrzydło): wewnętrzna, środkowa, zewnętrzna.
-const TRACK_NOSE: [Vec3; 3] = [Vec3::new(-1.30, -1.05, 4.86), Vec3::new(-1.23, -0.55, 8.26), Vec3::new(0.20, -0.17, 11.89)];
-/// Opadanie owiewki przy klapach FULL.
-const TRACK_DROOP: f32 = 15.0;
-
-/// Owiewki prowadnic dla położenia klap `f` (0–1): przód trzyma się skrzydła, tył opada za klapą.
-pub fn track_poses(f: f32) -> [Mat4; 3] {
-    TRACK_NOSE.map(|p| hinge(p, p + Vec3::Z, -(TRACK_DROOP * f.clamp(0.0, 1.0)).to_radians()))
 }
 
 pub fn add(mesh: &mut MeshBuilder) {
@@ -80,6 +70,49 @@ pub fn add(mesh: &mut MeshBuilder) {
         let s = (v.pos[0] - a) / (b - a);
         if (0.06..0.995).contains(&s) {
             v.pos[1] = v.pos[1].min(wing_pt(z, s, false).y - 0.002);
+        }
+    }
+    split_fairings(mesh, from);
+}
+
+/// Dzieli owiewki prowadnic na szwie: przód zostaje przy skrzydle, tył opada z klapą (`a320_flaps`).
+fn split_fairings(mesh: &mut MeshBuilder, from: usize) {
+    use super::a320_flaps::{seam, N_FAIR};
+    use crate::geom::Vertex;
+    let tag = |part: u32, n: u32| part & !node::bits(511) | node::bits(n);
+    let tris = std::mem::take(&mut mesh.idx);
+    for t in tris.chunks(3) {
+        let v = [mesh.verts[t[0] as usize], mesh.verts[t[1] as usize], mesh.verts[t[2] as usize]];
+        let n = node::of(v[0].part) as u32;
+        if (t[0] as usize) < from || !(node::TRACK..node::TRACK + 6).contains(&n) {
+            mesh.idx.extend_from_slice(t);
+            continue;
+        }
+        let x0 = seam((n - node::TRACK) as usize / 2).x;
+        // wąska szczelina między częściami
+        for (front, cut) in [(true, x0 - 0.004), (false, x0 + 0.004)] {
+            let d = |q: &Vertex| if front { cut - q.pos[0] } else { q.pos[0] - cut };
+            let mut poly: Vec<Vertex> = Vec::new();
+            for i in 0..3 {
+                let (a, b) = (v[i], v[(i + 1) % 3]);
+                let (da, db) = (d(&a), d(&b));
+                if da >= 0.0 {
+                    poly.push(a);
+                }
+                if (da >= 0.0) != (db >= 0.0) {
+                    let k = da / (da - db);
+                    let mix = |p: [f32; 3], q: [f32; 3]| std::array::from_fn(|i| p[i] + (q[i] - p[i]) * k);
+                    poly.push(Vertex { pos: mix(a.pos, b.pos), nrm: mix(a.nrm, b.nrm), ..a });
+                }
+            }
+            let k = mesh.verts.len() as u32;
+            for q in &mut poly {
+                q.part = tag(q.part, if front { N_FAIR + n - node::TRACK } else { n });
+            }
+            for i in 2..poly.len() as u32 {
+                mesh.idx.extend([k, k + i - 1, k + i]);
+            }
+            mesh.verts.extend(poly);
         }
     }
 }
@@ -130,15 +163,6 @@ mod tests {
         for (o, z) in [(obj::TRACK_IN, 4.89), (obj::TRACK_MID, 8.3), (obj::TRACK_OUT, 11.92)] {
             assert!(of(o).any(|p| p.x > wing_pt(z, 1.0, true).x + 0.2), "prowadnica {o}");
             assert!(of(o).all(|p| (p.z.abs() - z).abs() < 0.35));
-        }
-        // z klapami FULL dziób owiewki zostaje pod skrzydłem, a tył opada o co najmniej pół metra
-        let full = track_poses(1.0);
-        for (k, o) in [obj::TRACK_IN, obj::TRACK_MID, obj::TRACK_OUT].into_iter().enumerate() {
-            let left: Vec<Vec3> = of(o).filter(|p| p.z > 0.0).collect();
-            let nose = left.iter().copied().min_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
-            let tail = left.iter().copied().max_by(|a, b| a.x.total_cmp(&b.x)).unwrap();
-            assert!((full[k].transform_point3(nose) - nose).length() < 0.02, "dziób {o}");
-            assert!(full[k].transform_point3(tail).y < tail.y - 0.5, "ogon {o}");
         }
     }
 }

@@ -69,7 +69,7 @@ niżej z autorem i licencją.
   830 km/h na 10–12 km, ok. 2,5 t paliwa na godzinę, postój 30–45 min) z ogólnodostępnych materiałów Airbusa.
 - **Laboratoria skrzydła A320** – przeniesione z wersji webowej i modelu A350, przeliczone dla A320: powierzchnia
   122,6 m², rozpiętość 34,1 m, MTOW 78 t, MLW 66 t (dane Airbusa). Opływ profilu z teorii przepływu potencjalnego
-  (przybliżenie), profile porównawcze NACA z ogólnodostępnych wzorów. Wychylenia klap (do 40°), slotów (27°)
+  (przybliżenie), profile porównawcze NACA z ogólnodostępnych wzorów. Wychylenia klap (do 35°), slotów (27°)
   i spoilerów, rozkład siły nośnej, wiry brzegowe i opór indukowany (e ≈ 0,8) – wartości przybliżone; kategoria
   turbulencji i odstępy z przepisów ICAO.
 - **Laboratoria usterzenia A320** – przeniesione z wersji webowej i modelu A350. SCA liczona z obrysu skrzydła
@@ -129,6 +129,11 @@ niżej z autorem i licencją.
   Aeropeep, The Points Guy, Abbott Aerospace, Boldmethod). Zdjęć nie ma w programie. 27 żeber i 12 prowadnic
   slotów według rysunku; wymiary otworów, przebieg rur i przewodów, siłowniki, przekładnie i pompy –
   przybliżone, poglądowe.
+- **Klapy A320 i ich napęd** (`src/model/a320_flaps.rs`) – narysowane od zera; układ belki, szyny, wózka, korby
+  i dźwigni owiewki według schematu przekroju prowadnicy i zdjęć zdjętych owiewek z Wikimedia Commons (zdjęć nie ma
+  w programie). Wspólny napęd hydrauliczny, wały, przekładnie przy prowadnicach, łącznik klap i hamulce na końcach
+  wałów według publicznych opisów. Kąty dla silników CFM56: klapy 0/0/10/15/20/35°, sloty 0/18/18/22/22/27°.
+  Ruch wynika z geometrii mechanizmu; wymiary części, przebieg wału i opadanie owiewek – przybliżone.
 - **APU A320 i jego komora** (`src/model/a320_apu.rs`) – narysowane od zera; układ i kolory porównane
   z ogólnodostępnymi zdjęciami Honeywell 131-9A i otwartej komory A320 (Honeywell Aerospace, Salvex, Bizjournals,
   LinkedIn). Zdjęć nie ma w programie. Dwustopniowa turbina według strony Honeywell, kanał wlotowy i maszt

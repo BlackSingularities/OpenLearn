@@ -535,7 +535,7 @@ pub fn stream_lines(af: &Airfoil, alpha: f32, g: f32, ys: &[f32]) -> Vec<(Vec<(f
         .collect()
 }
 
-/// Konfiguracja klap i slotów: nazwa, położenie klap w modelu (0–1: klapa 0–40°, slot razem z nią), przyrost CL,
+/// Konfiguracja klap i slotów: nazwa, położenie klap w modelu (0–1: klapa 0–35°, slot 0–27°), przyrost CL,
 /// krytyczny kąt natarcia (°), oznaczenie na ekranie (CONF), tryb ciągu i N1, opis.
 pub struct FlapCfg {
     pub name: &'static str,

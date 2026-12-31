@@ -36,7 +36,7 @@ pub const SHELVES: &[Shelf] = &[
         icon: icon::ROWS,
         at: [2.6, -0.7, 5.2],
         places: &[
-            p("", "skrzydlo", &["Klapy i sloty", "Klapy i sloty w przekroju"]),
+            p("", "skrzydlo", &["Klapy i sloty", "Mechanizm klap", "Klapy i sloty w przekroju"]),
         ],
     },
     Shelf {

@@ -492,12 +492,15 @@ fn mech_caps(c: &Ctx, f: f32) {
     let (slat_m, flap_m) = a320::mech_mats(f);
     let z = wl::SLAB.1 + 0.002;
     cap_strip(c, &run(su, a320::SPOILER_S, true), &run(sl, a320::SPOILER_S, false), z, CAP);
-    let sp = run(a320::SPOILER_S, a320::FLAP_S, true);
-    let sp_lo: Vec<Vec3> = sp.iter().map(|q| *q - Vec3::Y * 0.03).collect();
+    let sp = run(a320::SPOILER_S, a320::shroud_s(r), true);
+    let n = sp.len() - 1;
+    let sp_lo: Vec<Vec3> = sp.iter().enumerate().map(|(i, q)| *q - Vec3::Y * (0.005 + 0.030 * (1.0 - i as f32 / n as f32))).collect();
     cap_strip(c, &sp, &sp_lo, z, CAP);
     let mv = |m: Mat4, v: Vec<Vec3>| -> Vec<Vec3> { v.into_iter().map(|q| m.transform_point3(q)).collect() };
     cap_strip(c, &mv(slat_m, run(0.0, su, true)), &mv(slat_m, run(0.0, sl, false)), z, CAP);
-    cap_strip(c, &mv(flap_m, run(a320::FLAP_S, 1.0, true)), &mv(flap_m, run(a320::FLAP_S, 1.0, false)), z, CAP);
+    let s0 = a320::flap_nose_s(r);
+    let side = |v: f32| -> Vec<Vec3> { (0..=40).map(|i| a320::flap_pt(r, s0 + (1.0 - s0) * (i as f32 / 40.0).powi(2), v)).collect() };
+    cap_strip(c, &mv(flap_m, side(1.0)), &mv(flap_m, side(-1.0)), z, CAP);
 }
 
 /// Przekroje na stacjach wzdłuż większego wycinka (widok 3D): przesunięcie wg skosu i wzniosu, skala cięciwy.
@@ -917,7 +920,7 @@ fn jets(f: f32) -> Jets {
     let (z0, z1) = wl::SLAB;
     // warstwa smug z obu stron plastra (6 torów), każdy minimalnie przesunięty – czyta się jak cienki strumień
     let zs = [z1 + 0.04, z0 - 0.04, z1 + 0.12, z0 - 0.12, z1 + 0.2, z0 - 0.2];
-    let flap_deg = 40.0 * f;
+    let flap_deg = crate::model::a320_flaps::flap_deg(f);
     let mut j = Jets { slat: Vec::new(), flap: Vec::new(), speeds: Vec::new(), cove: Vec::new(), wake: Vec::new() };
     let te = (at(1.0, true) + at(1.0, false)) / 2.0;
     if f > 0.02 {
@@ -933,8 +936,8 @@ fn jets(f: f32) -> Jets {
         }
         // klapa: pod spodem skrzydła do tyłu, w szczelinie w górę między krawędzią spoilera a noskiem klapy,
         // potem po górnej powierzchni klapy i za nią w dół
-        let main_te = at(a320::FLAP_S, true);
-        let f_nose = flap_m.transform_point3(at(0.79, false));
+        let main_te = at(a320::shroud_s(r), true);
+        let f_nose = flap_m.transform_point3(at(a320::flap_nose_s(r) + 0.02, false));
         let f_te = flap_m.transform_point3(te);
         let f_mid = f_nose.lerp(f_te, 0.45);
         for (k, &z) in zs.iter().enumerate() {

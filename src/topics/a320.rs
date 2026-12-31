@@ -1081,6 +1081,8 @@ fn wing() -> Module {
             el("Spoilery", "Pięć płyt na górze każdego skrzydła. Podniesione psują opływ: hamują w powietrzu, pomagają lotkom, a po przyziemieniu dociskają samolot do pasa.", [1.95, 0.42, 10.3]),
             el("Siłownik spoilera", "Tłok poruszany olejem pod ciśnieniem. Podnosi płytę w ułamku sekundy.", [1.05, -0.12, 7.25]),
             el("Klapy", "Duże płyty na tylnej krawędzi. Jadą do tyłu i w dół – skrzydło robi się większe i bardziej wygięte, więc niesie przy mniejszej prędkości.", [2.75, -0.75, 7.6]),
+            el("Prowadnica klapy", "Mocna belka z szyną, ukryta w wystającej pod skrzydłem owiewce. Po szynie jedzie wózek, który niesie klapę.", [0.95, -0.72, 8.3]),
+            el("Napęd klap", "Długi wał wzdłuż skrzydła kręci przekładniami przy prowadnicach. Każda przekładnia obraca korbę, a korba wypycha klapę do tyłu.", [0.45, -0.42, 9.6]),
             el("Lotki", "Ruchome końcówki tylnej krawędzi. Jedna idzie w górę, druga w dół – samolot się przechyla.", [3.35, 0.06, 14.5]),
             el("Siłowniki lotki", "Dwa tłoki poruszane olejem. Jeden pracuje, drugi czeka w rezerwie.", [2.35, 0.1, 13.95]),
             el("Wingtip fence", "Mała płetwa na końcu skrzydła, w górę i w dół. Osłabia wir na końcówce, więc samolot spala trochę mniej paliwa.", [3.4, 0.7, 17.0]),
@@ -1249,6 +1251,30 @@ fn wing() -> Module {
             )
             .focus(Part::Wing)
             .ctl(Ctl::Steps { field: Field::Flaps, label: "Dźwignia klap", options: FLAP_STEPS })
+            .ctl(play("Klapy po kolei", Anim::FlapsSequence)),
+            Tab::new(
+                "Mechanizm klap",
+                view([3.6, -2.35, 11.6], [0.85, -0.62, 8.45]),
+                "Pod skrzydłem wystają podłużne **owiewki**. Tu są zdjęte, żeby było widać, co chowają: **prowadnicę** \
+                 klapy, czyli mocną belkę z szyną.\n\n\
+                 Klapy nie poruszają osobne siłowniki, tylko jeden wspólny napęd. Dwa silniki hydrauliczne we wnęce \
+                 podwozia kręcą **wałem**, który biegnie wzdłuż obu skrzydeł. Dzięki temu lewe i prawe klapy wysuwają \
+                 się równo. Przy każdej prowadnicy **przekładnia** zamienia szybki obrót wału na powolny, mocny ruch \
+                 **korby**.\n\n\
+                 Korba pcha klapę, a klapa jedzie na **wózku** po pochyłej szynie. Najpierw cofa się prawie bez \
+                 wychylenia, a dopiero potem coraz mocniej opada – do **35°** w położeniu FULL. Tył owiewki opada \
+                 razem z nią, bo ciągnie go niebieska **dźwignia**.\n\n\
+                 Gdyby wał pękł, klapy na jednym skrzydle mogłyby zostać w tyle i samolot by się przechylił. Dlatego \
+                 na końcu wału jest **hamulec**: komputer porównuje obie strony i w razie różnicy zatrzymuje całość.\n\n\
+                 Zmieniaj położenie dźwigni i patrz, jak kręci się korba. Potem załóż owiewki z powrotem.",
+            )
+            .focus(Part::Wing)
+            .plane(|p| {
+                p.flap_open = 1.0;
+                p.flaps = 0.8;
+            })
+            .ctl(Ctl::Steps { field: Field::Flaps, label: "Dźwignia klap", options: FLAP_STEPS })
+            .ctl(Ctl::Toggle { field: Field::FlapOpen, label: "Zdjęte owiewki" })
             .ctl(play("Klapy po kolei", Anim::FlapsSequence)),
             slice_tab(
                 "Klapy i sloty w przekroju",
@@ -2452,8 +2478,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 118);
-        assert_eq!(t.scenario_order().count(), 118);
+        assert_eq!(t.scenario_count(), 119);
+        assert_eq!(t.scenario_order().count(), 119);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

@@ -10,7 +10,7 @@ use std::f32::consts::TAU;
 
 use glam::{Mat4, Quat, Vec3};
 
-use super::a320::{node, wing_chord, wing_le, wing_pt, wing_te, Part, PlaneState, FLAP_IN, FLAP_OUT, FLAP_S, SLATS, SLAT_S, SPOILERS, SPOILER_S};
+use super::a320::{node, wing_chord, wing_le, wing_pt, wing_te, Part, PlaneState, flap_nose_s, shroud_s, spoiler_s, FLAP_IN, FLAP_OUT, SLATS, SLAT_S, SPOILERS, SPOILER_S};
 use crate::geom::{lin, Mat, MeshBuilder, Piece, F_SHEER};
 
 /// Zdejmowane poszycie lewego skrzydła: górna blacha kesonu i nos za slotami (prawe jest zawsze na miejscu).
@@ -28,9 +28,8 @@ pub const SPAR_R: f32 = SPOILER_S;
 const Z0: f32 = 1.95;
 const Z1: f32 = 16.62;
 const RIBS: usize = 27;
-/// Prowadnice slotów (przy żebrach) i klap (pod owiewkami).
+/// Prowadnice slotów (przy żebrach).
 const SLAT_TRACKS: [f32; 12] = [2.85, 3.65, 4.40, 5.25, 6.9, 8.0, 9.3, 10.5, 12.0, 13.2, 14.7, 16.0];
-const FLAP_TRACKS: [f32; 4] = [2.35, 4.86, 8.26, 11.89];
 
 const GREEN: Mat = Mat::new(0xa7bb8c, 0.30);
 const GREEN_L: Mat = Mat::new(0xbccba0, 0.32);
@@ -451,8 +450,10 @@ fn leading_edge(o: &mut Out) {
 
 /// Zaczep siłownika spoilera `k` na tylnym dźwigarze i na samej płycie.
 fn jack(k: usize) -> (Vec3, Vec3) {
-    let z = 0.5 * (SPOILERS[k].0 + SPOILERS[k].1);
-    (at(z, SPAR_R + 0.012, 0.30), wing_pt(z, 0.690, true) - Vec3::Y * 0.045)
+    // przy kadłubie dalej od goleni głównej
+    let z = if k == 0 { 4.38 } else { 0.5 * (SPOILERS[k].0 + SPOILERS[k].1) };
+    let (c, s) = (chord(z), spoiler_s(z));
+    (at(z, s + 0.015 / c, 0.25), wing_pt(z, s + 0.17 / c, true) - Vec3::Y * 0.050)
 }
 
 /// Wnęka za tylnym dźwigarem: żeberka, rury hydrauliki, wiązki, napęd klap i siłowniki spoilerów.
@@ -462,12 +463,12 @@ fn well(o: &mut Out) {
     for (a, b) in spans {
         let n = ((b - a) / 0.42) as usize;
         for (i, z) in lin(a + 0.08, b - 0.08, n).into_iter().enumerate() {
-            let near = FLAP_TRACKS.iter().any(|t| (t - z).abs() < 0.14) || (0..5).any(|k| (jack(k).0.z - z).abs() < 0.12);
+            let near = super::a320_flaps::TRACKS.iter().any(|t| (t.0 - z).abs() < 0.24) || (0..5).any(|k| (jack(k).0.z - z).abs() < 0.12);
             if near {
                 continue;
             }
             // żeberko tylnej części: trójkątna blacha z otworem
-            let f = |u: f32, v: f32| at(z, SPAR_R + 0.004 + (FLAP_S - SPAR_R - 0.02) * u, 0.05 + (0.62 - 0.42 * u) * v);
+            let f = |u: f32, v: f32| at(z, SPAR_R + 0.004 + (flap_nose_s(z) - SPAR_R - 0.016) * u, 0.05 + (0.62 - 0.42 * u) * v);
             let (p, _) = holed(&f, (0.42, 0.5, 0.24, 0.26));
             o.add(&p, if i % 3 == 0 { GREEN_L } else { GREEN });
         }
@@ -484,9 +485,9 @@ fn well(o: &mut Out) {
             (0.616, 0.60, 0.009, 0.0, HYD_Y),
             (0.622, 0.80, 0.007, -0.012, ALU),
             (0.640, 0.30, 0.012, 0.010, DARK),
-            (0.652, 0.24, 0.008, -0.010, DARK),
-            (0.668, 0.20, 0.008, 0.0, ALU),
-            (0.690, 0.15, 0.010, 0.006, ALU),
+            (0.648, 0.22, 0.008, -0.010, DARK),
+            (0.626, 0.16, 0.008, 0.0, ALU),
+            (0.634, 0.10, 0.010, 0.004, ALU),
         ] {
             o.pipe(&run(s, v, wave), r, m);
         }
@@ -496,30 +497,6 @@ fn well(o: &mut Out) {
                 o.block(at(z, s, if s < 0.62 { 0.68 } else { 0.27 }), Vec3::new(0.018, 0.035, 0.007), STEEL);
             }
         }
-        // wał napędu klap
-        o.pipe(&run(0.633, 0.46, 0.0), 0.017, STEEL);
-    }
-    // napęd klap przy każdej prowadnicy: przekładnia obrotowa z dźwignią, belka prowadnicy
-    for z in FLAP_TRACKS {
-        let g = at(z, 0.633, 0.46);
-        o.rod(g - Vec3::Z * 0.13, g + Vec3::Z * 0.13, 0.072, ACT);
-        for d in [-0.10f32, 0.0, 0.10] {
-            o.rod(g + Vec3::Z * (d - 0.012), g + Vec3::Z * (d + 0.012), 0.082, STEEL);
-        }
-        let e = at(z, FLAP_S - 0.02, 0.25);
-        for d in [-0.035f32, 0.035] {
-            o.rod(g + Vec3::Z * d, e + Vec3::Z * d, 0.020, ACT);
-        }
-        o.rod(e - Vec3::Z * 0.05, e + Vec3::Z * 0.05, 0.026, STEEL);
-        // okucie na klapie: dwie blachy od noska klapy
-        let out = z > FLAP_OUT.0;
-        let n = if out { node::FLAP_OUT } else { node::FLAP_IN };
-        o.on(n, Some(n + 1));
-        for d in [-0.04f32, 0.04] {
-            let f = |u: f32, v: f32| at(z, FLAP_S + 0.002 + 0.07 * u, 0.06 + (0.26 - 0.10 * u) * v) + Vec3::new(-0.05 * (1.0 - u), -0.02, d);
-            o.add(&Piece::grid(&[0.0, 1.0], &[0.0, 1.0], f, None), ALU);
-        }
-        o.on(node::STATIC, Some(node::STATIC));
     }
     for k in 0..5u32 {
         let (a, b) = jack(k as usize);
@@ -545,7 +522,7 @@ fn well(o: &mut Out) {
         }
         let (za, zb) = SPOILERS[k as usize];
         for z in lin(za + 0.12, zb - 0.12, 6) {
-            o.add(&Piece::grid(&lin(0.61, 0.73, 4), &[0.024, 0.040], |s, d| wing_pt(z, s, true) - Vec3::Y * d, None), GREEN_L);
+            o.add(&Piece::grid(&lin(0.05, 0.45, 4), &[0.020, 0.036], |u, d| wing_pt(z, spoiler_s(z) + (shroud_s(z) - spoiler_s(z)) * u, true) - Vec3::Y * d, None), GREEN_L);
         }
     }
 }
@@ -583,21 +560,21 @@ fn outside(o: &mut Out) {
         let n = node::SPOILER + k as u32;
         o.on(n, Some(n + 5));
         for z in [a + 0.008, b - 0.008] {
-            o.chord_line(z, SPOILER_S + 0.003, FLAP_S - 0.003, true, 0.010, DARK);
+            o.chord_line(z, spoiler_s(z) + 0.003, shroud_s(z) - 0.003, true, 0.010, DARK);
         }
-        o.span_line(a, b, SPOILER_S + 0.004, true, 0.012, DARK);
-        o.span_line(a, b, FLAP_S - 0.003, true, 0.012, DARK);
+        let l: Vec<(f32, f32)> = lin(a, b, 6).into_iter().map(|z| (z, spoiler_s(z) + 0.004)).collect();
+        o.strip(&l, true, 0.012, 0.003, DARK);
     }
     // klapy: ciemny pas do chodzenia wzdłuż rozpiętości
     for (r, n) in [(FLAP_IN, node::FLAP_IN), (FLAP_OUT, node::FLAP_OUT)] {
         o.on(n, Some(n + 1));
-        let l: Vec<(f32, f32)> = lin(r.0 + 0.25, r.1 - 0.20, 14).into_iter().map(|z| (z, 0.81)).collect();
-        o.strip(&l, true, 0.17, 0.003, WALK);
+        let l: Vec<(f32, f32)> = lin(r.0 + 0.25, r.1 - 0.20, 14).into_iter().map(|z| (z, shroud_s(z) + 0.14 / chord(z))).collect();
+        o.strip(&l, true, 0.13, 0.003, WALK);
         for z in lin(r.0 + 0.9, r.1 - 0.9, 5) {
-            o.chord_line(z, 0.86, 0.985, true, 0.005, LINE);
+            o.chord_line(z, shroud_s(z) + 0.27 / chord(z), 0.985, true, 0.005, LINE);
         }
         for z in [r.0 + 0.008, r.1 - 0.008] {
-            o.chord_line(z, FLAP_S, 0.995, true, 0.014, DARK);
+            o.chord_line(z, shroud_s(z) + 0.02 / chord(z), 0.995, true, 0.010, DARK);
         }
     }
     o.on(node::AILERON, Some(node::AILERON + 1));
@@ -709,7 +686,7 @@ mod tests {
         let st = PlaneState { spoilers: 1.0, ..Default::default() };
         let mut out = [Mat4::IDENTITY; node::COUNT];
         for (i, r) in SPOILERS.iter().enumerate() {
-            let (a, b) = (wing_pt(r.0, SPOILER_S, true), wing_pt(r.1, SPOILER_S, true));
+            let (a, b) = (wing_pt(r.0, spoiler_s(r.0), true), wing_pt(r.1, spoiler_s(r.1), true));
             out[node::SPOILER as usize + i] = hinge(a, b, 50f32.to_radians());
         }
         pose(&mut out, Mat4::IDENTITY, &st);

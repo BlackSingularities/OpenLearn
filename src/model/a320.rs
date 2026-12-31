@@ -15,7 +15,7 @@ use std::f32::consts::{PI, TAU};
 
 use glam::{Mat4, Vec3};
 
-use crate::geom::{lerp_table, refine, Mat, MeshBuilder, Piece, F_SKIN};
+use crate::geom::{lerp_table, lin, refine, Mat, MeshBuilder, Piece, F_SKIN};
 
 /// Przesunięcie z układu pomiarów do układu programu.
 pub(crate) const DX: f32 = -18.0;
@@ -195,6 +195,8 @@ pub struct PlaneState {
     pub bare: bool,
     /// Lewe skrzydło: 0 – zamknięte, 1 – zdjęte górne poszycie; paliwo widoczne w zbiorniku.
     pub wing_open: f32,
+    /// Zdjęte owiewki prowadnic klap lewego skrzydła (0–1).
+    pub flap_open: f32,
     pub wing_fuel: bool,
     /// Drzwi komory APU: 0 – zamknięte, 1 – otwarte.
     pub apu_doors: f32,
@@ -272,6 +274,7 @@ impl Default for PlaneState {
             radome: 0.0,
             bare: false,
             wing_open: 0.0,
+            flap_open: 0.0,
             wing_fuel: false,
             apu_doors: 0.0,
             gear_doors: 0.0,
@@ -362,6 +365,7 @@ impl PlaneState {
         self.radome += (to.radome - self.radome) * (dt * 0.8).min(1.0);
         self.bare = to.bare;
         self.wing_open += (to.wing_open - self.wing_open).clamp(-dt * 0.8, dt * 0.8);
+        self.flap_open += (to.flap_open - self.flap_open).clamp(-dt * 0.8, dt * 0.8);
         self.wing_fuel = to.wing_fuel;
         self.apu_lamp = to.apu_lamp;
         self.ctrl_open = to.ctrl_open;
@@ -399,17 +403,12 @@ impl PlaneState {
 /// Macierze mechanizacji lewego skrzydła dla położenia klap `f` (0–1): sloty, klapa wewnętrzna i zewnętrzna.
 fn mech(f: f32) -> (Mat4, Mat4, Mat4) {
     let deg = |d: f32| d.to_radians();
-    let flaps = f.clamp(0.0, 1.0);
-    // sloty: wysuwają się do przodu i w dół (27°) po łuku wokół osi za krawędzią natarcia
+    // sloty: wysuwają się do przodu i w dół (do 27°) po łuku wokół osi za krawędzią natarcia
     let slat_axis = |z: f32| wing_chord(z, 0.18) - Vec3::Y * 0.12 * (wing_te(z) - wing_le(z));
-    let m = hinge(slat_axis(SLATS[0].0), slat_axis(SLATS[1].1), deg(27.0) * flaps);
-    // klapy Fowlera (40°): jadą po prowadnicach do tyłu (wysuw ok. połowy cięciwy klapy) i obracają się w dół
-    let flap = |r: (f32, f32)| {
-        let (a, b) = (wing_pt(r.0, FLAP_S, false), wing_pt(r.1, FLAP_S, false));
-        let chord = 0.5 * ((wing_te(r.0) - wing_le(r.0)) + (wing_te(r.1) - wing_le(r.1))) * (1.0 - FLAP_S);
-        Mat4::from_translation(Vec3::new(0.55 * chord, -0.08 * chord, 0.0) * flaps) * hinge(a, b, -deg(40.0) * flaps)
-    };
-    (m, flap(FLAP_IN), flap(FLAP_OUT))
+    let m = hinge(slat_axis(SLATS[0].0), slat_axis(SLATS[1].1), deg(super::a320_flaps::slat_deg(f)));
+    // klapy jadą na wózkach po szynach – ruch liczy mechanizm prowadnicy
+    let (fi, fo) = super::a320_flaps::mats(f);
+    (m, fi, fo)
 }
 
 /// Sloty i klapa zewnętrzna (w układzie samolotu) dla położenia klap `f` – przekroje w laboratorium skrzydła.
@@ -744,7 +743,7 @@ pub(crate) const WING_TE_Y: [(f32, f32); 10] = [(1.9, 2.583), (2.6, 2.700), (3.6
 const WING_ROOT: f32 = 1.9;
 pub(crate) const WING_TIP: f32 = 17.0;
 /// Załamanie krawędzi spływu (do niego krawędź spływu jest prostopadła do kadłuba).
-const WING_KINK: f32 = 6.335;
+pub(crate) const WING_KINK: f32 = 6.335;
 
 pub(crate) fn wing_le(z: f32) -> f32 {
     13.299 + (z - 3.0) * 0.5297
@@ -805,9 +804,70 @@ pub(crate) const FLAP_OUT: (f32, f32) = (WING_KINK, 12.7);
 pub(crate) const AILERON: (f32, f32) = (12.7, 16.3);
 pub(crate) const SPOILERS: [(f32, f32); 5] = [(2.9, 4.6), (6.5, 8.0), (8.0, 9.6), (9.6, 11.1), (11.1, 12.6)];
 pub(crate) const SLAT_S: f32 = 0.13;
-pub(crate) const FLAP_S: f32 = 0.74;
 pub(crate) const AILERON_S: f32 = 0.78;
 pub(crate) const SPOILER_S: f32 = 0.60;
+
+/// Klapa zaczyna się głęboko pod spoilerem: nosek i tylna krawędź spoilera (ułamki cięciwy na zewnętrznym skrzydle;
+/// spoiler – przy załamaniu i na końcu klapy).
+/// Przy kadłubie obie linie są równoległe do krawędzi spływu – przed klapą musi się zmieścić goleń główna.
+const FLAP_NOSE_S: f32 = 0.68;
+const SHROUD_S: (f32, f32) = (0.798, 0.815);
+const FLAP_NOSE_IN: f32 = 17.94;
+
+/// Ułamek cięciwy dla miejsca x (układ pomiarów).
+fn frac(z: f32, x: f32) -> f32 {
+    (x - wing_le(z)) / (wing_te(z) - wing_le(z))
+}
+fn par(z: f32, s: f32) -> f32 {
+    if z < WING_KINK { frac(z, wing_le(WING_KINK) + s * (wing_te(WING_KINK) - wing_le(WING_KINK))) } else { s }
+}
+pub(crate) fn flap_nose_s(z: f32) -> f32 {
+    if z < WING_KINK { frac(z, FLAP_NOSE_IN) } else { FLAP_NOSE_S }
+}
+pub(crate) fn shroud_s(z: f32) -> f32 {
+    let k = ((z - WING_KINK) / (FLAP_OUT.1 - WING_KINK)).clamp(0.0, 1.0);
+    par(z, SHROUD_S.0 + (SHROUD_S.1 - SHROUD_S.0) * k)
+}
+/// Oś zawiasów spoilera.
+pub(crate) fn spoiler_s(z: f32) -> f32 {
+    par(z, SPOILER_S)
+}
+/// Nosek klapy i tylna krawędź spoilera: x w układzie samolotu.
+pub(crate) fn flap_nose_x(z: f32) -> f32 {
+    wing_chord(z, flap_nose_s(z)).x
+}
+#[cfg(test)]
+pub(crate) fn flap_shroud_x(z: f32) -> f32 {
+    wing_chord(z, shroud_s(z)).x
+}
+/// Grubość spoilera (i stałej blachy nad klapą): ku tyłowi zwęża się prawie do zera.
+fn spoiler_th(z: f32, s: f32) -> f32 {
+    let (a, b) = (spoiler_s(z), shroud_s(z));
+    0.005 + 0.030 * ((b - s) / (b - a)).clamp(0.0, 1.0) * ((wing_te(z) - wing_le(z)) / 3.6).min(1.0)
+}
+#[cfg(test)]
+pub(crate) fn spoiler_bottom(z: f32, x: f32) -> Vec3 {
+    let s = frac(z, x - DX);
+    wing_pt(z, s, true) - Vec3::Y * spoiler_th(z, s)
+}
+/// Powierzchnia klapy: `s` – ułamek cięciwy skrzydła od noska do 1, `v` = 1 – wierzch, −1 – spód. Wierzch przed
+/// krawędzią spoilera schodzi pod niego, a nosek jest zaokrąglony.
+pub(crate) fn flap_pt(z: f32, s: f32, v: f32) -> Vec3 {
+    let (n, sh) = (flap_nose_s(z), shroud_s(z));
+    let c = wing_te(z) - wing_le(z);
+    let w = 0.17 / c;
+    let body = |s: f32| {
+        // przy nosku jeszcze niżej: po wychyleniu to on podchodzi pod krawędź spoilera
+        let nose = 0.022 * (1.0 - crate::geom::smooth(0.0, 0.42, (s - n) * c));
+        let under = (spoiler_th(z, s) + 0.022 + nose) * (1.0 - crate::geom::smooth(sh - 0.05 / c, sh + 0.05 / c, s));
+        (wing_pt(z, s, false), wing_pt(z, s, true) - Vec3::Y * under)
+    };
+    let (lo, hi) = body(s);
+    let mid = (lo + hi) * 0.5;
+    let k = ((n + w - s) / w).clamp(0.0, 1.0);
+    let round = (1.0 - k * k).max(0.0).sqrt();
+    mid + (hi - lo) * 0.5 * v * round
+}
 
 fn inside(r: (f32, f32), z: f32) -> bool {
     z > r.0 && z < r.1
@@ -819,11 +879,16 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
     for r in SLATS.iter().chain(SPOILERS.iter()) {
         bps.extend([r.0, r.1]);
     }
+    // przerwy w dolnej blasze na prowadnice klap
+    let gap = |t: (f32, f32, bool)| (t.0 - 0.15, t.0 + 0.20);
+    for t in super::a320_flaps::TRACKS {
+        bps.extend([gap(t).0, gap(t).1]);
+    }
     bps.sort_by(f32::total_cmp);
     bps.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
     let up = |z: f32, s: f32| wing_pt(z, s, true);
     let lo = |z: f32, s: f32| wing_pt(z, s, false);
-    let sp_bot = |z: f32, s: f32| wing_pt(z, s, true) - Vec3::Y * 0.025;
+    let sp_bot = |z: f32, s: f32| wing_pt(z, s, true) - Vec3::Y * spoiler_th(z, s);
     let n = 44;
     let mut out = Vec::new();
     for w in bps.windows(2) {
@@ -831,11 +896,7 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
         let zm = 0.5 * (za + zb);
         let span = span_steps(za, zb, 0.5);
         let slat = SLATS.iter().any(|&r| inside(r, zm));
-        let (s_back, dev) = if inside(FLAP_IN, zm) {
-            (FLAP_S, Some(node::FLAP_IN))
-        } else if inside(FLAP_OUT, zm) {
-            (FLAP_S, Some(node::FLAP_OUT))
-        } else if inside(AILERON, zm) {
+        let (s_back, dev) = if inside(AILERON, zm) {
             (AILERON_S, Some(node::AILERON))
         } else {
             (1.0, None)
@@ -847,6 +908,25 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
         let (box_f, box_r) = (super::a320_wing::SPAR_F, super::a320_wing::SPAR_R);
         if !slat {
             out.push((surf_box(&span, &chord_steps(0.0, box_f, n), &up, &lo), WING_MAT, node::STATIC));
+        }
+        if flap_at(zm) {
+            let u = lin(0.0, 1.0, 12);
+            // wierzch: stała blacha do zawiasów spoilera, dalej spoiler albo stała blacha nad noskiem klapy
+            let front = |z: f32, u: f32| box_r + (spoiler_s(z) - box_r) * u;
+            let rear = |z: f32, u: f32| spoiler_s(z) + (shroud_s(z) - spoiler_s(z)) * u;
+            if zm < WING_KINK {
+                out.push((vec![Piece::grid(&span, &u, |z, u| up(z, front(z, u)), None)], WING_MAT, node::STATIC));
+            }
+            let n = SPOILERS.iter().position(|&r| inside(r, zm)).map_or(node::STATIC, |k| node::SPOILER + k as u32);
+            out.push((surf_box(&span, &u, &|z, u| up(z, rear(z, u)), &|z, u| sp_bot(z, rear(z, u))), WING_MAT, n));
+            // spód kończy się przed klapą; nad golenią główną jest otwarty – zamyka go osłona na goleni (`a320_gearbay`)
+            let from = if inside(super::a320_gearbay::LEG_Z, zm) { 0.74 } else { box_r };
+            if !super::a320_flaps::TRACKS.iter().any(|&t| inside(gap(t), zm)) {
+                let low = |z: f32, u: f32| from + (flap_nose_s(z) + 0.05 / (wing_te(z) - wing_le(z)) - from) * u;
+                out.push((vec![Piece::grid(&span, &u, |z, u| lo(z, low(z, u)), None)], WING_MAT, node::STATIC));
+                out.push((vec![Piece::grid(&span, &u, |z, u| lo(z, low(z, u)) + Vec3::Y * 0.01, None)], WELL_MAT, node::STATIC));
+            }
+            continue;
         }
         let ss = chord_steps(box_r, s_back, n);
         // nad golenią główną dolna blacha jest otwarta – zamyka ją osłona na goleni (`a320_gearbay`)
@@ -875,6 +955,13 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
         } else if let Some(d) = dev {
             out.push((surf_box(&span, &chord_steps(s_back, 1.0, n), &up, &lo), WING_MAT, d));
         }
+    }
+    for (r, n) in [(FLAP_IN, node::FLAP_IN), (FLAP_OUT, node::FLAP_OUT)] {
+        // podział gęstszy na zaokrąglonym nosku
+        let u: Vec<f32> = (0..=46).map(|i| (i as f32 / 46.0).powi(2)).collect();
+        let f = |z: f32, u: f32, v: f32| flap_pt(z, flap_nose_s(z) + (1.0 - flap_nose_s(z)) * u, v);
+        let span = span_steps(r.0 + 0.012, r.1 - 0.012, 0.25);
+        out.push((surf_box(&span, &u, &|z, u| f(z, u, 1.0), &|z, u| f(z, u, -1.0)), WING_MAT, n));
     }
     out.push((vec![wingtip_fence()], WING_MAT, node::FENCE));
     out
@@ -1090,6 +1177,7 @@ impl Plane {
         }
         super::a320_wing::shell(&mut mesh, BOX_MAT);
         super::a320_wing::add(&mut mesh);
+        super::a320_flaps::add(&mut mesh);
         tail_pieces(&mut mesh);
         super::a320_ctrl::add(&mut mesh);
         super::cfm56::add(&mut mesh, engine_inlet());
@@ -1136,16 +1224,14 @@ impl Plane {
         pair(&mut out, node::SLAT, m, m);
         pair(&mut out, node::FLAP_IN, fi, fi);
         pair(&mut out, node::FLAP_OUT, fo, fo);
-        for (k, m) in super::a320_outer::track_poses(st.flaps).into_iter().enumerate() {
-            pair(&mut out, node::TRACK + 2 * k as u32, m, m);
-        }
+        super::a320_flaps::pose(&mut out, world, st);
         // lotki: przechylenie w prawo – lewa w dół, prawa w górę
         let mid = |z: f32| super::a320_ctrl::aileron(z, AILERON_S, 0.0);
         let (a, b) = (mid(AILERON.0), mid(AILERON.1));
         pair(&mut out, node::AILERON, hinge(a, b, -deg(25.0) * st.roll), hinge(a, b, deg(25.0) * st.roll));
         // spojlery: hamulce aerodynamiczne (50°) i pomoc lotkom (spojlery 2–5 na skrzydle opuszczanym)
         for (k, &(za, zb)) in SPOILERS.iter().enumerate() {
-            let (a, b) = (wing_pt(za, SPOILER_S, true), wing_pt(zb, SPOILER_S, true));
+            let (a, b) = (wing_pt(za, spoiler_s(za), true), wing_pt(zb, spoiler_s(zb), true));
             let assist = |side: f32| if k > 0 { (side * st.roll).max(0.0) * deg(35.0) } else { 0.0 };
             let base = st.spoilers.clamp(0.0, 1.0) * deg(50.0);
             let n = node::SPOILER + k as u32;
@@ -1265,7 +1351,7 @@ mod tests {
         // klapa wysunięta jedzie do tyłu i w dół
         let te = wing_pt(9.0, 1.0, true);
         let moved = m[node::FLAP_OUT as usize].transform_point3(te);
-        assert!(moved.x > te.x + 0.3 && moved.y < te.y - 0.5, "{te} → {moved}");
+        assert!(moved.x > te.x + 0.2 && moved.y < te.y - 0.5, "{te} → {moved}");
         // prawa klapa to lustrzane odbicie lewej
         let r = m[node::FLAP_OUT as usize + 1].transform_point3(te * Vec3::new(1.0, 1.0, -1.0));
         assert!((r - moved * Vec3::new(1.0, 1.0, -1.0)).length() < 1e-4);

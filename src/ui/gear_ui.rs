@@ -278,9 +278,9 @@ pub(crate) fn steer(c: &Ctx, pr: &Params) {
     i.show(c.app, "Zawracanie na pasie");
 }
 
-/// Podpisy części z odnośnikami w zakładkach, które zaglądają do wnęki i do kół (lewa strona).
+/// Podpisy części z odnośnikami w zakładkach, które zaglądają do wnęki, do kół i pod klapy (lewa strona).
 pub(crate) fn labels(c: &Ctx) {
-    use crate::model::{a320_gear, a320_gearbay};
+    use crate::model::{a320_flaps, a320_gear, a320_gearbay};
     let wheel = a320_gear::wheel_parked();
     let list: Vec<(Vec3, (f32, f32), &str)> = match c.app.tab().title {
         "Drzwi i wnęki podwozia" if c.app.live.plane.gear_doors > 0.9 => {
@@ -293,6 +293,23 @@ pub(crate) fn labels(c: &Ctx) {
                 (m[4], (-60.0, -210.0), "przewody hydrauliki"),
                 (m[5], (210.0, 60.0), "rozdzielacz hydrauliki"),
                 (m[6], (40.0, 170.0), "otwór na goleń w skrzydle"),
+            ]
+        }
+        "Mechanizm klap" if c.app.live.plane.flap_open > 0.9 => {
+            // z góry mechanizm zasłania skrzydło
+            if c.world.inverse().transform_point3(c.app.scene.cam.eye()).y > -0.7 {
+                return;
+            }
+            let m = a320_flaps::marks(c.app.live.plane.flaps);
+            vec![
+                (m[0], (150.0, -170.0), "przekładnia"),
+                (m[1], (-190.0, 40.0), "korba"),
+                (m[2], (-120.0, 150.0), "wózek z rolkami"),
+                (m[3], (-150.0, 120.0), "belka prowadnicy"),
+                (m[4], (40.0, 170.0), "szyna"),
+                (m[5], (190.0, 90.0), "dźwignia owiewki"),
+                (m[6], (170.0, -110.0), "wał napędowy"),
+                (m[7], (190.0, -60.0), "klapa"),
             ]
         }
         "Koła i hamulce" => {
