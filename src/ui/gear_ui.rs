@@ -280,7 +280,7 @@ pub(crate) fn steer(c: &Ctx, pr: &Params) {
 
 /// Podpisy części z odnośnikami w zakładkach, które zaglądają do wnęki, do kół i pod klapy (lewa strona).
 pub(crate) fn labels(c: &Ctx) {
-    use crate::model::{a320_bayfit, a320_cabcrew, a320_cabfit, a320_flaps, a320_gear, a320_gearbay, a320_lights};
+    use crate::model::{a320_bayfit, a320_cabcrew, a320_cabfit, a320_flaps, a320_gear, a320_gearbay, a320_lights, a320_window};
     let wheel = a320_gear::wheel_parked();
     let list: Vec<(Vec3, (f32, f32), &str)> = match c.app.tab().title {
         "Drzwi i wnęki podwozia" if c.app.live.plane.gear_doors > 0.9 => {
@@ -417,11 +417,23 @@ pub(crate) fn labels(c: &Ctx) {
             ]
         }
         "Okno z bliska" => {
-            let m = a320_cabfit::marks_window();
+            let m = a320_window::marks(c.app.live.plane.shade);
             vec![
                 (m[0], (-170.0, -60.0), "roleta"),
-                (m[1], (-170.0, 40.0), "szyba od strony kabiny"),
+                (m[1], (-170.0, 60.0), "szyba ochronna"),
                 (m[2], (160.0, 70.0), "otworek wyrównujący ciśnienie"),
+                (m[3], (-150.0, -40.0), "ramka w wykładzinie"),
+            ]
+        }
+        "Z czego składa się okno" if c.app.live.plane.win_open > 0.95 => {
+            let m = a320_window::marks_open();
+            vec![
+                (m[0], (-90.0, -90.0), "ramka z roletą"),
+                (m[1], (-80.0, -120.0), "szyba ochronna"),
+                (m[2], (-70.0, -130.0), "środkowa szyba"),
+                (m[3], (-10.0, -130.0), "uszczelka"),
+                (m[4], (120.0, -80.0), "szyba zewnętrzna"),
+                (m[5], (-60.0, -95.0), "rama w kadłubie"),
             ]
         }
         "Stanowisko załogi" => {

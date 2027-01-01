@@ -1007,15 +1007,46 @@ fn cabin() -> Module {
             Tab::new(
                 "Okno z bliska",
                 view([-8.33, 0.84, -1.02], [-8.63, 0.60, -1.80]),
-                "Okno ma **trzy szyby**. Zewnętrzna trzyma ciśnienie, środkowa jest zapasowa, a tę od środka można \
-                 dotknąć – chroni pozostałe przed porysowaniem.\n\n\
+                "Patrzysz przez **trzy szyby**. Tej od strony kabiny można dotknąć: nie trzyma ciśnienia, tylko \
+                 chroni dwie pozostałe przed porysowaniem. Dwie grubsze siedzą dalej, w poszyciu samolotu.\n\n\
                  Na dole widać mały **otworek**. Jest w środkowej szybie i wyrównuje ciśnienie, żeby całe obciążenie \
-                 brała szyba zewnętrzna. Przy okazji usuwa wilgoć, więc okno nie paruje.\n\n\
+                 brała szyba zewnętrzna. Przy okazji wypuszcza wilgoć, więc okno mniej paruje.\n\n\
                  **Roletę** podnosi się do startu i lądowania. Wzrok przyzwyczaja się wtedy do światła na zewnątrz, \
                  a załoga od razu zauważy, gdyby coś działo się przy skrzydle.",
             )
             .focus(Part::Cabin)
-            .inside(),
+            .inside()
+            .ctl(Ctl::Slider { field: Field::Shade, label: "Roleta", min: 0.0, max: 1.0, unit: "%", scale: 100.0 }),
+            Tab::new(
+                "Z czego składa się okno",
+                view([-8.02, 1.03, -0.94], [-8.60, 0.66, -1.54]),
+                "To samo okno rozłożone na części, w kolejności od kabiny do poszycia.\n\n\
+                 **Ramka** z roletą i **szyba ochronna** należą do wykładziny kabiny. Za nimi jest właściwe okno: \
+                 **dwie szyby z akrylu** osadzone we wspólnej gumowej **uszczelce**. Akryl jest lżejszy od szkła \
+                 i nie rozpryskuje się na ostre kawałki.\n\n\
+                 Na wysokości przelotowej powietrze w kabinie napiera na okno z siłą ok. **400 kg**. Trzyma je szyba \
+                 zewnętrzna. Gdyby pękła, obciążenie przejmie środkowa.\n\n\
+                 Okno wkłada się od środka, więc ciśnienie samo dociska je do **ramy** kadłuba. Ta rama, kuta z jednego \
+                 kawałka metalu i nitowana, wzmacnia osłabione otworem poszycie.",
+            )
+            .focus(Part::Cabin)
+            .inside()
+            .plane(|p| {
+                p.win_open = 1.0;
+                p.shade = 0.0;
+            })
+            .ctl(Ctl::Toggle { field: Field::WinOpen, label: "Rozłożone okno" }),
+            Tab::new(
+                "Okna z zewnątrz",
+                view([-9.75, 0.95, 3.35], [-8.75, 0.58, 1.95]),
+                "Okna mają **zaokrąglone narożniki**. W ostrym rogu naprężenia się skupiają i z czasem rośnie tam \
+                 pęknięcie. Lotnictwo przekonało się o tym w latach 50., gdy rozpadły się w locie dwa samoloty Comet.\n\n\
+                 Szyby leżą równo z poszyciem, żeby nie zaburzać opływu powietrza. Wokół każdej jest cienka metalowa \
+                 **ramka** i gumowa **uszczelka**.\n\n\
+                 Okna stoją co ok. **53 cm**, tyle co wręgi, czyli żebra kadłuba. Rzędy foteli linia rozstawia po \
+                 swojemu, dlatego nie każdy pasażer ma okno dokładnie obok siebie.",
+            )
+            .focus(Part::Fuselage),
             Tab::new(
                 "Wyjścia nad skrzydłem",
                 view([-3.30, 1.02, -0.15], [-3.86, 0.52, -1.80]),
@@ -2693,8 +2724,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 135);
-        assert_eq!(t.scenario_order().count(), 135);
+        assert_eq!(t.scenario_count(), 137);
+        assert_eq!(t.scenario_order().count(), 137);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

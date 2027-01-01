@@ -11,7 +11,7 @@ use glam::{Mat4, Vec3};
 
 use super::a320::{hinge, node, wing_chord, Part, PlaneState, GROUND, PAINT};
 use super::a320_cabin::FLOOR;
-use super::a320_skin::{at_height, door_pose, patch, rrect, by_height, DOOR_AFT, DOOR_FWD, EXITS, GAP, WIN_DY};
+use super::a320_skin::{at_height, door_pose, leaf_around, patch, rrect, by_height, DOOR_AFT, DOOR_FWD, EXITS, GAP, WIN_DY};
 use crate::geom::{lin, Mat, MeshBuilder, Piece};
 
 /// Stan drzwi i wyjść (laboratoria drzwi): drzwi 1L, 2L, 1R, 2R – otwarcie, dźwignia otwierania, dźwignia
@@ -45,7 +45,6 @@ const STEEL: Mat = Mat::metal(0x9ba1a8, 0.55);
 const DARK: Mat = Mat::new(0x2b2f35, 0.35);
 const SHELL: Mat = Mat::new(0xbfc3c7, 0.35);
 const WHITE: Mat = Mat::new(0xf1f1ee, 0.4);
-const PANE: Mat = Mat::emit(0x9db9d2);
 const RED: Mat = Mat::new(0xd8322c, 0.3);
 const GREEN: Mat = Mat::new(0x2fa24a, 0.3);
 const SLIDE_BED: Mat = Mat::new(0xe9c46a, 0.35);
@@ -227,9 +226,11 @@ pub fn add(mesh: &mut MeshBuilder) {
         // skrzydło drzwi (węzeł drzwi): grubość, wykładzina, okienko, uchwyt, pojemnik zjeżdżalni, tabliczka
         let (nl, nr) = (node::bits(super::a320_skin::N_DOOR + k as u32), node::bits(super::a320_skin::N_DOOR + 2 + k as u32));
         both(mesh, &band(&edge, 0.012, &edge, -0.10), EDGE, nl, nr);
-        both(mesh, &patch(&rrect(d.0, d.1, w - 0.01, h - 0.01, r), &by_height, -0.10), LINING, nl, nr);
-        both(mesh, &patch(&rrect(d.0, d.1 + WIN_DY, 0.26, 0.34, 0.1), &by_height, -0.103), Mat::new(0xd5d3cc, 0.4), nl, nr);
-        both(mesh, &patch(&rrect(d.0, d.1 + WIN_DY, 0.2, 0.27, 0.08), &by_height, -0.106), PANE, nl, nr);
+        let c = (d.0, d.1 + WIN_DY);
+        both(mesh, &leaf_around((d.0, d.1, w - 0.01, h - 0.01, r), c, (0.20, 0.25, 0.08), -0.10), LINING, nl, nr);
+        // okienko: ramka i studzienka aż do szyby w poszyciu drzwi
+        let ring = |w: f32, h: f32, r: f32, off: f32| super::a320_window::outline(w, h, r).into_iter().map(|(a, b)| on(c.0 + a, c.1 + b, off)).collect::<Vec<_>>();
+        both(mesh, &Piece::loft(&[ring(0.27, 0.32, 0.10, -0.101), ring(0.26, 0.31, 0.10, -0.106), ring(0.216, 0.266, 0.085, -0.106), ring(0.204, 0.246, 0.078, -0.06), ring(0.204, 0.246, 0.078, 0.004)], false), Mat::new(0xd5d3cc, 0.4), nl, nr);
         // uchwyt dla załogi
         let (g0, g1) = (on(d.0 - 0.27, d.1 - 0.2, -0.17), on(d.0 - 0.27, d.1 + 0.2, -0.17));
         both(mesh, &Piece::tube(g0, g1, 0.016, 8), STEEL, nl, nr);

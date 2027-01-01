@@ -11,7 +11,7 @@ use glam::{Mat4, Vec3};
 
 use super::a320::{node, pt, Part, PlaneState};
 use super::a320_apu::sweep;
-use super::a320_cabin::{block, cube, inner, on_wall, rrect, rrect_n, BIN_X, FLOOR, ROWS, SEAT_Z, X0};
+use super::a320_cabin::{block, cube, inner, on_wall, rrect, BIN_X, FLOOR, ROWS, SEAT_Z, X0};
 use super::a320_skin::{EXITS, WINDOWS};
 use crate::glyph::ink;
 use crate::geom::{lin, refine, smooth, Mat, MeshBuilder, Piece};
@@ -60,7 +60,6 @@ const CEILING: Mat = Mat::emit(0xc9c8c3);
 const DOOR: Mat = Mat::new(0xe7e4dc, 0.2);
 const SEAM: Mat = Mat::new(0x8f908c, 0.25);
 const DADO: Mat = Mat::new(0x9a9fa6, 0.25);
-const PANE: Mat = Mat::emit(0xbcd3e8);
 const GLOW: Mat = Mat::emit(0xfff1d8);
 const LAMP: Mat = Mat::emit(0xfff7e6);
 const AMBER: Mat = Mat::emit(0xffa726);
@@ -577,32 +576,15 @@ fn letter(m: &mut MeshBuilder, l: char, at: impl Fn(f32, f32) -> Vec3) {
 /* ------------------------------------------------------------------ ściany, okna, wyjścia */
 
 /// Wycięcie okna w wykładzinie (połowa szerokości, połowa wysokości) i środek okna.
-pub const WIN_HOLE: (f32, f32) = (0.17, 0.235);
+pub const WIN_HOLE: (f32, f32) = (0.148, 0.208);
 pub const WIN_Y: f32 = 4.57;
 /// Ostatnie okna zasłaniają toalety.
 pub fn has_window(x: f32) -> bool {
     x < 28.15
 }
 
-/// Pierścień wokół okna: kolejne obrysy (szerokość, wysokość, promień, odsunięcie do kabiny).
-fn funnel(x: f32, rings: &[(f32, f32, f32, f32)]) -> Piece {
-    let rows: Vec<Vec<Vec3>> = rings.iter().map(|&(w, h, r, off)| rrect_n(x, WIN_Y, w, h, r, 9).into_iter().map(|(a, b)| pt(a, b, inner(a, b) - off)).collect()).collect();
-    Piece::loft(&rows, false)
-}
-
 fn walls(o: &mut Kit) {
-    for (k, x) in WINDOWS.into_iter().filter(|&x| has_window(x)).enumerate() {
-        // rama okna zagłębia się w ścianę jak lejek, na dnie jest szyba
-        o.add(&funnel(x, &[(0.370, 0.500, 0.045, 0.0012), (0.335, 0.465, 0.10, 0.005), (0.315, 0.445, 0.12, 0.007)]), PANEL);
-        o.add(&funnel(x, &[(0.315, 0.445, 0.12, 0.007), (0.285, 0.400, 0.12, -0.010), (0.250, 0.355, 0.10, -0.045)]), LINING);
-        o.add(&on_wall(&rrect_n(x, WIN_Y, 0.252, 0.357, 0.10, 9), -0.045), PANE);
-        // otworek w środkowej szybie, który wyrównuje ciśnienie
-        o.add(&on_wall(&rrect(x, WIN_Y - 0.135, 0.007, 0.007, 0.0034), -0.0435), DARK);
-        // roleta: część opuszczona, część tylko wystaje z ramy
-        let down = [0.03f32, 0.03, 0.14, 0.03, 0.03, 0.20, 0.03, 0.09][(k * 3) % 8];
-        o.add(&Piece::grid(&[x - 0.118, x + 0.118], &lin(WIN_Y + 0.172 - down, WIN_Y + 0.172, 4), |x, y| pt(x, y, inner(x, y) + 0.036), None), WHITE);
-        o.add(&Piece::grid(&[x - 0.030, x + 0.030], &[0.004, 0.014], |x, d| pt(x, WIN_Y + 0.172 - down + d, inner(x, WIN_Y) + 0.032), None), TRIM);
-    }
+    // ramki, szyby i rolety okien rysuje `a320_window`
     // łączenia paneli ściennych co drugie okno i ciemniejszy pas przy podłodze
     let exit = |x: f32| EXITS.iter().any(|e| (x - e.0).abs() < 0.34);
     for w in WINDOWS.windows(2).step_by(2) {
@@ -971,12 +953,6 @@ pub fn marks_psu() -> [Vec3; 6] {
     let x = ROWS[10] - 0.53;
     let y = PSU_Y - 0.014;
     [pt(x - 0.085, y, -1.145), pt(x - 0.085, y, -1.345), pt(x - 0.030, y, -1.30), pt(x + 0.045, y, -1.16), pt(x + 0.045, y, -1.37), pt(x + 0.31, y, -1.31)]
-}
-
-/// Podpisy okna z zakładki „Okno z bliska” (prawa strona): roleta, szyba, otworek.
-pub fn marks_window() -> [Vec3; 3] {
-    let w = |dx: f32, y: f32| pt(WINDOWS[6] + dx, y, -(inner(WINDOWS[6], y) + 0.04));
-    [w(-0.06, WIN_Y + 0.11), w(-0.07, WIN_Y - 0.04), w(0.0, WIN_Y - 0.135)]
 }
 
 /// Podpisy wyjść nad skrzydłem (prawa strona).

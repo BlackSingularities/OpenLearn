@@ -204,6 +204,9 @@ pub struct PlaneState {
     pub gear_doors: f32,
     /// Otwarte schowki nad głową i drzwi tylnej toalety (0–1).
     pub cabin_open: f32,
+    /// Okno pokazowe (`a320_window::SHOW`): rozłożenie na części i opuszczenie rolety (0–1).
+    pub win_open: f32,
+    pub shade: f32,
     /// Wysunięcie reflektorów lądowania spod skrzydeł (0–1); goni `landing`.
     pub landing_ext: f32,
     /// Lampa robocza w komorze APU (zakładki z przekrojem).
@@ -283,6 +286,8 @@ impl Default for PlaneState {
             apu_doors: 0.0,
             gear_doors: 0.0,
             cabin_open: 0.0,
+            win_open: 0.0,
+            shade: 0.3,
             landing_ext: 0.0,
             apu_lamp: false,
             ctrl_open: false,
@@ -341,6 +346,8 @@ impl PlaneState {
         // reflektor lądowania wysuwa się z wnęki ok. 1,5 s
         self.landing_ext += ((to.landing as u8 as f32) - self.landing_ext).clamp(-dt * 0.7, dt * 0.7);
         self.cabin_open += (to.cabin_open - self.cabin_open).clamp(-dt * 0.9, dt * 0.9);
+        self.win_open += (to.win_open - self.win_open).clamp(-dt * 0.6, dt * 0.6);
+        self.shade += (to.shade - self.shade).clamp(-dt * 1.2, dt * 1.2);
         go(&mut self.thrust, to.thrust);
         go(&mut self.air, to.air);
         go(&mut self.bank, to.bank);
@@ -631,7 +638,14 @@ fn fuselage(mesh: &mut MeshBuilder) {
     let bays = super::a320_gearbay::skin_cuts();
     let edges: Vec<f32> = holes.iter().flat_map(|h| [h.0, h.1]).chain(bays.iter().flat_map(|c| [c.0, c.1])).collect();
     xs.retain(|x| edges.iter().all(|e| (x - e).abs() > if (6.0..25.0).contains(e) && holes.iter().all(|h| h.0 != *e && h.1 != *e) { 0.03 } else { 0.06 }));
-    xs.extend(edges);
+    xs.extend(&edges);
+    // okna pasażerów: otwory w poszyciu (ramki i szyby – `a320_window`)
+    let win = super::a320_window::CUT;
+    let wins = super::a320_skin::WINDOWS;
+    let sides: Vec<f32> = wins.iter().flat_map(|x| [x - win.0 * 0.5, x + win.0 * 0.5]).collect();
+    let fixed: Vec<f32> = super::a320_variant::stations().into_iter().chain(edges).collect();
+    xs.retain(|x| fixed.contains(x) || sides.iter().all(|e| (x - e).abs() > 0.03));
+    xs.extend(sides);
     xs.sort_by(f32::total_cmp);
     let seg = 144;
     let ring = |x: f32| -> Vec<Vec3> {
@@ -662,7 +676,21 @@ fn fuselage(mesh: &mut MeshBuilder) {
     };
     let cuts: Vec<(f32, f32, f32, f32)> = holes.iter().map(|h| (h.0, h.1, t_at(0.5 * (h.0 + h.1), h.3), t_at(0.5 * (h.0 + h.1), h.2))).collect();
     // wnęki podwozia (`a320_gearbay`): otwory zamykane drzwiami
-    let cuts: Vec<_> = cuts.into_iter().chain(bays).collect();
+    let mut cuts: Vec<_> = cuts.into_iter().chain(bays).collect();
+    // krawędzie okien o prawie tym samym kącie dostają wspólną linię podziału
+    let mut lines: Vec<f32> = Vec::new();
+    let mut line = |t: f32| match lines.iter().find(|l| (*l - t).abs() < 0.003) {
+        Some(&l) => l,
+        None => {
+            lines.push(t);
+            t
+        }
+    };
+    for x in wins {
+        let y = super::a320_skin::WINDOW_Y;
+        let (a, b) = (line(t_at(x, y + win.1 * 0.5)), line(t_at(x, y - win.1 * 0.5)));
+        cuts.push((x - win.0 * 0.5, x + win.0 * 0.5, a, b));
+    }
     let mut ts: Vec<f32> = (0..seg).map(|k| k as f32 / seg as f32 * TAU).collect();
     let extra: Vec<f32> = cuts.iter().flat_map(|c| [c.2, c.3, TAU - c.2, TAU - c.3]).collect();
     ts.retain(|t| extra.iter().all(|e| (t - e).abs() > 0.02));
@@ -1286,6 +1314,7 @@ impl Plane {
         out[super::a320_apu::N_LAMP as usize] = if st.apu_lamp || st.apu_doors > 0.4 { world } else { Mat4::ZERO };
         super::a320_air::pose(&mut out, world, st);
         super::a320_cabfit::pose(&mut out, world, st);
+        super::a320_window::pose(&mut out, world, st);
         super::a320_hold::pose(&mut out, world, st);
         super::a320_rec::pose(&mut out, world, st);
         super::a320_elec::pose(&mut out, world, st);

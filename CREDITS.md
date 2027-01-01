@@ -53,6 +53,11 @@ niżej z autorem i licencją.
   drzwi A319 i A320, kabiny IndiGo, Air Arabia, Finnair OH-LXK i Austrian OE-LXD). Zdjęć nie ma w programie. Przybliżone
   są obraz na panelu kabiny, napisy i numery kontenerów, temperatura na piecu oraz szerokość przedniego siedzenia
   załogi: w prawdziwym samolocie jest podwójne, tu mieści się pojedyncze.
+- **Okna pasażerskie A320** (`src/model/a320_window.rs`) – narysowane od zera: kuta rama z nitami, szyby, uszczelka,
+  ramka w wykładzinie i roleta. Układ szyb i otworek według magazynu Airbus „Safety first” i opisu firmy NORDAM, która
+  robi te okna; wygląd porównany ze zdjęciami z Wikimedia Commons (okna A321 Lufthansy, kabina na lotnisku Schönefeld,
+  rama okna VMD, okna B747-8 bez wykładziny). Zdjęć nie ma w programie. Grubości szyb i uszczelki, liczba nitów
+  i zakrętek oraz kształt ramki są przybliżone.
 - **Obraz ekranów kokpitu A320** – PFD, ND, E/WD, SD, ISIS, MCDU, zegar i radia rysowane w kodzie od zera (także pismo),
   według ogólnodostępnych opisów kokpitu Airbusa; kładzione na szybki ekranów modelu kokpitu (wyżej). Zdjęcia
   prawdziwych ekranów służyły tylko do porównania układu i barw – żadnego nie ma w programie.

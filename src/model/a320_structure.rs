@@ -159,23 +159,7 @@ pub fn add(mesh: &mut MeshBuilder) {
         mesh.add(&Piece::grid(&xs, &[t0 - 0.014, t0 + 0.014], |x, t| shell_in(x, t, 0.014), Some(&skip)), STRINGER, fus);
         mesh.add(&Piece::grid(&xs, &[0.012, 0.045], |x, d| shell_in(x, t0, d), Some(&skip)), STRINGER, fus);
     }
-    // ramy okien: pierścienie wokół każdego okna od środka
-    for &x in super::a320_skin::WINDOWS.iter() {
-        for side in [1.0f32, -1.0] {
-            // każdy punkt ramy cofnięty od poszycia na swojej wysokości (burta pochyla się nad oknami)
-            let ring: Vec<Vec3> = (0..=16)
-                .map(|i| {
-                    let a = i as f32 / 16.0 * TAU;
-                    let (c, n) = super::a320_skin::at_height(x + 0.17 * a.cos(), 4.57 + 0.23 * a.sin());
-                    let c = c - n * 0.05;
-                    Vec3::new(c.x, c.y, c.z * side)
-                })
-                .collect();
-            for w in ring.windows(2) {
-                mesh.add(&Piece::tube(w[0], w[1], 0.018, 5), FRAME_MAT, fus);
-            }
-        }
-    }
+    super::a320_window::frames(mesh);
     // pasy nad i pod oknami
     for y in [4.18, 4.96] {
         for side in [1.0f32, -1.0] {
@@ -212,7 +196,7 @@ pub fn add(mesh: &mut MeshBuilder) {
     openings.extend(EXIT_X.iter().map(|&x| (x, 4.45, 0.51, 0.91)));
     for (x, y, w, h) in openings {
         // rama wyjścia jest cieńsza: tuż obok są okna
-        let (d, r) = if w < 0.6 { (0.03, 0.022) } else { (0.05, 0.035) };
+        let (d, r) = if w < 0.6 { (0.03, 0.012) } else { (0.05, 0.035) };
         for s in [1.0f32, -1.0] {
             let at = |xx: f32, yy: f32| shell_in(xx, solve(xx, yy), d) * Vec3::new(1.0, 1.0, s);
             let (x0, x1, y0, y1) = (x - w / 2.0 - 2.0 * r, x + w / 2.0 + 2.0 * r, y - h / 2.0 - 0.08, y + h / 2.0 + 0.08);

@@ -203,7 +203,8 @@ fn on_wing(part: u32, p: Vec3) -> bool {
 fn along_cabin(n: u32) -> bool {
     use super::a320_air::{N_HOSE, N_LID, N_MASKS};
     use super::a320_cabfit::N_BIN;
-    n == N_MASKS || n == N_HOSE || n == N_LID || n == N_LID + 1 || n == N_BIN || n == N_BIN + 1
+    use super::a320_window::{N_OUTER, N_SHADE};
+    (N_SHADE..=N_OUTER).contains(&n) || n == N_MASKS || n == N_HOSE || n == N_LID || n == N_LID + 1 || n == N_BIN || n == N_BIN + 1
 }
 
 /// Małe części kabiny (każda spójna siatka krótsza niż 0,7 m): prostokąt otaczający w układzie pomiarów dla każdego

@@ -24,6 +24,7 @@ pub mod a320_rec;
 pub mod a320_elec;
 pub mod a320_variant;
 pub mod a320_wheel;
+pub mod a320_window;
 pub mod a320_wing;
 pub mod cfm56;
 

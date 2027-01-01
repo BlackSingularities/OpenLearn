@@ -48,6 +48,9 @@ pub enum Field {
     GearDoors,
     /// Otwarte schowki nad głową i drzwi tylnej toalety.
     CabinOpen,
+    /// Okno pokazowe: rozłożenie na części i roleta.
+    WinOpen,
+    Shade,
     /// Zdjęte osłony siłowników sterów.
     CtrlOpen,
     E(EP),
@@ -201,6 +204,8 @@ impl Field {
             Field::ApuDoors => p.apu_doors,
             Field::GearDoors => p.gear_doors,
             Field::CabinOpen => p.cabin_open,
+            Field::WinOpen => p.win_open,
+            Field::Shade => p.shade,
             Field::CtrlOpen => b(p.ctrl_open),
             Field::E(k) => s.par[k as usize],
         }
@@ -240,6 +245,8 @@ impl Field {
             Field::ApuDoors => p.apu_doors = v,
             Field::GearDoors => p.gear_doors = v,
             Field::CabinOpen => p.cabin_open = v,
+            Field::WinOpen => p.win_open = v,
+            Field::Shade => p.shade = v,
             Field::CtrlOpen => p.ctrl_open = on,
             Field::E(k) => s.par[k as usize] = v,
         }

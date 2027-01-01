@@ -133,7 +133,7 @@ pub const WINDOWS: [f32; 43] = [
     6.14, 6.68, 7.22, 7.76, 8.29, 8.83, 9.37, 9.90, 10.45, 10.99, 11.53, 12.07, 12.61, 13.16, 13.69, 14.10, 14.52, 14.95, 15.37, 16.01, 16.55, 17.09, 17.64, 18.17, 18.71,
     19.25, 19.80, 20.30, 20.85, 21.38, 21.93, 22.47, 23.01, 23.55, 24.08, 24.62, 25.17, 25.71, 26.25, 26.79, 27.33, 27.87, 28.40,
 ];
-const WINDOW_Y: f32 = 4.57;
+pub(crate) const WINDOW_Y: f32 = 4.57;
 pub(crate) const WINDOW_W: f32 = 0.24;
 pub(crate) const WINDOW_H: f32 = 0.34;
 
@@ -184,10 +184,7 @@ pub fn add(mesh: &mut MeshBuilder) {
         mesh.add(&p.mirrored_z(), m, part);
     };
     // okna kabiny (bez okien zakrytych drzwiami) i okna kokpitu
-    for x in WINDOWS {
-        let o = rrect(x, WINDOW_Y, WINDOW_W, WINDOW_H, 0.09);
-        both(mesh, &patch(&o, &by_height, 0.006), GLASS, part);
-    }
+    super::a320_window::add(mesh);
     for w in COCKPIT {
         let o = densify(&w, 0.05);
         // szyba i ramka widoczne tylko z zewnątrz – z kokpitu przez otwór w poszyciu widać niebo
@@ -203,10 +200,16 @@ pub fn add(mesh: &mut MeshBuilder) {
     }
     // wyjścia nad skrzydłem: szczelina i ciemny otwór (nad oknem poszycia), klapa z oknem na własnym węźle
     for (k, e) in EXITS.into_iter().enumerate() {
-        both(mesh, &patch(&grow(e, 0.015), &by_height, 0.003), GAP, doors);
-        both(mesh, &patch(&rrect(e.0, e.1, e.2, e.3, e.4), &by_height, 0.008), HOLE, doors);
-        let leaf = [patch(&rrect(e.0, e.1, e.2, e.3, e.4), &by_height, 0.012), patch(&rrect(e.0, WINDOW_Y, WINDOW_W, WINDOW_H, 0.09), &by_height, 0.016)];
-        for (p, m) in leaf.iter().zip([PAINT, GLASS]) {
+        // szczelina to sam pas wokół klapy – przez jej okno widać na wylot
+        both(mesh, &leaf_around((e.0, e.1, e.2 + 0.03, e.3 + 0.03, e.4 + 0.015), (e.0, e.1), (e.2 - 0.036, e.3 - 0.036, e.4 - 0.018), 0.003), GAP, doors);
+        let hole = patch(&rrect(e.0, e.1, e.2, e.3, e.4), &by_height, 0.008);
+        for (i, q) in [(k, hole.clone()), (k + 2, hole.mirrored_z())] {
+            mesh.add(&q, HOLE, doors | node::bits(super::a320_window::N_HATCH_HOLE + i as u32));
+        }
+        let mut leaf = vec![(leaf_around(e, (e.0, WINDOW_Y), super::a320_window::SIZE, 0.012), PAINT)];
+        leaf.extend(super::a320_window::outside((e.0, WINDOW_Y), super::a320_window::SIZE, 0.012, false));
+        for (p, m) in &leaf {
+            let m = *m;
             mesh.add(p, m, doors | node::bits(super::a320_doors::N_HATCH + k as u32));
             mesh.add(&p.mirrored_z(), m, doors | node::bits(super::a320_doors::N_HATCH + 2 + k as u32));
         }
@@ -214,8 +217,11 @@ pub fn add(mesh: &mut MeshBuilder) {
     // drzwi pasażerskie: skrzydło drzwi na własnym węźle (z oknem); otwór w poszyciu, rama i wnętrze drzwi –
     // `a320_doors`
     for (k, d) in [DOOR_FWD, DOOR_AFT].into_iter().enumerate() {
-        let leaf = [patch(&rrect(d.0, d.1, d.2, d.3, d.4), &by_height, 0.012), patch(&rrect(d.0, d.1 + WIN_DY, WINDOW_W * 0.9, WINDOW_H * 0.75, 0.08), &by_height, 0.016)];
-        for (p, m) in leaf.iter().zip([PAINT, GLASS]) {
+        let c = (d.0, d.1 + WIN_DY);
+        let mut leaf = vec![(leaf_around(d, c, DOOR_WIN, 0.012), PAINT)];
+        leaf.extend(super::a320_window::outside(c, DOOR_WIN, 0.012, false));
+        for (p, m) in &leaf {
+            let m = *m;
             mesh.add(p, m, doors | node::bits(N_DOOR + k as u32));
             mesh.add(&p.mirrored_z(), m, doors | node::bits(N_DOOR + 2 + k as u32));
         }
@@ -227,6 +233,28 @@ pub fn add(mesh: &mut MeshBuilder) {
         let leaf = patch(&rrect(c.0, c.1, c.2, c.3, c.4), &by_height, 0.012).mirrored_z();
         mesh.add(&leaf, PAINT, doors | node::bits(N_CARGO + k as u32));
     }
+}
+
+/// Okienko drzwi: szerokość, wysokość, promień narożników.
+pub(crate) const DOOR_WIN: (f32, f32, f32) = (WINDOW_W * 0.9, WINDOW_H * 0.75, 0.08);
+
+/// Płat drzwi albo klapy `d` z otworem na okno o środku `c`, odsunięty o `off` od poszycia.
+pub(crate) fn leaf_around(d: (f32, f32, f32, f32, f32), c: (f32, f32), win: (f32, f32, f32), off: f32) -> Piece {
+    use super::a320_window::outline;
+    let (a, b) = (outline(d.2, d.3, d.4), outline(win.0 + 0.016, win.1 + 0.016, win.2 + 0.008));
+    let rows: Vec<Vec<Vec3>> = (0..=8)
+        .map(|k| {
+            let t = k as f32 / 8.0;
+            a.iter()
+                .zip(&b)
+                .map(|(p, q)| {
+                    let (s, n) = at_height((d.0 + p.0) * (1.0 - t) + (c.0 + q.0) * t, (d.1 + p.1) * (1.0 - t) + (c.1 + q.1) * t);
+                    s + n * off
+                })
+                .collect()
+        })
+        .collect();
+    Piece::loft(&rows, false)
 }
 
 /// Dodatkowe drzwi A321 (pary 2 i 3, przed i za skrzydłem) – tylko w module wariantów; `xs` w układzie pomiarów.
