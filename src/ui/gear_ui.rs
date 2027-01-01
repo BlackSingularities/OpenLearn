@@ -280,7 +280,7 @@ pub(crate) fn steer(c: &Ctx, pr: &Params) {
 
 /// Podpisy części z odnośnikami w zakładkach, które zaglądają do wnęki, do kół i pod klapy (lewa strona).
 pub(crate) fn labels(c: &Ctx) {
-    use crate::model::{a320_bayfit, a320_cabfit, a320_flaps, a320_gear, a320_gearbay, a320_lights};
+    use crate::model::{a320_bayfit, a320_cabcrew, a320_cabfit, a320_flaps, a320_gear, a320_gearbay, a320_lights};
     let wheel = a320_gear::wheel_parked();
     let list: Vec<(Vec3, (f32, f32), &str)> = match c.app.tab().title {
         "Drzwi i wnęki podwozia" if c.app.live.plane.gear_doors > 0.9 => {
@@ -392,6 +392,8 @@ pub(crate) fn labels(c: &Ctx) {
                 (m[2], (150.0, -90.0), "podłokietnik"),
                 (m[3], (170.0, -130.0), "pas"),
                 (m[4], (-120.0, 110.0), "noga w szynie podłogi"),
+                (m[5], (150.0, 90.0), "siatka na drobiazgi"),
+                (m[6], (-130.0, -60.0), "zatrzask stolika"),
             ]
         }
         "Nad głową" if c.app.live.plane.cabin_open > 0.9 => {
@@ -412,6 +414,24 @@ pub(crate) fn labels(c: &Ctx) {
                 (m[3], (190.0, -110.0), "zapiąć pasy, nie palić"),
                 (m[4], (60.0, 150.0), "głośnik"),
                 (m[5], (170.0, 110.0), "klapka masek tlenowych"),
+            ]
+        }
+        "Okno z bliska" => {
+            let m = a320_cabfit::marks_window();
+            vec![
+                (m[0], (-170.0, -60.0), "roleta"),
+                (m[1], (-170.0, 40.0), "szyba od strony kabiny"),
+                (m[2], (160.0, 70.0), "otworek wyrównujący ciśnienie"),
+            ]
+        }
+        "Stanowisko załogi" => {
+            let m = a320_cabcrew::marks();
+            vec![
+                (m[0], (-150.0, 60.0), "składane siedzenie"),
+                (m[1], (170.0, 60.0), "szelki"),
+                (m[2], (-150.0, -70.0), "panel kabiny"),
+                (m[3], (170.0, -40.0), "słuchawka"),
+                (m[4], (-120.0, 90.0), "związana zasłona"),
             ]
         }
         "Wyjścia nad skrzydłem" => {

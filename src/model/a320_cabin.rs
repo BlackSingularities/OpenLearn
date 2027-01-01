@@ -65,11 +65,16 @@ pub(crate) fn cube(c: (f32, f32, f32), h: (f32, f32, f32)) -> Vec<Piece> {
 
 /// Zaokrąglony prostokąt w płaszczyźnie (x, y).
 pub(crate) fn rrect(cx: f32, cy: f32, w: f32, h: f32, r: f32) -> Vec<(f32, f32)> {
+    rrect_n(cx, cy, w, h, r, 4)
+}
+
+/// To samo z `n` odcinkami na narożnik (duże, oglądane z bliska łuki).
+pub(crate) fn rrect_n(cx: f32, cy: f32, w: f32, h: f32, r: f32, n: usize) -> Vec<(f32, f32)> {
     let (hx, hy) = (w * 0.5 - r, h * 0.5 - r);
     let mut v = Vec::new();
     for (k, (sx, sy)) in [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].into_iter().enumerate() {
-        for i in 0..=4 {
-            let a = (k as f32 + i as f32 / 4.0) * std::f32::consts::FRAC_PI_2;
+        for i in 0..=n {
+            let a = (k as f32 + i as f32 / n as f32) * std::f32::consts::FRAC_PI_2;
             v.push((cx + sx * hx + r * a.cos(), cy + sy * hy + r * a.sin()));
         }
     }

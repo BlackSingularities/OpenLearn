@@ -6,6 +6,7 @@ pub mod app;
 pub mod camera;
 pub mod flight;
 pub mod geom;
+pub mod glyph;
 pub mod lesson;
 pub mod model;
 pub mod render;

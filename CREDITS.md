@@ -47,6 +47,12 @@ niżej z autorem i licencją.
   sufit, okna, wyjścia nad skrzydłem, kuchnie i toalety. Wygląd porównany ze zdjęciami kabin A320 z Wikimedia Commons
   (m.in. Lufthansa D-AIQK i D-AIUR, AirSial, Thai AirAsia, easyJet G-EZRV i kuchnia GB Airways G-TTOI). Zdjęć nie ma
   w programie. Wymiary drobnych części i układ kuchni są przybliżone, poglądowe.
+- **Detale kabiny i stanowiska załogi A320** (`src/model/a320_cabcrew.rs`, `a320_cabfit.rs`) – narysowane od zera:
+  składane siedzenia załogi, panel kabiny ze słuchawką, zasłony, oparcia z siatką i zatrzaskiem stolika, kontenery
+  i dzbanki w kuchni, tabliczki. Wygląd porównany ze zdjęciami z Wikimedia Commons (m.in. stanowisko załogi easyJet,
+  drzwi A319 i A320, kabiny IndiGo, Air Arabia, Finnair OH-LXK i Austrian OE-LXD). Zdjęć nie ma w programie. Przybliżone
+  są obraz na panelu kabiny, napisy i numery kontenerów, temperatura na piecu oraz szerokość przedniego siedzenia
+  załogi: w prawdziwym samolocie jest podwójne, tu mieści się pojedyncze.
 - **Obraz ekranów kokpitu A320** – PFD, ND, E/WD, SD, ISIS, MCDU, zegar i radia rysowane w kodzie od zera (także pismo),
   według ogólnodostępnych opisów kokpitu Airbusa; kładzione na szybki ekranów modelu kokpitu (wyżej). Zdjęcia
   prawdziwych ekranów służyły tylko do porównania układu i barw – żadnego nie ma w programie.

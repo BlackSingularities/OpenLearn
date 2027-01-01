@@ -11,8 +11,9 @@ use glam::{Mat4, Vec3};
 
 use super::a320::{node, pt, Part, PlaneState};
 use super::a320_apu::sweep;
-use super::a320_cabin::{block, cube, inner, on_wall, rrect, BIN_X, FLOOR, ROWS, SEAT_Z, X0};
+use super::a320_cabin::{block, cube, inner, on_wall, rrect, rrect_n, BIN_X, FLOOR, ROWS, SEAT_Z, X0};
 use super::a320_skin::{EXITS, WINDOWS};
+use crate::glyph::ink;
 use crate::geom::{lin, refine, smooth, Mat, MeshBuilder, Piece};
 
 /// Węzły: klapy schowków (lewe, prawe) i drzwi prawej tylnej toalety.
@@ -31,17 +32,21 @@ const BIN_OPEN: f32 = 62.0;
 const PSU_Y: f32 = 5.055;
 const BINS: usize = 16;
 /// Tylne toalety: x od – do, ściana od przejścia, otwór drzwi (x od – do, góra).
-const LAV_X: (f32, f32) = (28.22, 29.24);
+pub(super) const LAV_X: (f32, f32) = (28.22, 29.24);
 const LAV_Z: f32 = 0.40;
 const LAV_DOOR: (f32, f32, f32) = (28.46, 29.02, 5.38);
 /// Ścianka z drzwiami kokpitu w przednim korytarzu – tuż za tylną ścianą modelu kokpitu.
 pub const COCKPIT_DOOR: f32 = 3.975;
 /// Lica kuchni: przednia (patrzy do tyłu) i tylna (patrzy do przodu).
-const GALLEY_F: f32 = 4.70;
+pub(super) const GALLEY_F: f32 = 4.70;
 const GALLEY_A: f32 = 30.22;
 
+const STITCH: Mat = Mat::new(0x252d3e, 0.1);
+const NET: Mat = Mat::new(0x8c939c, 0.1);
+const INK: Mat = Mat::new(0x4a4f56, 0.2);
+const COVE: Mat = Mat::emit(0xf6ecd8);
 const LEATHER: Mat = Mat::new(0x3f4b62, 0.15);
-const COVER: Mat = Mat::new(0x7f97bd, 0.08);
+const COVER: Mat = Mat::new(0xb4c2d6, 0.08);
 const SHELL: Mat = Mat::new(0xc6c9cd, 0.4);
 const TRAY: Mat = Mat::new(0xdcdedf, 0.45);
 const TRIM: Mat = Mat::new(0x8d9298, 0.4);
@@ -76,15 +81,15 @@ pub fn ceiling(x: f32) -> f32 {
 }
 
 /// Rysuje w układzie pomiarów; `side` = 0 – obie burty, 1 – lewa, −1 – prawa (odbicie lewej).
-struct Kit<'a> {
-    m: &'a mut MeshBuilder,
-    side: i32,
+pub(super) struct Kit<'a> {
+    pub(super) m: &'a mut MeshBuilder,
+    pub(super) side: i32,
     /// Węzeł lewej strony (prawa ma numer o jeden większy); 0 – nieruchome.
-    node: u32,
+    pub(super) node: u32,
 }
 
 impl Kit<'_> {
-    fn add(&mut self, q: &Piece, mat: Mat) {
+    pub(super) fn add(&mut self, q: &Piece, mat: Mat) {
         let part = Part::Cabin.id();
         let (l, r) = if self.node == 0 { (0, 0) } else { (node::bits(self.node), node::bits(self.node + 1)) };
         if self.side >= 0 {
@@ -94,13 +99,27 @@ impl Kit<'_> {
             self.m.add(&q.mirrored_z(), mat, part | r);
         }
     }
-    fn cube(&mut self, c: (f32, f32, f32), h: (f32, f32, f32), mat: Mat) {
+    pub(super) fn cube(&mut self, c: (f32, f32, f32), h: (f32, f32, f32), mat: Mat) {
         for q in cube(c, h) {
             self.add(&q, mat);
         }
     }
-    fn tube(&mut self, a: Vec3, b: Vec3, r: f32, mat: Mat) {
+    pub(super) fn tube(&mut self, a: Vec3, b: Vec3, r: f32, mat: Mat) {
         self.add(&Piece::tube(a, b, r, if r < 0.014 { 8 } else { 16 }), mat);
+    }
+    /// Napis czytelny po obu stronach samolotu (`l` – na lewej, `r` – na prawej burcie). `at(a, b)` podaje punkt
+    /// lewej strony: `a` w górę, `b` w prawo czytającego.
+    pub(super) fn ink(&mut self, (l, r): (&str, &str), h: f32, mat: Mat, at: impl Fn(f32, f32) -> Vec3) {
+        let side = self.side;
+        self.side = 1;
+        if side >= 0 {
+            self.add(&ink(l, h, &at), mat);
+        }
+        self.side = -1;
+        if side <= 0 {
+            self.add(&ink(r, h, |a, b| at(a, -b)), mat);
+        }
+        self.side = side;
     }
     fn all(&mut self, v: &[(Piece, Mat)], d: Vec3) {
         for (q, m) in v {
@@ -125,6 +144,7 @@ pub fn add(m: &mut MeshBuilder) {
     lavatories(&mut o);
     galley(&mut Kit { m: &mut *o.m, side: -1, node: 0 }, GALLEY_F, 1.0, 0.42);
     galley(&mut o, GALLEY_A, -1.0, 0.0);
+    super::a320_cabcrew::add(&mut o);
 }
 
 /* ------------------------------------------------------------------ fotele */
@@ -138,7 +158,7 @@ fn back(h: f32, n: f32, z: f32) -> Vec3 {
 /// Płytka z zaokrąglonymi rogami na tylnej stronie oparcia (od `n0` do `n1`).
 fn on_back(z: f32, h: (f32, f32), w: f32, r: f32, n0: f32, n1: f32) -> Piece {
     let ring = |k: f32, n: f32| rrect(0.0, (h.0 + h.1) * 0.5, w * k, (h.1 - h.0) * k, r * k).into_iter().map(|(a, b)| back(b, n, z + a)).collect::<Vec<_>>();
-    Piece::loft(&[ring(1.0, n0), ring(1.0, n1), ring(0.94, n1 - 0.003), ring(0.02, n1 - 0.003)], false)
+    Piece::loft(&[ring(1.0, n0), ring(1.0, n1), ring(0.94, n1 - 0.003), ring(0.0005, n1 - 0.003)], false)
 }
 
 /// Jedna trójka foteli (lewa strona), tylna krawędź oparcia w x = 0.
@@ -162,21 +182,55 @@ fn triple() -> Vec<(Piece, Mat)> {
                 let y = |h: f32| y(h, u);
                 let zz = |h: f32| zz(h, u);
                 let mut r: Vec<Vec3> = front.iter().map(|&(h, n)| back(y(h), (n + side(u)) * k, zz(h))).collect();
-                r.push(back(y(0.735), 0.018 * k, zz(0.72)));
+                r.extend([(0.724f32, 0.040f32), (0.737, 0.016), (0.734, -0.010)].map(|(h, n)| back(y(h), n * k, zz(0.72))));
                 r.extend([0.72f32, 0.6, 0.4, 0.2, 0.0].iter().map(|&h| back(y(h), -0.028 * k, zz(h))));
                 r
             })
             .collect();
         v.push((Piece::loft(&rows, true), LEATHER));
-        // pokrowiec na zagłówku
-        v.push((Piece::grid(&[0.52, 0.62, 0.70], &us[3..12], |h, u| back(y(h, u), (crate::geom::lerp_table(&front, h) + side(u)) * thick(u) + 0.004, zz(h, u)), None), COVER));
+        // szwy na oparciu
+        let skin = |h: f32, u: f32, off: f32| back(y(h, u), (crate::geom::lerp_table(&front, h) + side(u)) * thick(u) + off, zz(h, u));
+        for u in [-0.62f32, 0.62] {
+            v.push((Piece::grid(&lin(0.04, 0.50, 8), &[u - 0.010, u + 0.010], |h, u| skin(h, u, 0.0015), None), STITCH));
+        }
+        for h in [0.17f32, 0.34] {
+            v.push((Piece::grid(&[h - 0.002, h + 0.002], &[-0.62, -0.3, 0.0, 0.3, 0.62], |h, u| skin(h, u, 0.0015), None), STITCH));
+        }
+        // pokrowiec: biegnie od przodu zagłówka przez górę na tył oparcia
+        let cloth = |i: f32, u: f32| match i as usize {
+            0 => skin(0.52, u, 0.004),
+            1 => skin(0.62, u, 0.004),
+            2 => skin(0.70, u, 0.005),
+            3 => back(y(0.728, u), 0.042 * thick(u), zz(0.72, u)),
+            4 => back(y(0.742, u), 0.016 * thick(u), zz(0.72, u)),
+            5 => back(y(0.739, u), -0.012 * thick(u), zz(0.72, u)),
+            6 => back(y(0.724, u), -0.028 * thick(u) - 0.005, zz(0.72, u)),
+            _ => back(y(0.645, u), -0.028 * thick(u) - 0.004, zz(0.645, u)),
+        };
+        v.push((Piece::grid(&[0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0], &us[3..12], cloth, None), COVER));
         // tylna skorupa, stolik z zatrzaskiem, kieszeń z gazetą, siatka na dole
         v.push((on_back(z, (0.08, 0.64), 0.37, 0.05, -0.020, -0.034), SHELL));
+        v.push((on_back(z, (0.254, 0.491), 0.357, 0.028, -0.034, -0.037), INK));
         v.push((on_back(z, (0.26, 0.485), 0.345, 0.025, -0.034, -0.046), TRAY));
-        v.push((on_back(z, (0.500, 0.520), 0.05, 0.009, -0.034, -0.052), TRIM));
+        // obrotowy zatrzask stolika, zawias i ramiona po bokach
+        v.push((on_back(z, (0.494, 0.524), 0.064, 0.014, -0.034, -0.044), SHELL));
+        v.push((on_back(z, (0.462, 0.518), 0.022, 0.010, -0.044, -0.058), TRIM));
+        v.push((Piece::tube(back(0.252, -0.043, z - 0.168), back(0.252, -0.043, z + 0.168), 0.006, 8), STEEL));
+        for s in [-0.180f32, 0.180] {
+            v.push((on_back(z + s, (0.05, 0.275), 0.013, 0.006, -0.026, -0.046), TRIM));
+        }
         v.push((on_back(z, (0.535, 0.60), 0.29, 0.012, -0.034, -0.050), TRIM));
         v.push((on_back(z, (0.55, 0.625), 0.20, 0.004, -0.032, -0.040), PAPER));
         v.push((on_back(z, (0.095, 0.235), 0.33, 0.03, -0.034, -0.048), DARK));
+        let thread = |h: (f32, f32), a: (f32, f32)| Piece::grid(&[h.0, h.1], &[a.0, a.1], |h, a| back(h, -0.0525, z + a), None);
+        for i in 0..9 {
+            let a = -0.14 + 0.035 * i as f32;
+            v.push((thread((0.110, 0.225), (a - 0.0012, a + 0.0012)), NET));
+        }
+        for h in [0.125f32, 0.150, 0.175, 0.200] {
+            v.push((thread((h - 0.0012, h + 0.0012), (-0.15, 0.15)), NET));
+        }
+        v.push((Piece::tube(back(0.232, -0.049, z - 0.155), back(0.232, -0.049, z + 0.155), 0.006, 8), COVER));
         // siedzisko z zaokrąglonym przodem
         let sec = [(-0.14f32, 3.90f32), (-0.14, 4.015), (-0.25, 4.030), (-0.42, 4.040), (-0.54, 4.042), (-0.595, 4.020), (-0.615, 3.975), (-0.595, 3.93), (-0.52, 3.905), (-0.30, 3.90)];
         let rows: Vec<Vec<Vec3>> = us
@@ -194,6 +248,13 @@ fn triple() -> Vec<(Piece, Mat)> {
         for q in cube((-0.31, 4.052, z), (0.019, 0.005, 0.024)) {
             v.push((q, STEEL));
         }
+        // uchylna klapka klamry i szwy siedziska
+        for q in cube((-0.31, 4.059, z + 0.005), (0.014, 0.002, 0.014)) {
+            v.push((q, TRIM));
+        }
+        for u in [-0.62f32, 0.62] {
+            v.push((Piece::grid(&[-0.54, -0.42, -0.25, -0.16], &[u - 0.010, u + 0.010], |x, u| pt(x, crate::geom::lerp_table(&[(-0.54, 4.042), (-0.42, 4.040), (-0.25, 4.030), (-0.14, 4.015)], x) + 0.0015, z + u * half), None), STITCH));
+        }
     }
     // podłokietniki
     for (i, z) in [0.25f32, 0.74, 1.24, 1.735].into_iter().enumerate() {
@@ -202,6 +263,11 @@ fn triple() -> Vec<(Piece, Mat)> {
             .map(|&(x, k)| rrect(z, 4.195 - 0.012 * smooth(-0.3, -0.53, x), 0.046 * k, 0.034 * k, 0.014 * k).into_iter().map(|(a, b)| pt(x, b, a)).collect())
             .collect();
         v.push((Piece::loft(&rows, true), TRIM));
+        // miękka nakładka i przycisk, który zwalnia oparcie
+        v.push((Piece::grid(&lin(-0.48, -0.17, 5), &[-0.016, 0.016], |x, d| pt(x, 4.2132 - 0.012 * smooth(-0.3, -0.53, x), z + d), None), DARK));
+        if i < 3 {
+            v.push((Piece::tube(pt(-0.475, 4.186, z + 0.018), pt(-0.475, 4.186, z + 0.027), 0.010, 12), STEEL));
+        }
         if i == 0 || i == 3 {
             // jasna osłona boczna, która łączy podłokietnik z ramą siedziska
             let side = [(-0.13f32, 4.19f32), (-0.24, 4.18), (-0.275, 4.08), (-0.34, 4.00), (-0.56, 3.955), (-0.58, 3.92), (-0.54, 3.885), (-0.28, 3.875), (-0.16, 3.93), (-0.115, 4.05)];
@@ -235,6 +301,9 @@ fn triple() -> Vec<(Piece, Mat)> {
         for q in cube((-0.35, 3.845, z), (0.09, 0.028, 0.12)) {
             v.push((q, DARK));
         }
+        for q in cube((-0.442, 3.845, z), (0.003, 0.014, 0.030)) {
+            v.push((q, RED));
+        }
     }
     v
 }
@@ -243,6 +312,9 @@ fn seats(o: &mut Kit) {
     let t = triple();
     for &x in &ROWS {
         o.all(&t, Vec3::X * x);
+        for z in SEAT_Z {
+            o.ink(("FASTEN SEAT BELT", "FASTEN SEAT BELT"), 0.0085, INK, |a, b| back(0.283 + a, -0.0502, z - b) + Vec3::X * x);
+        }
     }
     // numer rzędu i świecący pasek wzdłuż przejścia
     let xs = along(&[5.74, 28.16], 0.45);
@@ -253,6 +325,11 @@ fn seats(o: &mut Kit) {
 
 /// Przekrój klapy schowka (z, y) od dolnej krawędzi do zawiasu.
 const LID: [(f32, f32); 7] = [(0.955, 5.155), (0.915, 5.22), (0.886, 5.30), (0.873, 5.39), (0.878, 5.47), (0.900, 5.545), (0.932, 5.60)];
+
+/// Głębokość |z| klapy schowka na wysokości `y`.
+fn lid_z(y: f32) -> f32 {
+    crate::geom::lerp_table(&LID.map(|(z, y)| (y, z)), y)
+}
 
 /// Podział wzdłuż kabiny: podane granice, cięcia wariantów kadłuba (`a320_variant`) i krok najwyżej `step`.
 fn along(ends: &[f32], step: f32) -> Vec<f32> {
@@ -311,8 +388,20 @@ fn bins(o: &mut Kit) {
         };
         o.add(&Piece::loft(&xs.iter().map(|&x| ring(x)).collect::<Vec<_>>(), true), DOOR);
         let c = 0.5 * (a + b);
-        o.cube((c, 5.205, 0.918), (0.060, 0.016, 0.010), TRIM);
-        o.cube((c, 5.203, 0.910), (0.045, 0.009, 0.006), DARK);
+        // półokrągła wnęka z dźwignią przy dolnej krawędzi
+        let arc = |k: f32, off: f32| {
+            (0..=16)
+                .map(|i| {
+                    let a = i as f32 / 16.0 * std::f32::consts::PI;
+                    let (dx, y) = (0.085 * k * a.cos(), 5.176 + 0.006 * (1.0 - k) / 0.12 + 0.052 * k * a.sin());
+                    pt(c + dx, y, lid_z(y) - off)
+                })
+                .collect::<Vec<_>>()
+        };
+        o.add(&Piece::loft(&[arc(1.0, 0.001), arc(0.97, 0.006), arc(0.88, 0.006), arc(0.86, 0.002)], false), TRIM);
+        let mid = pt(c, 5.20, lid_z(5.20) - 0.002);
+        o.add(&Piece::loft(&[arc(0.87, 0.002), vec![mid; 17]], false), DARK);
+        o.cube((c, 5.189, lid_z(5.189) - 0.008), (0.052, 0.006, 0.006), STEEL);
         o.node = 0;
         // rozkład bagażu zależy od numeru schowka, więc jest różny, ale stały
         let mut x = a + 0.06;
@@ -349,7 +438,7 @@ fn psu(o: &mut Kit) {
         let x = row - 0.53;
         let plate: Vec<(f32, f32)> = rrect(x, 1.24, 0.26, 0.42, 0.02);
         let ring = |k: f32, yy: f32| plate.iter().map(|&(a, b)| pt(x + (a - x) * k, yy, 1.24 + (b - 1.24) * k)).collect::<Vec<_>>();
-        o.add(&Piece::loft(&[ring(1.0, y), ring(1.0, y - 0.006), ring(0.02, y - 0.006)], false), PANEL);
+        o.add(&Piece::loft(&[ring(1.0, y), ring(1.0, y - 0.006), ring(0.0005, y - 0.006)], false), PANEL);
         let down = |x: f32, z: f32, a: f32, b: f32| (pt(x, y - a, z), pt(x, y - b, z));
         for i in 0..3 {
             let d = i as f32;
@@ -362,6 +451,11 @@ fn psu(o: &mut Kit) {
             o.tube(a, b, 0.021, TRIM);
             let (a, b) = down(x - 0.085, 1.29 + 0.055 * d, 0.016, 0.020);
             o.tube(a, b, 0.011, DARK);
+            let (a, b) = down(x - 0.085, 1.29 + 0.055 * d, 0.019, 0.022);
+            o.tube(a, b, 0.006, TRIM);
+            // litera miejsca przy wyłączniku: od przejścia do okna
+            let n = i as usize;
+            o.ink((["C", "B", "A"][n], ["D", "E", "F"][n]), 0.012, INK, |a, b| pt(x - 0.052 + a, y - 0.0066, 1.09 + 0.055 * d - b));
             // wyłączniki lampek
             o.cube((x - 0.030, y - 0.008, 1.09 + 0.055 * d), (0.011, 0.003, 0.011), WHITE);
         }
@@ -374,7 +468,19 @@ fn psu(o: &mut Kit) {
             o.tube(a, b, 0.024, AMBER);
             let (a, b) = down(x + 0.045, z, 0.010, 0.0115);
             o.tube(a, b, 0.017, DARK);
-            o.cube((x + 0.045, y - 0.012, z), (0.0035, 0.0008, 0.018), AMBER);
+            let mut slash = |w: f32, l: f32, turn: f32, dx: f32, dz: f32| {
+                let (s, c) = turn.sin_cos();
+                o.add(&Piece::grid(&[-w, w], &[-l, l], |a, b| pt(x + 0.045 + dx + a * c - b * s, y - 0.0122, z + dz + a * s + b * c), None), AMBER);
+            };
+            if z < 1.15 {
+                // papieros przekreślony
+                slash(0.0022, 0.012, 0.0, 0.0, 0.0);
+                slash(0.0020, 0.017, 0.8, 0.0, 0.0);
+            } else {
+                // dwie taśmy pasa i klamra
+                slash(0.0018, 0.016, 0.0, 0.0, 0.0);
+                slash(0.0060, 0.0055, 0.0, 0.0, 0.0);
+            }
         }
         // głośnik
         for i in 0..5 {
@@ -396,6 +502,18 @@ fn roof(o: &mut Kit) {
     o.add(&Piece::grid(&xs, &[0.0, 1.0], |x, t| pt(x, 5.607 + 0.036 * t, 0.935 + 0.003 * t), None), LINING);
     for z in [0.40f32] {
         o.add(&Piece::grid(&xs, &[z - 0.004, z + 0.004], |x, z| pt(x, TOP - 0.013, z), None), SEAM);
+    }
+    // jasne pola po bokach: światło wychodzi spod krawędzi schowków i rozlewa się po płytach sufitu
+    let n = ((HIGH_X.1 - HIGH_X.0) / 1.075) as usize;
+    for k in 0..n {
+        let a = HIGH_X.0 + 1.075 * k as f32;
+        let b = if k + 1 == n { HIGH_X.1 } else { a + 1.075 };
+        let f = |x: f32, i: f32| {
+            let edge = ((x - a).min(b - x) / 0.16).clamp(0.0, 1.0);
+            let z = [0.855, 0.76, 0.70 - 0.05 * edge][i as usize];
+            pt(x, crate::geom::lerp_table(&sec, z) - 0.0015, z)
+        };
+        o.add(&Piece::grid(&along(&[a + 0.03, a + 0.19, b - 0.19, b - 0.03], 0.3), &[0.0, 1.0, 2.0], f, None), COVE);
     }
     let mut x = HIGH_X.0 + 1.075;
     while x < HIGH_X.1 - 0.5 {
@@ -468,7 +586,7 @@ pub fn has_window(x: f32) -> bool {
 
 /// Pierścień wokół okna: kolejne obrysy (szerokość, wysokość, promień, odsunięcie do kabiny).
 fn funnel(x: f32, rings: &[(f32, f32, f32, f32)]) -> Piece {
-    let rows: Vec<Vec<Vec3>> = rings.iter().map(|&(w, h, r, off)| rrect(x, WIN_Y, w, h, r).into_iter().map(|(a, b)| pt(a, b, inner(a, b) - off)).collect()).collect();
+    let rows: Vec<Vec<Vec3>> = rings.iter().map(|&(w, h, r, off)| rrect_n(x, WIN_Y, w, h, r, 9).into_iter().map(|(a, b)| pt(a, b, inner(a, b) - off)).collect()).collect();
     Piece::loft(&rows, false)
 }
 
@@ -477,7 +595,9 @@ fn walls(o: &mut Kit) {
         // rama okna zagłębia się w ścianę jak lejek, na dnie jest szyba
         o.add(&funnel(x, &[(0.370, 0.500, 0.045, 0.0012), (0.335, 0.465, 0.10, 0.005), (0.315, 0.445, 0.12, 0.007)]), PANEL);
         o.add(&funnel(x, &[(0.315, 0.445, 0.12, 0.007), (0.285, 0.400, 0.12, -0.010), (0.250, 0.355, 0.10, -0.045)]), LINING);
-        o.add(&on_wall(&rrect(x, WIN_Y, 0.252, 0.357, 0.10), -0.045), PANE);
+        o.add(&on_wall(&rrect_n(x, WIN_Y, 0.252, 0.357, 0.10, 9), -0.045), PANE);
+        // otworek w środkowej szybie, który wyrównuje ciśnienie
+        o.add(&on_wall(&rrect(x, WIN_Y - 0.135, 0.007, 0.007, 0.0034), -0.0435), DARK);
         // roleta: część opuszczona, część tylko wystaje z ramy
         let down = [0.03f32, 0.03, 0.14, 0.03, 0.03, 0.20, 0.03, 0.09][(k * 3) % 8];
         o.add(&Piece::grid(&[x - 0.118, x + 0.118], &lin(WIN_Y + 0.172 - down, WIN_Y + 0.172, 4), |x, y| pt(x, y, inner(x, y) + 0.036), None), WHITE);
@@ -505,6 +625,7 @@ fn exits(o: &mut Kit) {
         // pokrywa uchwytu: trzeba ją oderwać, żeby pociągnąć za klamkę
         o.add(&on_wall(&rrect(x, 4.862, 0.34, 0.062, 0.02), 0.014), TRIM);
         o.add(&on_wall(&rrect(x - 0.10, 4.862, 0.09, 0.040, 0.004), 0.017), RED);
+        o.ink(("PULL", "PULL"), 0.020, WHITE, |a, b| pt(x - 0.10 - b, 4.862 + a, inner(x, 4.862 + a) - 0.0185));
         for k in 0..3 {
             o.add(&on_wall(&rrect(x + 0.02 + 0.055 * k as f32, 4.862, 0.045, 0.040, 0.004), 0.017), WHITE);
             o.add(&on_wall(&rrect(x + 0.02 + 0.055 * k as f32, 4.858, 0.018, 0.022, 0.004), 0.019), RED);
@@ -545,19 +666,13 @@ fn front(o: &mut Kit) {
             r.cube((x + 0.037, 4.835 - 0.022 * i as f32, 0.357 + 0.018 * j as f32), (0.001, 0.007, 0.006), WHITE);
         }
     }
-    // toaleta przednia (lewa): drzwi z tabliczką i siedzenie załogi na ścianie
+    // toaleta przednia (lewa): drzwi z tabliczką; siedzenie załogi obok rysuje `a320_cabcrew`
     let mut l = Kit { m: &mut *o.m, side: 1, node: 0 };
     l.add(&block(3.66, GALLEY_F, LAV_Z, TOP_LOW), LINING);
     let x = GALLEY_F;
-    l.cube((x + 0.004, 4.44, 0.72), (0.006, 0.93, 0.27), SEAM);
-    l.cube((x + 0.012, 4.44, 0.72), (0.008, 0.915, 0.255), DOOR);
-    lav_trim(&mut l, |d, y, t| pt(x + 0.020 + d, y, 0.72 - 0.255 + 0.51 * t), true);
-    l.cube((x + 0.03, 4.42, 1.24), (0.025, 0.34, 0.20), LEATHER);
-    l.cube((x + 0.075, 4.02, 1.24), (0.030, 0.24, 0.20), LEATHER);
-    l.cube((x + 0.03, 4.95, 1.20), (0.022, 0.10, 0.13), LEATHER);
-    for z in [1.10f32, 1.38] {
-        l.add(&Piece::grid(&[0.0, 1.0], &[-0.02, 0.02], |t, w| pt(x + 0.058 + 0.052 * t, 4.74 - 0.55 * t, z + w - 0.02 * t), None), BELT);
-    }
+    l.cube((x + 0.004, 4.44, 0.665), (0.006, 0.93, 0.240), SEAM);
+    l.cube((x + 0.012, 4.44, 0.665), (0.008, 0.915, 0.225), DOOR);
+    lav_trim(&mut l, |d, y, t| pt(x + 0.020 + d, y, 0.44 + 0.45 * t), 0.45, true);
     // ścianki przed pierwszym rzędem, z ramką i kieszenią na gazety
     for (d, m) in [(0.0f32, LINING), (0.03, LINING)] {
         o.add(&Piece::grid(&lin(0.0, 1.0, 6), &lin(FLOOR, 5.05, 6), |u, y| pt(5.68 + d, y, 0.42 + (inner(5.7, y) - 0.42) * u), None), m);
@@ -571,7 +686,7 @@ fn front(o: &mut Kit) {
 }
 
 /// Znaki na drzwiach toalety: `at(d, y, t)` – punkt `d` przed licem, na wysokości `y`, w ułamku szerokości `t`.
-fn lav_trim(o: &mut Kit, at: impl Fn(f32, f32, f32) -> Vec3, free: bool) {
+fn lav_trim(o: &mut Kit, at: impl Fn(f32, f32, f32) -> Vec3, w: f32, free: bool) {
     let plate = |d: f32, y0: f32, y1: f32, t0: f32, t1: f32| Piece::grid(&[y0, y1], &[t0, t1], |y, t| at(d, y, t), None);
     o.add(&plate(0.002, 4.98, 5.10, 0.30, 0.70), BLUE);
     // postacie na znaku
@@ -579,8 +694,21 @@ fn lav_trim(o: &mut Kit, at: impl Fn(f32, f32, f32) -> Vec3, free: bool) {
         o.add(&plate(0.004, 5.005, 5.050, t - 0.035, t + 0.035), WHITE);
         o.add(&plate(0.004, 5.058, 5.078, t - 0.02, t + 0.02), WHITE);
     }
-    // zajęte / wolne, klamka, popielniczka (wymagana, choć palić nie wolno)
-    o.add(&plate(0.002, 4.56, 4.60, 0.78, 0.92), if free { GREEN_L } else { RED_L });
+    o.ink(("LAVATORY", "LAVATORY"), 0.030, INK, |a, b| at(0.003, 5.135 + a, 0.5 - b / w));
+    // zakaz palenia: czerwony pierścień, papieros i kreska
+    o.add(&plate(0.002, 4.80, 4.92, 0.385, 0.615), WHITE);
+    let disc = |r0: f32, r1: f32| {
+        let ring = |r: f32| (0..28).map(|k| { let a = k as f32 / 28.0 * TAU; at(0.004, 4.86 + r * a.sin(), 0.5 - r * a.cos() / w) }).collect::<Vec<_>>();
+        Piece::loft(&[ring(r0), ring(r1)], false)
+    };
+    o.add(&disc(0.050, 0.041), RED);
+    o.add(&Piece::grid(&[-0.005, 0.005], &[-0.028, 0.028], |a, b| at(0.003, 4.86 + a, 0.5 - b / w), None), DARK);
+    o.add(&Piece::grid(&[-0.004, 0.004], &[-0.043, 0.043], |a, b| at(0.005, 4.86 + (a - b) * 0.707, 0.5 - (a + b) * 0.707 / w), None), RED);
+    // zasuwka z okienkiem wolne / zajęte, klamka, popielniczka (wymagana, choć palić nie wolno)
+    o.add(&plate(0.002, 4.555, 4.605, 0.74, 0.95), STEEL);
+    o.add(&plate(0.004, 4.565, 4.595, 0.76, 0.93), if free { GREEN_L } else { RED_L });
+    let (a, b) = (at(0.002, 4.58, 0.90), at(0.020, 4.58, 0.90));
+    o.tube(a, b, 0.017, STEEL);
     let (a, b) = (at(0.03, 4.50, 0.80), at(0.03, 4.50, 0.93));
     o.tube(a, b, 0.010, STEEL);
     o.add(&plate(0.003, 4.36, 4.42, 0.76, 0.94), STEEL);
@@ -616,8 +744,30 @@ fn lavatories(o: &mut Kit) {
     o.add(&Piece::loft(&[lid(0.012, 1.0), lid(0.0, 1.0), lid(-0.006, 0.95), lid(-0.006, 0.02)], true), WHITE);
     // obudowa za muszlą z przyciskiem spłukiwania i półką
     o.add(&Piece::loft(&[x0 + 0.40, x1 - 0.021].map(|x| vec![pt(x, FLOOR, 1.33), pt(x, 4.02, 1.33), pt(x, 4.46, 1.40), pt(x, 4.49, 1.42), pt(x, 4.49, inner(x, 4.49) - 0.013), pt(x, FLOOR, inner(x, FLOOR) - 0.013)]), true), SHELL);
-    o.cube((cx - 0.24, 4.38, 1.383), (0.045, 0.030, 0.006), BLUE);
-    o.cube((cx - 0.24, 4.38, 1.376), (0.020, 0.012, 0.004), WHITE);
+    o.cube((cx - 0.24, 4.38, 1.383), (0.050, 0.034, 0.006), BLUE);
+    o.tube(pt(cx - 0.24, 4.370, 1.378), pt(cx - 0.24, 4.370, 1.370), 0.015, WHITE);
+    o.ink(("FLUSH", "FLUSH"), 0.013, WHITE, |a, b| pt(cx - 0.24 - b, 4.400 + a, 1.3765));
+    // zawiasy, gumowe odbojniki klapy i naklejka: nie wrzucać niczego do muszli
+    let on_lid = |u: f32, v: f32, d: f32| pt(cx + 0.185 * u, 4.175 + 0.225 * v, 1.294 + 0.05 * v - d);
+    for s in [-1.0f32, 1.0] {
+        o.tube(pt(cx + s * 0.055, 3.955, 1.262), pt(cx + s * 0.105, 3.955, 1.262), 0.012, STEEL);
+        for v in [-0.55f32, 0.60] {
+            o.tube(on_lid(s * 0.62, v, 0.0), on_lid(s * 0.62, v, 0.012), 0.013, TRIM);
+        }
+    }
+    o.add(&Piece::grid(&[-0.20, 0.20], &[-0.24, 0.24], |v, u| on_lid(u, v, 0.003), None), WHITE);
+    o.add(&Piece::grid(&[-0.10, 0.02], &[-0.10, 0.10], |v, u| on_lid(u, v, 0.0045), None), DARK);
+    for s in [-1.0f32, 1.0] {
+        o.add(&Piece::grid(&[-0.025, 0.025], &[-0.2, 0.2], |w, l| on_lid((l * 0.85 + w) * s, l * 0.75 - w, 0.006), None), RED);
+    }
+    // czujnik dymu i kratka wyciągu w suficie, uchwyt na ścianie
+    o.tube(pt(x0 + 0.16, TOP_LOW - 0.028, 0.75), pt(x0 + 0.16, TOP_LOW, 0.75), 0.050, WHITE);
+    o.tube(pt(x0 + 0.16, TOP_LOW - 0.036, 0.75), pt(x0 + 0.16, TOP_LOW - 0.028, 0.75), 0.030, TRIM);
+    o.tube(pt(x0 + 0.16, TOP_LOW - 0.038, 0.765), pt(x0 + 0.16, TOP_LOW - 0.036, 0.765), 0.005, RED_L);
+    for k in 0..5 {
+        o.cube((x1 - 0.17 + 0.022 * k as f32, TOP_LOW - 0.003, 0.72), (0.006, 0.002, 0.07), DARK);
+    }
+    o.add(&sweep(&[pt(x1 - 0.02, 4.62, 0.62), pt(x1 - 0.065, 4.62, 0.63), pt(x1 - 0.065, 4.62, 0.95), pt(x1 - 0.02, 4.62, 0.96)], 0.012), STEEL);
     o.cube((cx, 4.56, 1.44), (0.06, 0.035, 0.012), WHITE);
     o.cube((cx, 4.56, 1.427), (0.035, 0.018, 0.002), RED);
     // papier przy tylnej ścianie, kosz i ręczniki
@@ -661,6 +811,14 @@ fn lavatories(o: &mut Kit) {
     o.cube((sx0 + 0.004, 4.90, 0.88), (0.004, 0.33, 0.33), STEEL);
     o.cube((sx0 + 0.009, 4.90, 0.88), (0.002, 0.315, 0.315), MIRROR);
     o.cube((sx0 + 0.02, 5.28, 0.88), (0.018, 0.025, 0.30), GLOW);
+    // ręczniki papierowe i chusteczki obok lustra
+    for (y, h) in [(4.98f32, 0.085f32), (4.72, 0.050)] {
+        o.cube((sx0 + 0.005, y, 1.30), (0.005, h, 0.065), STEEL);
+        o.cube((sx0 + 0.011, y - h * 0.35, 1.30), (0.001, 0.012, 0.048), DARK);
+        o.cube((sx0 + 0.016, y - h * 0.35 - 0.018, 1.30), (0.004, 0.018, 0.036), WHITE);
+    }
+    o.ink(("TOWELS", "TOWELS"), 0.013, INK, |a, b| pt(sx0 + 0.0115, 5.035 + a, 1.30 - b));
+    o.ink(("WASTE", "WASTE"), 0.014, INK, |a, b| pt(sx1 - 0.0335, 4.285 + a, 0.70 - b));
     o.cube((sx1 - 0.038, 4.20, 0.70), (0.004, 0.07, 0.11), TRIM);
     o.cube((sx1 - 0.033, 4.22, 0.70), (0.002, 0.035, 0.085), DARK);
     // drzwi: lewe zamknięte, prawe na węźle (otwierane)
@@ -668,7 +826,7 @@ fn lavatories(o: &mut Kit) {
         let mut d = Kit { m: &mut *o.m, side, node: if side < 0 { N_LAV - 1 } else { 0 } };
         let (c, h) = (0.5 * (d0 + d1), 0.5 * (d1 - d0) - 0.004);
         d.cube((c, 0.5 * (FLOOR + top) + 0.006, zi - 0.010), (h, 0.5 * (top - FLOOR) - 0.010, 0.012), DOOR);
-        lav_trim(&mut d, |e, y, t| pt(d0 + 0.004 + 2.0 * h * t, y, zi - 0.022 - e), true);
+        lav_trim(&mut d, |e, y, t| pt(d0 + 0.004 + 2.0 * h * t, y, zi - 0.022 - e), 2.0 * h, true);
     }
 }
 
@@ -688,9 +846,22 @@ fn galley(o: &mut Kit, xf: f32, s: f32, zi: f32) {
         // słupek między przegrodami
         o.cube((d(0.014), 4.08, z1), (0.014, 0.55, 0.006), STEEL);
         // wózek: płyta z uchwytem, pedały hamulca, czerwone blokady u góry
-        o.cube((d(0.010), 4.05, z), (0.010, 0.495, 0.5 * w - 0.014), TROLLEY);
-        o.cube((d(0.021), 4.40, z), (0.002, 0.026, 0.062), STEEL);
-        o.cube((d(0.023), 4.40, z), (0.002, 0.016, 0.050), DARK);
+        let label = |t: f32, yc: f32, zc: f32| move |a: f32, b: f32| pt(d(t), yc + a, zc - s * b);
+        o.cube((d(0.008), 4.060, z), (0.008, 0.485, 0.5 * w - 0.014), STEEL);
+        o.cube((d(0.013), 4.065, z), (0.010, 0.462, 0.5 * w - 0.030), TROLLEY);
+        o.cube((d(0.024), 4.40, z), (0.002, 0.030, 0.066), STEEL);
+        o.cube((d(0.0265), 4.40, z), (0.001, 0.020, 0.054), DARK);
+        o.cube((d(0.030), 4.411, z), (0.004, 0.005, 0.050), STEEL);
+        // tabliczka z kartą zawartości i kółka
+        o.cube((d(0.024), 4.24, z), (0.001, 0.050, 0.075), WHITE);
+        let what = if k + 1 == cols { "WASTE" } else if k % 2 == 0 { "MEALS" } else { "DRINKS" };
+        o.ink((what, what), 0.018, INK, label(0.0255, 4.262, z));
+        for (i, l) in [0.050f32, 0.038].into_iter().enumerate() {
+            o.cube((d(0.0255), 4.235 - 0.016 * i as f32, z), (0.0005, 0.0022, l), TRIM);
+        }
+        for e in [-0.095f32, 0.095] {
+            o.tube(pt(d(0.006), 3.546, z + e - 0.012), pt(d(0.006), 3.546, z + e + 0.012), 0.025, DARK);
+        }
         o.cube((d(0.022), 3.60, z - 0.045), (0.010, 0.010, 0.020), RED);
         o.cube((d(0.022), 3.60, z + 0.045), (0.010, 0.010, 0.020), Mat::new(0x3f9a50, 0.4));
         for e in [-0.09f32, 0.09] {
@@ -705,15 +876,29 @@ fn galley(o: &mut Kit, xf: f32, s: f32, zi: f32) {
             for (i, m) in [GREEN_L, AMBER, WHITE].into_iter().enumerate() {
                 o.cube((d(0.090), 4.96, z - 0.04 + 0.04 * i as f32), (0.001, 0.007, 0.007), m);
             }
-            let y = |y: f32| pt(d(0.062), y, z);
-            o.tube(y(4.668), y(4.755), 0.046, STEEL);
-            o.tube(y(4.755), y(4.775), 0.036, DARK);
-            o.tube(pt(d(0.10), 4.69, z), pt(d(0.10), 4.75, z), 0.008, DARK);
+            o.ink(("BREW HOT", "BREW HOT"), 0.012, WHITE, label(0.0895, 4.938, z));
+            // dzbanek: brzuch, szyjka, pokrywka, dziobek i ucho; pod nim kratka ociekowa, nad nim wylew
+            let c = (d(0.062), z);
+            let ring = |y: f32, r: f32| (0..28).map(|i| { let a = i as f32 / 28.0 * TAU; pt(c.0 + r * a.cos(), y, c.1 + r * a.sin()) }).collect::<Vec<_>>();
+            o.add(&Piece::loft(&[ring(4.672, 0.040), ring(4.680, 0.047), ring(4.715, 0.050), ring(4.745, 0.043), ring(4.762, 0.034), ring(4.775, 0.036)], true), STEEL);
+            o.add(&Piece::loft(&[ring(4.775, 0.037), ring(4.786, 0.035), ring(4.790, 0.012), ring(4.800, 0.010)], true), DARK);
+            o.add(&sweep(&[pt(d(0.095), 4.765, z), pt(d(0.128), 4.760, z), pt(d(0.134), 4.735, z), pt(d(0.126), 4.695, z), pt(d(0.108), 4.690, z)], 0.007), DARK);
+            o.add(&sweep(&[pt(d(0.062), 4.752, z + 0.034), pt(d(0.062), 4.768, z + 0.052)], 0.009), STEEL);
+            o.tube(pt(d(0.062), 4.808, z), pt(d(0.062), 4.830, z), 0.012, DARK);
+            o.cube((d(0.060), 4.665, z), (0.052, 0.003, 0.085), TRIM);
         } else {
             o.cube((d(0.010), 4.865, z), (0.010, 0.190, 0.5 * w - 0.014), ALU);
-            o.cube((d(0.021), 4.83, z), (0.002, 0.110, 0.095), DARK);
+            // stalowe drzwi pieca z dźwignią; okienka nie ma, temperaturę pokazuje sterownik
+            o.cube((d(0.021), 4.825, z), (0.003, 0.122, 0.5 * w - 0.030), STEEL);
+            o.cube((d(0.025), 4.825, z), (0.002, 0.098, 0.5 * w - 0.050), ALU);
+            o.cube((d(0.029), 4.90, z), (0.002, 0.014, 0.055), WHITE);
+            o.ink(("OVEN", "OVEN"), 0.016, INK, label(0.0315, 4.90, z));
+            for i in 0..4 {
+                o.cube((d(0.0275), 4.765 + 0.010 * i as f32, z), (0.0006, 0.0025, 0.050), DARK);
+            }
             o.cube((d(0.021), 5.00, z), (0.002, 0.030, 0.120), TRIM);
-            o.cube((d(0.024), 5.00, z - 0.06), (0.001, 0.013, 0.035), GREEN_L);
+            o.cube((d(0.024), 5.00, z - 0.06), (0.001, 0.016, 0.038), DARK);
+            o.ink(("180", "180"), 0.020, GREEN_L, label(0.0258, 5.00, z - 0.06));
             o.tube(pt(d(0.024), 5.00, z + 0.05), pt(d(0.036), 5.00, z + 0.05), 0.013, DARK);
             o.tube(pt(d(0.042), 4.73, z - 0.09), pt(d(0.042), 4.73, z + 0.09), 0.008, STEEL);
         }
@@ -722,15 +907,26 @@ fn galley(o: &mut Kit, xf: f32, s: f32, zi: f32) {
         if z1 - z0 > 0.12 {
             let (c, h) = (0.5 * (z0 + z1), 0.5 * (z1 - z0) - 0.010);
             o.cube((d(0.012), 5.255, c), (0.012, 0.155, h), if k % 3 == 1 { TROLLEY } else { ALU });
-            o.cube((d(0.026), 5.31, c), (0.002, 0.020, 0.045), DARK);
-            o.cube((d(0.026), 5.20, c), (0.001, 0.035, h * 0.45), WHITE);
-            o.cube((d(0.034), 5.415, c), (0.008, 0.030, 0.011), RED);
+            o.cube((d(0.025), 5.255, c), (0.002, 0.138, h - 0.016), TROLLEY);
+            o.cube((d(0.028), 5.325, c), (0.001, 0.024, 0.052), STEEL);
+            o.cube((d(0.030), 5.325, c), (0.001, 0.015, 0.042), DARK);
+            o.cube((d(0.034), 5.332, c), (0.003, 0.004, 0.040), STEEL);
+            o.cube((d(0.028), 5.20, c), (0.001, 0.036, h * 0.55), WHITE);
+            let n = k.min(5);
+            o.ink((["101", "102", "103", "104", "105", "106"][n], ["107", "108", "109", "110", "111", "112"][n]), 0.024, INK, label(0.0295, 5.212, c));
+            o.cube((d(0.0295), 5.182, c), (0.0005, 0.0025, h * 0.40), TRIM);
+            for e in [-0.5f32, 0.5] {
+                o.cube((d(0.034), 5.408, c + e * h), (0.007, 0.032, 0.010), RED);
+                o.tube(pt(d(0.026), 5.435, c + e * h), pt(d(0.045), 5.435, c + e * h), 0.013, RED);
+            }
         }
     }
     // blat z listwą i półka nad nim
     let zs = lin(zi, edge(4.64), 5);
     o.add(&Piece::loft(&zs.iter().map(|&z| vec![pt(d(0.0), 4.618, z), pt(d(0.060), 4.618, z), pt(d(0.066), 4.640, z), pt(d(0.060), 4.662, z), pt(d(0.0), 4.662, z)]).collect::<Vec<_>>(), true), DARK);
     o.cube((d(0.014), 5.080, 0.5 * (zi + edge(5.08))), (0.014, 0.010, 0.5 * (edge(5.08) - zi)), STEEL);
+    // światło robocze pod półką
+    o.cube((d(0.030), 5.072, 0.5 * (zi + edge(5.08))), (0.010, 0.005, 0.5 * (edge(5.08) - zi) - 0.03), GLOW);
 }
 
 /* ------------------------------------------------------------------ ruch i miejsca podpisów */
@@ -750,14 +946,16 @@ fn right(v: Vec3, row: usize) -> Vec3 {
     Vec3::new(v.x + ROWS[row], v.y, -v.z)
 }
 
-/// Podpisy fotela: stolik, kieszeń, podłokietnik, pas, noga.
-pub fn marks_seat() -> [Vec3; 5] {
+/// Podpisy fotela: stolik, kieszeń, podłokietnik, pas, noga, siatka, zatrzask stolika.
+pub fn marks_seat() -> [Vec3; 7] {
     [
         right(back(0.37, -0.05, 0.49), 11),
         right(back(0.60, -0.045, 0.49), 11),
         right(pt(-0.36, 4.21, 0.25), 12),
         right(pt(-0.31, 4.06, 0.49), 12),
         right(pt(-0.10, 3.58, 1.38), 11),
+        right(back(0.16, -0.05, 0.99), 11),
+        right(back(0.49, -0.058, 0.99), 11),
     ]
 }
 
@@ -773,6 +971,12 @@ pub fn marks_psu() -> [Vec3; 6] {
     let x = ROWS[10] - 0.53;
     let y = PSU_Y - 0.014;
     [pt(x - 0.085, y, -1.145), pt(x - 0.085, y, -1.345), pt(x - 0.030, y, -1.30), pt(x + 0.045, y, -1.16), pt(x + 0.045, y, -1.37), pt(x + 0.31, y, -1.31)]
+}
+
+/// Podpisy okna z zakładki „Okno z bliska” (prawa strona): roleta, szyba, otworek.
+pub fn marks_window() -> [Vec3; 3] {
+    let w = |dx: f32, y: f32| pt(WINDOWS[6] + dx, y, -(inner(WINDOWS[6], y) + 0.04));
+    [w(-0.06, WIN_Y + 0.11), w(-0.07, WIN_Y - 0.04), w(0.0, WIN_Y - 0.135)]
 }
 
 /// Podpisy wyjść nad skrzydłem (prawa strona).

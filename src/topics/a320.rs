@@ -972,8 +972,9 @@ fn cabin() -> Module {
                  Cała trójka stoi na wspólnej ramie, a jej nogi są zapięte w metalowych **szynach** w podłodze. \
                  Dzięki nim linia może przesunąć rzędy bliżej albo dalej. Nisko przy podłodze biegnie **pałąk**: nie \
                  pozwala, żeby przy hamowaniu bagaż spod fotela pojechał do przodu.\n\n\
-                 Z tyłu oparcia są **stolik** i kieszeń z instrukcją bezpieczeństwa. Pod siedziskiem leży \
-                 kamizelka ratunkowa.",
+                 Z tyłu oparcia są **stolik** z obrotowym zatrzaskiem, kieszeń z instrukcją bezpieczeństwa i **siatka** \
+                 na drobiazgi. Mały przycisk w podłokietniku pochyla oparcie. Pod siedziskiem leży kamizelka \
+                 ratunkowa – wyciąga się ją za czerwoną taśmę.",
             )
             .focus(Part::Cabin)
             .inside(),
@@ -1004,6 +1005,18 @@ fn cabin() -> Module {
             .focus(Part::Cabin)
             .inside(),
             Tab::new(
+                "Okno z bliska",
+                view([-8.33, 0.84, -1.02], [-8.63, 0.60, -1.80]),
+                "Okno ma **trzy szyby**. Zewnętrzna trzyma ciśnienie, środkowa jest zapasowa, a tę od środka można \
+                 dotknąć – chroni pozostałe przed porysowaniem.\n\n\
+                 Na dole widać mały **otworek**. Jest w środkowej szybie i wyrównuje ciśnienie, żeby całe obciążenie \
+                 brała szyba zewnętrzna. Przy okazji usuwa wilgoć, więc okno nie paruje.\n\n\
+                 **Roletę** podnosi się do startu i lądowania. Wzrok przyzwyczaja się wtedy do światła na zewnątrz, \
+                 a załoga od razu zauważy, gdyby coś działo się przy skrzydle.",
+            )
+            .focus(Part::Cabin)
+            .inside(),
+            Tab::new(
                 "Wyjścia nad skrzydłem",
                 view([-3.30, 1.02, -0.15], [-3.86, 0.52, -1.80]),
                 "W środku kabiny, po obu stronach, są po dwa małe **wyjścia nad skrzydłem**. Zwykle są zamknięte \
@@ -1026,6 +1039,19 @@ fn cabin() -> Module {
             )
             .focus(Part::Cabin)
             .half_left(),
+            Tab::new(
+                "Stanowisko załogi",
+                view([-11.9, 0.98, -0.10], [-13.3, 0.80, 1.07]),
+                "Przy drzwiach załoga ma własne, składane **siedzenia**. Gdy ktoś wstaje, siedzisko samo się podnosi \
+                 i nie blokuje drogi do wyjścia. **Szelki** trzymają ramiona, bo przy hamowaniu stewardesa albo \
+                 steward musi być cały i gotowy do ewakuacji.\n\n\
+                 Wyżej jest **panel kabiny**. Ustawia się na nim światła i temperaturę, a także sprawdza drzwi \
+                 i zapas wody.\n\n\
+                 Przez **słuchawkę** załoga rozmawia z pilotami i mówi do pasażerów. Zasłona oddziela tę część \
+                 od foteli, ale przy starcie i lądowaniu musi być **zsunięta i związana**.",
+            )
+            .focus(Part::Cabin)
+            .inside(),
             Tab::new(
                 "Kuchnia z bliska",
                 view([10.72, 1.15, 0.30], [12.3, 0.75, -0.50]),
@@ -2667,8 +2693,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 133);
-        assert_eq!(t.scenario_order().count(), 133);
+        assert_eq!(t.scenario_count(), 135);
+        assert_eq!(t.scenario_order().count(), 135);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

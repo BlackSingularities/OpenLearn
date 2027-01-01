@@ -43,7 +43,8 @@ const EDGE: Mat = Mat::new(0xa9aeb4, 0.4);
 const JAMB: Mat = Mat::new(0x8d939a, 0.35);
 const STEEL: Mat = Mat::metal(0x9ba1a8, 0.55);
 const DARK: Mat = Mat::new(0x2b2f35, 0.35);
-const COVER: Mat = Mat::new(0x7f8892, 0.3);
+const SHELL: Mat = Mat::new(0xbfc3c7, 0.35);
+const WHITE: Mat = Mat::new(0xf1f1ee, 0.4);
 const PANE: Mat = Mat::emit(0x9db9d2);
 const RED: Mat = Mat::new(0xd8322c, 0.3);
 const GREEN: Mat = Mat::new(0x2fa24a, 0.3);
@@ -237,8 +238,26 @@ pub fn add(mesh: &mut MeshBuilder) {
         }
         // pojemnik zjeżdżalni na dole drzwi
         let bc = on(d.0, sill() + 0.26, -0.20);
-        for q in box_at(bc, Vec3::new(0.34, 0.17, 0.08)) {
-            both(mesh, &q, COVER, nl, nr);
+        // zaokrąglona obudowa; na górze wskaźnik ciśnienia w butli, która napełnia zjeżdżalnię
+        let ring = |dz: f32, e: f32| rrect(0.0, 0.0, 0.68, 0.36, 0.05).into_iter().map(|(a, b)| bc + Vec3::new(a * (1.0 - e / 0.68), b * (1.0 - e / 0.36), dz)).collect::<Vec<_>>();
+        both(mesh, &Piece::loft(&[ring(0.10, 0.0), ring(-0.055, 0.0), ring(-0.072, 0.012), ring(-0.080, 0.045)], true), SHELL, nl, nr);
+        let g = bc + Vec3::new(0.26, 0.125, -0.080);
+        both(mesh, &Piece::cylinder(g, Vec3::Z, 0.024, 0.006, 20), STEEL, nl, nr);
+        both(mesh, &Piece::cylinder(g - Vec3::Z * 0.004, Vec3::Z, 0.018, 0.004, 20), GREEN, nl, nr);
+        both(mesh, &Piece::tube(g - Vec3::Z * 0.0065, g + Vec3::new(0.010, 0.010, -0.0065), 0.0016, 6), DARK, nl, nr);
+        // tabliczka kierunku otwierania nad okienkiem: strzałka w górę i napis
+        let c = (d.0, d.1 + WIN_DY + 0.245);
+        both(mesh, &patch(&rrect(c.0, c.1, 0.25, 0.085, 0.008), &by_height, -0.104), WHITE, nl, nr);
+        // lewa strona tabliczki patrzącego: na lewej burcie ku ogonowi, na prawej ku nosowi
+        for (s, n) in [(1.0f32, nl), (-1.0, nr)] {
+            let at = |a: f32, b: f32| {
+                let p = on(c.0 - s * b, c.1 + a, -0.106);
+                Vec3::new(p.x, p.y, p.z * s)
+            };
+            mesh.add(&crate::glyph::ink("OPEN", 0.042, |a, b| at(a, b + 0.028)), RED, doors | n);
+            mesh.add(&Piece::grid(&[-0.030, 0.006], &[-0.007, 0.007], |a, b| at(a, b - 0.088), None), RED, doors | n);
+            let tip = [at(0.004, -0.108), at(0.004, -0.068), at(0.032, -0.088)];
+            mesh.add(&Piece { pos: tip.to_vec(), idx: vec![0, 1, 2], cols: None }, RED, doors | n);
         }
         for q in box_at(bc + Vec3::new(0.0, 0.05, -0.081), Vec3::new(0.22, 0.035, 0.002)) {
             both(mesh, &q, RED, nl, nr);
