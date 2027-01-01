@@ -198,11 +198,80 @@ fn on_wing(part: u32, p: Vec3) -> bool {
     part == Part::Wing.id() || part == Part::Engine.id() || (part != Part::Tail.id() && p.z.abs() > 2.2)
 }
 
-/// Węzły rozłożone wzdłuż całej kabiny (maski tlenowe, ich przewody i klapki): ruch nie zależy od miejsca
+/// Węzły rozłożone wzdłuż całej kabiny (maski tlenowe, ich przewody i klapki, klapy schowków): ruch nie zależy od miejsca
 /// na długości, więc rzędy są przesuwane i powielane jak reszta kabiny, a poza węzła zostaje bez zmian.
 fn along_cabin(n: u32) -> bool {
     use super::a320_air::{N_HOSE, N_LID, N_MASKS};
-    n == N_MASKS || n == N_HOSE || n == N_LID || n == N_LID + 1
+    use super::a320_cabfit::N_BIN;
+    n == N_MASKS || n == N_HOSE || n == N_LID || n == N_LID + 1 || n == N_BIN || n == N_BIN + 1
+}
+
+/// Małe części kabiny (każda spójna siatka krótsza niż 0,7 m): prostokąt otaczający w układzie pomiarów dla każdego
+/// wierzchołka. Takie części zostają w całości – nie przecina ich cięcie kadłuba.
+fn small_parts(m: &MeshBuilder) -> Vec<Option<(Vec3, Vec3)>> {
+    fn root(up: &mut [u32], mut i: u32) -> u32 {
+        while up[i as usize] != i {
+            up[i as usize] = up[up[i as usize] as usize];
+            i = up[i as usize];
+        }
+        i
+    }
+    let mut up: Vec<u32> = (0..m.verts.len() as u32).collect();
+    for t in m.idx.chunks(3) {
+        if m.verts[t[0] as usize].part & 0xff == Part::Cabin.id() {
+            let a = root(&mut up, t[0]);
+            for &i in &t[1..] {
+                let b = root(&mut up, i);
+                up[b as usize] = a;
+            }
+        }
+    }
+    let mut bb = vec![(Vec3::MAX, Vec3::MIN); m.verts.len()];
+    for (i, v) in m.verts.iter().enumerate() {
+        let r = root(&mut up, i as u32) as usize;
+        let p = Vec3::from(v.pos) - Vec3::new(DX, DY, 0.0);
+        bb[r] = (bb[r].0.min(p), bb[r].1.max(p));
+    }
+    (0..m.verts.len())
+        .map(|i| {
+            let b = bb[root(&mut up, i as u32) as usize];
+            (m.verts[i].part & 0xff == Part::Cabin.id() && b.1.x - b.0.x < 0.7).then_some(b)
+        })
+        .collect()
+}
+
+/// Przesunięcia rzędów foteli: całe rzędy dochodzą w dołożonych odcinkach albo znikają z wyciętych.
+fn row_shifts(plan: &Plan) -> Vec<Vec<f32>> {
+    use super::a320_cabin::ROWS;
+    /// Najmniejszy odstęp rzędów.
+    const PITCH: f32 = 0.69;
+    let mut out: Vec<Vec<f32>> = vec![Vec::new(); ROWS.len()];
+    // ostatni rząd przed cięciem (środek fotela jest 0,3 m przed tylną krawędzią oparcia)
+    let last = |cut: f32| ROWS.iter().rposition(|r| r - 0.3 < cut).unwrap_or(0);
+    let (f, a) = (last(CUT_F), last(CUT_A));
+    for r in 0..ROWS.len() {
+        let keep = if r <= f {
+            true
+        } else if r <= a {
+            ROWS[r] >= ROWS[f] - plan.lf + PITCH
+        } else {
+            ROWS[r] + plan.la >= ROWS[a] + PITCH
+        };
+        if keep {
+            out[r].push(if r <= f { -plan.lf } else if r <= a { 0.0 } else { plan.la });
+        }
+    }
+    // nowe rzędy wypełniają lukę równym krokiem
+    for (r, l, dir) in [(f + 1, plan.lf, -1.0f32), (a, plan.la, 1.0)] {
+        if l > 0.0 {
+            let gap = l + if dir < 0.0 { ROWS[f + 1] - ROWS[f] } else { ROWS[a + 1] - ROWS[a] };
+            let n = (gap / PITCH).floor();
+            for k in 1..n as i32 {
+                out[r].push(dir * k as f32 * gap / n);
+            }
+        }
+    }
+    out
 }
 
 fn normal_of(m: &Mat4, n: [f32; 3]) -> [f32; 3] {
@@ -231,6 +300,17 @@ pub fn build(base: &Plane, s: &Spec) -> Built {
     let tri_c = |m: &MeshBuilder, t: &[u32]| (Vec3::from(m.verts[t[0] as usize].pos) + Vec3::from(m.verts[t[1] as usize].pos) + Vec3::from(m.verts[t[2] as usize].pos)) / 3.0;
     let doors = Part::Doors.id();
     let window_y = WINDOW_Y_PUB + DY;
+    let parts = [small_parts(sources[0]), small_parts(sources[1])];
+    let rows = row_shifts(&plan);
+    // ramka, klamka i znaki po wyjściach, których ten wariant nie ma (samo okno zostaje)
+    let gone = |b: &(Vec3, Vec3)| -> bool {
+        let c = (b.0 + b.1) * 0.5;
+        if c.z.abs() < super::a320_cabin::inner(c.x, c.y) - 0.10 || !(4.0..5.03).contains(&c.y) {
+            return false;
+        }
+        let window = (c.y - WINDOW_Y_PUB).abs() < 0.24 && b.1.y - b.0.y < 0.6;
+        !window && EXIT_X.iter().position(|&e| (c.x - e).abs() < 0.32).is_some_and(|k| k >= s.exits)
+    };
     // trójkąty usuwane w tym wariancie
     let dropped = |m: &MeshBuilder, t: &[u32]| -> bool {
         let v = &m.verts[t[0] as usize];
@@ -241,7 +321,8 @@ pub fn build(base: &Plane, s: &Spec) -> Built {
         }
         if part == doors && n == node::STATIC && (c.y - (4.45 + DY)).abs() < 0.6 {
             if let Some(k) = EXIT_X.iter().position(|&e| (mx(c) - e).abs() < 0.32) {
-                return k >= s.exits;
+                // wewnętrzna okładzina zostaje jako zwykła ściana kabiny
+                return k >= s.exits && c.z.abs() > super::a320_cabin::inner(mx(c), c.y - DY) + 0.01;
             }
         }
         if s.a321_doors && part == Part::Fuselage.id() && v.part & F_SKIN == 0 && (c.y - window_y).abs() < 0.25 {
@@ -332,7 +413,11 @@ pub fn build(base: &Plane, s: &Spec) -> Built {
             }
             let v0 = &m.verts[t[0] as usize];
             let (part, n) = (v0.part & 0xff, node::of(v0.part));
-            let c = tri_c(m, t);
+            let small = parts[si][t[0] as usize];
+            if small.as_ref().is_some_and(gone) {
+                continue;
+            }
+            let c = small.map_or_else(|| tri_c(m, t), |b| (b.0 + b.1) * 0.5 + Vec3::new(DX, DY, 0.0));
             if n != 0 && !along_cabin(n as u32) {
                 shifts.clear();
                 shifts.push(f32::NAN); // węzeł: przekształcenie a[n]
@@ -342,6 +427,8 @@ pub fn build(base: &Plane, s: &Spec) -> Built {
             } else if on_wing(part, c) {
                 shifts.clear();
                 shifts.push(0.0);
+            } else if let Some(r) = small.and_then(|b| super::a320_cabfit::row_of((b.0 + b.1) * 0.5)) {
+                shifts.clone_from(&rows[r]);
             } else if periodic_part(part) {
                 plan.periodic(mx(c), &mut shifts);
             } else {
@@ -410,6 +497,22 @@ mod tests {
 
     fn extent(m: &MeshBuilder, part: u32) -> (f32, f32) {
         m.verts.iter().filter(|v| v.part & 0xff == part).fold((f32::MAX, f32::MIN), |(a, b), v| (a.min(v.pos[0]), b.max(v.pos[0])))
+    }
+
+    /// Rzędy foteli są całe i nie zachodzą na siebie w żadnym wariancie.
+    #[test]
+    fn rows_stay_whole_in_every_variant() {
+        use super::super::a320_cabin::ROWS;
+        for s in &SPECS {
+            let plan = Plan { lf: s.fwd as f32 * FRAME, la: s.aft as f32 * FRAME, nf: s.fwd, na: s.aft };
+            let mut x: Vec<f32> = row_shifts(&plan).iter().zip(ROWS).flat_map(|(v, r)| v.iter().map(move |d| r + d)).collect();
+            x.sort_by(f32::total_cmp);
+            let gaps = x.windows(2).map(|w| w[1] - w[0]);
+            let (lo, hi) = gaps.fold((9f32, 0f32), |(a, b), g| (a.min(g), b.max(g)));
+            assert!(lo > 0.685 && hi < 1.45, "{}: odstępy {lo}–{hi}", s.name);
+            let n = x.len() as i32 - ROWS.len() as i32;
+            assert!((n as f32 - (plan.lf + plan.la) / 0.75).abs() < 2.1, "{}: {n} rzędów więcej", s.name);
+        }
     }
 
     /// Maski tlenowe przesuwają się z kabiną i nie wychodzą przez zwężający się ogon.

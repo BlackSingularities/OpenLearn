@@ -16,7 +16,7 @@ use std::f32::consts::PI;
 use glam::{Mat4, Vec3};
 
 use super::a320::{engine_inlet, fus_point, fus_row, fus_shell, node, pt, wing_chord, Part, PlaneState};
-use super::a320_cabin::{inner, CEIL, FLOOR, ROWS, X0};
+use super::a320_cabin::{inner, FLOOR, ROWS, X0};
 use crate::geom::{Mat, MeshBuilder, Piece};
 
 /// Węzły: klapy zaworu wylotowego (przednia, tylna), maski, przewody masek, klapki paneli (lewe, prawe).
@@ -41,7 +41,7 @@ const TRIM: [[f32; 3]; 3] = [[12.9, 3.30, 0.0], [12.9, 3.30, 0.36], [12.9, 3.30,
 /// Kanały nad sufitem: wysokość i odsunięcie od osi; pion w ścianie (x).
 const DUCT_Y: f32 = 5.88;
 const DUCT_Z: f32 = 0.42;
-const RISER_X: f32 = 12.6;
+const RISER_X: f32 = 12.275;
 /// Granica stref kabiny (przód / tył) – mniej więcej nad centropłatem.
 pub const ZONE_X: f32 = 16.0;
 /// Zawór wylotowy (prawa burta, x, wysokość) i jego wymiary (długość, szerokość).
@@ -145,9 +145,10 @@ pub fn recirc_path() -> Vec<Vec3> {
 }
 /// Pion z mieszalnika w ścianie (lewej) do kanału nad sufitem.
 pub fn riser_path() -> Vec<Vec3> {
-    let w = |y: f32| inner(RISER_X, y) + 0.05;
+    // odsunięty prostopadle do ściany, która u góry się pochyla
+    let w = |y: f32| inner(RISER_X, y) + 0.057 * (inner(RISER_X, y + 0.05) - inner(RISER_X, y - 0.05)).hypot(0.1) / 0.1;
     let mut out = vec![v(MIXER) + Vec3::Y * 0.2, q(RISER_X, 3.34, 1.0), q(RISER_X, 3.4, w(3.4))];
-    for y in [4.0f32, 4.8, 5.4] {
+    for y in [3.7f32, 4.0, 4.4, 4.8, 5.1, 5.4, 5.6, 5.76] {
         out.push(q(RISER_X, y, w(y)));
     }
     let end = duct_path(RISER_X, RISER_X + 0.1)[0];
@@ -183,7 +184,7 @@ pub fn zone_centers() -> [Vec3; 3] {
 /// do kratki przy podłodze.
 pub fn cabin_path(x: f32) -> Vec<Vec3> {
     let w = |y: f32| inner(x, y) - 0.12;
-    vec![q(x, DUCT_Y, DUCT_Z + 0.1), q(x, CEIL - 0.03, 1.02), q(x, 5.0, w(5.0) - 0.15), q(x, 4.2, w(4.2)), q(x, 3.75, w(3.75)), q(x, FLOOR + 0.12, inner(x, FLOOR + 0.12) - 0.02)]
+    vec![q(x, DUCT_Y, DUCT_Z + 0.1), q(x, 5.63, 0.84), q(x, 5.36, 0.80), q(x, 4.98, 0.98), q(x, 4.7, w(4.7) - 0.1), q(x, 4.2, w(4.2)), q(x, 3.75, w(3.75)), q(x, FLOOR + 0.12, inner(x, FLOOR + 0.12) - 0.02)]
 }
 /// Spod kabiny do zaworu wylotowego (prawa burta).
 pub fn outflow_path() -> Vec<Vec3> {
@@ -344,12 +345,12 @@ pub fn add(m: &mut MeshBuilder) {
     pipe(m, &trim_path(), 0.035, TRIMM, p, true);
     pipe(m, &[v(TRIM[0]), q(12.0, 3.38, 0.0), q(X0 + 0.2, 3.38, 0.0), q(X0 - 0.15, 3.9, 0.0)], 0.06, DUCT, p, false);
     // ---------------- piony w ścianach i kanały nad sufitem
-    pipe(m, &riser_path(), 0.075, DUCT, p, true);
+    pipe(m, &riser_path(), 0.045, DUCT, p, true);
     pipe(m, &duct_path(X0 + 0.3, 30.9), 0.07, DUCT, p, true);
     // nawiewy przy suficie (szczeliny nad schowkami) i kratki wywiewne przy podłodze
     let mut x = 6.2;
     while x < 28.2 {
-        bx(m, q(x, CEIL - 0.025, 1.035), Vec3::new(0.35, 0.006, 0.02), GRILLE, p, true);
+        bx(m, q(x, 5.640, 0.885), Vec3::new(0.35, 0.004, 0.007), GRILLE, p, true);
         let y = FLOOR + 0.1;
         let w = inner(x, y) - 0.015;
         bx(m, q(x, y, w), Vec3::new(0.25, 0.05, 0.008), GRILLE, p, true);
@@ -387,6 +388,8 @@ pub fn add(m: &mut MeshBuilder) {
 /* ------------------------------------------------------------------ maski tlenowe */
 
 /// Maski: zakres klapki panelu (x względem oparcia rzędu, z), położenia masek w poprzek.
+/// Spód klapki – w kolorze panelu, więc zamknięta prawie znika.
+const LID: Mat = Mat::new(0xd6d3cb, 0.15);
 const LID_X: (f32, f32) = (-0.36, -0.08);
 const LID_Z: (f32, f32) = (1.16, 1.46);
 const LID_Y: f32 = 5.048;
@@ -398,10 +401,10 @@ fn masks(m: &mut MeshBuilder) {
     let c = Part::Cabin.id();
     for &xb in &ROWS {
         let (x0, x1) = (xb + LID_X.0, xb + LID_X.1);
-        // klapka (od spodu ciemniejsza), obie burty – osobne węzły, bo obracają się w przeciwne strony
+        // klapka (od spodu w kolorze panelu), obie burty – osobne węzły, bo obracają się w przeciwne strony
         let lid = Piece::grid(&[x0, x1], &[LID_Z.0, LID_Z.1], |x, z| q(x, LID_Y, z), None);
         let under = lid.transformed(|w| w - Vec3::Y * 0.004).flipped();
-        for (pc, mat) in [(&lid, WHITE), (&under, DARK)] {
+        for (pc, mat) in [(&lid, WHITE), (&under, LID)] {
             m.add(pc, mat, c | node::bits(N_LID));
             m.add(&pc.mirrored_z(), mat, c | node::bits(N_LID + 1));
         }
@@ -411,7 +414,7 @@ fn masks(m: &mut MeshBuilder) {
         for (k, &z) in MASK_Z.iter().enumerate() {
             let xm = (x0 + x1) / 2.0 + (k as f32 - 1.5) * 0.05;
             // maska: miseczka (spłaszczona kula) z gumką – schowana nad panelem
-            let mc = q(xm, LID_Y + 0.03, z);
+            let mc = q(xm, LID_Y + 0.045, z);
             let cup = Piece::sphere(Vec3::ZERO, 0.055, 10).transformed(|w| mc + Vec3::new(w.x, w.y * 0.6, w.z));
             m.add_sym(&cup, MASK, c | node::bits(N_MASKS));
             // przewód: krótki odcinek przy panelu, rozciągany w dół razem z opadaniem maski

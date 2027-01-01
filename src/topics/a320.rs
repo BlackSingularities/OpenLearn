@@ -890,18 +890,61 @@ fn cabin() -> Module {
                  trzy fotele: przy oknie, środkowy i przy przejściu.\n\n\
                  Kabina A320 jest o kilka centymetrów szersza niż u głównego konkurenta – fotele mają po ok. \
                  **46 cm** szerokości. Odstęp rzędów linia lotnicza wybiera sama: od ok. 71 cm w tanich liniach \
-                 do ponad 80 cm.",
+                 do ponad 80 cm.\n\n\
+                 Jasne paski na podłodze świecą w ciemności i prowadzą do wyjść, gdy zgaśnie światło albo kabinę \
+                 wypełni dym.",
+            )
+            .focus(Part::Cabin)
+            .inside(),
+            Tab::new(
+                "Fotel z bliska",
+                view([-1.95, 1.05, 0.25], [-2.75, 0.33, -0.60]),
+                "Fotel w samolocie jest cienki i lekki, bo każdy kilogram kosztuje paliwo. Musi jednak wytrzymać \
+                 szarpnięcie **16 razy większe** od ciężaru pasażera.\n\n\
+                 Cała trójka stoi na wspólnej ramie, a jej nogi są zapięte w metalowych **szynach** w podłodze. \
+                 Dzięki nim linia może przesunąć rzędy bliżej albo dalej. Nisko przy podłodze biegnie **pałąk**: nie \
+                 pozwala, żeby przy hamowaniu bagaż spod fotela pojechał do przodu.\n\n\
+                 Z tyłu oparcia są **stolik** i kieszeń z instrukcją bezpieczeństwa. Pod siedziskiem leży \
+                 kamizelka ratunkowa.",
             )
             .focus(Part::Cabin)
             .inside(),
             Tab::new(
                 "Nad głową",
-                view([-4.0, 1.3, 0.3], [-1.0, 1.05, -1.3]),
-                "Nad fotelami wiszą **schowki** na bagaż podręczny. Klapa otwiera się w górę, a jej wypukły \
-                 kształt zostawia więcej miejsca nad głową.\n\n\
-                 Pod schowkami jest panel nad każdym rzędem (PSU): **lampki do czytania**, nawiew, przycisk \
-                 wezwania załogi i schowane **maski tlenowe**, które wypadają same, gdy w kabinie spadnie \
-                 ciśnienie.",
+                view([-6.9, 1.30, 0.42], [-4.9, 1.30, -0.95]),
+                "Nad fotelami wiszą **schowki** na bagaż podręczny. Klapa otwiera się w górę i sama zostaje \
+                 w tym położeniu. Jej wypukły kształt daje miejsce na walizki, a nie zabiera go nad głową.\n\n\
+                 Przed startem załoga sprawdza, czy każda klapa jest zatrzaśnięta. Przy turbulencjach bagaż \
+                 potrafi wypaść z siłą, która robi krzywdę.\n\n\
+                 Światło kabiny jest ukryte między schowkami a sufitem, więc nie razi w oczy. Obok niego są \
+                 szczeliny, którymi wpada świeże powietrze.",
+            )
+            .focus(Part::Cabin)
+            .inside()
+            .plane(|p| p.cabin_open = 1.0)
+            .ctl(Ctl::Toggle { field: Field::CabinOpen, label: "Otwarte schowki" }),
+            Tab::new(
+                "Panel nad fotelem",
+                view([-4.62, 0.52, -0.62], [-4.50, 1.10, -1.27]),
+                "Tak wygląda panel, gdy siedzisz i patrzysz w górę. Każde miejsce w trójce ma własną **lampkę** \
+                 i **nawiew**, który można przekręcić albo zamknąć.\n\n\
+                 Niebieski przycisk **wzywa załogę**. Pomarańczowe znaki przypominają o pasach i zakazie palenia, \
+                 a z **głośnika** słychać komunikaty.\n\n\
+                 Za jasną klapką obok leżą **maski tlenowe**. Klapka otwiera się sama, gdy w kabinie spadnie \
+                 ciśnienie. Masek są cztery na trzy fotele, żeby starczyło też dla dziecka na kolanach.",
+            )
+            .focus(Part::Cabin)
+            .inside(),
+            Tab::new(
+                "Wyjścia nad skrzydłem",
+                view([-3.30, 1.02, -0.15], [-3.86, 0.52, -1.80]),
+                "W środku kabiny, po obu stronach, są po dwa małe **wyjścia nad skrzydłem**. Zwykle są zamknięte \
+                 i wyglądają jak ściana z oknem.\n\n\
+                 W razie ewakuacji pasażer zdejmuje **pokrywę** u góry i ciągnie za ukrytą pod nią klamkę. Potem \
+                 chwyta klapę także za dolny **uchwyt** i wyrzuca ją na zewnątrz. Waży ok. 15 kg. Na skrzydle \
+                 napełnia się zjeżdżalnia.\n\n\
+                 Dlatego przy tych rzędach jest więcej miejsca na nogi, a siedzieć tu mogą tylko osoby, które \
+                 poradzą sobie z otwarciem.",
             )
             .focus(Part::Cabin)
             .inside(),
@@ -915,6 +958,31 @@ fn cabin() -> Module {
             )
             .focus(Part::Cabin)
             .half_left(),
+            Tab::new(
+                "Kuchnia z bliska",
+                view([10.72, 1.15, 0.30], [12.3, 0.75, -0.50]),
+                "To tylna kuchnia, największa w samolocie. Na dole stoją **wózki** z jedzeniem i napojami. Pełny \
+                 waży nawet 100 kg, więc trzymają go hamulec i **czerwone blokady** u góry.\n\n\
+                 Nad blatem są **ekspresy** do kawy i czajniki oraz **piekarniki**, które tylko podgrzewają gotowe \
+                 posiłki. Mikrofalówek i palników tu nie ma.\n\n\
+                 Wyżej są **skrzynki** na zapasy. Mają jeden wymiar na całym świecie, więc pasują do wielu \
+                 samolotów, a firma cateringowa wymienia je razem z zawartością.",
+            )
+            .focus(Part::Cabin)
+            .inside(),
+            Tab::new(
+                "Toaleta",
+                view([10.95, 1.32, 0.36], [10.55, 0.54, -0.95]),
+                "Toaleta ma niecały metr szerokości, a mieści muszlę, **umywalkę**, lustro i kosz.\n\n\
+                 Spłukuje prawie bez wody. Po naciśnięciu **przycisku** otwiera się zawór, a **podciśnienie** \
+                 wciąga wszystko do zbiornika z tyłu samolotu. Stąd ten nagły, głośny dźwięk.\n\n\
+                 W suficie jest czujnik dymu, a kosz ma własną gaśnicę. Na drzwiach jest popielniczka, choć palić \
+                 nie wolno: gdyby ktoś jednak zapalił, musi mieć gdzie bezpiecznie zgasić papierosa.",
+            )
+            .focus(Part::Cabin)
+            .inside()
+            .plane(|p| p.cabin_open = 1.0)
+            .ctl(Ctl::Toggle { field: Field::CabinOpen, label: "Otwarte drzwi" }),
             Tab::new(
                 "Ładownie",
                 view([-1.5, -0.2, 22.0], [-1.5, -1.3, 0.0]),
@@ -2531,8 +2599,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 123);
-        assert_eq!(t.scenario_order().count(), 123);
+        assert_eq!(t.scenario_count(), 128);
+        assert_eq!(t.scenario_order().count(), 128);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

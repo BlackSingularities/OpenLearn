@@ -43,6 +43,10 @@ niżej z autorem i licencją.
   producentów. Wszystko zbudowane w kodzie z tych liczb, bez gotowych siatek.
 - **Kabina i ładownie A320** – podłoga, rzędy foteli, schowki, kuchnie i toalety z pomiarów wnętrza we własnym
   modelu autora; kontenery LD3-45 i ładownie z dokumentacji Airbusa. Zbudowane w kodzie, bez gotowych siatek.
+- **Wyposażenie kabiny A320** (`src/model/a320_cabfit.rs`) – narysowane od zera: fotele, schowki, panele nad fotelami,
+  sufit, okna, wyjścia nad skrzydłem, kuchnie i toalety. Wygląd porównany ze zdjęciami kabin A320 z Wikimedia Commons
+  (m.in. Lufthansa D-AIQK i D-AIUR, AirSial, Thai AirAsia, easyJet G-EZRV i kuchnia GB Airways G-TTOI). Zdjęć nie ma
+  w programie. Wymiary drobnych części i układ kuchni są przybliżone, poglądowe.
 - **Obraz ekranów kokpitu A320** – PFD, ND, E/WD, SD, ISIS, MCDU, zegar i radia rysowane w kodzie od zera (także pismo),
   według ogólnodostępnych opisów kokpitu Airbusa; kładzione na szybki ekranów modelu kokpitu (wyżej). Zdjęcia
   prawdziwych ekranów służyły tylko do porównania układu i barw – żadnego nie ma w programie.

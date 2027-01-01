@@ -202,6 +202,8 @@ pub struct PlaneState {
     pub apu_doors: f32,
     /// Drzwi wnęk podwozia otwarte ręcznie do przeglądu (0–1).
     pub gear_doors: f32,
+    /// Otwarte schowki nad głową i drzwi tylnej toalety (0–1).
+    pub cabin_open: f32,
     /// Lampa robocza w komorze APU (zakładki z przekrojem).
     pub apu_lamp: bool,
     /// Zdjęte osłony siłowników sterów (lewa lotka, lewy statecznik poziomy, lewa strona pionowego).
@@ -278,6 +280,7 @@ impl Default for PlaneState {
             wing_fuel: false,
             apu_doors: 0.0,
             gear_doors: 0.0,
+            cabin_open: 0.0,
             apu_lamp: false,
             ctrl_open: false,
             tug: 0.0,
@@ -332,6 +335,7 @@ impl PlaneState {
         // pełny cykl z drzwiami trwa ok. 6 s (naprawdę 8–10 s)
         self.gear_up += (to.gear_up - self.gear_up).clamp(-dt / 6.0, dt / 6.0);
         self.gear_doors += (to.gear_doors - self.gear_doors).clamp(-dt * 0.6, dt * 0.6);
+        self.cabin_open += (to.cabin_open - self.cabin_open).clamp(-dt * 0.9, dt * 0.9);
         go(&mut self.thrust, to.thrust);
         go(&mut self.air, to.air);
         go(&mut self.bank, to.bank);
@@ -1258,6 +1262,7 @@ impl Plane {
         super::a320_apu::pose(&mut out, world, rot, valve, st.apu_doors);
         out[super::a320_apu::N_LAMP as usize] = if st.apu_lamp || st.apu_doors > 0.4 { world } else { Mat4::ZERO };
         super::a320_air::pose(&mut out, world, st);
+        super::a320_cabfit::pose(&mut out, world, st);
         super::a320_hold::pose(&mut out, world, st);
         super::a320_rec::pose(&mut out, world, st);
         super::a320_elec::pose(&mut out, world, st);

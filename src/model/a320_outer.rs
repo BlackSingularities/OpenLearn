@@ -72,6 +72,13 @@ pub fn add(mesh: &mut MeshBuilder) {
             v.pos[1] = v.pos[1].min(wing_pt(z, s, false).y - 0.002);
         }
     }
+    // podstawy anten i kopuł na grzbiecie kończą się w grubości ściany – nie wystają z sufitu kabiny
+    for v in &mut mesh.verts[from..] {
+        let x = v.pos[0] - DX;
+        if node::of(v.part) == 0 && v.pos[1] > 5.0 + DY && v.pos[2].abs() < 0.6 {
+            v.pos[1] = v.pos[1].max(fus_row(x)[0] - 0.13 + DY);
+        }
+    }
     split_fairings(mesh, from);
 }
 

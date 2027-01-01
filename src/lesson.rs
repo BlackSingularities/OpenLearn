@@ -46,6 +46,8 @@ pub enum Field {
     ApuDoors,
     /// Drzwi wnęk podwozia otwarte do przeglądu.
     GearDoors,
+    /// Otwarte schowki nad głową i drzwi tylnej toalety.
+    CabinOpen,
     /// Zdjęte osłony siłowników sterów.
     CtrlOpen,
     E(EP),
@@ -198,6 +200,7 @@ impl Field {
             Field::WingFuel => b(p.wing_fuel),
             Field::ApuDoors => p.apu_doors,
             Field::GearDoors => p.gear_doors,
+            Field::CabinOpen => p.cabin_open,
             Field::CtrlOpen => b(p.ctrl_open),
             Field::E(k) => s.par[k as usize],
         }
@@ -236,6 +239,7 @@ impl Field {
             Field::WingFuel => p.wing_fuel = on,
             Field::ApuDoors => p.apu_doors = v,
             Field::GearDoors => p.gear_doors = v,
+            Field::CabinOpen => p.cabin_open = v,
             Field::CtrlOpen => p.ctrl_open = on,
             Field::E(k) => s.par[k as usize] = v,
         }

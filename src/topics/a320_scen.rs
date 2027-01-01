@@ -248,7 +248,7 @@ pub const SHELVES: &[Shelf] = &[
         icon: icon::ARMCHAIR,
         at: [-8.4, 0.5, 1.95],
         places: &[
-            p("", "kabina", &["Fotele i przejście", "Nad głową", "Kuchnie i toalety", "Ładownie"]),
+            p("", "kabina", &["Fotele i przejście", "Fotel z bliska", "Nad głową", "Panel nad fotelem", "Wyjścia nad skrzydłem", "Kuchnie i toalety", "Kuchnia z bliska", "Toaleta", "Ładownie"]),
         ],
     },
     Shelf {

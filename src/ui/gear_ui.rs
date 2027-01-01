@@ -280,7 +280,7 @@ pub(crate) fn steer(c: &Ctx, pr: &Params) {
 
 /// Podpisy części z odnośnikami w zakładkach, które zaglądają do wnęki, do kół i pod klapy (lewa strona).
 pub(crate) fn labels(c: &Ctx) {
-    use crate::model::{a320_bayfit, a320_flaps, a320_gear, a320_gearbay};
+    use crate::model::{a320_bayfit, a320_cabfit, a320_flaps, a320_gear, a320_gearbay};
     let wheel = a320_gear::wheel_parked();
     let list: Vec<(Vec3, (f32, f32), &str)> = match c.app.tab().title {
         "Drzwi i wnęki podwozia" if c.app.live.plane.gear_doors > 0.9 => {
@@ -335,6 +335,64 @@ pub(crate) fn labels(c: &Ctx) {
                 (m[4], (130.0, -190.0), "zastrzał"),
                 (m[5], (-190.0, -110.0), "siłownik chowania"),
                 (m[6], (150.0, -110.0), "siłownik drzwi"),
+            ]
+        }
+        "Fotel z bliska" => {
+            let m = a320_cabfit::marks_seat();
+            vec![
+                (m[0], (-190.0, -30.0), "stolik"),
+                (m[1], (-170.0, -110.0), "kieszeń z instrukcją"),
+                (m[2], (150.0, -90.0), "podłokietnik"),
+                (m[3], (170.0, -130.0), "pas"),
+                (m[4], (-120.0, 110.0), "noga w szynie podłogi"),
+            ]
+        }
+        "Nad głową" if c.app.live.plane.cabin_open > 0.9 => {
+            let m = a320_cabfit::marks_bins();
+            vec![
+                (m[0], (-120.0, 130.0), "klapa schowka"),
+                (m[1], (-170.0, 90.0), "bagaż podręczny"),
+                (m[2], (-60.0, -90.0), "ukryte światło"),
+                (m[3], (120.0, 130.0), "panel nad fotelami"),
+            ]
+        }
+        "Panel nad fotelem" => {
+            let m = a320_cabfit::marks_psu();
+            vec![
+                (m[0], (-170.0, 90.0), "lampka do czytania"),
+                (m[1], (-170.0, -90.0), "nawiew"),
+                (m[2], (-90.0, 130.0), "wezwanie załogi"),
+                (m[3], (190.0, -110.0), "zapiąć pasy, nie palić"),
+                (m[4], (60.0, 150.0), "głośnik"),
+                (m[5], (170.0, 110.0), "klapka masek tlenowych"),
+            ]
+        }
+        "Wyjścia nad skrzydłem" => {
+            let m = a320_cabfit::marks_exit();
+            vec![
+                (m[0], (170.0, 60.0), "klapa wyjścia"),
+                (m[1], (190.0, -60.0), "pokrywa klamki z instrukcją"),
+                (m[2], (150.0, 110.0), "dolny uchwyt"),
+                (m[3], (120.0, -110.0), "znak wyjścia"),
+            ]
+        }
+        "Kuchnia z bliska" => {
+            let m = a320_cabfit::marks_galley();
+            vec![
+                (m[0], (110.0, 50.0), "wózek"),
+                (m[1], (-210.0, 20.0), "blokada wózka"),
+                (m[2], (-190.0, -60.0), "ekspres do kawy"),
+                (m[3], (150.0, -60.0), "piekarnik"),
+                (m[4], (110.0, 50.0), "skrzynki na zapasy"),
+            ]
+        }
+        "Toaleta" if c.app.live.plane.cabin_open > 0.9 => {
+            let m = a320_cabfit::marks_lav();
+            vec![
+                (m[0], (-150.0, 40.0), "muszla"),
+                (m[1], (150.0, -90.0), "przycisk spłukiwania"),
+                (m[2], (-150.0, 110.0), "umywalka"),
+                (m[3], (-120.0, 70.0), "lustro"),
             ]
         }
         "Mechanizm klap" if c.app.live.plane.flap_open > 0.9 => {

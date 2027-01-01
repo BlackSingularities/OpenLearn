@@ -89,7 +89,7 @@ const Z_G: f32 = -1.32;
 const Z_S: f32 = -1.22;
 /// Odgałęzienia: kuchnia przednia (prawa), toaleta tylna prawa, kuchnia tylna; toaleta przednia (lewa).
 const GALLEY_F: [f32; 3] = [4.25, FLOOR, -1.0];
-const LAV_A: [f32; 3] = [28.72, FLOOR, -1.0];
+const LAV_A: [f32; 3] = [28.84, FLOOR, -1.47];
 const GALLEY_A: [f32; 3] = [30.45, FLOOR, -0.55];
 const LAV_F: [f32; 3] = [4.2, FLOOR, 1.0];
 /// Maszty odpływowe (x).
@@ -180,7 +180,7 @@ pub fn waste_fwd() -> Vec<Vec3> {
 }
 pub fn waste_lav() -> Vec<Vec3> {
     let w = waste_tank();
-    vec![v(LAV_A) + Vec3::new(-0.15, 0.25, 0.25), q(LAV_A[0] - 0.15, UF_Y, -0.75), q(LAV_A[0] - 0.15, 3.0, -0.3), w + Vec3::new(0.1, WASTE_R, 0.0)]
+    vec![v(LAV_A) + Vec3::new(-0.15, 0.25, 0.0), q(LAV_A[0] - 0.15, UF_Y, LAV_A[2]), q(LAV_A[0] - 0.15, UF_Y, -0.75), q(LAV_A[0] - 0.15, 3.0, -0.3), w + Vec3::new(0.1, WASTE_R, 0.0)]
 }
 /// Odpowietrzenie zbiornika ścieków za burtę (źródło podciśnienia w locie).
 pub fn vent_line() -> Vec<Vec3> {

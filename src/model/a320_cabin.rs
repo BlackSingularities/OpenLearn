@@ -1,6 +1,6 @@
-//! Kabina pasażerska i ładownie A320: podłoga, wykładzina ścian z oknami, sufit, schowki nad głową,
-//! 30 rzędów foteli 3+3, kuchnie i toalety przy drzwiach, ściana kokpitu z drzwiami, a pod podłogą ładownie:
-//! przednia, tylna i luzem, z kontenerami LD3-45.
+//! Kabina pasażerska i ładownie A320: podłoga, wykładzina ścian z otworami okien i drzwi, ściana kokpitu,
+//! a pod podłogą ładownie: przednia, tylna i luzem, z kontenerami LD3-45. Wyposażenie kabiny (30 rzędów foteli
+//! 3+3, schowki, sufit, kuchnie i toalety) rysuje `a320_cabfit`.
 //!
 //! Położenia: podłoga, rzędy foteli, schowki, kuchnie i toalety – pomiar własnego modelu autora (wnętrze
 //! A320neo); kontenery LD3-45 i ładownie – dokumentacja Airbusa (podstawa kontenera 1,56 × 1,53 m, wysokość
@@ -9,6 +9,7 @@
 use glam::Vec3;
 
 use super::a320::{fus_row, pt, Part};
+use super::a320_cabfit as fit;
 use super::a320_skin::WINDOWS;
 use crate::geom::{lin, Mat, MeshBuilder, Piece, F_CARGO};
 
@@ -25,9 +26,9 @@ pub const ROWS: [f32; 30] = [
     23.80, 24.55, 25.25, 26.00, 26.70, 27.40, 28.15,
 ];
 /// Środki foteli w trójce (|z|): przy przejściu, środkowy, przy oknie.
-const SEAT_Z: [f32; 3] = [0.49, 0.99, 1.49];
+pub const SEAT_Z: [f32; 3] = [0.49, 0.99, 1.49];
 /// Schowki nad głową.
-const BIN_X: (f32, f32) = (5.86, 28.18);
+pub const BIN_X: (f32, f32) = (5.86, 28.18);
 /// Ładownie: podłoga i strop, przednia, tylna, luzem (x od – do).
 pub const HOLD_FLOOR: f32 = 2.18;
 const HOLD_TOP: f32 = 3.38;
@@ -39,16 +40,6 @@ pub(crate) const CAN_L: f32 = 1.53;
 
 const CARPET: Mat = Mat::new(0x39404d, 0.1);
 const LINING: Mat = Mat::new(0xe9e7e1, 0.35);
-const CEILING: Mat = Mat::new(0xf3f2ee, 0.3);
-const PANE: Mat = Mat::emit(0x9db9d2);
-const FRAME: Mat = Mat::new(0xd5d3cc, 0.4);
-const FABRIC: Mat = Mat::new(0x27467a, 0.15);
-const COVER: Mat = Mat::new(0xd8d4ca, 0.2);
-const PLASTIC: Mat = Mat::new(0x3a3e45, 0.35);
-const STEEL: Mat = Mat::metal(0x9ba1a8, 0.5);
-const GLOW: Mat = Mat::emit(0xfff1d8);
-const GALLEY: Mat = Mat::metal(0xb9bec4, 0.55);
-const CART: Mat = Mat::metal(0x8f969e, 0.45);
 const HOLD_LINING: Mat = Mat::new(0xc4bdab, 0.25);
 const ROLLER: Mat = Mat::metal(0x6c7177, 0.5);
 const CAN: Mat = Mat::metal(0xb9bdc2, 0.5);
@@ -68,12 +59,12 @@ fn p(x: f32, y: f32, z: f32) -> Vec3 {
 }
 
 /// Prostopadłościan w układzie pomiarów: środek i połowy wymiarów.
-fn cube(c: (f32, f32, f32), h: (f32, f32, f32)) -> Vec<Piece> {
+pub(crate) fn cube(c: (f32, f32, f32), h: (f32, f32, f32)) -> Vec<Piece> {
     Piece::cuboid(p(c.0, c.1, c.2), Vec3::new(h.0, h.1, h.2))
 }
 
 /// Zaokrąglony prostokąt w płaszczyźnie (x, y).
-fn rrect(cx: f32, cy: f32, w: f32, h: f32, r: f32) -> Vec<(f32, f32)> {
+pub(crate) fn rrect(cx: f32, cy: f32, w: f32, h: f32, r: f32) -> Vec<(f32, f32)> {
     let (hx, hy) = (w * 0.5 - r, h * 0.5 - r);
     let mut v = Vec::new();
     for (k, (sx, sy)) in [(1.0f32, 1.0f32), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].into_iter().enumerate() {
@@ -86,7 +77,7 @@ fn rrect(cx: f32, cy: f32, w: f32, h: f32, r: f32) -> Vec<(f32, f32)> {
 }
 
 /// Płaski wielokąt (x, y) położony na wykładzinie lewej ściany, odsunięty o `off` do środka kabiny.
-fn on_wall(o: &[(f32, f32)], off: f32) -> Piece {
+pub(crate) fn on_wall(o: &[(f32, f32)], off: f32) -> Piece {
     let n = o.len() as f32;
     let c = o.iter().fold((0.0, 0.0), |s, q| (s.0 + q.0 / n, s.1 + q.1 / n));
     let rows: Vec<Vec<Vec3>> = (0..=3)
@@ -104,7 +95,7 @@ fn on_wall(o: &[(f32, f32)], off: f32) -> Piece {
 }
 
 /// Zabudowa dopasowana do ściany (kuchnia, toaleta): od x0 do x1, od |z| = zin do ściany, od podłogi do `top`.
-fn block(x0: f32, x1: f32, zin: f32, top: f32) -> Piece {
+pub(crate) fn block(x0: f32, x1: f32, zin: f32, top: f32) -> Piece {
     let ring = |x: f32| {
         let ys: Vec<f32> = lin(FLOOR, top, 10).into_iter().filter(|&y| inner(x, y) - 0.02 > zin).collect();
         let yt = *ys.last().unwrap_or(&FLOOR);
@@ -119,42 +110,6 @@ fn block(x0: f32, x1: f32, zin: f32, top: f32) -> Piece {
     let rows = vec![ring(x0), ring(x0), ring(x1), ring(x1)];
     // pierwsza i ostatnia para pierścieni – ostra krawędź przy zaślepkach
     Piece::loft(&rows, true)
-}
-
-/// Jedna trójka foteli (lewa strona), tylna krawędź oparcia w x = 0.
-fn triple() -> Vec<(Piece, Mat)> {
-    let mut v: Vec<(Piece, Mat)> = Vec::new();
-    let tilt = 0.19f32; // pochylenie oparcia (rad)
-    for &z in &SEAT_Z {
-        for q in cube((-0.37, 3.99, z), (0.23, 0.05, 0.215)) {
-            v.push((q, FABRIC));
-        }
-        // oparcie: płyta obrócona wokół dolnej krawędzi
-        let back = |c: (f32, f32, f32), h: (f32, f32, f32), m: Mat, v: &mut Vec<(Piece, Mat)>| {
-            for q in cube(c, h) {
-                let pivot = p(-0.12, 4.02, 0.0);
-                v.push((q.transformed(|w| pivot + glam::Quat::from_rotation_z(-tilt) * (w - pivot)), m));
-            }
-        };
-        back((-0.10, 4.40, z), (0.045, 0.37, 0.215), FABRIC, &mut v);
-        back((-0.155, 4.62, z), (0.012, 0.13, 0.2), COVER, &mut v);
-        back((-0.05, 4.38, z), (0.012, 0.33, 0.2), PLASTIC, &mut v);
-    }
-    // podłokietniki i rama
-    for z in [0.25f32, 0.74, 1.24, 1.735] {
-        for q in cube((-0.33, 4.19, z), (0.21, 0.025, 0.025)) {
-            v.push((q, PLASTIC));
-        }
-        v.push((Piece::tube(p(-0.15, 3.96, z), p(-0.17, 4.18, z), 0.015, 6), PLASTIC));
-    }
-    for z in [0.62f32, 1.36] {
-        v.push((Piece::tube(p(-0.52, FLOOR, z), p(-0.45, 3.9, z), 0.022, 8), STEEL));
-        v.push((Piece::tube(p(-0.12, FLOOR, z), p(-0.22, 3.9, z), 0.022, 8), STEEL));
-    }
-    for x in [-0.5f32, -0.2] {
-        v.push((Piece::tube(p(x, 3.91, 0.26), p(x, 3.91, 1.73), 0.022, 8), STEEL));
-    }
-    v
 }
 
 /// Kontener LD3-45 (z obciętymi górnymi narożnikami pod obrys kadłuba): od x do x + CAN_L.
@@ -188,6 +143,8 @@ pub fn add(mesh: &mut MeshBuilder) {
     let holes = super::a320_doors::skin_holes();
     let mut breaks = vec![X0, BIN_X.0, BIN_X.1, X1];
     breaks.extend(holes.iter().flat_map(|h| [h.0, h.1]));
+    let wins: Vec<f32> = WINDOWS.into_iter().filter(|&x| fit::has_window(x)).collect();
+    breaks.extend(wins.iter().flat_map(|x| [x - fit::WIN_HOLE.0, x + fit::WIN_HOLE.0]));
     breaks.sort_by(f32::total_cmp);
     let xs = crate::geom::refine(&breaks, 0.4);
 
@@ -196,126 +153,18 @@ pub fn add(mesh: &mut MeshBuilder) {
     let mut ys = lin(FLOOR, CEIL, 16);
     ys.retain(|y| holes.iter().all(|h| (y - h.3).abs() > 0.05));
     ys.extend(holes.iter().map(|h| h.3));
+    ys.extend([fit::WIN_Y - fit::WIN_HOLE.1, fit::WIN_Y + fit::WIN_HOLE.1]);
     ys.sort_by(f32::total_cmp);
     ys.dedup_by(|a, b| (*a - *b).abs() < 1e-4);
-    let door = |x: f32, y: f32| holes.iter().any(|h| x > h.0 && x < h.1 && y < h.3);
+    let door = |x: f32, y: f32| holes.iter().any(|h| x > h.0 && x < h.1 && y < h.3) || ((y - fit::WIN_Y).abs() < fit::WIN_HOLE.1 && wins.iter().any(|w| (x - w).abs() < fit::WIN_HOLE.0));
     let wall = Piece::grid(&xs, &ys, |x, y| p(x, y, inner(x, y)), Some(&door));
     both(mesh, &wall, LINING, cabin);
-    mesh.add(&Piece::grid(&xs, &lin(-1.0, 1.0, 10), |x, u| p(x, CEIL, u * inner(x, CEIL)), None), CEILING, cabin);
     // ściana kokpitu z drzwiami i tylna przegroda
-    for (x, s) in [(X0, 1.0f32), (X1, -1.0)] {
+    for x in [X0, X1] {
         let w = Piece::grid(&lin(-1.0, 1.0, 10), &lin(FLOOR, CEIL, 10), |u, y| p(x, y, u * inner(x, y)), None);
         mesh.add(&w, LINING, cabin);
-        if s > 0.0 {
-            for q in cube((x + 0.03, 4.55, 0.0), (0.02, 1.0, 0.4)) {
-                mesh.add(&q, Mat::new(0xbfc3c8, 0.4), cabin);
-            }
-        }
     }
-    // okna w wykładzinie: ramka i jasna szyba
-    for x in WINDOWS {
-        both(mesh, &on_wall(&rrect(x, 4.57, 0.34, 0.47, 0.13), 0.004), FRAME, cabin);
-        both(mesh, &on_wall(&rrect(x, 4.57, 0.25, 0.36, 0.1), 0.008), PANE, cabin);
-    }
-    // drzwi od środka – na skrzydle drzwi (`a320_doors`)
-
-    // --- schowki nad głową: dno od ściany do krawędzi, wypukła klapa, górą do sufitu
-    let bx = crate::geom::refine(&[BIN_X.0, BIN_X.1], 0.5);
-    let ring = |x: f32| -> Vec<Vec3> {
-        let zw = |y: f32| inner(x, y) - 0.01;
-        vec![
-            p(x, 5.06, zw(5.06)),
-            p(x, 5.06, zw(5.06)),
-            p(x, 5.11, 0.97),
-            p(x, 5.11, 0.97),
-            p(x, 5.38, 0.935),
-            p(x, 5.62, 0.945),
-            p(x, CEIL - 0.01, 0.99),
-            p(x, CEIL - 0.01, 0.99),
-            p(x, CEIL - 0.01, zw(CEIL - 0.01)),
-            p(x, CEIL - 0.01, zw(CEIL - 0.01)),
-        ]
-    };
-    let rows: Vec<Vec<Vec3>> = bx.iter().map(|&x| ring(x)).collect();
-    both(mesh, &Piece::loft(&rows, true), LINING, cabin);
-    // podziały klap co ~1,4 m, zamki, panel nad fotelami (światła do czytania) i listwa świetlna
-    let n = ((BIN_X.1 - BIN_X.0) / 1.4).round() as usize;
-    for k in 0..=n {
-        let x = BIN_X.0 + (BIN_X.1 - BIN_X.0) * k as f32 / n as f32;
-        let seam = Piece::grid(&[x - 0.006, x + 0.006], &lin(0.0, 1.0, 5), |xx, t| {
-            let (y, z) = (5.12 + 0.66 * t, 0.966 - 0.03 * (t * std::f32::consts::PI).sin() + 0.015 * t);
-            p(xx, y, z - 0.004)
-        }, None);
-        both(mesh, &seam, Mat::new(0xb4b5b0, 0.3), cabin);
-        if k < n {
-            let xm = x + (BIN_X.1 - BIN_X.0) / n as f32 * 0.5;
-            for q in cube((xm, 5.70, 0.95), (0.1, 0.018, 0.012)) {
-                both(mesh, &q, PLASTIC, cabin);
-            }
-        }
-    }
-    both(mesh, &Piece::grid(&bx, &[1.12, 1.5], |x, z| p(x, 5.055, z), None), Mat::new(0xd9d7d0, 0.3), cabin);
-    for &xb in &ROWS {
-        for z in [1.0f32, 1.5] {
-            both(mesh, &Piece::cylinder(p(xb - 0.45, 5.05, z), Vec3::Y, 0.03, 0.006, 10), GLOW, cabin);
-        }
-    }
-    both(mesh, &Piece::grid(&bx, &[0.0, 1.0], |x, t| p(x, CEIL - 0.015, 1.0 + t * 0.07), None), GLOW, cabin);
-
-    // --- fotele
-    let t = triple();
-    for &xb in &ROWS {
-        for (q, m) in &t {
-            let r = q.transformed(|w| w + Vec3::X * xb);
-            both(mesh, &r, *m, cabin);
-        }
-    }
-    // ścianka przed pierwszym rzędem
-    let part_wall = |x: f32| Piece::grid(&lin(0.42, 1.0, 6), &lin(FLOOR, 5.05, 6), |u, y| p(x, y, 0.42 + (inner(x, y) - 0.42) * (u - 0.42) / 0.58), None);
-    both(mesh, &part_wall(5.70), LINING, cabin);
-
-    // --- kuchnie i toalety: z przodu toaleta po lewej i kuchnia po prawej, z tyłu dwie toalety i kuchnia
-    mesh.add(&block(3.66, 4.70, 0.40, 5.70), LINING, cabin);
-    mesh.add(&block(3.66, 4.70, 0.40, 5.70).mirrored_z(), GALLEY, cabin);
-    both(mesh, &block(28.22, 29.24, 0.40, 5.70), LINING, cabin);
-    let aft = Piece::loft(
-        &[30.22f32, 30.22, 31.26, 31.26]
-            .iter()
-            .map(|&x| {
-                let ys: Vec<f32> = lin(FLOOR, 5.70, 12);
-                let mut r = Vec::new();
-                for &y in &ys {
-                    r.push(p(x, y, -(inner(x, y) - 0.02)));
-                }
-                for &y in ys.iter().rev() {
-                    r.push(p(x, y, inner(x, y) - 0.02));
-                }
-                r
-            })
-            .collect::<Vec<_>>(),
-        true,
-    );
-    mesh.add(&aft, GALLEY, cabin);
-    // wózki (trolleys) i piekarniki na frontach kuchni, drzwi toalet ze znakiem
-    for (x, s, z0, z1) in [(4.71f32, 1.0f32, -1.45f32, -0.45f32), (30.21, -1.0, -1.25, 1.25)] {
-        let nc = ((z1 - z0) / 0.33) as usize;
-        for k in 0..nc {
-            let z = z0 + 0.165 + k as f32 * 0.33;
-            for q in cube((x + 0.012 * s, 4.06, z), (0.01, 0.5, 0.15)) {
-                mesh.add(&q, CART, cabin);
-            }
-            for q in cube((x + 0.012 * s, 4.95, z), (0.01, 0.12, 0.14)) {
-                mesh.add(&q, PLASTIC, cabin);
-            }
-        }
-    }
-    for (x, z) in [(4.71f32, 0.85f32), (28.21, 0.85), (28.21, -0.85)] {
-        let s = if x < 5.0 { 1.0 } else { -1.0 };
-        for q in cube((x + 0.012 * s, 4.45, z), (0.01, 0.92, 0.3)) {
-            mesh.add(&q, Mat::new(0xdcdad4, 0.4), cabin);
-        }
-        mesh.add(&Piece::cylinder(p(x + 0.03 * s, 5.2, z), Vec3::X, 0.04, 0.01, 10), Mat::emit(0x7ed06a), cabin);
-    }
+    fit::add(mesh);
 
     // --- ładownie: wykładzina dopasowana do kadłuba, rolki w podłodze, kontenery i bagaż luzem
     for (x0, x1) in HOLDS {
@@ -375,7 +224,6 @@ mod tests {
     fn cabin_fits_inside_fuselage() {
         // fotel przy oknie mieści się przy ścianie, schowek nad przejściem zostawia ok. 1,9 m wysokości
         assert!(inner(15.0, 4.2) > 1.49 + 0.25, "{}", inner(15.0, 4.2));
-        assert!(5.11 - FLOOR > 1.55);
         // kontener mieści się w ładowni (górny narożnik w obrysie)
         for x in [7.1f32, 11.7, 19.9, 26.1] {
             assert!(inner(x, HOLD_FLOOR + 1.16) > 1.17, "x {x}: {}", inner(x, HOLD_FLOOR + 1.16));
@@ -385,6 +233,38 @@ mod tests {
         for w in ROWS.windows(2) {
             assert!((0.68..0.92).contains(&(w[1] - w[0])));
         }
+    }
+
+    /// Szkielet, przewody i osprzęt kadłuba nie wystają do kabiny przez wykładzinę, sufit ani schowki.
+    #[test]
+    fn nothing_pokes_into_the_cabin() {
+        use super::super::a320::{node, Plane, DX, DY};
+        let m = Plane::build().mesh;
+        let own = [Part::Cabin.id(), Part::Doors.id()];
+        let mut seen = std::collections::BTreeMap::new();
+        for t in m.idx.chunks(3) {
+            let v = &m.verts[t[0] as usize];
+            if node::of(v.part) != 0 || own.contains(&(v.part & 0xff)) {
+                continue;
+            }
+            let v3 = [0, 1, 2].map(|k| Vec3::from(m.verts[t[k] as usize].pos) - Vec3::new(DX, DY, 0.0));
+            for c in [v3[0], v3[1], v3[2], (v3[0] + v3[1] + v3[2]) / 3.0] {
+                // szczeliny nawiewu nad schowkami celowo widać z kabiny
+                if c.y > 5.62 && c.z.abs() > 0.87 {
+                    continue;
+                }
+                // między kuchniami i toaletami wolny ma być korytarz
+                let hall = c.z.abs() < 0.39 && (fit::COCKPIT_DOOR..30.2).contains(&c.x);
+                if (hall || (5.0..28.2).contains(&c.x)) && c.y > FLOOR + 0.17 && c.y < super::super::a320_cabfit::ceiling(c.x) - 0.01 && c.z.abs() < inner(c.x, c.y) - 0.004 {
+                    let e = seen.entry((v.part & 0xff, v.col)).or_insert((0, c, c));
+                    e.0 += 1;
+                    e.1 = e.1.min(c);
+                    e.2 = e.2.max(c);
+                }
+            }
+        }
+        let bad: String = seen.iter().map(|((p, col), (n, a, b))| format!("część {p} kolor {col:02x?}: {n} punktów, {a:.2} – {b:.2}\n")).collect();
+        assert!(bad.is_empty(), "w kabinie:\n{bad}");
     }
 
     #[test]

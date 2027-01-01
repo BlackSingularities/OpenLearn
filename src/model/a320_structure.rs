@@ -119,6 +119,12 @@ pub fn frames_x() -> Vec<f32> {
         v.push(x);
         x += FRAME;
     }
+    // wręgi stoją między oknami – żadna nie przecina okna
+    for x in &mut v {
+        if let Some(w) = super::a320_skin::WINDOWS.iter().find(|w| (*x - **w).abs() < 0.20) {
+            *x = w + if *x < *w { -0.20 } else { 0.20 };
+        }
+    }
     v.sort_by(f32::total_cmp);
     v
 }
@@ -134,7 +140,7 @@ pub fn add(mesh: &mut MeshBuilder) {
             let (dx, dt) = (super::a320_apu::DOOR_X, super::a320_apu::DOOR_T);
             in_box_bay(x, y) || in_opening(x, y) || (x > dx.0 && x < dx.1 && t > dt && t < TAU - dt)
         };
-        let deep = if x > AFT_X { 0.08 } else { 0.10 };
+        let deep = if x > AFT_X { 0.08 } else { 0.085 };
         mesh.add(&Piece::grid(&ts, &[0.012, deep], |t, d| shell_in(x, t, d), Some(&skip)), FRAME_MAT, fus);
         mesh.add(&Piece::grid(&ts, &[-0.026, 0.026], |t, dx| shell_in(x + dx, t, deep), Some(&skip)), FRAME_MAT, fus);
     }
@@ -161,7 +167,7 @@ pub fn add(mesh: &mut MeshBuilder) {
                 .map(|i| {
                     let a = i as f32 / 16.0 * TAU;
                     let (c, n) = super::a320_skin::at_height(x + 0.17 * a.cos(), 4.57 + 0.23 * a.sin());
-                    let c = c - n * 0.06;
+                    let c = c - n * 0.05;
                     Vec3::new(c.x, c.y, c.z * side)
                 })
                 .collect();
@@ -193,8 +199,11 @@ pub fn add(mesh: &mut MeshBuilder) {
                 }
             }
             for (a, b) in pieces {
-                let (q0, q1) = (shell_in(a, t, 0.05), shell_in(b, t, 0.05));
-                mesh.add(&Piece::tube(q0 * Vec3::new(1.0, 1.0, side), q1 * Vec3::new(1.0, 1.0, side), 0.03, 6), FRAME_MAT, fus);
+                // krótkie odcinki, żeby pas szedł po krzywiźnie zwężającego się kadłuba
+                for w in crate::geom::refine(&[a, b], 0.5).windows(2) {
+                    let (q0, q1) = (shell_in(w[0], t, 0.045), shell_in(w[1], t, 0.045));
+                    mesh.add(&Piece::tube(q0 * Vec3::new(1.0, 1.0, side), q1 * Vec3::new(1.0, 1.0, side), 0.022, 6), FRAME_MAT, fus);
+                }
             }
         }
     }
@@ -202,9 +211,11 @@ pub fn add(mesh: &mut MeshBuilder) {
     let mut openings: Vec<(f32, f32, f32, f32)> = vec![(DOOR_FWD.0, DOOR_FWD.1, DOOR_FWD.2, DOOR_FWD.3), (DOOR_AFT.0, DOOR_AFT.1, DOOR_AFT.2, DOOR_AFT.3)];
     openings.extend(EXIT_X.iter().map(|&x| (x, 4.45, 0.51, 0.91)));
     for (x, y, w, h) in openings {
+        // rama wyjścia jest cieńsza: tuż obok są okna
+        let (d, r) = if w < 0.6 { (0.03, 0.022) } else { (0.05, 0.035) };
         for s in [1.0f32, -1.0] {
-            let at = |xx: f32, yy: f32| shell_in(xx, solve(xx, yy), 0.05) * Vec3::new(1.0, 1.0, s);
-            let (x0, x1, y0, y1) = (x - w / 2.0 - 0.07, x + w / 2.0 + 0.07, y - h / 2.0 - 0.08, y + h / 2.0 + 0.08);
+            let at = |xx: f32, yy: f32| shell_in(xx, solve(xx, yy), d) * Vec3::new(1.0, 1.0, s);
+            let (x0, x1, y0, y1) = (x - w / 2.0 - 2.0 * r, x + w / 2.0 + 2.0 * r, y - h / 2.0 - 0.08, y + h / 2.0 + 0.08);
             for (a, b) in [((x0, y0), (x0, y1)), ((x1, y0), (x1, y1)), ((x0, y0), (x1, y0)), ((x0, y1), (x1, y1))] {
                 let n = 6;
                 for i in 0..n {
@@ -213,7 +224,7 @@ pub fn add(mesh: &mut MeshBuilder) {
                         at(a.0 + (b.0 - a.0) * u, a.1 + (b.1 - a.1) * u)
                     };
                     // rama mieści się pod wykładziną kabiny (0,10 m od poszycia)
-                    mesh.add(&Piece::tube(f(i), f(i + 1), 0.035, 6), SURROUND, fus);
+                    mesh.add(&Piece::tube(f(i), f(i + 1), r, 6), SURROUND, fus);
                 }
             }
         }

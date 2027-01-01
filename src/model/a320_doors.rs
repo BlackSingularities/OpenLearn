@@ -214,7 +214,7 @@ pub fn add(mesh: &mut MeshBuilder) {
         both(mesh, &band(&edge, 0.0, &edge, -0.10), JAMB, 0, 0);
         // obudowa otworu od środka: płaska ramka wykładziny zakrywa szkielet (ramę otworu, wręgi) wokół drzwi
         let trim = outline(d.0, d.1, w + 0.26, h + 0.2, 0.0);
-        both(mesh, &band(&trim, -0.10, &edge, -0.10), LINING, 0, 0);
+        both(mesh, &band(&trim, -0.103, &edge, -0.103), LINING, 0, 0);
         // uchwyty drążka zjeżdżalni w podłodze
         let gf = girt_floor(k);
         for dx in [-0.3f32, 0.3] {

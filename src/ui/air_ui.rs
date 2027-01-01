@@ -280,7 +280,7 @@ fn press(c: &Ctx, t: f32, stage: usize) {
             c.tag(right(air::riser_path()[4]), "pion w ścianie", PALE);
         }
         4 => {
-            c.tag(pt(16.6, 5.85, -0.9), "nawiew przy suficie", PALE);
+            c.tag(pt(16.6, 5.62, -0.85), "nawiew przy suficie", PALE);
             c.tag(pt(19.2, 3.75, -1.6), "kratki wywiewne przy podłodze", PALE);
         }
         _ => {}
