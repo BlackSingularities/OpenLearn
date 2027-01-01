@@ -371,9 +371,11 @@ pub fn wheel_parked() -> Vec3 {
     MAIN_AXLE + MAIN_AXIS.normalize() * (MAIN_SAG / MAIN_AXIS.normalize().y) + Vec3::new(MAIN_DX, 0.0, MAIN_DZ)
 }
 
-/// Reflektory na goleni przedniej (na postoju, przed szybą lampy): do kołowania i dwa do zjazdu z pasa.
-pub const LAMP_TAXI: Vec3 = Vec3::new(-12.756, -2.155, 0.185);
-pub const LAMP_TURNOFF: [Vec3; 2] = [Vec3::new(-13.126, -2.76, 0.115), Vec3::new(-12.706, -2.135, -0.205)];
+/// Reflektory na goleni przedniej (na postoju, tuż przed szybą lampy): startu, kołowania i lewy do zjazdu z pasa
+/// (prawy – odbicie; szyba odchylona o ok. 30° na bok).
+pub const LAMP_TAKEOFF: Vec3 = Vec3::new(-12.752, -2.150, 0.186);
+pub const LAMP_TAXI: Vec3 = Vec3::new(-12.701, -2.137, -0.205);
+pub const LAMP_TURNOFF: Vec3 = Vec3::new(-12.757, -2.680, 0.186);
 
 pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, st: &PlaneState) {
     let (up, open) = phase(st.gear_up.clamp(0.0, 1.0));

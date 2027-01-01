@@ -84,10 +84,17 @@ pub fn blink(t: f32, period: f32, width: f32, phase: f32) -> bool {
     (t + phase).rem_euclid(period) < width
 }
 pub fn beacon_on(t: f32) -> bool {
-    blink(t, 1.0, 0.18, 0.0)
+    blink(t, BEACON_T, 0.16, 0.0)
 }
+/// Okres beaconu: ok. 55 błysków na minutę.
+pub const BEACON_T: f32 = 1.09;
+/// Stroboskopy na końcach skrzydeł: dwa błyski jeden po drugim co 1,2 s.
 pub fn strobe_on(t: f32) -> bool {
     blink(t, 1.2, 0.06, 0.3) || blink(t, 1.2, 0.06, 0.15)
+}
+/// Stroboskop na ogonie: jeden błysk, razem z pierwszym błyskiem skrzydeł.
+pub fn strobe_tail_on(t: f32) -> bool {
+    blink(t, 1.2, 0.06, 0.3)
 }
 
 /// Zjazd z pasa: start na pasie (m drogi `flight::ROLLOUT`), prędkość (m/s), postój na końcu pętli (s).

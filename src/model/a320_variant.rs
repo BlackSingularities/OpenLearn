@@ -95,7 +95,7 @@ pub fn stations() -> Vec<f32> {
 /// Przekształcony model wariantu.
 pub struct Built {
     pub mesh: MeshBuilder,
-    pub lamps: Vec<(Vec3, [u8; 3], u32)>,
+    pub lamps: Vec<super::a320::Lamp>,
     pub lights: Vec<Light>,
     /// Przekształcenie węzłów (układ samolotu): macierz pozy węzła `n` to `world·a[n]·local·a[n]⁻¹`.
     pub a: Vec<Mat4>,
@@ -475,7 +475,14 @@ pub fn build(base: &Plane, s: &Spec) -> Built {
             p + Vec3::X * plan.unique(mx(p))
         }
     };
-    let lamps = base.lamps.iter().map(|&(p, c, n)| (point(p, n), c, n)).collect();
+    let lamps = base
+        .lamps
+        .iter()
+        .map(|&l| {
+            let dir = if l.node != 0 { a[l.node as usize].transform_vector3(l.dir).normalize_or(l.dir) } else { l.dir };
+            super::a320::Lamp { pos: point(l.pos, l.node), dir, ..l }
+        })
+        .collect();
     let lights = base
         .lights
         .iter()

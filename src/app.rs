@@ -71,7 +71,7 @@ pub struct Scene3d {
 }
 
 impl Scene3d {
-    pub fn lamps(&self) -> &[(glam::Vec3, [u8; 3], u32)] {
+    pub fn lamps(&self) -> &[crate::model::a320::Lamp] {
         self.var.as_ref().map_or(&self.plane.lamps, |v| &v.lamps)
     }
     pub fn lights(&self) -> &[crate::model::a320::Light] {

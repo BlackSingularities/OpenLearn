@@ -280,7 +280,7 @@ pub(crate) fn steer(c: &Ctx, pr: &Params) {
 
 /// Podpisy części z odnośnikami w zakładkach, które zaglądają do wnęki, do kół i pod klapy (lewa strona).
 pub(crate) fn labels(c: &Ctx) {
-    use crate::model::{a320_bayfit, a320_cabfit, a320_flaps, a320_gear, a320_gearbay};
+    use crate::model::{a320_bayfit, a320_cabfit, a320_flaps, a320_gear, a320_gearbay, a320_lights};
     let wheel = a320_gear::wheel_parked();
     let list: Vec<(Vec3, (f32, f32), &str)> = match c.app.tab().title {
         "Drzwi i wnęki podwozia" if c.app.live.plane.gear_doors > 0.9 => {
@@ -335,6 +335,53 @@ pub(crate) fn labels(c: &Ctx) {
                 (m[4], (130.0, -190.0), "zastrzał"),
                 (m[5], (-190.0, -110.0), "siłownik chowania"),
                 (m[6], (150.0, -110.0), "siłownik drzwi"),
+            ]
+        }
+        "Lampy na końcu skrzydła" => {
+            let m = a320_lights::marks_tip();
+            vec![
+                (m[0], (-60.0, -200.0), "przezroczysty klosz"),
+                (m[1], (190.0, 130.0), "światło pozycyjne (czerwone)"),
+                (m[2], (-190.0, 120.0), "stroboskop"),
+                (m[3], (-210.0, -110.0), "wkręty ramki"),
+            ]
+        }
+        "Lampy na ogonie" => {
+            let m = a320_lights::marks_tail();
+            vec![
+                (m[0], (-190.0, 110.0), "białe światło pozycyjne"),
+                (m[1], (190.0, 110.0), "stroboskop"),
+                (m[2], (200.0, -20.0), "klosz"),
+                (m[3], (-190.0, -130.0), "wylot APU"),
+            ]
+        }
+        "Beacon z bliska" => {
+            let m = a320_lights::marks_beacon();
+            vec![
+                (m[0], (-190.0, -110.0), "czerwony klosz"),
+                (m[1], (190.0, -120.0), "rurka lampy błyskowej"),
+                (m[2], (-190.0, 90.0), "odbłyśnik"),
+                (m[3], (170.0, 110.0), "podstawa na śruby"),
+            ]
+        }
+        "Reflektor lądowania" if c.app.live.plane.landing_ext > 0.97 => {
+            let m = a320_lights::marks_landing();
+            vec![
+                (m[0], (-190.0, 80.0), "szyba"),
+                (m[1], (150.0, 150.0), "obudowa z żebrami"),
+                (m[2], (330.0, -130.0), "ramię"),
+                (m[3], (300.0, -110.0), "silnik elektryczny"),
+                (m[4], (60.0, -190.0), "zawias"),
+                (m[5], (210.0, -30.0), "wnęka w skrzydle"),
+            ]
+        }
+        "Reflektory na goleni przedniej" => {
+            let m = a320_lights::marks_nose();
+            vec![
+                (m[0], (190.0, -110.0), "reflektor startu"),
+                (m[1], (-190.0, -110.0), "reflektor kołowania"),
+                (m[2], (190.0, 90.0), "zjazd z pasa – w lewo"),
+                (m[3], (-190.0, 90.0), "zjazd z pasa – w prawo"),
             ]
         }
         "Fotel z bliska" => {

@@ -9,7 +9,8 @@ use super::lab::{f, txt, Ctx, Info, C_PITCH, C_ROLL, SKY, YELLOW};
 use super::theme;
 use crate::lesson::EP;
 use crate::ll;
-use crate::model::a320::{self, fus_row, pt, GROUND};
+use crate::model::a320::{self, GROUND};
+use crate::model::a320_lights;
 use crate::tl::Params;
 
 const WARM: Color32 = Color32::from_rgb(255, 240, 205);
@@ -77,10 +78,10 @@ fn runway_lights(c: &Ctx) {
 /* ======================= światła pozycyjne ======================= */
 
 fn tip() -> Vec3 {
-    a320::wing_chord(a320::WING_TIP, 0.0) + Vec3::new(0.05, 0.0, 0.1)
+    a320_lights::tip_nav()
 }
 fn tail() -> Vec3 {
-    pt(37.32, fus_row(37.25)[3] + 0.12, 0.0)
+    a320_lights::tail_lamp()
 }
 
 pub(crate) fn nav(c: &Ctx, pr: &Params) {
@@ -179,12 +180,12 @@ pub(crate) fn anti(c: &Ctx, pr: &Params) {
     let air = pr.lair;
     let mut i = Info::new(&c.p);
     i.head(if air { "w powietrzu – stroboskopy błyskają (AUTO)" } else { "na ziemi – STROBE w AUTO czeka na oderwanie kół" }, if air { C_PITCH } else { YELLOW });
-    i.draw(84.0, move |p, r| {
+    i.draw(114.0, move |p, r| {
         // rytm błysków w oknie 3 s, kursor – teraz
         p.rect_filled(r, 6.0, Color32::from_white_alpha(8));
         let win = 3.0;
         let t0 = t - win * 0.8;
-        for (row, (name, col, on)) in [("beacon", NAV_R, true), ("strobo", Color32::WHITE, air)].into_iter().enumerate() {
+        for (row, (name, col, on)) in [("beacon", NAV_R, true), ("skrzydła", Color32::WHITE, air), ("ogon", Color32::WHITE, air)].into_iter().enumerate() {
             let y0 = r.top() + 22.0 + row as f32 * 30.0;
             txt(p, pos2(r.left() + 6.0, y0), Align2::LEFT_CENTER, name, 10.5, theme::PAPER_2);
             let x0 = r.left() + 56.0;
@@ -196,7 +197,7 @@ pub(crate) fn anti(c: &Ctx, pr: &Params) {
             let n = 240;
             for k in 0..n {
                 let tt = t0 + win * k as f32 / n as f32;
-                let lit = if row == 0 { ll::beacon_on(tt) } else { ll::strobe_on(tt) };
+                let lit = [ll::beacon_on, ll::strobe_on, ll::strobe_tail_on][row](tt);
                 if lit {
                     let x = x0 + w * k as f32 / n as f32;
                     p.line_segment([pos2(x, y0 + 8.0), pos2(x, y0 - 8.0)], Stroke::new(w / n as f32 + 0.6, col));
@@ -207,7 +208,7 @@ pub(crate) fn anti(c: &Ctx, pr: &Params) {
         p.line_segment([pos2(xc, r.top() + 8.0), pos2(xc, r.bottom() - 6.0)], Stroke::new(1.5_f32, YELLOW));
         txt(p, pos2(r.right() - 6.0, r.bottom() - 4.0), Align2::RIGHT_BOTTOM, "teraz", 9.5, YELLOW);
     });
-    i.note("Beacon błyska ok. raz na sekundę od chwili przed uruchomieniem silników. Stroboskopy na końcach skrzydeł błyskają podwójnie, na ogonie pojedynczo – tylko na pasie i w powietrzu, bo na płycie oślepiałyby innych.");
+    i.note("Beacon błyska ok. 55 razy na minutę, od chwili przed uruchomieniem silników. Stroboskopy na końcach skrzydeł błyskają podwójnie, na ogonie pojedynczo – tylko na pasie i w powietrzu, bo na płycie oślepiałyby innych.");
     i.show(c.app, "Beacon i stroboskopy");
 }
 
@@ -319,9 +320,9 @@ pub(crate) fn taxi(c: &Ctx) {
 
 pub(crate) fn wing(c: &Ctx, pr: &Params) {
     let on = ll::light_on(c.app.tl.t);
-    let mut lamp = crate::model::a320_lights::wing_scan().0;
+    let mut lamp = a320_lights::wing_scan().0;
     lamp.z = lamp.z.abs();
-    let aim = a320::wing_pt(9.0, 0.0, true) + Vec3::Y * 0.2;
+    let aim = a320_lights::scan_aim();
     let dir = (aim - lamp).normalize();
     let half = 0.16f32;
     // lód na krawędzi natarcia: biały szron, wyraźny w świetle reflektora

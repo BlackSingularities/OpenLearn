@@ -259,7 +259,8 @@ pub fn at(a: Anim, t: f32, s: &mut SceneState) -> Option<&'static str> {
             p.landing = !off;
             p.strobe = !off;
             p.turnoff = true;
-            p.taxi = off;
+            // na podejściu i na pasie świeci też reflektor startu (NOSE – T.O.), po zjeździe sam reflektor kołowania
+            p.taxi = true;
             p.thrust = if t < 20.8 { 0.35 } else if (25.5..38.0).contains(&t) { 0.75 } else { 0.0 };
             p.spoilers = if (td..48.0).contains(&t) { 1.0 } else { 0.0 };
             p.reverser = if (24.5..42.0).contains(&t) { 1.0 } else { 0.0 };

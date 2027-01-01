@@ -204,6 +204,8 @@ pub struct PlaneState {
     pub gear_doors: f32,
     /// Otwarte schowki nad głową i drzwi tylnej toalety (0–1).
     pub cabin_open: f32,
+    /// Wysunięcie reflektorów lądowania spod skrzydeł (0–1); goni `landing`.
+    pub landing_ext: f32,
     /// Lampa robocza w komorze APU (zakładki z przekrojem).
     pub apu_lamp: bool,
     /// Zdjęte osłony siłowników sterów (lewa lotka, lewy statecznik poziomy, lewa strona pionowego).
@@ -281,6 +283,7 @@ impl Default for PlaneState {
             apu_doors: 0.0,
             gear_doors: 0.0,
             cabin_open: 0.0,
+            landing_ext: 0.0,
             apu_lamp: false,
             ctrl_open: false,
             tug: 0.0,
@@ -335,6 +338,8 @@ impl PlaneState {
         // pełny cykl z drzwiami trwa ok. 6 s (naprawdę 8–10 s)
         self.gear_up += (to.gear_up - self.gear_up).clamp(-dt / 6.0, dt / 6.0);
         self.gear_doors += (to.gear_doors - self.gear_doors).clamp(-dt * 0.6, dt * 0.6);
+        // reflektor lądowania wysuwa się z wnęki ok. 1,5 s
+        self.landing_ext += ((to.landing as u8 as f32) - self.landing_ext).clamp(-dt * 0.7, dt * 0.7);
         self.cabin_open += (to.cabin_open - self.cabin_open).clamp(-dt * 0.9, dt * 0.9);
         go(&mut self.thrust, to.thrust);
         go(&mut self.air, to.air);
@@ -911,7 +916,13 @@ fn wing_pieces() -> Vec<(Vec<Piece>, Mat, u32)> {
         // keson między dźwigarami i nos za slotami rysuje `a320_wing` (lewe skrzydło da się otworzyć)
         let (box_f, box_r) = (super::a320_wing::SPAR_F, super::a320_wing::SPAR_R);
         if !slat {
-            out.push((surf_box(&span, &chord_steps(0.0, box_f, n), &up, &lo), WING_MAT, node::STATIC));
+            // na samym końcu skrzydła nos zastępuje przezroczysty klosz lamp (`a320_lights`)
+            let from = if zm > SLATS[1].1 { super::a320_lights::TIP_CUT } else { 0.0 };
+            out.push((surf_box(&span, &chord_steps(from, box_f, n), &up, &lo), WING_MAT, node::STATIC));
+            // za ostatnim żebrem kesonu końcówka jest zwykłą, zamkniętą blachą
+            if zm > SLATS[1].1 {
+                out.push((surf_box(&span, &chord_steps(box_f, box_r, n), &up, &lo), WING_MAT, node::STATIC));
+            }
         }
         if flap_at(zm) {
             let u = lin(0.0, 1.0, 12);
@@ -976,7 +987,7 @@ fn wingtip_fence() -> Piece {
     let z = WING_TIP;
     let (le, te) = (wing_le(z), wing_te(z));
     let y0 = 0.5 * (lerp_table(&WING_LE_Y, z) + lerp_table(&WING_TE_Y, z));
-    let outline = [(le - 0.30, y0), (te - 0.35, y0 + 0.80), (te + 0.10, y0 + 0.86), (te + 0.16, y0 + 0.70), (te + 0.12, y0 - 0.45), (te - 0.05, y0 - 0.52), (le + 0.25, y0 - 0.06)];
+    let outline = [(le + 0.14, y0 + 0.01), (te - 0.35, y0 + 0.80), (te + 0.10, y0 + 0.86), (te + 0.16, y0 + 0.70), (te + 0.12, y0 - 0.45), (te - 0.05, y0 - 0.52), (le + 0.25, y0 - 0.06)];
     let rows: Vec<Vec<Vec3>> = [z - 0.005, z + 0.055].iter().map(|&zz| outline.iter().map(|&(x, y)| pt(x, y, zz)).collect()).collect();
     Piece::loft(&rows, true)
 }
@@ -1135,7 +1146,7 @@ pub fn engine_inlet() -> Vec3 {
 pub(crate) const PAINT: Mat = Mat::new(0xf2f3f5, 0.55);
 const WING_MAT: Mat = Mat::new(0xd9dce0, 0.45);
 /// Górna i dolna blacha kesonu – szary lakier, ciemniejszy niż klapy.
-const BOX_MAT: Mat = Mat::new(0xb9bfc6, 0.45);
+pub(crate) const BOX_MAT: Mat = Mat::new(0xb9bfc6, 0.45);
 const WELL_MAT: Mat = Mat::new(0x9fa783, 0.25);
 const SLAT_MAT: Mat = Mat::metal(0xbfc3c8, 0.55);
 
@@ -1153,11 +1164,23 @@ pub struct Light {
     pub node: u32,
 }
 
+/// Lampa widoczna z zewnątrz (poświata rysowana nad obrazem), w układzie swojego węzła.
+#[derive(Clone, Copy, Debug)]
+pub struct Lamp {
+    pub pos: Vec3,
+    pub rgb: [u8; 3],
+    pub node: u32,
+    /// Środek kierunków, z których lampę widać, i połowa ich kąta (°).
+    pub dir: Vec3,
+    pub half: f32,
+    /// Wielkość poświaty (1 – światło pozycyjne).
+    pub size: f32,
+}
+
 /// Gotowy model: siatka i dane do animacji węzłów.
 pub struct Plane {
     pub mesh: MeshBuilder,
-    /// Położenia świateł (do poświaty rysowanej nad obrazem): punkt, kolor, węzeł.
-    pub lamps: Vec<(Vec3, [u8; 3], u32)>,
+    pub lamps: Vec<Lamp>,
     /// Źródła światła oświetlające scenę, w układzie swojego węzła.
     pub lights: Vec<Light>,
 }

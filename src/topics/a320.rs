@@ -581,16 +581,17 @@ fn lights() -> Module {
     Module {
         id: "swiatla",
         title: "Światła",
-        summary: "Pozycyjne, beacon, stroboskopy, lądowania i kołowania, reflektor skrzydła i logo – co świeci i kiedy",
+        summary: "Pozycyjne, beacon, stroboskopy, reflektory, lampy skrzydła i logo – jak są zbudowane, co świeci i kiedy",
         icon: icon::LIGHTBULB,
         part: Some(Part::Lights),
         elements: vec![
-            el("Pozycyjne", "Czerwone na lewym końcu skrzydła, zielone na prawym, białe z tyłu. Po ich kolorach widać z daleka, w którą stronę leci samolot.", [2.8, 0.6, 17.1]),
-            el("Beacon", "Czerwone, migające światło na grzbiecie i pod brzuchem. Świeci, gdy pracują silniki – ostrzega obsługę naziemną.", [-3.0, 2.5, 0.0]),
-            el("Stroboskopy", "Białe, bardzo jasne błyski na końcach skrzydeł i ogonie. Włączane przy wejściu na pas.", [4.3, 0.2, 17.1]),
-            el("Światła lądowania", "Dwa silne reflektory pod skrzydłami, przy kadłubie. Wysuwają się w dół i oświetlają pas.", [-4.4, -1.3, 3.3]),
-            el("Światła na goleni", "Na przedniej goleni: światło kołowania (do przodu) i dwa światła zjazdu z pasa (na boki).", [-12.9, -2.2, 0.4]),
-            el("Logo", "Lampy w stateczniku poziomym oświetlają znak linii na usterzeniu pionowym.", [17.5, 1.3, 2.4]),
+            el("Pozycyjne", "Czerwone na lewym końcu skrzydła, zielone na prawym, białe z tyłu. Po ich kolorach widać z daleka, w którą stronę leci samolot.", [2.75, 0.18, 16.96]),
+            el("Beacon", "Czerwone, migające światło na grzbiecie i pod brzuchem. Świeci, gdy pracują silniki – ostrzega obsługę naziemną.", [-3.0, 2.15, 0.0]),
+            el("Stroboskopy", "Białe, bardzo jasne błyski na końcach skrzydeł i ogonie. Włączane przy wejściu na pas.", [19.34, 0.83, 0.0]),
+            el("Światła lądowania", "Dwa silne reflektory pod skrzydłami, przy kadłubie. Wysuwają się w dół i oświetlają pas.", [-1.66, -1.45, 2.75]),
+            el("Światła na goleni", "Na przedniej goleni: u góry reflektor startu i reflektor kołowania (do przodu), niżej dwa światła zjazdu z pasa (na boki).", [-12.76, -2.35, 0.19]),
+            el("Reflektor skrzydła", "Lampa w boku kadłuba oświetla przednią krawędź skrzydła i silnik, żeby załoga mogła sprawdzić, czy nie ma na nich lodu.", [-5.4, 0.3, 1.95]),
+            el("Logo", "Lampy w stateczniku poziomym oświetlają znak linii na usterzeniu pionowym.", [16.2, 1.12, 1.95]),
         ],
         tabs: vec![
             Tab::new(
@@ -626,8 +627,9 @@ fn lights() -> Module {
                 "**Światła lądowania** to dwa reflektory pod skrzydłami. Przy prędkości ok. 250 km/h muszą \
                  oświetlić pas kilkaset metrów przed samolotem, więc mają wąską, bardzo jasną wiązkę. Gdy \
                  nie są potrzebne, chowają się w skrzydło.\n\n\
-                 **Światło kołowania** na goleni przedniej świeci szerzej i bliżej, a dwa **światła zjazdu \
-                 z pasa** – na boki, żeby w nocy trafić w zakręt drogi kołowania.",
+                 Na goleni przedniej są jeszcze cztery. **Reflektor startu** pomaga oświetlić pas, **reflektor \
+                 kołowania** świeci szerzej i bliżej, a dwa **reflektory zjazdu z pasa** – na boki, żeby w nocy \
+                 trafić w zakręt drogi kołowania.",
             )
             .focus(Part::Lights)
             .night()
@@ -661,7 +663,7 @@ fn lights() -> Module {
                 "Beacon i stroboskopy",
                 view([-14.0, 12.0, 32.0], [1.0, -1.0, 0.0]),
                 "Światła ostrzegawcze błyskają, bo błysk przyciąga wzrok dużo lepiej niż stałe światło. Czerwone \
-                 **beacony** na grzbiecie i pod brzuchem błyskają mniej więcej raz na sekundę. Piloci zapalają je \
+                 **beacony** na grzbiecie i pod brzuchem błyskają ok. 55 razy na minutę. Piloci zapalają je \
                  tuż przed wypchnięciem i uruchomieniem silników. Dla ludzi na płycie to znak: silniki pracują albo \
                  zaraz ruszą – trzymaj się z daleka.\n\n\
                  Białe **stroboskopy** na końcach skrzydeł błyskają podwójnie, a na ogonie – pojedynczo. Są tak \
@@ -673,6 +675,72 @@ fn lights() -> Module {
             .night()
             .tl(TlMode::LAnti)
             .ctl(Ctl::Toggle { field: Field::E(EP::LAir), label: "Samolot w powietrzu" }),
+            Tab::new(
+                "Lampy na końcu skrzydła",
+                view([1.75, 0.62, 17.75], [2.80, 0.17, 16.92]),
+                "W przedniej krawędzi końcówki skrzydła jest przezroczysty **klosz** o kształcie skrzydła – \
+                 dzięki temu powietrze opływa go tak samo jak blachę. Pod kloszem siedzą dwa różne światła.\n\n\
+                 **Światło pozycyjne** ma kolorową osłonę: na lewym skrzydle czerwoną, na prawym zieloną. Są tu \
+                 dwie jednakowe lampy, główna i zapasowa.\n\n\
+                 **Stroboskop** działa jak lampa błyskowa w aparacie: w zwiniętej szklanej rurce z gazem \
+                 (ksenonem) przeskakuje krótki, bardzo silny impuls prądu.",
+            )
+            .focus(Part::Lights)
+            .plane(|p| p.nav = true)
+            .ctl(Ctl::Toggle { field: Field::Nav, label: "Światło pozycyjne" })
+            .ctl(Ctl::Toggle { field: Field::Strobe, label: "Stroboskop" }),
+            Tab::new(
+                "Lampy na ogonie",
+                view([20.35, 1.20, 0.62], [19.32, 0.90, 0.0]),
+                "Na samym końcu kadłuba, pod wylotem spalin małego silnika **APU**, jest jeszcze jeden klosz. \
+                 Świeci z niego **białe światło pozycyjne**, które widać tylko z tyłu, i błyska trzeci \
+                 **stroboskop**.\n\n\
+                 Dwa stroboskopy na skrzydłach i ten na ogonie razem widać z każdej strony samolotu.",
+            )
+            .focus(Part::Lights)
+            .plane(|p| p.nav = true)
+            .ctl(Ctl::Toggle { field: Field::Nav, label: "Światło pozycyjne" })
+            .ctl(Ctl::Toggle { field: Field::Strobe, label: "Stroboskop" }),
+            Tab::new(
+                "Beacon z bliska",
+                view([-3.55, 2.48, 0.46], [-3.0, 2.12, 0.0]),
+                "**Beacon** to lampa błyskowa pod czerwonym kloszem. Jedna jest na grzbiecie kadłuba, druga \
+                 pod brzuchem, więc ostrzegawczy błysk widzi i mechanik pod skrzydłem, i kontroler w wieży.\n\n\
+                 **Odbłyśnik** pod rurką rozrzuca światło na boki. Klosz jest niski i zaokrąglony, żeby jak \
+                 najmniej hamował samolot, a podstawa jest przykręcona do poszycia i uszczelniona, bo kabina pod \
+                 nią jest pod ciśnieniem.",
+            )
+            .focus(Part::Lights)
+            .ctl(Ctl::Toggle { field: Field::Beacon, label: "Beacon włączony" }),
+            Tab::new(
+                "Reflektor lądowania",
+                view([-2.12, -2.32, 3.16], [-1.70, -1.46, 2.77]),
+                "Pod nasadą każdego skrzydła jest **wnęka** z reflektorem lądowania. Schowany leży szybą w dół, \
+                 równo ze skrzydłem, i nie stawia oporu powietrzu.\n\n\
+                 Gdy pilot go włączy, mały **silnik elektryczny** obraca go na **zawiasie** do przodu. Lampa \
+                 zapala się dopiero wtedy, gdy jest całkiem wysunięta. Żebra na obudowie oddają ciepło, bo żarówka \
+                 ma moc ok. 600 W – tyle co kilkadziesiąt domowych żarówek LED.\n\n\
+                 Przełącznik ma trzy położenia: **ON** – wysunięty i świeci, **OFF** – wysunięty, ale zgaszony, \
+                 **RETRACT** – schowany.",
+            )
+            .focus(Part::Lights)
+            .plane(|p| p.landing = true)
+            .ctl(Ctl::Toggle { field: Field::Landing, label: "Reflektor włączony" }),
+            Tab::new(
+                "Reflektory na goleni przedniej",
+                view([-14.75, -2.28, 0.06], [-12.75, -2.43, 0.0]),
+                "Na przedniej goleni są cztery reflektory. Dwa górne świecą prosto: większy **reflektor startu** \
+                 (ok. 600 W) i **reflektor kołowania** (ok. 400 W). Dwa niższe są odchylone na boki – to \
+                 **reflektory zjazdu z pasa**.\n\n\
+                 Górnymi steruje jeden przełącznik **NOSE**: w położeniu **TAXI** świeci tylko reflektor \
+                 kołowania, a w położeniu **T.O.** (od angielskiego „take-off”, start) – oba naraz.\n\n\
+                 Są przymocowane na stałe do goleni, więc po starcie chowają się razem z nią i gasną same.",
+            )
+            .focus(Part::Lights)
+            .plane(|p| p.taxi = true)
+            .ctl(Ctl::Toggle { field: Field::Taxi, label: "Reflektor kołowania" })
+            .ctl(Ctl::Toggle { field: Field::Landing, label: "Reflektory startu i lądowania" })
+            .ctl(Ctl::Toggle { field: Field::Turnoff, label: "Zjazd z pasa" }),
             Tab::new(
                 "Lądowanie nocą",
                 view([42.0, 6.0, 6.0], [-60.0, -8.0, 0.0]),
@@ -2599,8 +2667,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 128);
-        assert_eq!(t.scenario_order().count(), 128);
+        assert_eq!(t.scenario_count(), 133);
+        assert_eq!(t.scenario_order().count(), 133);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

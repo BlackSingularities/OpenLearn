@@ -81,25 +81,75 @@ fn scene_input(app: &mut App, ui: &mut egui::Ui, view: egui::Rect) {
     }
 }
 
-fn overlays(app: &mut App, ui: &mut egui::Ui) {
-    let p = ui.painter().clone();
-    // poświata świateł (silniejsza nocą)
-    let night = app.night;
-    for (pos, rgb, nd) in app.scene.lamps().to_vec() {
-        let m = app.scene.nodes[nd as usize];
+/// Poświaty zapalonych lamp: silniejsze nocą i na wprost snopa, gasnące, gdy lampa świeci w inną stronę albo
+/// zasłania ją samolot.
+fn glows(app: &App, ui: &egui::Ui, p: &egui::Painter) {
+    let eye = app.scene.cam.eye();
+    let lamps = app.scene.lamps();
+    let id = egui::Id::new("poświaty lamp");
+    // widoczność każdej lampy (0–1) zmienia się płynnie, żeby poświata nie mrugała na krawędziach skrzydła
+    let mut seen: Vec<f32> = ui.data(|d| d.get_temp(id)).unwrap_or_default();
+    seen.resize(lamps.len(), -1.0);
+    let step = ui.input(|i| i.stable_dt).min(0.1) * 10.0;
+    for (l, seen) in lamps.iter().zip(&mut seen) {
+        let m = app.scene.nodes[l.node as usize];
         if m.determinant().abs() <= 1e-9 {
             continue;
         }
-        let pos = m.transform_point3(pos);
-        let Some(s) = app.project(pos) else { continue };
-        let dist = (app.scene.cam.eye() - pos).length().max(1.0);
-        let r = (180.0 / dist).clamp(3.0, 40.0) * (0.5 + night * 1.2);
-        for k in 0..5 {
-            let f = 1.0 - k as f32 / 5.0;
-            let a = (0.06 + 0.12 * night) * (1.0 - f * 0.6);
-            p.circle_filled(s, r * f * 2.2, Color32::from_rgba_unmultiplied(rgb[0], rgb[1], rgb[2], (a * 255.0) as u8));
+        let pos = m.transform_point3(l.pos);
+        let to = eye - pos;
+        let dist = to.length().max(0.3);
+        let to = to / dist;
+        let angle = m.transform_vector3(l.dir).normalize_or(l.dir).dot(to).clamp(-1.0, 1.0).acos().to_degrees();
+        let edge = crate::geom::smooth(0.0, 10.0, l.half + 5.0 - angle);
+        let Some(s) = app.project(pos).filter(|_| edge > 0.0) else { continue };
+        // promień od lampy do oka omija jej własny klosz i oprawę
+        let skip = (0.3 * dist).min(0.35);
+        let free = app.scene.picker.pick(pos + to * skip, to, &app.scene.nodes).is_none_or(|h| h.1 > dist - skip);
+        let goal = free as u8 as f32;
+        *seen = if *seen < 0.0 { goal } else { *seen + (goal - *seen).clamp(-step, step) };
+        // reflektor patrzący prosto w oczy oślepia, z boku widać tylko jego szybę
+        let beam = if l.half < 70.0 && l.size > 1.2 { 0.55 + 0.9 * (-(angle / 22.0).powi(2)).exp() } else { 1.0 };
+        let r = (260.0 * l.size.sqrt() / dist.max(1.5)).clamp(11.0 * l.size.sqrt(), 62.0) * (0.55 + app.night * 0.9) * beam;
+        let a = edge * *seen * (0.30 + 0.45 * app.night);
+        if a > 0.01 {
+            glow(p, s, l.rgb, r * 2.6, a);
         }
     }
+    ui.data_mut(|d| d.insert_temp(id, seen));
+}
+
+/// Miękka plama światła dodawana do obrazu: jasny środek i zanik ku brzegowi.
+fn glow(p: &egui::Painter, c: egui::Pos2, rgb: [u8; 3], r: f32, a: f32) {
+    const RINGS: u32 = 9;
+    const SEG: u32 = 28;
+    let mut mesh = egui::Mesh::default();
+    for k in 0..=RINGS {
+        let u = k as f32 / RINGS as f32;
+        // rdzeń ok. 1/5 promienia, dalej długi, słaby ogon
+        let f = ((1.0 / (1.0 + 24.0 * u * u) - 1.0 / 25.0) * 25.0 / 24.0).max(0.0);
+        let core = (1.0 - u * 5.0).clamp(0.0, 1.0);
+        // kanał alfa 0 – światło dodaje się do tła, a nie zasłania go
+        let q = |v: u8| ((v as f32 + (255.0 - v as f32) * 0.6 * core) * f * a).min(255.0) as u8;
+        let col = Color32::from_rgba_premultiplied(q(rgb[0]), q(rgb[1]), q(rgb[2]), 0);
+        for j in 0..SEG {
+            let t = j as f32 / SEG as f32 * std::f32::consts::TAU;
+            mesh.colored_vertex(c + egui::vec2(t.cos(), t.sin()) * r * u, col);
+        }
+    }
+    for k in 0..RINGS {
+        for j in 0..SEG {
+            let (i, n) = (k * SEG + j, k * SEG + (j + 1) % SEG);
+            mesh.add_triangle(i, n, i + SEG);
+            mesh.add_triangle(n, n + SEG, i + SEG);
+        }
+    }
+    p.add(egui::Shape::mesh(mesh));
+}
+
+fn overlays(app: &mut App, ui: &mut egui::Ui) {
+    let p = ui.painter().clone();
+    glows(app, ui, &p);
     if app.module_home() {
         let taken = elements(app, ui, &p);
         // przy zbliżeniu części zostają tylko podpisy tego podzespołu

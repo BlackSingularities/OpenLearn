@@ -87,6 +87,12 @@ niżej z autorem i licencją.
   ciśnienia gazu, nagrzewanie tarcz i szerokość potrzebna do zawrócenia – model uproszczony (zapas 3 m od
   krawędzi jak dla samolotów kodu C). Światła lotniska (krawędzie, oś, próg, podejście, PAPI, drogi kołowania)
   według ogólnych zasad ICAO, rozmieszczenie poglądowe.
+- **Światła zewnętrzne A320** – rozmieszczenie, przełączniki, moc reflektorów (600 i 400 W), zapalanie reflektora
+  lądowania po wysunięciu i rytm beaconu (ok. 55 błysków na minutę) według ogólnodostępnych opisów oświetlenia
+  A320; wygląd porównany ze zdjęciami z Wikimedia Commons (klosz w krawędzi natarcia końcówki skrzydła, cztery
+  lampy na goleni, reflektor między kadłubem a zastrzałem podwozia, lampa pod wylotem APU). Zdjęcia nie są częścią
+  programu. Wymiary lamp, wnętrza kloszy, mechanizm i wnęka reflektora lądowania oraz odstęp podwójnych błysków
+  stroboskopów – przybliżone.
 - **Laboratoria drzwi A320** – przebiegi etapami przeniesione z wersji webowej. Drzwi typu C 0,81 × 1,85 m, próg
   ok. 3,4 m nad płytą, otwieranie (uniesienie, wysunięcie, obrót do przodu na ramieniu), uzbrajanie zjeżdżalni
   (drążek w uchwytach podłogi), lampki SLIDE ARMED i CABIN PRESSURE, wyjścia nad skrzydłem z klapą odskakującą

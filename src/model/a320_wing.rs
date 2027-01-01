@@ -164,13 +164,24 @@ pub(crate) fn holed(f: &dyn Fn(f32, f32) -> Vec3, (cu, cv, ru, rv): (f32, f32, f
     (Piece::loft(&[inner.clone(), outer], false), inner)
 }
 
+/// Otwór na chowany reflektor lądowania w dolnej blasze (`a320_lights`) i podziały siatki z jego brzegami.
+fn lamp_hole(z: f32, s: f32) -> bool {
+    let [a, b] = super::a320_lights::landing_cut();
+    z > a.0 && z < a.1 && s > b.0 && s < b.1
+}
+fn lower_steps() -> (Vec<f32>, Vec<f32>) {
+    let [z, s] = super::a320_lights::landing_cut();
+    (crate::geom::refine(&[1.9, z.0, z.1, 16.8], 0.325), crate::geom::refine(&[SPAR_F, s.0, s.1, SPAR_R], 0.033))
+}
+
 /// Poszycie, które `a320::wing_pieces` zostawia tutaj: keson, nos za slotami i podłoga wnęki spoilerów.
 /// Górne blachy kesonu i nos są na osobnym węźle, żeby lewe skrzydło dało się otworzyć.
 pub fn shell(m: &mut MeshBuilder, skin: Mat) {
     let mut o = Out { m, node: (node::STATIC, Some(node::STATIC)) };
     let span = lin(1.9, 16.8, 46);
     let ss = lin(SPAR_F, SPAR_R, 14);
-    o.add(&Piece::grid(&span, &ss, |z, s| wing_pt(z, s, false), None).flipped(), skin);
+    let (sl, cl) = lower_steps();
+    o.add(&Piece::grid(&sl, &cl, |z, s| wing_pt(z, s, false), Some(&lamp_hole)).flipped(), skin);
     o.on(N_SKIN, Some(node::STATIC));
     o.add(&Piece::grid(&span, &ss, |z, s| wing_pt(z, s, true), None), skin);
 }
@@ -272,18 +283,22 @@ fn spars(o: &mut Out) {
 /// Podłużnice: na dolnej blasze w kesonie, na górnej – zdejmowane razem z nią.
 fn stringers(o: &mut Out) {
     let ss = lin(SPAR_F, SPAR_R, 14);
-    o.add(&Piece::grid(&lin(1.9, 16.8, 40), &ss, |z, s| over(z, s, 0.008), None), SKIN_IN);
+    let (sl, cl) = lower_steps();
+    o.add(&Piece::grid(&sl, &cl, |z, s| over(z, s, 0.008), Some(&lamp_hole)), SKIN_IN);
     for i in 1..13 {
         let s = SPAR_F + (SPAR_R - SPAR_F) * i as f32 / 13.0;
         // skrzydło się zwęża – co druga podłużnica kończy się wcześniej
         let end = if i % 2 == 0 { 16.4 } else { 12.4 };
-        let span = lin(2.0, end, 32);
+        let cut = super::a320_lights::landing_cut()[0];
+        let span = crate::geom::refine(&[2.0, cut.0, cut.1, end], 0.45);
         for (upper, dir) in [(false, 1.0f32), (true, -1.0)] {
             o.on(if upper { N_SKIN } else { node::STATIC }, None);
             let base = |z: f32| wing_pt(z, s, upper) + Vec3::Y * 0.010 * dir;
             let h = |z: f32| (0.055 - 0.0018 * z) * dir;
-            o.add(&Piece::grid(&span, &[0.0, 1.0], |z, v| base(z) + Vec3::Y * h(z) * v, None), STRINGER);
-            o.add(&Piece::grid(&span, &[0.0, 0.028], |z, d| base(z) + Vec3::new(d, h(z), 0.0), None), STRINGER);
+            // dolne podłużnice omijają wnękę reflektora
+            let gap = |z: f32, _: f32| !upper && (lamp_hole(z, s) || lamp_hole(z, s + 0.005));
+            o.add(&Piece::grid(&span, &[0.0, 1.0], |z, v| base(z) + Vec3::Y * h(z) * v, Some(&gap)), STRINGER);
+            o.add(&Piece::grid(&span, &[0.0, 0.028], |z, d| base(z) + Vec3::new(d, h(z), 0.0), Some(&gap)), STRINGER);
         }
     }
     // spód zdejmowanej blachy

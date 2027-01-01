@@ -102,15 +102,16 @@ fn lamps_at(p: vec3<f32>, n: vec3<f32>, v: vec3<f32>, rough: f32, f0: vec3<f32>,
             ndl = sqrt(ndl);
         }
         // zanik z odległością łagodniejszy niż 1/d² (oko i aparat nocą dopasowują się do jasności)
-        var k = c.w * pow(dist2 + 0.25, -0.75);
+        // (przy silnych reflektorach tuż przed lampą jeszcze łagodniej – plama nie przepala się do bieli)
+        let near = 0.04 * a.w;
+        var k = c.w * pow(dist2 + max(0.25, near * near), -0.75);
         // zanik do zera na granicy zasięgu
         let q = dist2 / (a.w * a.w);
         k *= (1.0 - q * q) * (1.0 - q * q);
         if (b.w > -1.5) {
-            // stożek reflektora: miękka krawędź od 60% kąta do pełnego
-            let s = dot(-l, b.xyz);
-            let inner = cos(acos(clamp(b.w, -1.0, 1.0)) * 0.6);
-            k *= smoothstep(b.w, inner, s);
+            // stożek reflektora: najjaśniej w osi, ku krawędzi łagodnie do zera
+            let off = acos(clamp(dot(-l, b.xyz), -1.0, 1.0)) / acos(clamp(b.w, -1.0, 1.0));
+            k *= smoothstep(0.0, 1.0, 1.0 - off);
         }
         if (k <= 1e-5) {
             continue;

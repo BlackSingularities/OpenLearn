@@ -227,6 +227,7 @@ pub const SHELVES: &[Shelf] = &[
         places: &[
             p("W czasie lotu", "swiatla", &["Od postoju do startu", "Lądowanie nocą", "Kołowanie i zjazd z pasa"]),
             p("Rodzaje świateł", "swiatla", &["Światła pozycyjne (NAV)", "Beacon i stroboskopy", "Światła lądowania i kołowania", "Oświetlenie skrzydła", "Światła logo"]),
+            p("Lampy z bliska", "swiatla", &["Lampy na końcu skrzydła", "Lampy na ogonie", "Beacon z bliska", "Reflektor lądowania", "Reflektory na goleni przedniej"]),
         ],
     },
     Shelf {
