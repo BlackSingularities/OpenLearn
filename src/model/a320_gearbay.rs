@@ -44,19 +44,18 @@ const N_LEG_FLAP: u32 = 498;
 const N_NOSE_AFT: u32 = 500;
 /// Siłowniki drzwi głównych: cylinder L/P, tłoczysko L/P.
 const N_DOOR_JACK: u32 = 212;
+/// Siłowniki przednich drzwi wnęki przedniej, tak samo.
+const N_NOSE_DOOR_JACK: u32 = 216;
 pub const N_LAMP: u32 = 511;
 
-const WALL: Mat = Mat::new(0xb4b8aa, 0.28);
-const RIB: Mat = Mat::new(0xc6cabd, 0.30);
+const WALL: Mat = Mat::new(0xcdc4a2, 0.30);
+const RIB: Mat = Mat::new(0xd8d0b2, 0.32);
 const INNER: Mat = Mat::new(0xd5d8d4, 0.38);
 const ARM: Mat = Mat::new(0xa8adb0, 0.45);
 const SEAL: Mat = Mat::new(0x303338, 0.15);
 const SLIT: Mat = Mat::new(0x3b4046, 0.2);
 const BOLT: Mat = Mat::metal(0x7d8288, 0.6);
 const STEEL: Mat = Mat::metal(0x8d9298, 0.6);
-const HYD: [Mat; 3] = [Mat::new(0x4f9a5b, 0.45), Mat::new(0x3f73b5, 0.45), Mat::new(0xc9a63a, 0.45)];
-const CABLE: Mat = Mat::new(0x24272b, 0.3);
-const RED: Mat = Mat::new(0xb3261e, 0.4);
 
 /// Kąt na obwodzie, przy którym poszycie w miejscu `x` spełnia warunek malejący `f` (przeszukiwanie połówkami).
 fn solve(x: f32, lo: f32, f: impl Fn(f32, f32) -> bool) -> f32 {
@@ -295,6 +294,14 @@ pub fn add(mesh: &mut MeshBuilder, leg_main: Mat4, leg_nose: Mat4, n_main: u32, 
             hook(&mut |p, m, o| pair(n, id, p, m, o), [skin(x, PI - NOSE_T + 0.13, 0.03), skin(x, PI - NOSE_T + 0.05, 0.04)], pin, Vec3::Y);
         }
     }
+    // zaczep siłownika na drzwiach
+    let e = nose_jack()[1];
+    let foot = skin(4.27, PI - NOSE_T + 0.13, 0.02);
+    for x in [-0.030f32, 0.030] {
+        let row = |d: f32| [-0.035f32, 0.035].iter().map(|z| foot + Vec3::new(x + d, 0.0, *z)).chain([e + Vec3::new(x + d, 0.018, 0.018), e + Vec3::new(x + d, 0.018, -0.018)]).collect::<Vec<_>>();
+        pair(n_nose_door, id, &Piece::loft(&[row(-0.005), row(0.005)], true), STEEL, false);
+    }
+    pair(n_nose_door, id, &Piece::tube(e - Vec3::X * 0.045, e + Vec3::X * 0.045, 0.010, 14), BOLT, false);
     // cięgno, które łączy drzwi tylne z golenią
     pair(N_NOSE_AFT, id, &Piece::tube(skin(5.35, PI - NOSE_T + 0.12, 0.03), skin(5.35, PI - NOSE_T + 0.12, 0.24), 0.017, 14), ARM, false);
 
@@ -327,7 +334,12 @@ fn door_jack() -> [Vec3; 2] {
     [pt(17.95, 3.05, KEEL_Z + 0.06), skin(17.95, main_t().1 - 0.30, 0.10)]
 }
 
-/// Ściany wnęk: blachy, usztywnienia, przewody hydrauliki i wiązki, siłowniki drzwi, zaczepy goleni.
+/// Zaczepy siłownika przednich drzwi wnęki przedniej: na boku wnęki i na zamkniętych drzwiach.
+fn nose_jack() -> [Vec3; 2] {
+    [pt(4.27, 2.64, NOSE_WALL - 0.045), skin(4.27, PI - NOSE_T + 0.13, 0.08)]
+}
+
+/// Ściany wnęk: blachy, usztywnienia i siłowniki drzwi (osprzęt rysuje `a320_bayfit`).
 fn wells(mesh: &mut MeshBuilder) {
     let part = Part::Gear.id();
     let wall = |mesh: &mut MeshBuilder, a: Vec3, u: Vec3, v: Vec3, n: Vec3| {
@@ -379,33 +391,17 @@ fn wells(mesh: &mut MeshBuilder) {
     let l = x1 - x0;
     wall_sym(mesh, &wall, pt(x0, floor(x0, KEEL_Z), KEEL_Z - 0.02), Vec3::X * l, Vec3::Y * (ROOF - floor(x0, KEEL_Z)), Vec3::Z);
     wall_sym(mesh, &wall, pt(x0, ROOF, KEEL_Z - 0.02), Vec3::X * l, Vec3::Z * 1.78, -Vec3::Y * 0.35);
-    // przewody trzech instalacji hydraulicznych i wiązka na ścianie tylnej oraz przy stropie
-    for (k, m) in HYD.into_iter().enumerate() {
-        let d = k as f32 * 0.045;
-        let run = [pt(x1 - 0.06, 2.05 + d * 0.4, 0.26 + d), pt(x1 - 0.06, 3.38 - d, 0.26 + d), pt(x1 - 0.06, 3.38 - d, 1.55), pt(x1 - 0.30, 3.40 - d, 1.72)];
-        both(mesh, &super::a320_apu::sweep(&run, 0.010), m);
-        let fwd = [pt(x0 + 0.05, 3.40 - d, 1.50), pt(x0 + 0.05, 3.40 - d, 0.20 + d), pt(x1 - 0.10, 3.40 - d * 0.5, 0.20 + d)];
-        both(mesh, &super::a320_apu::sweep(&fwd, 0.008), m);
-    }
-    both(mesh, &super::a320_apu::sweep(&[pt(x0 + 0.06, 2.2, 0.30), pt(x0 + 0.06, 2.75, 0.34), pt(x0 + 0.07, 3.1, 1.2), pt(x0 + 0.07, 3.35, 1.6)], 0.014), CABLE);
-    // rozdzielacz hydrauliki na ścianie tylnej
-    for p in Piece::cuboid(pt(x1 - 0.07, 2.62, 0.86), Vec3::new(0.06, 0.11, 0.17)) {
-        both(mesh, &p, STEEL);
-    }
-    for z in lin(0.74, 0.98, 4) {
-        both(mesh, &Piece::cylinder(pt(x1 - 0.14, 2.62, z), Vec3::X, 0.026, 0.06, 14), BOLT);
-        both(mesh, &super::a320_apu::sweep(&[pt(x1 - 0.07, 2.73, z), pt(x1 - 0.07, 2.95, z), pt(x1 - 0.06, 3.2, z + 0.04)], 0.007), HYD[((z * 100.0) as usize) % 3]);
-    }
     // siłownik drzwi: cylinder na ścianie belki kilowej, tłoczysko na zaczepie drzwi (narysowany przy zamkniętych)
     let [a, b] = door_jack();
     let mut one = MeshBuilder::default();
     super::a320_wheel::jack(&mut one, a, b, 0.95, 0.98, 0.032, |n| part | node::bits(n), (N_DOOR_JACK, N_DOOR_JACK + 2));
     mesh.append_pair(one);
-    // zaczep, który trzyma schowaną goleń (uplock): hak na stropie
-    for p in Piece::cuboid(pt(17.50, ROOF - 0.045, 1.05), Vec3::new(0.05, 0.045, 0.06)) {
-        both(mesh, &p, ARM);
-    }
-    both(mesh, &Piece::cylinder(pt(17.50, ROOF - 0.085, 1.05), Vec3::X, 0.022, 0.13, 14), RED);
+    // siłowniki przednich drzwi wnęki przedniej
+    let [a, b] = nose_jack();
+    let mut one = MeshBuilder::default();
+    super::a320_wheel::jack(&mut one, a, b, 0.60, 0.70, 0.022, |n| part | node::bits(n), (N_NOSE_DOOR_JACK, N_NOSE_DOOR_JACK + 2));
+    mesh.append_pair(one);
+    super::a320_bayfit::add(mesh);
 
     // wnęka przednia: boki, strop, ściany przednia i tylna
     let (n0, n1) = (NOSE_X.0 - 0.02, NOSE_X.3 + 0.02);
@@ -430,8 +426,6 @@ fn wells(mesh: &mut MeshBuilder) {
             mesh.add(&p, RIB, part);
         }
     }
-    both(mesh, &super::a320_apu::sweep(&[pt(n1 - 0.05, 2.25, 0.44), pt(n1 - 0.05, 3.08, 0.44), pt(n0 + 0.10, 3.08, 0.44), pt(n0 + 0.10, 2.35, 0.44)], 0.009), HYD[0]);
-    both(mesh, &super::a320_apu::sweep(&[pt(n1 - 0.05, 2.3, 0.38), pt(n1 - 0.05, 3.10, 0.40), pt(n0 + 0.3, 3.10, 0.40)], 0.012), CABLE);
 }
 
 /// Ściana lewej i prawej strony.
@@ -441,8 +435,8 @@ fn wall_sym(mesh: &mut MeshBuilder, wall: &dyn Fn(&mut MeshBuilder, Vec3, Vec3, 
     wall(mesh, r(a), r(u), r(v), r(n));
 }
 
-/// Miejsca podpisów części wnęki głównej przy otwartych drzwiach (lewa strona, układ programu).
-pub fn marks() -> [Vec3; 7] {
+/// Miejsca podpisów drzwi i ścian wnęki głównej przy otwartych drzwiach (lewa strona, układ programu).
+pub fn marks() -> [Vec3; 5] {
     let d = main_door(1.0);
     let tb = main_t().1;
     let [a, b] = door_jack();
@@ -450,9 +444,7 @@ pub fn marks() -> [Vec3; 7] {
         d.transform_point3(skin(17.30, tb - 0.55, 0.05)),
         d.transform_point3(skin(17.12, tb - 0.12, 0.13)),
         a.lerp(d.transform_point3(b), 0.62),
-        pt(18.42, 2.10, KEEL_Z),
-        pt(MAIN_X.1 - 0.06, 2.95, 0.30),
-        pt(MAIN_X.1 - 0.12, 2.62, 0.86),
+        pt(18.42, 2.00, KEEL_Z),
         under(2.25, 0.68, 0.0),
     ]
 }
@@ -479,11 +471,24 @@ pub fn pose(out: &mut [Mat4; node::COUNT], world: Mat4, leg: f32, open: f32, n_n
     pair(N_DOOR_JACK + 2, super::a320_wheel::aim(b, a, e, a));
     let (a, b) = flap_hinge();
     pair(N_LEG_FLAP, hinge(a, b, -(1.0 - leg) * FLAP_OPEN.to_radians()));
-    let (a, b) = nose_hinge(NOSE_X.0);
-    pair(n_nose_door, hinge(a, b, -open * NOSE_OPEN.to_radians()));
+    let door = nose_door(open);
+    pair(n_nose_door, door);
+    let [a, b] = nose_jack();
+    let e = door.transform_point3(b);
+    pair(N_NOSE_DOOR_JACK, super::a320_wheel::aim(a, b, a, e));
+    pair(N_NOSE_DOOR_JACK + 2, super::a320_wheel::aim(b, a, e, a));
     let (a, b) = nose_hinge(NOSE_X.3);
     pair(N_NOSE_AFT, hinge(a, b, -(1.0 - leg) * NOSE_OPEN.to_radians()));
     out[N_LAMP as usize] = if open > 0.3 { world } else { Mat4::ZERO };
+}
+fn nose_door(open: f32) -> Mat4 {
+    let (a, b) = nose_hinge(NOSE_X.0);
+    hinge(a, b, -open * NOSE_OPEN.to_radians())
+}
+/// Siłownik przednich drzwi wnęki przedniej przy otwartych drzwiach.
+pub fn nose_jack_open() -> [Vec3; 2] {
+    let [a, b] = nose_jack();
+    [a, nose_door(1.0).transform_point3(b)]
 }
 pub fn main_door(open: f32) -> Mat4 {
     let h = main_hinge();

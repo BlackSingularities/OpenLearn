@@ -363,8 +363,8 @@ fn gear() -> Module {
                  zamknięte, choć podwozie jest wypuszczone – otwiera się je osobną dźwignią, żeby zajrzeć do \
                  środka.\n\n\
                  Każda strona ma własną **wnękę**, a między nimi biegnie mocna **belka kilowa**, do której \
-                 przymocowane są zawiasy drzwi. W locie leżą tu koła, obok przewody trzech instalacji \
-                 hydraulicznych. Schowaną goleń trzyma u góry stalowy hak – **zamek położenia schowanego**, więc \
+                 przymocowane są zawiasy drzwi. W locie leżą tu koła, a dookoła nich rury i zawory – \
+                 pokazują je następne zakładki. Schowaną goleń trzyma u góry stalowy hak – **zamek położenia schowanego**, więc \
                  hydraulika nie musi jej ciągle podpierać.\n\n\
                  Goleń przechodzi też przez spód skrzydła. Ten otwór zamyka **osłona** przykręcona do samej \
                  goleni i mała klapka obok. Zamknij drzwi przełącznikiem i zobacz, co zostaje odkryte na ziemi.",
@@ -372,6 +372,59 @@ fn gear() -> Module {
             .focus(Part::Gear)
             .plane(|p| p.gear_doors = 1.0)
             .ctl(Ctl::Toggle { field: Field::GearDoors, label: "Otwarte drzwi wnęk" }),
+            Tab::new(
+                "Wnęka główna: zbiornik i rury",
+                view([-0.75, -2.05, 1.15], [0.55, -1.15, 0.80]),
+                "Zaglądasz do lewej wnęki, w stronę ogona. Podwozie, klapy i hamulce porusza **olej pod \
+                 ciśnieniem ok. 200 atmosfer** – to jest hydraulika. Szary walec w rogu to **zbiornik** jednego z \
+                 trzech niezależnych układów, zielonego. Okrągły wskaźnik pokazuje mechanikowi, ile płynu zostało.\n\n\
+                 Płyn rozprowadzają stalowe **rury**. **Kolorowe opaski** mówią, co w nich płynie, a obejmy \
+                 trzymają je z dala od siebie, żeby od drgań nie przetarły się nawzajem. Czarne wiązki to przewody \
+                 elektryczne.\n\n\
+                 Mała skrzynka na belce kilowej należy do **wypuszczania awaryjnego**. Gdy hydraulika zawiedzie, \
+                 pilot kręci korbą w kokpicie, wałek otwiera zamki i podwozie opada pod własnym ciężarem.\n\n\
+                 Wszystko tłoczy się przy ścianach, bo środek po starcie zajmuje koło.",
+            )
+            .focus(Part::Gear)
+            .plane(|p| p.gear_doors = 1.0),
+            Tab::new(
+                "Wnęka główna: akumulator i zawory",
+                view([0.42, -2.0, 0.95], [-1.0, -1.35, 1.02]),
+                "To ta sama wnęka, ale w stronę dziobu. Pod stropem wisi lekka **rama**, a na niej osprzęt \
+                 hydrauliki.\n\n\
+                 **Akumulator** działa jak sprężyna. W środku jest sprężony azot, na który napiera płyn. Oddaje \
+                 ciśnienie, gdy pompa nie nadąża, i łagodzi uderzenia w rurach.\n\n\
+                 **Zawory** są sterowane prądem. Dźwignia w kokpicie nie jest połączona z podwoziem – wysyła \
+                 sygnał, a zawór wpuszcza płyn do właściwej rury. **Filtr** wyłapuje drobiny metalu, zanim \
+                 porysują tłoki.\n\n\
+                 Nad ramą biegnie **wał**, który napędza klapy w obu skrzydłach naraz.",
+            )
+            .focus(Part::Gear)
+            .plane(|p| p.gear_doors = 1.0),
+            Tab::new(
+                "Wnęka główna: zespół PTU",
+                view([-0.32, -1.62, -0.95], [0.46, -1.06, -0.36]),
+                "W prawej wnęce stoi **PTU**, zespół przekazywania mocy. To dwie maszyny na jednym wale: jedna \
+                 należy do układu **zielonego**, druga do **żółtego**.\n\n\
+                 Gdy w jednym układzie ciśnienie spadnie, drugi obraca wał i pompuje za niego. Płyny się przy \
+                 tym **nie mieszają** – przechodzi tylko ruch, więc wyciek z jednego układu nie opróżni drugiego.\n\n\
+                 To właśnie PTU słychać czasem w kabinie A320 przed startem i po lądowaniu. Urywany dźwięk, podobny do \
+                 szczekania psa albo piłowania, jest zupełnie normalny.",
+            )
+            .focus(Part::Gear)
+            .plane(|p| p.gear_doors = 1.0),
+            Tab::new(
+                "Wnęka przednia",
+                view([-14.55, -3.30, -0.12], [-12.95, -1.25, 0.06]),
+                "Przednia wnęka jest wąska, bo mieści tylko jedną goleń z dwoma małymi kołami. Goleń składa się \
+                 **do przodu**. Dzięki temu przy wypuszczaniu awaryjnym pęd powietrza pomaga ją otworzyć.\n\n\
+                 Na jednym boku są **zawory** drzwi i skręcania kół oraz mały **akumulator**, na drugim skrzynki, do \
+                 których schodzą się przewody **czujników**. To one mówią załodze, czy goleń jest zablokowana.\n\n\
+                 Skośny **zastrzał** podpiera wypuszczoną goleń, a przy chowaniu składa się jak łokieć. Klapa w \
+                 tylnej ścianie prowadzi do **przedziału elektroniki**, gdzie stoją komputery samolotu.",
+            )
+            .focus(Part::Gear)
+            .plane(|p| p.gear_doors = 1.0),
             Tab::new(
                 "Koła i hamulce",
                 view([3.0, -2.75, 6.9], [-0.05, -2.95, 3.75]),
@@ -2478,8 +2531,8 @@ mod tests {
             assert!(left.is_empty(), "„{}” – poza listą scenariuszy: {left:?}", m.id);
             assert!(!m.elements.is_empty(), "„{}” bez podpisów", m.id);
         }
-        assert_eq!(t.scenario_count(), 119);
-        assert_eq!(t.scenario_order().count(), 119);
+        assert_eq!(t.scenario_count(), 123);
+        assert_eq!(t.scenario_order().count(), 123);
         // adres `podzespół:0` i `rozdział:n` nie może być dwuznaczny
         assert!(t.scenarios.iter().all(|c| t.module(c.id).is_none() && !c.items.is_empty()));
     }

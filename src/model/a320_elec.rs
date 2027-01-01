@@ -154,7 +154,8 @@ pub fn add(m: &mut MeshBuilder) {
     let e = ebay();
     let fus = Part::Fuselage.id();
     for s in [1.0f32, -1.0] {
-        cuboid(m, e + Vec3::new(-0.25, 0.0, s * 0.62), Vec3::new(0.45, 0.42, 0.2), RACK, fus);
+        // szafy zaczynają się dopiero za tylną ścianą wnęki przedniego podwozia
+        cuboid(m, e + Vec3::new(-0.08, 0.0, s * 0.62), Vec3::new(0.28, 0.42, 0.2), RACK, fus);
         cuboid(m, battery(s), Vec3::new(0.14, 0.11, 0.13), BAT, fus);
     }
     cuboid(m, e + Vec3::new(0.45, 0.15, 0.0), Vec3::new(0.12, 0.25, 0.3), RACK, fus);

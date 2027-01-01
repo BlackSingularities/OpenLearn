@@ -255,6 +255,12 @@ fn parked() -> Local {
     local(0.0, MAIN_SAG, NOSE_SAG, 0.0)
 }
 
+/// Miejsce podpisu na przednim zastrzale: górne ogniwo tuż nad kolanem (na postoju).
+pub fn drag_mark() -> Vec3 {
+    let [f, k, _] = DRAG;
+    parked().drag[0].transform_point3(k.lerp(f, 0.25))
+}
+
 fn inside(b: (Vec3, Vec3), lo: Vec3, hi: Vec3) -> bool {
     lo.cmpge(b.0).all() && hi.cmple(b.1).all()
 }
@@ -479,6 +485,72 @@ mod tests {
             assert!(out[bay::N_MAIN_DOOR as usize].abs_diff_eq(Mat4::IDENTITY, 1e-5));
             assert!(out[N_NOSE_DOOR as usize].abs_diff_eq(Mat4::IDENTITY, 1e-5));
         }
+    }
+
+    /// Punkty podwozia (układ pomiarów, lewa strona i przód) w całym ruchu chowania.
+    fn swept() -> Vec<Vec3> {
+        use super::super::a320::{DX, DY};
+        let mut m = MeshBuilder::default();
+        add(&mut m);
+        let nodes = [N_MAIN, N_MAIN_LOW, N_MTL, N_MTL + 2, N_BRACE, N_BRACE + 2, N_JACK, N_JACK + 2, N_NOSE, N_STEER, N_NTL, N_NTL + 1, N_NOSE_JACK, N_NOSE_JACK + 1, N_DRAG, N_DRAG + 1, N_DRAG + 2, 212, 214, 216, 218];
+        let pts: Vec<(usize, Vec3)> = m.verts.iter().map(|v| (node::of(v.part), Vec3::from(v.pos))).filter(|(n, _)| nodes.contains(&(*n as u32))).collect();
+        let mut out = [Mat4::IDENTITY; node::COUNT];
+        let mut all = Vec::new();
+        for k in 0..=24 {
+            let mut s = st(k as f32 / 24.0);
+            s.air = 1.0;
+            pose(&mut out, Mat4::IDENTITY, &s);
+            for &(n, p) in pts.iter().step_by(if k % 24 == 0 { 1 } else { 3 }) {
+                let q = out[n].transform_point3(p) - Vec3::new(DX, DY, 0.0);
+                if q.z > -0.7 && q.z < 1.9 && q.y > 1.5 && q.y < 3.6 {
+                    all.push(q);
+                }
+            }
+        }
+        all
+    }
+
+    /// Osprzęt wnęk stoi poza drogą kół, goleni i siłowników w całym ruchu.
+    #[test]
+    fn bay_equipment_clears_the_moving_gear() {
+        use super::super::a320::{DX, DY};
+        const CELL: f32 = 0.05;
+        let key = |p: Vec3| (p / CELL).floor().as_ivec3();
+        let mut grid = std::collections::HashMap::<glam::IVec3, Vec<Vec3>>::new();
+        for p in swept() {
+            grid.entry(key(p)).or_default().push(p);
+        }
+        let mut m = MeshBuilder::default();
+        super::super::a320_bayfit::add(&mut m);
+        let mut bad = std::collections::BTreeMap::<(i32, i32, i32, i32), f32>::new();
+        for t in m.idx.chunks(3) {
+            let v = [0, 1, 2].map(|i| Vec3::from(m.verts[t[i] as usize].pos) - Vec3::new(DX, DY, 0.0));
+            for i in 0..3 {
+                let (a, b) = (v[i], v[(i + 1) % 3]);
+                let n = ((b - a).length() / 0.03).ceil().max(1.0) as usize;
+                for k in 0..n {
+                    let q = a.lerp(b, k as f32 / n as f32);
+                    let side = if q.z < 0.0 { -1 } else { 1 };
+                    let q = if q.x > 10.0 { Vec3::new(q.x, q.y, q.z.abs()) } else { q };
+                    let c = key(q);
+                    let mut near = 9.0f32;
+                    for (dx, dy, dz) in (0..27).map(|i| (i % 3 - 1, i / 3 % 3 - 1, i / 9 - 1)) {
+                        for p in grid.get(&(c + glam::IVec3::new(dx, dy, dz))).into_iter().flatten() {
+                            near = near.min(p.distance(q));
+                        }
+                    }
+                    if near < 0.012 {
+                        let r = |v: f32| (v * 10.0).round() as i32;
+                        let e = bad.entry((side, r(q.x), r(q.y), r(q.z))).or_insert(9.0);
+                        *e = e.min(near);
+                    }
+                }
+            }
+        }
+        for (k, d) in &bad {
+            println!("kolizja (strona, x, y, z w dm) {k:?}: {:.0} mm", d * 1000.0);
+        }
+        assert!(bad.is_empty());
     }
 
     /// Schowane koła mieszczą się między stropem wnęki a zamkniętymi drzwiami, a w ruchu przechodzą przez otwór.

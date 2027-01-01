@@ -280,7 +280,7 @@ pub(crate) fn steer(c: &Ctx, pr: &Params) {
 
 /// Podpisy części z odnośnikami w zakładkach, które zaglądają do wnęki, do kół i pod klapy (lewa strona).
 pub(crate) fn labels(c: &Ctx) {
-    use crate::model::{a320_flaps, a320_gear, a320_gearbay};
+    use crate::model::{a320_bayfit, a320_flaps, a320_gear, a320_gearbay};
     let wheel = a320_gear::wheel_parked();
     let list: Vec<(Vec3, (f32, f32), &str)> = match c.app.tab().title {
         "Drzwi i wnęki podwozia" if c.app.live.plane.gear_doors > 0.9 => {
@@ -290,9 +290,51 @@ pub(crate) fn labels(c: &Ctx) {
                 (m[1], (-190.0, -60.0), "zawias"),
                 (m[2], (-120.0, -170.0), "siłownik drzwi"),
                 (m[3], (-420.0, -190.0), "belka kilowa"),
-                (m[4], (-60.0, -210.0), "przewody hydrauliki"),
-                (m[5], (210.0, 60.0), "rozdzielacz hydrauliki"),
-                (m[6], (40.0, 170.0), "otwór na goleń w skrzydle"),
+                (m[4], (40.0, 170.0), "otwór na goleń w skrzydle"),
+            ]
+        }
+        "Wnęka główna: zbiornik i rury" if c.app.live.plane.gear_doors > 0.9 => {
+            let m = a320_bayfit::marks_rear();
+            vec![
+                (m[0], (-150.0, -120.0), "zbiornik płynu"),
+                (m[1], (-190.0, 110.0), "wskaźnik ilości płynu"),
+                (m[2], (150.0, -190.0), "klapa rewizyjna"),
+                (m[3], (190.0, 120.0), "rury hydrauliki"),
+                (m[4], (-190.0, 60.0), "zawory"),
+                (m[5], (70.0, -230.0), "wiązka przewodów elektrycznych"),
+                (m[6], (230.0, -40.0), "napęd wypuszczania awaryjnego"),
+            ]
+        }
+        "Wnęka główna: akumulator i zawory" if c.app.live.plane.gear_doors > 0.9 => {
+            let m = a320_bayfit::marks_front();
+            vec![
+                (m[0], (170.0, 40.0), "akumulator hydrauliczny"),
+                (m[1], (-150.0, -230.0), "zawory sterowane prądem"),
+                (m[2], (-120.0, 200.0), "filtr płynu"),
+                (m[3], (20.0, 140.0), "skrzynka elektryczna"),
+                (m[4], (-150.0, -110.0), "wał napędu klap"),
+                (m[5], (-190.0, 120.0), "wisząca rama"),
+            ]
+        }
+        "Wnęka główna: zespół PTU" if c.app.live.plane.gear_doors > 0.9 => {
+            let m = a320_bayfit::marks_ptu();
+            vec![
+                (m[0], (190.0, -90.0), "strona układu zielonego"),
+                (m[1], (-190.0, 90.0), "strona układu żółtego"),
+                (m[2], (-60.0, -210.0), "wspólny wał"),
+                (m[3], (190.0, 90.0), "zawory"),
+            ]
+        }
+        "Wnęka przednia" if c.app.live.plane.gear_doors > 0.9 => {
+            let m = a320_bayfit::marks_nose();
+            vec![
+                (m[0], (190.0, 60.0), "zawory skrętu kół i drzwi"),
+                (m[1], (170.0, 110.0), "akumulator"),
+                (m[2], (-190.0, 40.0), "skrzynka czujników"),
+                (m[3], (-150.0, 170.0), "klapa do przedziału elektroniki"),
+                (m[4], (130.0, -190.0), "zastrzał"),
+                (m[5], (-190.0, -110.0), "siłownik chowania"),
+                (m[6], (150.0, -110.0), "siłownik drzwi"),
             ]
         }
         "Mechanizm klap" if c.app.live.plane.flap_open > 0.9 => {

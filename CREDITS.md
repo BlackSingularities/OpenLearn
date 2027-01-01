@@ -145,7 +145,11 @@ niżej z autorem i licencją.
   `src/model/a320_gear.rs`) – narysowane od zera; układ i wygląd porównane z ogólnodostępnymi zdjęciami goleni
   i otwartych drzwi samolotów rodziny A320 (Wikimedia Commons). Zdjęć nie ma w programie. Rozmiary opon
   (46×17R20 i 30×8,8R15) według tabeli Goodyear, położenie goleni i drzwi według dokumentacji lotniskowej Airbusa;
-  wnętrze wnęk, przewody, siłowniki i kąty otwarcia – przybliżone, poglądowe.
+  siłowniki i kąty otwarcia – przybliżone, poglądowe.
+- **Wyposażenie wnęk podwozia A320** (`src/model/a320_bayfit.rs`) – narysowane od zera: zbiornik, akumulator,
+  zawory, zespół PTU, rury z obejmami i wiązki przewodów. Wygląd porównany ze zdjęciami wnęki w artykule
+  „Automated Piping in an Airbus A320 Landing Gear Bay Using Graph-Based Design Languages”, Aerospace 2022, 9(3),
+  140 (MDPI, CC BY 4.0). Zdjęć nie ma w programie. Układ i liczba części są przybliżone, poglądowe.
 Materiały referencyjne wcześniejszego modelu A350 opisuje ten plik w wersji z tagiem `a350-final`.
 
 ## Pismo i ikony
